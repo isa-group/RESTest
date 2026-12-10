@@ -69,11 +69,13 @@ import java.util.regex.Pattern;
  *   <li>Any other request gets the success status the description declares, with no body.</li>
  * </ul>
  *
- * <p>A list at the top of an address, such as {@code /pets}, also holds the things of its kind
+ * <p>A list directly under the root, such as {@code /pets}, also holds the things of its kind
  * created in a list nested deeper, such as {@code /owners/1/pets}. The kind of a thing is the last
  * segment of the address of its list. So a read, a replacement or a deletion of {@code /pets/3},
  * and a read of {@code /pets}, find a pet created under an owner. A list nested deeper holds only
- * the things created in it: {@code /owners/2/pets/3} gets 404 for a pet of owner 1.
+ * the things created in it: {@code /owners/2/pets/3} gets 404 for a pet of owner 1. Deleting a
+ * thing leaves what was created under it, and a list directly under the root still finds it:
+ * after {@code DELETE /owners/1}, {@code /pets} still holds the pets of owner 1.
  *
  * <p>Every success uses the status the description declares for the operation, except a read,
  * which answers 200. Nothing is drawn by chance and nothing depends on the clock, so a run that
@@ -239,7 +241,7 @@ final class SimulatedApi {
 
     /**
      * Whether the list at this address holds a stored thing of its kind: one created in it, or,
-     * for a list at the top of an address such as {@code /pets}, one created in any list of that
+     * for a list directly under the root, such as {@code /pets}, one created in any list of that
      * kind.
      */
     private static boolean holds(String listAddress, Stored found) {
@@ -312,7 +314,10 @@ final class SimulatedApi {
                 JSON)), Optional.of(Payload.of(content, JSON)));
     }
 
-    /** One thing an address names: the address of the list it is in, and its number there. */
+    /**
+     * One thing an address names: the address of the list it is in, and its number among the
+     * things of its kind.
+     */
     private record Thing(String listAddress, long id) {
     }
 

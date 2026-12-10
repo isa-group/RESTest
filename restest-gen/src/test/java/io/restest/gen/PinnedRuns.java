@@ -109,8 +109,8 @@ final class PinnedRuns {
                 .allMatch(String::isBlank);
     }
 
-    private static String lineOrEnd(List<String> lines, int at, String nothing) {
-        return at < lines.size() ? lines.get(at) : "(nothing: " + nothing + ")";
+    private static String lineOrEnd(List<String> lines, int at, String reason) {
+        return at < lines.size() ? lines.get(at) : "(nothing: " + reason + ")";
     }
 
     /** The text of the kept file, or {@code null} when there is none. */
