@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.TestCase;
+import io.restest.core.execution.ValueOrigin;
 import io.restest.core.json.JsonText;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
@@ -26,8 +27,6 @@ import io.restest.core.settings.ScheduleSettings;
 import io.restest.core.settings.SequenceSettings;
 import io.restest.core.settings.Settings;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -36,6 +35,7 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -76,7 +76,7 @@ class RunOrderTest {
             lines.add(written(generator.generate(operation)));
         }
 
-        assertThat(String.join("\n", lines) + "\n").isEqualTo(pinned(lines));
+        assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 
     @Test
@@ -98,7 +98,7 @@ class RunOrderTest {
             }
         }
 
-        assertThat(String.join("\n", lines) + "\n").isEqualTo(pinned(lines));
+        assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 
     @Test
@@ -127,7 +127,7 @@ class RunOrderTest {
         }
 
         assertThat(inTheRound).isEqualTo(model.operations().size());
-        assertThat(String.join("\n", lines) + "\n").isEqualTo(pinned(lines));
+        assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 
     /**
@@ -144,6 +144,15 @@ class RunOrderTest {
 
     /** One request as one line: the operation, then every value it carries and where it came from. */
     static String written(Optional<TestCase> generated) {
+        return written(generated, ValueOrigin::toString);
+    }
+
+    /**
+     * The same, with where each value came from written by {@code origins}: a value taken from an
+     * earlier exchange names it by an identifier drawn afresh every run, which a pinned line must
+     * not carry.
+     */
+    static String written(Optional<TestCase> generated, Function<ValueOrigin, String> origins) {
         if (generated.isEmpty()) {
             return "(nothing could be built)";
         }
@@ -152,33 +161,12 @@ class RunOrderTest {
         for (ParameterValue value : testCase.parameterValues()) {
             line.append(" | ").append(value.location()).append(' ').append(value.name())
                     .append('=').append(JsonText.write(value.value()))
-                    .append(" from ").append(value.origin());
+                    .append(" from ").append(origins.apply(value.origin()));
         }
         testCase.body().ifPresent(body -> line.append(" | body ").append(body.mediaType())
                 .append('=').append(JsonText.write(body.value()))
-                .append(" from ").append(body.origin()));
+                .append(" from ").append(origins.apply(body.origin())));
         return line.toString();
-    }
-
-    /**
-     * What the run is expected to produce, or a failure saying where what it did produce was left.
-     *
-     * @param actual what this run produced, written out when it does not match
-     */
-    private static String pinned(List<String> actual) throws IOException {
-        String produced = String.join("\n", actual) + "\n";
-        try (InputStream in = RunOrderTest.class.getResourceAsStream(PINNED)) {
-            String expected = in == null
-                    ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8)
-                    .replace("\r\n", "\n");
-            if (!produced.equals(expected)) {
-                Path written = Path.of("target", PINNED);
-                Files.createDirectories(written.getParent());
-                Files.writeString(written, produced, StandardCharsets.UTF_8);
-            }
-            return expected == null ? "(no pinned file; this run's is in " + Path.of("target",
-                    PINNED).toAbsolutePath() + ")" : expected;
-        }
     }
 
     private static ApiModel petClinic() {

@@ -1,0 +1,140 @@
+failingRequest | status 200
+listOwners | status 200
+listPetTypes | status 200
+listPets | status 200
+listVisits | status 200
+listSpecialties | status 200
+listVets | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 201
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 201
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | status 200
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true} from Generated[source=random] | status 200
+getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getPetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 200
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 204
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 200
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 200
+updateSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | status 200
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+failingRequest | status 200
+listOwners | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"","telephone":"6085551023"} from Generated[source=random] | mutation sendEmpty BODY body.city of #23 | status 404
+deleteOwner | PATH ownerId=317 from Generated[source=random] | status 404
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=-2147483649 from Generated[source=beyondItsWidth] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | mutation beyondItsWidth PATH ownerId of #17 | status 404
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"date":"2013-01-01"} from Generated[source=random] | mutation dropRequired BODY body.description of #10 | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | mutation emptyBody BODY body of #11 | status 400
+getPetType | PATH petTypeId=157 from Generated[source=random] | status 404
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=644 from Generated[source=random] | status 404
+listPets | status 200
+getPet | PATH petId=304 from Generated[source=random] | status 404
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":""} from Generated[source=random] | mutation sendEmpty BODY body.date of #12 | status 200
+getVisit | PATH visitId=-1 from Generated[source=outsideABound] | mutation outsideABound PATH visitId of #20 | status 404
+updateVisit | PATH visitId=682 from Generated[source=random] | body application/json={"description":"rabies shot"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=933 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+getSpecialty | PATH specialtyId=-2147483649 from Generated[source=beyondItsWidth] | mutation beyondItsWidth PATH specialtyId of #21 | status 404
+updateSpecialty | PATH specialtyId=205 from Generated[source=random] | body application/json={"name":"radiology"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=204 from Generated[source=random] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=208 from Generated[source=random] | status 404
+updateVet | PATH vetId=418 from Generated[source=random] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 404
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true,"roles":[{"name":"admin"}]} from Generated[source=random] | status 200
+failingRequest | status 200
+listOwners | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateOwner | PATH ownerId=774 from Generated[source=random] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=872 from Generated[source=random] | status 404
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=23 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId="\u0000" from Generated[source=wrongType] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | mutation wrongType PATH petId of #10 | status 400
+listPetTypes | status 200
+addPetType | body application/json={"name":""} from Generated[source=random] | mutation sendEmpty BODY body.name of #11 | status 200
+getPetType | PATH petTypeId=2147483648 from Generated[source=beyondItsWidth] | mutation beyondItsWidth PATH petTypeId of #18 | status 404
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listPets | status 200
+getPet | PATH petId=374 from Generated[source=random] | status 404
+updatePet | PATH petId=624 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=263 from Generated[source=random] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":null,"petId":1,"date":"2013-01-01"} from Generated[source=random] | mutation sendNull BODY body.description of #12 | status 200
+getVisit | PATH visitId=-1 from Generated[source=outsideABound] | mutation outsideABound PATH visitId of #20 | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=179 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+getSpecialty | PATH specialtyId=-1 from Generated[source=outsideABound] | mutation outsideABound PATH specialtyId of #21 | status 404
+updateSpecialty | PATH specialtyId=833 from Generated[source=random] | body application/json={"name":"radiology"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | mutation emptyBody BODY body of #29 | status 400
+deleteVet | PATH vetId=124 from Generated[source=random] | status 404
+addUser | body application/json=true from Generated[source=random] | mutation wrongRoot BODY body of #15 | status 400
+failingRequest | status 200
+listOwners | QUERY lastName="Davis" from Declared[statement=Optional[EXAMPLE]] | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=295 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addPetToOwner | PATH ownerId=268 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=814 from Generated[source=random] | status 404
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":9876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219876543219}} from Generated[source=random] | mutation beyondItsWidth BODY body.type.id of #24 | status 404
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=197 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=-1 from Generated[source=outsideABound] | mutation outsideABound PATH petTypeId of #18 | status 404
+updatePetType | PATH petTypeId=984 from Generated[source=random] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listPets | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePet | PATH petId=494 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=235 from Generated[source=random] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+getVisit | PATH visitId=2147483648 from Generated[source=beyondItsWidth] | mutation beyondItsWidth PATH visitId of #20 | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":null,"date":"2013-01-01"} from Generated[source=random] | mutation sendNull BODY body.description of #27 | status 404
+deleteVisit | PATH visitId=12 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={} from Generated[source=random] | mutation dropRequired BODY body.name of #13 | status 200
+getSpecialty | PATH specialtyId=-1 from Generated[source=outsideABound] | mutation outsideABound PATH specialtyId of #21 | status 404
+updateSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":""} from Generated[source=random] | mutation sendEmpty BODY body.name of #28 | status 404
+deleteSpecialty | PATH specialtyId=835 from Generated[source=random] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=112 from Generated[source=random] | status 404
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | mutation notJson BODY body of #29 | status 400
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true} from Generated[source=random] | status 200

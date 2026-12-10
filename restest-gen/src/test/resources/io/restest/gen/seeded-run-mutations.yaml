@@ -1,0 +1,24 @@
+# The plan of the seeded run that changes requests the API accepted, in SeededRunsTest.
+#
+# The plan RESTest carries, with two of its strategies: nominal and mutation, in the proportion
+# 45 to 30 they have there. The shares of a plan add up to a hundred, so they are 60 and 40.
+# The memory of what the API returned is left out, its weight divided among the other sources as
+# docs/switches.md shows, so that what depends on the API's answers here is the changes alone.
+
+version: 2
+
+strategies:
+
+  - name: nominal
+    share: 60
+    kind: nominal
+    sources:
+      - source: enum
+      - weighted: {example: 19, random: 25, dictionaries: 50, default: 6}
+
+  - name: mutation
+    share: 40
+    kind: mutation
+    sources:
+      - source: enum
+      - weighted: {example: 19, random: 25, dictionaries: 50, default: 6}

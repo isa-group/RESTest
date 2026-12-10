@@ -1,0 +1,24 @@
+# The plan of the seeded run that sends series, in SeededRunsTest.
+#
+# The plan RESTest carries, with two of its strategies: nominal and sequences, in the proportion
+# 45 to 15 they have there. The shares of a plan add up to a hundred, so they are 75 and 25.
+# The memory of what the API returned is left out, its weight divided among the other sources as
+# docs/switches.md shows: a series reads the identifier of what it created from its own replies.
+
+version: 2
+
+strategies:
+
+  - name: nominal
+    share: 75
+    kind: nominal
+    sources:
+      - source: enum
+      - weighted: {example: 19, random: 25, dictionaries: 50, default: 6}
+
+  - name: sequences
+    share: 25
+    kind: sequences
+    sources:
+      - source: enum
+      - weighted: {example: 19, random: 25, dictionaries: 50, default: 6}

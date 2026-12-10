@@ -1,0 +1,15 @@
+# The plan of the seeded run that reuses values the API returned, in SeededRunsTest.
+#
+# The plan RESTest carries, with only its strategy nominal, whose sources are kept as they are
+# there, the memory of what the API returned included.
+
+version: 2
+
+strategies:
+
+  - name: nominal
+    share: 100
+    kind: nominal
+    sources:
+      - source: enum
+      - weighted: {example: 15, random: 20, observed: 20, dictionaries: 40, default: 5}
