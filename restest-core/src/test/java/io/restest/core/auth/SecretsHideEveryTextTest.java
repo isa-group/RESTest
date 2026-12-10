@@ -73,8 +73,8 @@ import org.junit.jupiter.api.Test;
  * out again.
  *
  * <p>A few texts are left alone on purpose, because a key handed to a run cannot be in them: each
- * is named here with the reason. A part this test does not know how to look into fails it, rather
- * than being passed over.
+ * is named in {@link #LEFT_ALONE} with the reason. A part this test does not know how to look into
+ * fails it, rather than being passed over.
  */
 class SecretsHideEveryTextTest {
 
@@ -83,17 +83,26 @@ class SecretsHideEveryTextTest {
     /** What a planted text says: the key, with words around it, as a key is usually found. */
     private static final String PLANTED = "sent with " + KEY + " in it";
 
-    /** The kinds of part a key can be written into. */
-    private static final Set<Class<?>> TEXTS = Set.of(String.class, JsonValue.class, byte[].class);
+    /** The types a key can be written into, besides a JSON value. */
+    private static final Set<Class<?>> TEXTS = Set.of(String.class, byte[].class);
 
-    /** Parts that hold no text, besides the primitives and the enums. */
+    /** Types that hold no text, besides the primitives and the enums. */
     private static final Set<Class<?>> NO_TEXT = Set.of(Boolean.class, Character.class,
             Byte.class, Short.class, Integer.class, Long.class, Float.class, Double.class,
             Instant.class, Duration.class);
 
+    /** Where the names of the members of a JSON object are kept. */
+    private static final RecordField MEMBER_NAMES =
+            new RecordField(JsonValue.JsonObject.class, "members");
+
     /**
-     * The texts {@link Secrets} leaves as they are, each with the reason a key handed to a run
-     * cannot be in it. Every other text of an exchange is hidden.
+     * The texts this test does not require {@link Secrets} to hide, each with the reason a key
+     * handed to a run cannot be in it. Every other text of an exchange must be hidden.
+     *
+     * <p>Each entry is a field of a record, and is left alone wherever an exchange holds that
+     * record: on every way to it the walk finds today, and on any way a later change adds. So a
+     * new field of one of these types is left alone without anyone deciding, and whoever adds one
+     * checks that the reason still holds there.
      */
     private static final List<LeftAlone> LEFT_ALONE = List.of(
             new LeftAlone(InteractionId.class, "value",
@@ -112,7 +121,11 @@ class SecretsHideEveryTextTest {
             new LeftAlone(SequenceStep.class, "shape",
                     "the name of a kind of series RESTest sends"),
             new LeftAlone(StatusLine.class, "protocolVersion",
-                    "the protocol a reply came over, named by OkHttp from a fixed list"));
+                    "the protocol a reply came over, named by OkHttp from a fixed list"),
+            new LeftAlone(MEMBER_NAMES.owner(), MEMBER_NAMES.name(),
+                    "the names of the members of a JSON object: written by the document or by "
+                            + "RESTest, or taken from an earlier reply, which Secrets hid as bytes "
+                            + "before it was read"));
 
     /**
      * The exchanges keys are planted in. Between them they hold every kind of outcome and of
@@ -155,8 +168,9 @@ class SecretsHideEveryTextTest {
         }
         assertThat(letThrough)
                 .describedAs("texts of an exchange that carry a key past Secrets: hide each in "
-                        + "Secrets or, where a key handed to a run cannot be, leave it alone in "
-                        + "this test with the reason")
+                        + "Secrets or, if a key handed to a run cannot be in it, add it to "
+                        + "LEFT_ALONE with the reason, such as a text only RESTest or the document "
+                        + "writes")
                 .isEmpty();
     }
 
@@ -179,7 +193,7 @@ class SecretsHideEveryTextTest {
     @Test
     @DisplayName("every text left alone is still a text an exchange holds")
     void every_text_left_alone_is_still_one() {
-        Set<Field> held = textsOf(Interaction.class).stream()
+        Set<RecordField> held = textsOf(Interaction.class).stream()
                 .map(Place::field)
                 .collect(Collectors.toSet());
 
@@ -187,9 +201,9 @@ class SecretsHideEveryTextTest {
                 .filter(leftAlone -> !held.contains(leftAlone.field()))
                 .map(leftAlone -> leftAlone.field() + ", left alone as " + leftAlone.why())
                 .toList())
-                .describedAs("texts left alone that no exchange holds any more: take them off the "
-                        + "list, so that nothing is left alone under a name that may come to mean "
-                        + "something else")
+                .describedAs("texts in LEFT_ALONE that no exchange holds any more: take them off "
+                        + "the list, so that nothing is left alone under a name that may come to "
+                        + "mean something else")
                 .isEmpty();
     }
 
@@ -211,7 +225,7 @@ class SecretsHideEveryTextTest {
 
     /** Every text an exchange holds, except those left alone. */
     private static List<Place> textsToHide() {
-        Set<Field> leftAlone = LEFT_ALONE.stream().map(LeftAlone::field)
+        Set<RecordField> leftAlone = LEFT_ALONE.stream().map(LeftAlone::field)
                 .collect(Collectors.toSet());
         return textsOf(Interaction.class).stream()
                 .filter(place -> !leftAlone.contains(place.field()))
@@ -219,10 +233,11 @@ class SecretsHideEveryTextTest {
     }
 
     /**
-     * Every text a value of this kind can hold, by every way that leads to it, found by looking
-     * into the kind part by part: into each part of a record, into what an optional or a list
-     * holds, and into each kind a sealed type allows. A part that cannot hold text ends the way;
-     * anything else fails, naming the part.
+     * Every text a value of this type can hold, by every way that leads to it, found by looking
+     * into the type part by part: into each field of a record, into what an optional or a list
+     * holds, and into each kind a sealed type allows. A JSON value holds two texts: its strings,
+     * and the names of the members of its objects. A type that cannot hold text ends the way; any
+     * other type fails, naming the way to it.
      */
     private static List<Place> textsOf(Class<?> root) {
         List<Place> found = new ArrayList<>();
@@ -230,43 +245,48 @@ class SecretsHideEveryTextTest {
         return found;
     }
 
-    private static void walk(Class<?> root, Type type, List<Step> steps, Set<Class<?>> onTheWay,
-            List<Place> found) {
-        if (type instanceof ParameterizedType generic
+    private static void walk(Class<?> root, Type declared, List<Step> steps,
+            Set<Class<?>> onTheWay, List<Place> found) {
+        if (declared instanceof ParameterizedType generic
                 && (generic.getRawType() == Optional.class || generic.getRawType() == List.class)) {
             walk(root, generic.getActualTypeArguments()[0],
                     with(steps, new Step.Inside((Class<?>) generic.getRawType())), onTheWay, found);
             return;
         }
-        if (!(type instanceof Class<?> kind)) {
-            throw cannotLookInto(type, new Place(root, steps, Object.class));
+        if (!(declared instanceof Class<?> type)) {
+            throw cannotLookInto(declared, new Place(root, steps, Object.class));
         }
-        if (TEXTS.contains(kind)) {
-            found.add(new Place(root, steps, kind));
+        if (type == JsonValue.class) {
+            found.add(new Place(root, steps, type));
+            found.add(new Place(root, with(steps, new Step.MemberNames()), type));
             return;
         }
-        if (kind.isPrimitive() || kind.isEnum() || NO_TEXT.contains(kind)) {
+        if (TEXTS.contains(type)) {
+            found.add(new Place(root, steps, type));
             return;
         }
-        if (!onTheWay.add(kind)) {
-            throw new AssertionError(new Place(root, steps, kind) + " holds a "
-                    + nameOf(kind) + " inside a " + nameOf(kind) + ", and the walk would never "
+        if (type.isPrimitive() || type.isEnum() || NO_TEXT.contains(type)) {
+            return;
+        }
+        if (!onTheWay.add(type)) {
+            throw new AssertionError(new Place(root, steps, type) + " holds a "
+                    + nameOf(type) + " inside a " + nameOf(type) + ", and the walk would never "
                     + "end: teach it where to stop");
         }
-        if (kind.isRecord()) {
-            for (RecordComponent part : kind.getRecordComponents()) {
-                walk(root, part.getGenericType(),
-                        with(steps, new Step.Part(new Field(kind, part.getName()))), onTheWay,
-                        found);
+        if (type.isRecord()) {
+            for (RecordComponent field : type.getRecordComponents()) {
+                walk(root, field.getGenericType(),
+                        with(steps, new Step.Part(new RecordField(type, field.getName()))),
+                        onTheWay, found);
             }
-        } else if (kind.isSealed()) {
-            for (Class<?> allowed : kind.getPermittedSubclasses()) {
-                walk(root, allowed, with(steps, new Step.OfKind(allowed)), onTheWay, found);
+        } else if (type.isSealed()) {
+            for (Class<?> kind : type.getPermittedSubclasses()) {
+                walk(root, kind, with(steps, new Step.OfKind(kind)), onTheWay, found);
             }
         } else {
-            throw cannotLookInto(kind, new Place(root, steps, kind));
+            throw cannotLookInto(type, new Place(root, steps, type));
         }
-        onTheWay.remove(kind);
+        onTheWay.remove(type);
     }
 
     private static AssertionError cannotLookInto(Type type, Place place) {
@@ -282,8 +302,8 @@ class SecretsHideEveryTextTest {
     /** One step from a value into a part of it, on the way from an exchange to one of its texts. */
     private sealed interface Step {
 
-        /** Into one part of a record. */
-        record Part(Field field) implements Step {
+        /** Into one field of a record. */
+        record Part(RecordField field) implements Step {
         }
 
         /** Into what an optional holds, or into an element of a list. */
@@ -293,35 +313,42 @@ class SecretsHideEveryTextTest {
         /** Only into a value of this one of the kinds a sealed type allows. */
         record OfKind(Class<?> kind) implements Step {
         }
+
+        /** Into the names of the members of a JSON object. */
+        record MemberNames() implements Step {
+        }
     }
 
-    /** One part of one kind of record: where a text sits, however many ways lead to it. */
-    private record Field(Class<?> record, String part) {
+    /** One field of one record type: where a text sits, however many ways lead to it. */
+    private record RecordField(Class<?> owner, String name) {
 
         @Override
         public String toString() {
-            return nameOf(record) + "." + part;
+            return nameOf(owner) + "." + name;
         }
     }
 
     /** A text left as it is, and why a key handed to a run cannot be in it. */
-    private record LeftAlone(Class<?> record, String part, String why) {
+    private record LeftAlone(Class<?> owner, String name, String why) {
 
-        Field field() {
-            return new Field(record, part);
+        RecordField field() {
+            return new RecordField(owner, name);
         }
     }
 
     /**
-     * One way from a value of the root kind down to one text, and the kind of text it is, written
+     * One way from a value of the root type down to one text, and the type the text has, written
      * the way the code reads: {@code Interaction.outcome(MalformedResponse).headers[].value}.
      */
-    private record Place(Class<?> root, List<Step> steps, Class<?> text) {
+    private record Place(Class<?> root, List<Step> steps, Class<?> textType) {
 
-        /** The part of a record the text is, or is held in. */
-        Field field() {
+        /** The nearest record field on the way to the text, or the names of JSON members. */
+        RecordField field() {
+            if (steps.getLast() instanceof Step.MemberNames) {
+                return MEMBER_NAMES;
+            }
             for (Step step : steps.reversed()) {
-                if (step instanceof Step.Part(Field field)) {
+                if (step instanceof Step.Part(RecordField field)) {
                     return field;
                 }
             }
@@ -330,20 +357,23 @@ class SecretsHideEveryTextTest {
 
         /**
          * The exchange with a text holding the key in this place, or nothing when the exchange does
-         * not reach it. The same planted text suits every place today, since every constructor on
+         * not reach it. A JSON value gets the key as a string; the names of its members get it as
+         * the name of a member. The same text suits every place today, since every constructor on
          * the way accepts any text that is not blank; a place whose constructor comes to want a
          * particular shape gets a text of that shape here.
          */
         Optional<Interaction> plantedIn(Interaction exchange) {
             Object planted;
-            if (text == String.class) {
+            if (steps.getLast() instanceof Step.MemberNames) {
+                planted = JsonValue.object(Map.of(PLANTED, JsonValue.of("a value")));
+            } else if (textType == String.class) {
                 planted = PLANTED;
-            } else if (text == JsonValue.class) {
+            } else if (textType == JsonValue.class) {
                 planted = JsonValue.of(PLANTED);
-            } else if (text == byte[].class) {
+            } else if (textType == byte[].class) {
                 planted = PLANTED.getBytes(StandardCharsets.UTF_8);
             } else {
-                throw new AssertionError("no way to plant a key in a " + text.getTypeName());
+                throw new AssertionError("no way to plant a key in a " + textType.getTypeName());
             }
             return SecretsHideEveryTextTest.plantedIn(exchange, steps, planted)
                     .map(Interaction.class::cast);
@@ -354,11 +384,12 @@ class SecretsHideEveryTextTest {
             StringBuilder written = new StringBuilder(nameOf(root));
             for (Step step : steps) {
                 switch (step) {
-                    case Step.Part(Field field) -> written.append('.').append(field.part());
+                    case Step.Part(RecordField field) -> written.append('.').append(field.name());
                     case Step.Inside(Class<?> container) ->
                             written.append(container == List.class ? "[]" : "");
                     case Step.OfKind(Class<?> kind) ->
                             written.append('(').append(kind.getSimpleName()).append(')');
+                    case Step.MemberNames ignored -> written.append("{member names}");
                 }
             }
             return written.toString();
@@ -378,10 +409,10 @@ class SecretsHideEveryTextTest {
         }
         List<Step> rest = steps.subList(1, steps.size());
         return switch (steps.getFirst()) {
-            case Step.Part(Field field) -> {
+            case Step.Part(RecordField field) -> {
                 Object[] parts = partsOf(value);
                 int at = Arrays.stream(value.getClass().getRecordComponents())
-                        .map(RecordComponent::getName).toList().indexOf(field.part());
+                        .map(RecordComponent::getName).toList().indexOf(field.name());
                 yield plantedIn(parts[at], rest, planted).map(part -> {
                     parts[at] = part;
                     return rebuilt(value.getClass(), parts);
@@ -404,6 +435,8 @@ class SecretsHideEveryTextTest {
             }
             case Step.OfKind(Class<?> kind) -> kind.isInstance(value)
                     ? plantedIn(value, rest, planted) : Optional.empty();
+            // The JSON value is replaced whole by an object whose one member is named with the key.
+            case Step.MemberNames ignored -> Optional.of(planted);
         };
     }
 
@@ -468,9 +501,9 @@ class SecretsHideEveryTextTest {
         };
     }
 
-    /** The name of a kind as the code writes it, the kinds it is declared in included. */
-    private static String nameOf(Class<?> kind) {
-        return kind.getCanonicalName().substring(kind.getPackageName().length() + 1);
+    /** The name of a type as the code writes it, the types it is declared in included. */
+    private static String nameOf(Class<?> type) {
+        return type.getCanonicalName().substring(type.getPackageName().length() + 1);
     }
 
     // --- the exchanges ---------------------------------------------------------------------------

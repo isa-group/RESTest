@@ -73,9 +73,9 @@ class ReportsAgreeTest {
 
     @ParameterizedTest(name = "{0}; warnings fail the run: {1}")
     @MethodSource("runs")
-    @DisplayName("the screen and report.json count the same errors and warnings, and the verdict "
-            + "the exit code is worked out from is the one report.json writes")
-    void the_screen_and_the_file_agree(Run run, boolean warningsFail) {
+    @DisplayName("the console and report.json count the same errors and warnings, and Verdict "
+            + "gives from the counts of the console the verdict report.json writes")
+    void the_console_and_the_file_agree(Run run, boolean warningsFail) {
         Settings settings = Settings.from(Map.of(
                 "report.faultsShownOnTheConsole", String.valueOf(FAULTS_SHOWN),
                 "report.warningsShownOnTheConsole", String.valueOf(WARNINGS_SHOWN),
@@ -83,13 +83,13 @@ class ReportsAgreeTest {
                 String.valueOf(WRITE_UPS_PER_OPERATION_AND_KIND),
                 "report.writeUpsInTotal", String.valueOf(WRITE_UPS_IN_TOTAL),
                 "checks.failOnWarnings", String.valueOf(warningsFail)));
-        ConsoleReport screen = ConsoleReport.to(new StringBuilder(), settings.report(),
+        ConsoleReport console = ConsoleReport.to(new StringBuilder(), settings.report(),
                 settings.checks(), "");
         JsonReport file = JsonReport.inMemory(Clock.fixed(WHEN, ZoneOffset.UTC),
                 SettingsInEffect.of(settings));
 
         for (RunEvent event : run.events()) {
-            screen.on(event);
+            console.on(event);
             file.on(event);
         }
 
@@ -97,7 +97,7 @@ class ReportsAgreeTest {
         JsonValue.JsonObject totals = (JsonValue.JsonObject) report.member("totals").orElseThrow();
         if (run.faults() > 0) {
             assertThat(run.faults())
-                    .describedAs("premise: more faults than the screen prints")
+                    .describedAs("premise: more faults than the console prints")
                     .isGreaterThan(FAULTS_SHOWN);
             assertThat(number(totals, "faultsCountedOnly"))
                     .describedAs("premise: more faults than report.json writes out in full")
@@ -105,20 +105,23 @@ class ReportsAgreeTest {
         }
         if (run.warnings() > 0) {
             assertThat(run.warnings())
-                    .describedAs("premise: more warnings than the screen prints")
+                    .describedAs("premise: more warnings than the console prints")
                     .isGreaterThan(WARNINGS_SHOWN);
         }
-        assertThat(screen.errors())
-                .describedAs("the errors the screen counted and the ones report.json counted")
+        assertThat(console.errors())
+                .describedAs("the errors the console counted and the ones report.json counted")
                 .isEqualTo(number(totals, "errors"));
-        assertThat(screen.warnings())
-                .describedAs("the warnings the screen counted and the ones report.json counted")
+        assertThat(console.warnings())
+                .describedAs("the warnings the console counted and the ones report.json counted")
                 .isEqualTo(number(totals, "warnings"));
-        // The rule the exit code is worked out by, handed what the screen counted and the
+        // The rule the exit code is worked out by, handed what the console counted and the
         // requests the run sent and had answered. Nothing stopped these runs early.
-        assertThat(Verdict.of(Verdict.Stop.NONE, run.sent(), run.answered(), screen.errors(),
-                screen.warnings(), warningsFail).word())
-                .describedAs("the verdict from what the screen counted, and the one report.json "
+        // ExitCode takes the number of requests sent and answered from the run loop, not from the
+        // events. This test counts them from the events, as JsonReport does, and so covers only
+        // the part the two reports share: the errors, the warnings and the rule in Verdict.
+        assertThat(Verdict.of(Verdict.Stop.NONE, run.sent(), run.answered(), console.errors(),
+                console.warnings(), warningsFail).word())
+                .describedAs("the verdict from what the console counted, and the one report.json "
                         + "writes")
                 .isEqualTo(((JsonValue.JsonString) report.member("verdict").orElseThrow()).value());
     }

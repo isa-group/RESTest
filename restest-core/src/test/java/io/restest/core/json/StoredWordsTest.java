@@ -32,11 +32,11 @@ import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.DisplayName;
@@ -46,8 +46,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Checks that the words a stored run holds for the fixed choices an exchange records never change:
- * where a value went, which method a request used, which statement of the document a value was
- * read from, what a test case expected, and what was being waited for when time ran out.
+ * where a value went, which method a request used, where a value came from and which statement of
+ * the document it was read from, what a test case expected, how an attempt ended, and what was
+ * being waited for when time ran out.
  *
  * <p>A run kept on disk is read again later, by a later version of RESTest too. If the word written
  * for one of these choices changed, every run kept before would stop reading, or read back as
@@ -58,14 +59,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class StoredWordsTest {
 
-    private static final Pinned<ParameterLocation> LOCATIONS = pinned(ParameterLocation.class,
+    // Each line of a table: the name of a choice in the code, then the word stored runs hold.
+
+    private static final Pinned<ParameterLocation> LOCATIONS = constants(ParameterLocation.class,
             "PATH", "PATH",
             "QUERY", "QUERY",
             "HEADER", "HEADER",
             "COOKIE", "COOKIE",
             "BODY", "BODY");
 
-    private static final Pinned<HttpMethod> METHODS = pinned(HttpMethod.class,
+    private static final Pinned<HttpMethod> METHODS = constants(HttpMethod.class,
             "GET", "GET",
             "PUT", "PUT",
             "POST", "POST",
@@ -76,22 +79,50 @@ class StoredWordsTest {
             "TRACE", "TRACE",
             "QUERY", "QUERY");
 
-    private static final Pinned<ValueOrigin.Declared.Statement> STATEMENTS = pinned(
+    private static final Pinned<Class<?>> ORIGINS = kinds(ValueOrigin.class,
+            "Declared", "declared",
+            "Generated", "generated",
+            "Derived", "derived");
+
+    private static final Pinned<ValueOrigin.Declared.Statement> STATEMENTS = constants(
             ValueOrigin.Declared.Statement.class,
             "DEFAULT", "default",
             "ENUMERATION", "enumeration",
             "EXAMPLE", "example");
 
-    private static final Pinned<Intent> INTENTS = pinned(Intent.class,
+    private static final Pinned<Intent> INTENTS = constants(Intent.class,
             "ACCEPTABLE", "acceptable",
             "REFUSAL_EXPECTED", "refusalExpected",
             "UNKNOWN", "unknown",
             "PUSHING", "pushing");
 
-    private static final Pinned<InteractionOutcome.TransportFailure.Wait> WAITS = pinned(
+    private static final Pinned<Class<?>> OUTCOMES = kinds(InteractionOutcome.class,
+            "Answered", "answered",
+            "MalformedResponse", "malformed",
+            "TransportFailure", "failed");
+
+    private static final Pinned<InteractionOutcome.TransportFailure.Wait> WAITS = constants(
             InteractionOutcome.TransportFailure.Wait.class,
             "CONNECTION", "connection",
             "REPLY", "reply");
+
+    /** A value from a place of each kind, to write into a stored run. */
+    private static final Map<Class<?>, ValueOrigin> ORIGIN_OF_EACH_KIND = Map.of(
+            ValueOrigin.Declared.class, ValueOrigin.DECLARED,
+            ValueOrigin.Generated.class, new ValueOrigin.Generated("random"),
+            ValueOrigin.Derived.class, new ValueOrigin.Derived(InteractionId.of("earlier"),
+                    "the id of the pet just created"));
+
+    /** An attempt that ended in each way, to write into a stored run. */
+    private static final Map<Class<?>, InteractionOutcome> OUTCOME_OF_EACH_KIND = Map.of(
+            InteractionOutcome.Answered.class,
+            new InteractionOutcome.Answered(HttpResponseRecord.of(200)),
+            InteractionOutcome.MalformedResponse.class,
+            new InteractionOutcome.MalformedResponse("the reply stopped after 9 bytes",
+                    Optional.empty(), List.of(), Optional.empty()),
+            InteractionOutcome.TransportFailure.class,
+            new InteractionOutcome.TransportFailure("the connection was refused",
+                    Optional.empty()));
 
     private static final OperationId OPERATION = OperationId.of("GET /pets");
 
@@ -119,7 +150,7 @@ class StoredWordsTest {
     @MethodSource("locations")
     @DisplayName("where a value went is stored as its word, for a parameter and for a change")
     void a_location_is_stored_as_its_word(String name, String word) {
-        ParameterLocation location = LOCATIONS.constant(name);
+        ParameterLocation location = LOCATIONS.choice(name);
         // A parameter value never stands for the body, whose value is kept apart, and its
         // constructor refuses to: only a change made to the body writes that word.
         if (location != ParameterLocation.BODY) {
@@ -146,7 +177,7 @@ class StoredWordsTest {
     @MethodSource("methods")
     @DisplayName("the method a request used is stored as its word")
     void a_method_is_stored_as_its_word(String name, String word) {
-        HttpMethod method = METHODS.constant(name);
+        HttpMethod method = METHODS.choice(name);
         JsonValue document = InteractionDocument.of(Interaction.answered(TestCase.of(OPERATION,
                 List.of()), HttpRequestRecord.of(method, "https://api.example/pets"),
                 HttpResponseRecord.of(200), Instant.EPOCH, Duration.ofMillis(5)));
@@ -157,10 +188,25 @@ class StoredWordsTest {
     }
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
+    @MethodSource("origins")
+    @DisplayName("the kind of place a value came from is stored as its word")
+    void an_origin_is_stored_as_its_word(String name, String word) {
+        Class<?> kind = ORIGINS.choice(name);
+        JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
+                List.of(ParameterValue.of("petId", ParameterLocation.PATH, JsonValue.of(7),
+                        example(ORIGIN_OF_EACH_KIND, kind))))));
+
+        assertThat(at(document, "testCase", "parameters", 0, "origin", "kind"))
+                .isEqualTo(JsonValue.of(word));
+        assertThat(InteractionDocument.toInteraction(document).testCase().parameterValues()
+                .getFirst().origin()).isExactlyInstanceOf(kind);
+    }
+
+    @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("statements")
     @DisplayName("which statement of the document a value was read from is stored as its word")
     void a_statement_is_stored_as_its_word(String name, String word) {
-        ValueOrigin.Declared.Statement statement = STATEMENTS.constant(name);
+        ValueOrigin.Declared.Statement statement = STATEMENTS.choice(name);
         JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
                 List.of(ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
                         ValueOrigin.declared(statement))))));
@@ -175,7 +221,7 @@ class StoredWordsTest {
     @MethodSource("intents")
     @DisplayName("what a test case expected is stored as its word")
     void an_intent_is_stored_as_its_word(String name, String word) {
-        Intent intent = INTENTS.constant(name);
+        Intent intent = INTENTS.choice(name);
         // A test case that expects to be refused says what it broke to earn the refusal.
         TestCase testCase = intent == Intent.REFUSAL_EXPECTED
                 ? TestCase.changed(OPERATION, List.of(), Optional.empty(), intent,
@@ -190,10 +236,25 @@ class StoredWordsTest {
     }
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
+    @MethodSource("outcomes")
+    @DisplayName("how an attempt ended is stored as its word")
+    void an_outcome_is_stored_as_its_word(String name, String word) {
+        Class<?> kind = OUTCOMES.choice(name);
+        JsonValue document = InteractionDocument.of(new Interaction(InteractionId.generate(),
+                TestCase.of(OPERATION, List.of()),
+                HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets"),
+                example(OUTCOME_OF_EACH_KIND, kind), Instant.EPOCH, Duration.ofMillis(5)));
+
+        assertThat(at(document, "outcome", "kind")).isEqualTo(JsonValue.of(word));
+        assertThat(InteractionDocument.toInteraction(document).outcome())
+                .isExactlyInstanceOf(kind);
+    }
+
+    @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("waits")
     @DisplayName("what was being waited for when time ran out is stored as its word")
     void a_wait_is_stored_as_its_word(String name, String word) {
-        InteractionOutcome.TransportFailure.Wait wait = WAITS.constant(name);
+        InteractionOutcome.TransportFailure.Wait wait = WAITS.choice(name);
         JsonValue document = InteractionDocument.of(Interaction.transportFailure(
                 TestCase.of(OPERATION, List.of()),
                 HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets"),
@@ -206,7 +267,7 @@ class StoredWordsTest {
     }
 
     static Stream<Pinned<?>> tables() {
-        return Stream.of(LOCATIONS, METHODS, STATEMENTS, INTENTS, WAITS);
+        return Stream.of(LOCATIONS, METHODS, ORIGINS, STATEMENTS, INTENTS, OUTCOMES, WAITS);
     }
 
     static Stream<Arguments> locations() {
@@ -217,12 +278,20 @@ class StoredWordsTest {
         return METHODS.rows();
     }
 
+    static Stream<Arguments> origins() {
+        return ORIGINS.rows();
+    }
+
     static Stream<Arguments> statements() {
         return STATEMENTS.rows();
     }
 
     static Stream<Arguments> intents() {
         return INTENTS.rows();
+    }
+
+    static Stream<Arguments> outcomes() {
+        return OUTCOMES.rows();
     }
 
     static Stream<Arguments> waits() {
@@ -234,13 +303,19 @@ class StoredWordsTest {
      * for it. Keyed by the name rather than by the choice itself, so that a choice renamed in the
      * code fails here, saying which word it must still be written as, rather than being renamed in
      * this table along with everything else.
+     *
+     * @param type the kind of choice: an enum, or a sealed type whose variants are the choices
+     * @param choices every choice the code has today
+     * @param nameInTheCode the name a choice has in the code
+     * @param words the word stored runs hold, by the name of the choice
      */
-    record Pinned<E extends Enum<E>>(Class<E> type, Map<String, String> words) {
+    record Pinned<T>(Class<?> type, List<T> choices, Function<T, String> nameInTheCode,
+            Map<String, String> words) {
 
         /** The choice of this name, or a failure naming it and the word stored runs hold for it. */
-        E constant(String name) {
-            return Arrays.stream(type.getEnumConstants())
-                    .filter(constant -> constant.name().equals(name))
+        T choice(String name) {
+            return choices.stream()
+                    .filter(choice -> nameInTheCode.apply(choice).equals(name))
                     .findFirst()
                     .orElseThrow(() -> new AssertionError(kind() + "." + name + " is no longer a "
                             + "choice in the code, and stored runs hold it as '" + words.get(name)
@@ -250,8 +325,8 @@ class StoredWordsTest {
 
         /** The choices in the code with no word here. */
         List<String> withoutAWord() {
-            return Arrays.stream(type.getEnumConstants())
-                    .map(Enum::name)
+            return choices.stream()
+                    .map(nameInTheCode)
                     .filter(name -> !words.containsKey(name))
                     .map(name -> kind() + "." + name)
                     .toList();
@@ -259,8 +334,7 @@ class StoredWordsTest {
 
         /** The words here whose choice is no longer in the code, each with its choice. */
         List<String> gone() {
-            List<String> inTheCode = Arrays.stream(type.getEnumConstants()).map(Enum::name)
-                    .toList();
+            List<String> inTheCode = choices.stream().map(nameInTheCode).toList();
             return words.entrySet().stream()
                     .filter(row -> !inTheCode.contains(row.getKey()))
                     .map(row -> kind() + "." + row.getKey() + ", stored as '" + row.getValue()
@@ -273,9 +347,8 @@ class StoredWordsTest {
                     .map(row -> Arguments.of(row.getKey(), row.getValue()));
         }
 
-        /** The name of the kind as the code writes it, enclosing types included. */
         String kind() {
-            return type.getCanonicalName().substring(type.getPackageName().length() + 1);
+            return nameOf(type);
         }
 
         @Override
@@ -284,13 +357,50 @@ class StoredWordsTest {
         }
     }
 
-    /** A table from pairs: the name of a choice in the code, then the word stored for it. */
-    private static <E extends Enum<E>> Pinned<E> pinned(Class<E> type, String... pairs) {
-        Map<String, String> words = new LinkedHashMap<>();
-        for (int i = 0; i < pairs.length; i += 2) {
-            words.put(pairs[i], pairs[i + 1]);
+    /** A table of the constants of an enum, from pairs: a name in the code, then its word. */
+    private static <E extends Enum<E>> Pinned<E> constants(Class<E> type, String... nameThenWord) {
+        return new Pinned<>(type, List.of(type.getEnumConstants()), Enum::name,
+                words(type, nameThenWord));
+    }
+
+    /**
+     * A table of the variants of a sealed type, from pairs: the name of a variant in the code, then
+     * its word.
+     */
+    private static Pinned<Class<?>> kinds(Class<?> type, String... nameThenWord) {
+        return new Pinned<>(type, List.of(type.getPermittedSubclasses()), Class::getSimpleName,
+                words(type, nameThenWord));
+    }
+
+    /** The pairs as a table, refusing a name without a word, or a name given twice. */
+    private static Map<String, String> words(Class<?> type, String... nameThenWord) {
+        if (nameThenWord.length % 2 != 0) {
+            throw new IllegalArgumentException("the table of " + nameOf(type)
+                    + " ends with a name and no word");
         }
-        return new Pinned<>(type, words);
+        Map<String, String> words = new LinkedHashMap<>();
+        for (int i = 0; i < nameThenWord.length; i += 2) {
+            if (words.put(nameThenWord[i], nameThenWord[i + 1]) != null) {
+                throw new IllegalArgumentException("the table of " + nameOf(type) + " gives "
+                        + nameThenWord[i] + " twice");
+            }
+        }
+        return words;
+    }
+
+    /** The example of this kind, or a failure asking for one. */
+    private static <T> T example(Map<Class<?>, T> ofEachKind, Class<?> kind) {
+        T example = ofEachKind.get(kind);
+        if (example == null) {
+            throw new AssertionError("no example of " + nameOf(kind) + " here: add one, so that "
+                    + "the word it is stored as is checked");
+        }
+        return example;
+    }
+
+    /** The name of a type as the code writes it, enclosing types included. */
+    private static String nameOf(Class<?> type) {
+        return type.getCanonicalName().substring(type.getPackageName().length() + 1);
     }
 
     private static Interaction answered(TestCase testCase) {
