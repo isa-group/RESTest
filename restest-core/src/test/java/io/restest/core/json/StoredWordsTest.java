@@ -79,7 +79,7 @@ class StoredWordsTest {
             "TRACE", "TRACE",
             "QUERY", "QUERY");
 
-    private static final Pinned<Class<?>> ORIGINS = kinds(ValueOrigin.class,
+    private static final Pinned<Class<?>> ORIGINS = variants(ValueOrigin.class,
             "Declared", "declared",
             "Generated", "generated",
             "Derived", "derived");
@@ -96,7 +96,7 @@ class StoredWordsTest {
             "UNKNOWN", "unknown",
             "PUSHING", "pushing");
 
-    private static final Pinned<Class<?>> OUTCOMES = kinds(InteractionOutcome.class,
+    private static final Pinned<Class<?>> OUTCOMES = variants(InteractionOutcome.class,
             "Answered", "answered",
             "MalformedResponse", "malformed",
             "TransportFailure", "failed");
@@ -106,15 +106,15 @@ class StoredWordsTest {
             "CONNECTION", "connection",
             "REPLY", "reply");
 
-    /** A value from a place of each kind, to write into a stored run. */
-    private static final Map<Class<?>, ValueOrigin> ORIGIN_OF_EACH_KIND = Map.of(
+    /** A value of each variant of where a value came from, to write into a stored run. */
+    private static final Map<Class<?>, ValueOrigin> ORIGIN_OF_EACH_VARIANT = Map.of(
             ValueOrigin.Declared.class, ValueOrigin.DECLARED,
             ValueOrigin.Generated.class, new ValueOrigin.Generated("random"),
             ValueOrigin.Derived.class, new ValueOrigin.Derived(InteractionId.of("earlier"),
                     "the id of the pet just created"));
 
     /** An attempt that ended in each way, to write into a stored run. */
-    private static final Map<Class<?>, InteractionOutcome> OUTCOME_OF_EACH_KIND = Map.of(
+    private static final Map<Class<?>, InteractionOutcome> OUTCOME_OF_EACH_VARIANT = Map.of(
             InteractionOutcome.Answered.class,
             new InteractionOutcome.Answered(HttpResponseRecord.of(200)),
             InteractionOutcome.MalformedResponse.class,
@@ -128,7 +128,7 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("tables")
-    @DisplayName("every choice of each kind has the word stored runs hold for it, and no word is "
+    @DisplayName("every choice of each type has the word stored runs hold for it, and no word is "
             + "left over from a choice that is gone")
     void every_choice_has_its_word(Pinned<?> table) {
         // Both said at once: a rename is one choice gone and another without a word.
@@ -191,15 +191,15 @@ class StoredWordsTest {
     @MethodSource("origins")
     @DisplayName("the kind of place a value came from is stored as its word")
     void an_origin_is_stored_as_its_word(String name, String word) {
-        Class<?> kind = ORIGINS.choice(name);
+        Class<?> variant = ORIGINS.choice(name);
         JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
                 List.of(ParameterValue.of("petId", ParameterLocation.PATH, JsonValue.of(7),
-                        example(ORIGIN_OF_EACH_KIND, kind))))));
+                        example(ORIGIN_OF_EACH_VARIANT, variant))))));
 
         assertThat(at(document, "testCase", "parameters", 0, "origin", "kind"))
                 .isEqualTo(JsonValue.of(word));
         assertThat(InteractionDocument.toInteraction(document).testCase().parameterValues()
-                .getFirst().origin()).isExactlyInstanceOf(kind);
+                .getFirst().origin()).isExactlyInstanceOf(variant);
     }
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
@@ -239,15 +239,15 @@ class StoredWordsTest {
     @MethodSource("outcomes")
     @DisplayName("how an attempt ended is stored as its word")
     void an_outcome_is_stored_as_its_word(String name, String word) {
-        Class<?> kind = OUTCOMES.choice(name);
+        Class<?> variant = OUTCOMES.choice(name);
         JsonValue document = InteractionDocument.of(new Interaction(InteractionId.generate(),
                 TestCase.of(OPERATION, List.of()),
                 HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets"),
-                example(OUTCOME_OF_EACH_KIND, kind), Instant.EPOCH, Duration.ofMillis(5)));
+                example(OUTCOME_OF_EACH_VARIANT, variant), Instant.EPOCH, Duration.ofMillis(5)));
 
         assertThat(at(document, "outcome", "kind")).isEqualTo(JsonValue.of(word));
         assertThat(InteractionDocument.toInteraction(document).outcome())
-                .isExactlyInstanceOf(kind);
+                .isExactlyInstanceOf(variant);
     }
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
@@ -299,12 +299,13 @@ class StoredWordsTest {
     }
 
     /**
-     * Every choice of one kind, by the name it has in the code, with the word a stored run holds
+     * Every choice of one type, by the name it has in the code, with the word a stored run holds
      * for it. Keyed by the name rather than by the choice itself, so that a choice renamed in the
      * code fails here, saying which word it must still be written as, rather than being renamed in
      * this table along with everything else.
      *
-     * @param type the kind of choice: an enum, or a sealed type whose variants are the choices
+     * @param type the type the choices belong to: an enum, or a sealed type whose variants are
+     *     the choices
      * @param choices every choice the code has today
      * @param nameInTheCode the name a choice has in the code
      * @param words the word stored runs hold, by the name of the choice
@@ -317,8 +318,9 @@ class StoredWordsTest {
             return choices.stream()
                     .filter(choice -> nameInTheCode.apply(choice).equals(name))
                     .findFirst()
-                    .orElseThrow(() -> new AssertionError(kind() + "." + name + " is no longer a "
-                            + "choice in the code, and stored runs hold it as '" + words.get(name)
+                    .orElseThrow(() -> new AssertionError(typeName() + "." + name + " is no "
+                            + "longer a choice in the code, and stored runs hold it as '"
+                            + words.get(name)
                             + "': whatever stands for it now must still be written and read as '"
                             + words.get(name) + "'"));
         }
@@ -328,7 +330,7 @@ class StoredWordsTest {
             return choices.stream()
                     .map(nameInTheCode)
                     .filter(name -> !words.containsKey(name))
-                    .map(name -> kind() + "." + name)
+                    .map(name -> typeName() + "." + name)
                     .toList();
         }
 
@@ -337,7 +339,7 @@ class StoredWordsTest {
             List<String> inTheCode = choices.stream().map(nameInTheCode).toList();
             return words.entrySet().stream()
                     .filter(row -> !inTheCode.contains(row.getKey()))
-                    .map(row -> kind() + "." + row.getKey() + ", stored as '" + row.getValue()
+                    .map(row -> typeName() + "." + row.getKey() + ", stored as '" + row.getValue()
                             + "'")
                     .toList();
         }
@@ -347,13 +349,13 @@ class StoredWordsTest {
                     .map(row -> Arguments.of(row.getKey(), row.getValue()));
         }
 
-        String kind() {
+        String typeName() {
             return nameOf(type);
         }
 
         @Override
         public String toString() {
-            return kind();
+            return typeName();
         }
     }
 
@@ -367,7 +369,7 @@ class StoredWordsTest {
      * A table of the variants of a sealed type, from pairs: the name of a variant in the code, then
      * its word.
      */
-    private static Pinned<Class<?>> kinds(Class<?> type, String... nameThenWord) {
+    private static Pinned<Class<?>> variants(Class<?> type, String... nameThenWord) {
         return new Pinned<>(type, List.of(type.getPermittedSubclasses()), Class::getSimpleName,
                 words(type, nameThenWord));
     }
@@ -388,11 +390,11 @@ class StoredWordsTest {
         return words;
     }
 
-    /** The example of this kind, or a failure asking for one. */
-    private static <T> T example(Map<Class<?>, T> ofEachKind, Class<?> kind) {
-        T example = ofEachKind.get(kind);
+    /** The example of this variant, or a failure asking for one. */
+    private static <T> T example(Map<Class<?>, T> ofEachVariant, Class<?> variant) {
+        T example = ofEachVariant.get(variant);
         if (example == null) {
-            throw new AssertionError("no example of " + nameOf(kind) + " here: add one, so that "
+            throw new AssertionError("no example of " + nameOf(variant) + " here: add one, so that "
                     + "the word it is stored as is checked");
         }
         return example;

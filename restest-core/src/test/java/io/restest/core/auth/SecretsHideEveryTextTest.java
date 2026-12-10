@@ -91,7 +91,11 @@ class SecretsHideEveryTextTest {
             Byte.class, Short.class, Integer.class, Long.class, Float.class, Double.class,
             Instant.class, Duration.class);
 
-    /** Where the names of the members of a JSON object are kept. */
+    /**
+     * The names of the members of a JSON object. Not a field the walk reaches: the walk treats a
+     * JSON value as a whole, and this stands for the names only, under the name of the field that
+     * holds them with their values.
+     */
     private static final RecordField MEMBER_NAMES =
             new RecordField(JsonValue.JsonObject.class, "members");
 
@@ -99,10 +103,11 @@ class SecretsHideEveryTextTest {
      * The texts this test does not require {@link Secrets} to hide, each with the reason a key
      * handed to a run cannot be in it. Every other text of an exchange must be hidden.
      *
-     * <p>Each entry is a field of a record, and is left alone wherever an exchange holds that
-     * record: on every way to it the walk finds today, and on any way a later change adds. So a
-     * new field of one of these types is left alone without anyone deciding, and whoever adds one
-     * checks that the reason still holds there.
+     * <p>Each entry is a field of a record, or the names of the members of JSON objects, and is
+     * left alone wherever an exchange holds it: on every way to it the walk finds today, and on
+     * any way a later change adds. So a new field of one of these types, or a new JSON value, is
+     * left alone without anyone deciding, and whoever adds one checks that the reason still holds
+     * there.
      */
     private static final List<LeftAlone> LEFT_ALONE = List.of(
             new LeftAlone(InteractionId.class, "value",
@@ -123,9 +128,9 @@ class SecretsHideEveryTextTest {
             new LeftAlone(StatusLine.class, "protocolVersion",
                     "the protocol a reply came over, named by OkHttp from a fixed list"),
             new LeftAlone(MEMBER_NAMES.owner(), MEMBER_NAMES.name(),
-                    "the names of the members of a JSON object: written by the document or by "
-                            + "RESTest, or taken from an earlier reply, which Secrets hid as bytes "
-                            + "before it was read"));
+                    "the names of the members of a JSON object: written by the document, by a "
+                            + "dictionary or by RESTest, or taken from an earlier reply, which "
+                            + "Secrets hid as bytes before it was read"));
 
     /**
      * The exchanges keys are planted in. Between them they hold every kind of outcome and of
@@ -191,19 +196,24 @@ class SecretsHideEveryTextTest {
     }
 
     @Test
-    @DisplayName("every text left alone is still a text an exchange holds")
+    @DisplayName("every text left alone is still a field of its record, and a text an exchange "
+            + "holds")
     void every_text_left_alone_is_still_one() {
         Set<RecordField> held = textsOf(Interaction.class).stream()
                 .map(Place::field)
                 .collect(Collectors.toSet());
 
+        // Asked of the record too, since the walk never reaches the field the names of JSON
+        // members are left alone under, and would find them under any name.
         assertThat(LEFT_ALONE.stream()
-                .filter(leftAlone -> !held.contains(leftAlone.field()))
+                .filter(leftAlone -> !leftAlone.field().exists()
+                        || !held.contains(leftAlone.field()))
                 .map(leftAlone -> leftAlone.field() + ", left alone as " + leftAlone.why())
                 .toList())
-                .describedAs("texts in LEFT_ALONE that no exchange holds any more: take them off "
-                        + "the list, so that nothing is left alone under a name that may come to "
-                        + "mean something else")
+                .describedAs("texts in LEFT_ALONE that are no longer a field of their record, or "
+                        + "that no exchange holds any more: take them off the list, or name them "
+                        + "again, so that nothing is left alone under a name that may come to mean "
+                        + "something else")
                 .isEmpty();
     }
 
@@ -322,6 +332,12 @@ class SecretsHideEveryTextTest {
     /** One field of one record type: where a text sits, however many ways lead to it. */
     private record RecordField(Class<?> owner, String name) {
 
+        /** Whether the record still has a field of this name. */
+        boolean exists() {
+            return owner.isRecord() && Arrays.stream(owner.getRecordComponents())
+                    .anyMatch(field -> field.getName().equals(name));
+        }
+
         @Override
         public String toString() {
             return nameOf(owner) + "." + name;
@@ -337,8 +353,9 @@ class SecretsHideEveryTextTest {
     }
 
     /**
-     * One way from a value of the root type down to one text, and the type the text has, written
-     * the way the code reads: {@code Interaction.outcome(MalformedResponse).headers[].value}.
+     * One way from a value of the root type down to one text, and the type that holds the text,
+     * written the way the code reads, such as
+     * {@code Interaction.outcome(MalformedResponse).headers[].value}.
      */
     private record Place(Class<?> root, List<Step> steps, Class<?> textType) {
 
