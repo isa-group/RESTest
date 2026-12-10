@@ -151,6 +151,9 @@ class RunOrderTest {
      * The same, with where each value came from written by {@code origins}: a value taken from an
      * earlier exchange names it by an identifier drawn afresh every run, which a pinned line must
      * not carry.
+     *
+     * <p>The first part of every line of {@link SeededRunsTest} is this text; changing it rewrites
+     * those files too.
      */
     static String written(Optional<TestCase> generated, Function<ValueOrigin, String> origins) {
         if (generated.isEmpty()) {

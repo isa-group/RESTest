@@ -69,8 +69,11 @@ import java.util.regex.Pattern;
  *   <li>Any other request gets the success status the description declares, with no body.</li>
  * </ul>
  *
- * <p>A thing is found only at the address it was created under. A pet created under an owner, at
- * {@code /owners/1/pets}, is not stored in {@code /pets}, so asking for {@code /pets/1} gets 404.
+ * <p>A list at the top of an address, such as {@code /pets}, also holds the things of its kind
+ * created in a list nested deeper, such as {@code /owners/1/pets}. The kind of a thing is the last
+ * segment of the address of its list. So a read, a replacement or a deletion of {@code /pets/3},
+ * and a read of {@code /pets}, find a pet created under an owner. A list nested deeper holds only
+ * the things created in it: {@code /owners/2/pets/3} gets 404 for a pet of owner 1.
  *
  * <p>Every success uses the status the description declares for the operation, except a read,
  * which answers 200. Nothing is drawn by chance and nothing depends on the clock, so a run that
@@ -92,14 +95,15 @@ final class SimulatedApi {
     private final ApiModel model;
 
     /**
-     * The things stored, by the address of the list they are in, such as {@code /owners/2/pets},
-     * each list in the order its things were created.
+     * The things stored, by their kind and then by their identifier, oldest first. The kind is the
+     * last segment of the address of the list a thing was created in: {@code pets} for a pet
+     * created at {@code /owners/2/pets}.
      */
-    private final Map<String, Map<Long, JsonValue.JsonObject>> stored = new HashMap<>();
+    private final Map<String, Map<Long, Stored>> stored = new HashMap<>();
 
     /**
-     * The last identifier given, by the address the operation declares, so that the pets of every
-     * owner share one count, as rows of one table do.
+     * The last identifier given to a thing of each kind, so that the pets of every owner share one
+     * count, as rows of one table do, and two things of one kind never share a number.
      */
     private final Map<String, Long> lastIdentifier = new HashMap<>();
 
@@ -113,7 +117,9 @@ final class SimulatedApi {
     }
 
     /**
-     * What this API answers to a request, as the exchange a run would have recorded.
+     * What this API answers to a request, as an exchange. Only the test case and the answer are
+     * real: the request record holds the path template, not the address sent, and the times are
+     * placeholders, because generation reads neither.
      *
      * @param request the request
      * @return the request and its answer
@@ -129,6 +135,8 @@ final class SimulatedApi {
     }
 
     private HttpResponseRecord response(Operation operation, TestCase request) {
+        // A request that is badly formed is refused with 400 before anything is looked up; 404
+        // only follows. A pinned status depends on this order.
         String[] segments = operation.path().substring(1).split("/", -1);
         StringBuilder address = new StringBuilder();
         List<Thing> named = new ArrayList<>();
@@ -145,6 +153,8 @@ final class SimulatedApi {
                 address.append('/').append(segment);
             }
         }
+        // When the address ends with an identifier, the request is about that thing, and the
+        // things named before it must be stored. Otherwise it is about the list at the address.
         boolean oneThing = GAP.matcher(segments[segments.length - 1]).matches();
         Thing thing = oneThing ? named.removeLast() : null;
         HttpMethod method = operation.method();
@@ -161,7 +171,7 @@ final class SimulatedApi {
             return create(operation, address.toString(), body.get());
         }
         if (method == HttpMethod.GET) {
-            return oneThing ? read(thing) : list(address.toString());
+            return oneThing ? read(thing) : listOf(address.toString());
         }
         if (method == HttpMethod.PUT && oneThing) {
             return replace(operation, thing, body.get());
@@ -172,30 +182,38 @@ final class SimulatedApi {
         return status(success(operation));
     }
 
-    private HttpResponseRecord create(Operation operation, String list,
+    private HttpResponseRecord create(Operation operation, String listAddress,
             JsonValue.JsonObject sent) {
-        long identifier = lastIdentifier.merge(operation.path(), 1L, Long::sum);
+        String kind = kindIn(listAddress);
+        long identifier = lastIdentifier.merge(kind, 1L, Long::sum);
         JsonValue.JsonObject created = withIdentifier(sent, identifier);
-        stored.computeIfAbsent(list, empty -> new LinkedHashMap<>()).put(identifier, created);
+        stored.computeIfAbsent(kind, none -> new LinkedHashMap<>())
+                .put(identifier, new Stored(listAddress, created));
         return json(success(operation), created);
     }
 
     private HttpResponseRecord read(Thing thing) {
-        JsonValue.JsonObject found = stored.getOrDefault(thing.list(), Map.of()).get(thing.id());
-        return found == null ? status(404) : json(200, found);
+        return find(thing).map(found -> json(200, found.value())).orElseGet(() -> status(404));
     }
 
-    private HttpResponseRecord list(String list) {
-        return json(200, new JsonValue.JsonArray(
-                List.copyOf(stored.getOrDefault(list, Map.of()).values())));
+    private HttpResponseRecord listOf(String listAddress) {
+        List<JsonValue> things = new ArrayList<>();
+        for (Stored found : stored.getOrDefault(kindIn(listAddress), Map.of()).values()) {
+            if (holds(listAddress, found)) {
+                things.add(found.value());
+            }
+        }
+        return json(200, new JsonValue.JsonArray(things));
     }
 
     private HttpResponseRecord replace(Operation operation, Thing thing,
             JsonValue.JsonObject sent) {
-        if (!isStored(thing)) {
+        Optional<Stored> found = find(thing);
+        if (found.isEmpty()) {
             return status(404);
         }
-        stored.get(thing.list()).put(thing.id(), withIdentifier(sent, thing.id()));
+        stored.get(kindIn(thing.listAddress())).put(thing.id(),
+                new Stored(found.get().listAddress(), withIdentifier(sent, thing.id())));
         return status(success(operation));
     }
 
@@ -203,12 +221,34 @@ final class SimulatedApi {
         if (!isStored(thing)) {
             return status(404);
         }
-        stored.get(thing.list()).remove(thing.id());
+        stored.get(kindIn(thing.listAddress())).remove(thing.id());
         return status(success(operation));
     }
 
     private boolean isStored(Thing thing) {
-        return stored.getOrDefault(thing.list(), Map.of()).containsKey(thing.id());
+        return find(thing).isPresent();
+    }
+
+    /** The thing an address names, when the list at its address holds it. */
+    private Optional<Stored> find(Thing thing) {
+        Stored found = stored.getOrDefault(kindIn(thing.listAddress()), Map.of()).get(thing.id());
+        return found != null && holds(thing.listAddress(), found)
+                ? Optional.of(found)
+                : Optional.empty();
+    }
+
+    /**
+     * Whether the list at this address holds a stored thing of its kind: one created in it, or,
+     * for a list at the top of an address such as {@code /pets}, one created in any list of that
+     * kind.
+     */
+    private static boolean holds(String listAddress, Stored found) {
+        return found.listAddress().equals(listAddress) || listAddress.lastIndexOf('/') == 0;
+    }
+
+    /** The kind of the things in a list: the last segment of its address, such as {@code pets}. */
+    private static String kindIn(String listAddress) {
+        return listAddress.substring(listAddress.lastIndexOf('/') + 1);
     }
 
     /**
@@ -272,7 +312,11 @@ final class SimulatedApi {
                 JSON)), Optional.of(Payload.of(content, JSON)));
     }
 
-    /** One thing an address names: the list it is in, and its number there. */
-    private record Thing(String list, long id) {
+    /** One thing an address names: the address of the list it is in, and its number there. */
+    private record Thing(String listAddress, long id) {
+    }
+
+    /** A thing stored, and the address of the list it was created in. */
+    private record Stored(String listAddress, JsonValue.JsonObject value) {
     }
 }

@@ -32,6 +32,10 @@ import java.util.List;
  * the other output of the build. A change made on purpose is then accepted by copying that file
  * over the kept one, and the difference is reviewed with it. {@link RunOrderTest} and
  * {@link SeededRunsTest} pin runs this way.
+ *
+ * <p>There are two ways to compare. A new test uses {@link #assertSameAsKept}, which names the
+ * first line that differs. {@link #expected} stays for {@link RunOrderTest}, which compares the
+ * whole text and keeps the failure message it always had.
  */
 final class PinnedRuns {
 
@@ -47,8 +51,8 @@ final class PinnedRuns {
      *
      * @param file the name of the kept file, beside the tests of this package
      * @param produced what the run produced, one line per request
-     * @return the text of the kept file, or a sentence saying there is none and where this run's
-     *     requests are
+     * @return the text of the kept file, or a sentence saying there is none and where the
+     *     requests of this run are
      */
     static String expected(String file, List<String> produced) throws IOException {
         String text = String.join("\n", produced) + "\n";
@@ -85,16 +89,28 @@ final class PinnedRuns {
                 && lines.get(line).equals(produced.get(line))) {
             line++;
         }
+        if (blankFrom(lines, line) && blankFrom(produced, line)) {
+            throw new AssertionError(String.join(System.lineSeparator(),
+                    file + " holds every line the run sent, and differs only at its end: a final "
+                            + "newline or blank lines.",
+                    "The whole run is in " + written + ". Copy it to " + KEPT_IN + "."));
+        }
         throw new AssertionError(String.join(System.lineSeparator(),
                 "Line " + (line + 1) + " of " + file + " differs from what the run sent.",
-                "  pinned: " + lineOrEnd(lines, line),
-                "  sent:   " + lineOrEnd(produced, line),
+                "  pinned: " + lineOrEnd(lines, line, "the file ends before this line"),
+                "  sent:   " + lineOrEnd(produced, line, "the run ended before this line"),
                 "The whole run is in " + written + ". If the change is meant, copy it to "
                         + KEPT_IN + " and review the difference."));
     }
 
-    private static String lineOrEnd(List<String> lines, int at) {
-        return at < lines.size() ? lines.get(at) : "(nothing: the run ended before this line)";
+    /** Whether every line from this one on is blank, or there is none. */
+    private static boolean blankFrom(List<String> lines, int from) {
+        return lines.subList(Math.min(from, lines.size()), lines.size()).stream()
+                .allMatch(String::isBlank);
+    }
+
+    private static String lineOrEnd(List<String> lines, int at, String nothing) {
+        return at < lines.size() ? lines.get(at) : "(nothing: " + nothing + ")";
     }
 
     /** The text of the kept file, or {@code null} when there is none. */

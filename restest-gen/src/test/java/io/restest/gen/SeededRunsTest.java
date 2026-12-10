@@ -25,6 +25,8 @@ import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.ValueOrigin;
+import io.restest.core.json.JsonText;
+import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
 import io.restest.core.settings.Settings;
 import java.io.IOException;
@@ -67,11 +69,11 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>Each plan is the {@code .yaml} file of that name, and each pinned run the {@code .txt} file.
- * A line of a pinned run is one request, as {@link RunOrderTest} writes one, followed by the
- * change made to it, the step of a series it is, and the status of its answer. An earlier request
- * is named by its line, such as {@code #12}, never by an identifier drawn afresh every run. The
- * first 35 lines are the first round of a run, which sends every operation once; the full rounds
- * follow.
+ * A line of a pinned run is one request, as {@link RunOrderTest} writes one. Then come the text
+ * its body was sent as, when a change made it something its value does not show, the change
+ * itself, the step of a series it is, and the status of its answer. An earlier request is named
+ * by its line, such as {@code #12}, never by an identifier drawn afresh every run. The first 35
+ * lines are the first round of a run, which sends every operation once; the full rounds follow.
  *
  * <p>A run that differs from its file fails on the first line that differs, and what it sent is
  * written beside the other output of the build. If the change is meant, that file is copied over
@@ -159,10 +161,10 @@ class SeededRunsTest {
          * scheduler. A wait for answers asks nothing here, since every answer is in before the
          * next request is built. The end of a round is only counted.
          */
-        static Run following(String plan) throws IOException {
+        static Run following(String planFile) throws IOException {
             ApiModel petClinic = TheCorpus.priority("pet-clinic");
             RandomTestCaseGenerator generator = new RandomTestCaseGenerator(petClinic, SEED,
-                    Dictionaries.fuzzing().map(List::of).orElse(List.of()), planIn(plan),
+                    Dictionaries.fuzzing().map(List::of).orElse(List.of()), planIn(planFile),
                     Settings.defaults());
             Scheduler scheduler = new Scheduler(generator, Settings.defaults().schedule(),
                     NOW.plusSeconds(60), InstantSource.fixed(NOW), announced -> { });
@@ -199,13 +201,17 @@ class SeededRunsTest {
         }
 
         /**
-         * One request and its answer, as one line: the request, the change made to it, the step
-         * of a series it is, and the status it got.
+         * One request and its answer, as one line: the request, the text its body was sent as
+         * when that is not its value written out, the change made to it, the step of a series it
+         * is, and the status it got.
          */
         private void add(Interaction answered) {
             TestCase request = answered.testCase();
             StringBuilder line = new StringBuilder(
                     RunOrderTest.written(Optional.of(request), this::written));
+            // A body broken on purpose travels as text of its own, which its value does not show.
+            request.body().flatMap(BodyValue::sentAs).ifPresent(text -> line.append(" | sent as ")
+                    .append(JsonText.write(JsonValue.of(text))));
             request.mutation().ifPresent(change -> line.append(" | mutation ")
                     .append(change.operator()).append(' ').append(change.location()).append(' ')
                     .append(change.path()).append(" of ").append(numbered(change.of())));
@@ -238,13 +244,13 @@ class SeededRunsTest {
             return "#" + line;
         }
 
-        private static Campaign planIn(String file) throws IOException {
-            try (InputStream in = SeededRunsTest.class.getResourceAsStream(file)) {
+        private static Campaign planIn(String planFile) throws IOException {
+            try (InputStream in = SeededRunsTest.class.getResourceAsStream(planFile)) {
                 if (in == null) {
-                    throw new IOException("no plan " + file + " beside the tests");
+                    throw new IOException("no plan " + planFile + " beside the tests");
                 }
                 return CampaignDocument.read(new String(in.readAllBytes(),
-                        StandardCharsets.UTF_8), file);
+                        StandardCharsets.UTF_8), planFile);
             }
         }
     }

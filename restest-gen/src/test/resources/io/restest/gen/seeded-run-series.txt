@@ -16,20 +16,20 @@ addUser | body application/json={"username":"john.doe","password":"1234abc","ena
 getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 getPetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
-getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 getSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 getVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 200
 updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 204
 updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 200
-updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 200
 updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 200
 updateSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"radiology"} from Generated[source=random] | status 200
 updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | status 200
 deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
-deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
 deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
