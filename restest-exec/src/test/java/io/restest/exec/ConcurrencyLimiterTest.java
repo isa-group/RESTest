@@ -16,6 +16,7 @@
 package io.restest.exec;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.restest.core.exec.EngineSettings;
@@ -458,10 +459,21 @@ class ConcurrencyLimiterTest {
             return took.get();
         }
 
-        /** Returns once the thread is waiting, with a time limit, as it does out a hold. */
+        /**
+         * Returns once the thread is waiting, with a time limit, as it does out a hold. Fails the
+         * test if that has not happened within ten seconds, naming what the thread is doing instead,
+         * rather than waiting for ever for a wait that never comes.
+         */
         void waitingOutTheHold() {
-            while (thread.getState() != Thread.State.TIMED_WAITING) {
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            Thread.State state = thread.getState();
+            while (state != Thread.State.TIMED_WAITING) {
+                if (System.nanoTime() - deadline > 0) {
+                    fail("the thread was not waiting out the hold after ten seconds: it is "
+                            + state);
+                }
                 Thread.onSpinWait();
+                state = thread.getState();
             }
         }
     }
