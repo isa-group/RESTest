@@ -138,7 +138,8 @@ that sees every module at once. See `docs/ci.md`.
 
 ```bash
 ./mvnw verify                      # build and test everything
-./mvnw -q verify -pl restest-core  # one module
+./mvnw -q verify -pl restest-core -am   # one module, built with the modules it needs
+                                   # without -am, Maven tests it against old snapshots in ~/.m2
 ./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false
                                    # the architecture and documentation rules alone
 ./mvnw verify -Pit                 # everything, container tests included (needs Docker)
