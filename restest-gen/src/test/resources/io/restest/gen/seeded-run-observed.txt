@@ -1,0 +1,140 @@
+failingRequest | status 200
+listOwners | status 200
+listPetTypes | status 200
+listPets | status 200
+listVisits | status 200
+listSpecialties | status 200
+listVets | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+addPetToOwner | PATH ownerId=1 from Derived[from=#8, description=the 'id' of one of the owners an earlier reply returned] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 201
+addVisitToOwner | PATH ownerId=1 from Derived[from=#8, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Derived[from=#9, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 201
+addPetType | body application/json={"name":"Leo"} from Generated[source=random] | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+addSpecialty | body application/json={"name":"cat"} from Generated[source=random] | status 200
+addVet | body application/json={"firstName":"George","lastName":"Franklin","specialties":[{"name":"cat"}]} from Generated[source=random] | status 200
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true} from Generated[source=random] | status 200
+getOwner | PATH ownerId=1 from Derived[from=#8, description=the 'id' of one of the owners an earlier reply returned] | status 200
+getOwnersPet | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Derived[from=#9, description=the 'id' of one of the pets an earlier reply returned] | status 200
+getPetType | PATH petTypeId=1 from Derived[from=#11, description=the 'id' of one of the pettypes an earlier reply returned] | status 200
+getPet | PATH petId=1 from Derived[from=#17, description=the 'id' of one of the pets an earlier reply returned] | status 200
+getVisit | PATH visitId=2 from Derived[from=#12, description=the 'id' of one of the visits an earlier reply returned] | status 200
+getSpecialty | PATH specialtyId=1 from Derived[from=#13, description=the 'id' of one of the specialties an earlier reply returned] | status 200
+getVet | PATH vetId=1 from Derived[from=#14, description=the 'id' of one of the vets an earlier reply returned] | status 200
+updateOwner | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 200
+updateOwnersPet | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 204
+updatePetType | PATH petTypeId=1 from Derived[from=#18, description=the 'id' of one of the pettypes an earlier reply returned] | body application/json={"id":2,"name":"Leo"} from Derived[from=#18, description=a PetType the API returned, with 'body.id' changed] | status 200
+updatePet | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"name":"cat","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Derived[from=#19, description=a Pet the API returned, with 'body.name' changed] | status 200
+updateVisit | PATH visitId=1 from Derived[from=#10, description=the 'id' of one of the visits an earlier reply returned] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 200
+updateSpecialty | PATH specialtyId=1 from Derived[from=#21, description=the 'id' of one of the specialties an earlier reply returned] | body application/json={"name":"Leo"} from Derived[from=#21, description=a Specialty the API returned, with 'body.name' changed] | status 200
+updateVet | PATH vetId=1 from Derived[from=#22, description=the 'id' of one of the vets an earlier reply returned] | body application/json={"firstName":"George","lastName":"Franklin","specialties":[{"name":"cat"}]} from Derived[from=#22, description=a Vet the API returned, unchanged] | status 200
+deleteOwner | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | status 200
+deletePetType | PATH petTypeId=1 from Derived[from=#18, description=the 'id' of one of the pettypes an earlier reply returned] | status 200
+deletePet | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | status 200
+deleteVisit | PATH visitId=2 from Derived[from=#20, description=the 'id' of one of the visits an earlier reply returned] | status 200
+deleteSpecialty | PATH specialtyId=1 from Derived[from=#21, description=the 'id' of one of the specialties an earlier reply returned] | status 200
+deleteVet | PATH vetId=1 from Derived[from=#22, description=the 'id' of one of the vets an earlier reply returned] | status 200
+failingRequest | status 200
+listOwners | QUERY lastName="tXzaDvVyWRgXfWpQJaJZZtayoRSSuAXO8JZvTVbYYhzS0ghQuu4fI1X" from Generated[source=random] | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=315 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addPetToOwner | PATH ownerId=542 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | status 404
+updateOwnersPet | PATH ownerId=2 from Derived[from=#38, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=452 from Generated[source=random] | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=998 from Generated[source=random] | status 404
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"id":1,"name":"cat"} from Derived[from=#47, description=a PetType the API returned, with 'body.id' changed] | status 404
+deletePetType | PATH petTypeId=1 from Derived[from=#18, description=the 'id' of one of the pettypes an earlier reply returned] | status 404
+listPets | status 200
+getPet | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | status 404
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Derived[from=#19, description=a Pet the API returned, with 'body.name' changed] | status 404
+deletePet | PATH petId=286 from Generated[source=random] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Derived[from=#20, description=a Visit the API returned, unchanged] | status 200
+getVisit | PATH visitId=792 from Generated[source=random] | status 404
+updateVisit | PATH visitId=923 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"Leo"} from Derived[from=#21, description=a Specialty the API returned, with 'body.name' changed] | status 200
+getSpecialty | PATH specialtyId=572 from Generated[source=random] | status 404
+updateSpecialty | PATH specialtyId=1 from Derived[from=#21, description=the 'id' of one of the specialties an earlier reply returned] | body application/json={"name":"Leo"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=2 from Derived[from=#61, description=the 'id' of one of the specialties an earlier reply returned] | status 200
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Franklin","specialties":[{"name":"cat"}]} from Derived[from=#22, description=a Vet the API returned, with 'body.firstName' changed] | status 200
+getVet | PATH vetId=665 from Generated[source=random] | status 404
+updateVet | PATH vetId=48 from Generated[source=random] | body application/json={"firstName":"James","lastName":"Franklin","specialties":[{"name":"cat"}]} from Derived[from=#22, description=a Vet the API returned, with 'body.firstName' changed] | status 404
+deleteVet | PATH vetId=467 from Generated[source=random] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","roles":[{"name":"cat"},{"name":"admin"},{"name":"Leo"}]} from Generated[source=random] | status 200
+failingRequest | status 200
+listOwners | QUERY lastName="TojRUcImKbVb8D3bDm1FvyX40jec8M" from Generated[source=random] | status 200
+addOwner | body application/json={"firstName":"箹ឫ䑣辋ᖶ","lastName":"㔝爻빌啊ࡐ씑莌ꑀ 듳䀹鑥끷䤘.","address":"110 W. Liberty St.","city":"Madison","telephone":"775005"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=126 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addPetToOwner | PATH ownerId=3 from Derived[from=#73, description=the 'id' of one of the owners an earlier reply returned] | body application/json={"name":"admin","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 201
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=2 from Derived[from=#77, description=the 'id' of one of the pets an earlier reply returned] | status 404
+updateOwnersPet | PATH ownerId=2 from Derived[from=#72, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","birthDate":"2010-09-07","type":{"id":2,"name":"cat"}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=570 from Generated[source=random] | PATH petId=11 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"Leo"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=2 from Derived[from=#81, description=the 'id' of one of the pettypes an earlier reply returned] | status 200
+updatePetType | PATH petTypeId=913 from Generated[source=random] | body application/json={"id":3,"name":"admin"} from Derived[from=#82, description=a PetType the API returned, with 'body.name' changed] | status 404
+deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listPets | status 200
+getPet | PATH petId=2 from Derived[from=#86, description=the 'id' of one of the pets an earlier reply returned] | status 200
+updatePet | PATH petId=180 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 404
+deletePet | PATH petId=1 from Derived[from=#19, description=the 'id' of one of the pets an earlier reply returned] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Derived[from=#20, description=a Visit the API returned, unchanged] | status 200
+getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=961 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Derived[from=#61, description=a Specialty the API returned, with 'body.name' changed] | status 200
+getSpecialty | PATH specialtyId=392 from Generated[source=random] | status 404
+updateSpecialty | PATH specialtyId=2 from Derived[from=#61, description=the 'id' of one of the specialties an earlier reply returned] | body application/json={"name":"cat"} from Derived[from=#61, description=a Specialty the API returned, with 'body.name' changed] | status 404
+deleteSpecialty | PATH specialtyId=3 from Derived[from=#96, description=the 'id' of one of the specialties an earlier reply returned] | status 200
+listVets | status 200
+addVet | body application/json={"firstName":"George","lastName":"Carter","specialties":[{"name":"cat"}]} from Derived[from=#22, description=a Vet the API returned, with 'body.lastName' changed] | status 200
+getVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateVet | PATH vetId=622 from Generated[source=random] | body application/json={"firstName":"George","lastName":"Franklin","specialties":[{"name":"cat"}]} from Derived[from=#101, description=a Vet the API returned, with 'body.lastName' changed] | status 404
+deleteVet | PATH vetId=108 from Generated[source=random] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":false,"roles":[{"name":"admin"},{"name":"admin"},{"name":"admin"},{"name":"admin"}]} from Generated[source=random] | status 200
+failingRequest | status 200
+listOwners | status 200
+addOwner | body application/json={"firstName":"George","lastName":"TojRUcImKbVb8D3bDm1FvyX40jec8M","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=976 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | body application/json={"firstName":"George","lastName":"Carter","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"radiology","birthDate":"2010-09-07","type":{"id":2,"name":"cat"}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=443 from Generated[source=random] | status 404
+updateOwnersPet | PATH ownerId=1 from Derived[from=#16, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=2 from Derived[from=#87, description=the 'id' of one of the pets an earlier reply returned] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":1,"name":"Leo"}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=2 from Derived[from=#107, description=the 'id' of one of the owners an earlier reply returned] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=326 from Generated[source=random] | status 404
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"radiology","id":2} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=3 from Derived[from=#116, description=the 'id' of one of the pettypes an earlier reply returned] | status 200
+listPets | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePet | PATH petId=679 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"id":4,"name":"cat"}} from Generated[source=random] | status 404
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Derived[from=#125, description=a Visit the API returned, unchanged] | status 200
+getVisit | PATH visitId=3 from Derived[from=#125, description=the 'id' of one of the visits an earlier reply returned] | status 200
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=930 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"Leo"} from Derived[from=#96, description=a Specialty the API returned, with 'body.name' changed] | status 200
+getSpecialty | PATH specialtyId=486 from Generated[source=random] | status 404
+updateSpecialty | PATH specialtyId=1 from Derived[from=#21, description=the 'id' of one of the specialties an earlier reply returned] | body application/json={"name":"cat"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=2 from Derived[from=#61, description=the 'id' of one of the specialties an earlier reply returned] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"㔝爻빌啊ࡐ씑莌ꑀ 듳䀹鑥끷䤘.","specialties":[{"name":"cat"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=4 from Derived[from=#136, description=the 'id' of one of the vets an earlier reply returned] | status 200
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Franklin","specialties":[{"name":"admin"}]} from Derived[from=#135, description=a Vet the API returned, with 'body.specialties[].name' changed] | status 404
+deleteVet | PATH vetId=993 from Generated[source=random] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true,"roles":[{"name":"cat"},{"name":"admin"},{"name":"Leo"}]} from Generated[source=random] | status 200

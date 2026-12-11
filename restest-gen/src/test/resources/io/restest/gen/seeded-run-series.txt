@@ -1,0 +1,144 @@
+failingRequest | status 200
+listOwners | status 200
+listPetTypes | status 200
+listPets | status 200
+listVisits | status 200
+listSpecialties | status 200
+listVets | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 201
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 201
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | status 200
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true} from Generated[source=random] | status 200
+getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getPetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+getVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 200
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 204
+updatePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 200
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 200
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 200
+updateSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"}]} from Generated[source=random] | status 200
+deleteOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deletePetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 200
+failingRequest | status 200
+listOwners | QUERY lastName="Davis" from Declared[statement=Optional[EXAMPLE]] | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | series writeUnderDeleted step 1 | status 201
+deleteOwner | PATH ownerId=2 from Derived[from=#38, description=the 'id' of what POST /owners created, earlier in this series] | series writeUnderDeleted step 2 after #38 | status 200
+addPetToOwner | PATH ownerId=2 from Derived[from=#38, description=the 'id' of what POST /owners created, earlier in this series] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | series writeUnderDeleted step 3 after #38, #39 | status 404
+getOwner | PATH ownerId=831 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=208 from Generated[source=random] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=89 from Generated[source=random] | status 404
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=657 from Generated[source=random] | status 404
+updateOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=521 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=189 from Generated[source=random] | PATH petId=682 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePetType | PATH petTypeId=785 from Generated[source=random] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=204 from Generated[source=random] | status 404
+listPets | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1} from Generated[source=random] | status 200
+getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateVisit | PATH visitId=458 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | series createTwice step 1 | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | series createTwice step 2 after #63 | status 200
+getSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateSpecialty | PATH specialtyId=777 from Generated[source=random] | body application/json={"name":"radiology"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=176 from Generated[source=random] | status 404
+updateVet | PATH vetId=679 from Generated[source=random] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"},{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 404
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true,"roles":[{"name":"admin"},{"name":"admin"},{"name":"admin"}]} from Generated[source=random] | status 200
+failingRequest | status 200
+listOwners | QUERY lastName="W2EFzieDY5Ldw" from Generated[source=random] | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=200 from Generated[source=random] | status 404
+updateOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=922 from Generated[source=random] | status 404
+addPetToOwner | PATH ownerId=606 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=780 from Generated[source=random] | status 404
+updateOwnersPet | PATH ownerId=887 from Generated[source=random] | PATH petId=767 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=9 from Generated[source=random] | PATH petId=318 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePetType | PATH petTypeId=124 from Generated[source=random] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=348 from Generated[source=random] | status 404
+listPets | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePet | PATH petId=679 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=929 from Generated[source=random] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+getVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=732 from Generated[source=random] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | status 200
+getSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateSpecialty | PATH specialtyId=344 from Generated[source=random] | body application/json={"name":"radiology"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"},{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=454 from Generated[source=random] | status 404
+updateVet | PATH vetId=471 from Generated[source=random] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 404
+deleteVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","enabled":true} from Generated[source=random] | status 200
+failingRequest | status 200
+listOwners | status 200
+addOwner | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 201
+getOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updateOwner | PATH ownerId=597 from Generated[source=random] | body application/json={"firstName":"George","lastName":"Franklin","address":"110 W. Liberty St.","city":"Madison","telephone":"6085551023"} from Generated[source=random] | status 404
+deleteOwner | PATH ownerId=64 from Generated[source=random] | status 404
+addPetToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+getOwnersPet | PATH ownerId=183 from Generated[source=random] | PATH petId=823 from Generated[source=random] | status 404
+updateOwnersPet | PATH ownerId=491 from Generated[source=random] | PATH petId=373 from Generated[source=random] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+addVisitToOwner | PATH ownerId=1 from Declared[statement=Optional[EXAMPLE]] | PATH petId=501 from Generated[source=random] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | series putTwice step 1 | status 404
+listPetTypes | status 200
+addPetType | body application/json={"name":"cat"} from Generated[source=random] | status 200
+getPetType | PATH petTypeId=340 from Generated[source=random] | status 404
+updatePetType | PATH petTypeId=213 from Generated[source=random] | body application/json={"name":"cat","id":1} from Generated[source=random] | status 404
+deletePetType | PATH petTypeId=764 from Generated[source=random] | status 404
+listPets | status 200
+getPet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+updatePet | PATH petId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"name":"Leo","birthDate":"2010-09-07","type":{"name":"cat","id":1}} from Generated[source=random] | status 404
+deletePet | PATH petId=814 from Generated[source=random] | status 404
+listVisits | status 200
+addVisit | body application/json={"description":"rabies shot","petId":1,"date":"2013-01-01"} from Generated[source=random] | status 200
+getVisit | PATH visitId=901 from Generated[source=random] | status 404
+updateVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"description":"rabies shot","date":"2013-01-01"} from Generated[source=random] | status 404
+deleteVisit | PATH visitId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listSpecialties | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | series createTwice step 1 | status 200
+addSpecialty | body application/json={"name":"radiology"} from Generated[source=random] | series createTwice step 2 after #134 | status 200
+getSpecialty | PATH specialtyId=11 from Generated[source=random] | status 404
+updateSpecialty | PATH specialtyId=487 from Generated[source=random] | body application/json={"name":"radiology"} from Generated[source=random] | status 404
+deleteSpecialty | PATH specialtyId=1 from Declared[statement=Optional[EXAMPLE]] | status 404
+listVets | status 200
+addVet | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"},{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 200
+getVet | PATH vetId=837 from Generated[source=random] | status 404
+updateVet | PATH vetId=1 from Declared[statement=Optional[EXAMPLE]] | body application/json={"firstName":"James","lastName":"Carter","specialties":[{"name":"radiology"},{"name":"radiology"}]} from Generated[source=random] | status 404
+deleteVet | PATH vetId=543 from Generated[source=random] | status 404
+addUser | body application/json={"username":"john.doe","password":"1234abc","roles":[{"name":"admin"},{"name":"admin"},{"name":"admin"},{"name":"admin"}]} from Generated[source=random] | status 200
