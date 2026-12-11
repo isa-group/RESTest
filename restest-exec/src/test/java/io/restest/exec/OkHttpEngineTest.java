@@ -23,6 +23,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.restest.core.exec.EngineSettings;
@@ -35,6 +36,7 @@ import io.restest.core.execution.Payload;
 import io.restest.core.model.HttpMethod;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -363,6 +365,33 @@ class OkHttpEngineTest {
                 .contains("the run stopped sending before this request went out");
         assertThat(api.getAllServeEvents()).isEmpty();
         assertThat(engine.statistics().requestsSent()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("an engine that keeps to a rate says how long the next request would wait for its "
+            + "turn, and one that keeps to none says it would not wait")
+    void the_engine_says_how_long_a_request_would_wait_for_its_turn() {
+        api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
+        // A clock that stands still, so that the wait is the turn alone and not the time it took
+        // the request to come back.
+        AtomicLong clock = new AtomicLong(1_000);
+
+        try (OkHttpEngine paced = new OkHttpEngine(
+                EngineSettings.defaults().withMostRequestsPerMinute(600), clock::get)) {
+            assertThat(paced.untilItsTurn()).describedAs("nothing has gone yet").isZero();
+
+            Interaction first = assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+                    () -> paced.send(Requests.testCase(HttpMethod.GET, "/widgets"),
+                            Requests.get(url("/widgets"))));
+
+            assertThat(first.statusCode()).contains(200);
+            assertThat(paced.untilItsTurn())
+                    .describedAs("600 a minute is one request every tenth of a second")
+                    .isEqualTo(java.time.Duration.ofMillis(100));
+        }
+
+        engine.send(Requests.testCase(HttpMethod.GET, "/widgets"), Requests.get(url("/widgets")));
+        assertThat(engine.untilItsTurn()).describedAs("no rate, no turns").isZero();
     }
 
     @Test

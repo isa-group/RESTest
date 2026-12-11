@@ -66,6 +66,12 @@ class ServerErrorOracleTest {
     }
 
     @Test
+    @DisplayName("a reply that broke off is not evidence about the API, whatever its status line said")
+    void a_reply_that_broke_off_is_left_alone() {
+        assertThat(oracle.judge(Attempts.brokenOff(LIST_PETS, "/pets", 500), API)).isEmpty();
+    }
+
+    @Test
     @DisplayName("a request that got no answer at all is not the API answering 500")
     void a_request_with_no_answer_is_not_a_fault_here() {
         assertThat(oracle.judge(Attempts.neverAnswered(LIST_PETS, "/pets"), API)).isEmpty();
