@@ -48,19 +48,9 @@ How each count is made:
 - A line with comment text holds text of a comment, alone or after code. Its width includes the
   indentation. License headers are left out.
 - The width of an XML comment is read on every line it spans, the line of `<!--` included.
-
-How the 748 was checked:
-
-- They are 696 Javadoc comments on private members, with 2,279 lines of text, and 52 on private
-  nested types, with 182.
-- A Java parser reads a Javadoc as on a private declaration when it stands among the comments just
-  before that declaration. It finds these 748.
-- Reading the text after each Javadoc instead gives 750, from two misreadings:
-  - 4 Javadoc comments of enum constants count as private, because a private field follows the
-    enum, such as `WRITE_ONLY` of `SchemaMetadata`;
-  - 2 Javadoc blocks are missed, because each stands just before another Javadoc. One is before
-    that of a private method in `BaseAddress`. The other is before that of a private constant,
-    `ONLY_HIDDEN`, in `RandomValueProvider`.
+- The 748 on private declarations are 696 on private members, with 2,279 lines of text, and 52 on
+  private nested types, with 182. The pull request of this record gives the tool, the procedure,
+  and why a first count gave 750.
 
 What the counts show:
 
@@ -83,23 +73,22 @@ The rules are on one page, [Coding conventions](../code-conventions.md#comments)
 `AGENTS.md` sends every contributor there before a comment is written or changed. This record keeps
 the reasons and representative examples. The maintainers decided the rules on 12 December 2026.
 
-Each reason weighs a benefit against a cost: less duplication, less upkeep, documentation aimed at
-the consumer. The counts describe the code today. They do not prove, by themselves, that a comment
-is surplus.
+Each rule has a benefit, and a cost where it has a real one. The counts describe the code today.
+They do not prove, by themselves, that a comment is surplus.
 
-| Rule | Reason |
-|---|---|
-| [C1. Reader](../code-conventions.md#c1-reader) | writing for a developer lets a comment say what the code cannot, without retelling concepts the manual explains once |
-| [C2. Types and modules](../code-conventions.md#c2-types-and-modules) | a reader of any type needs to know what it is for, and one sentence tells them at little cost; one rule for every type that is not private is easy to apply and check |
-| [C3. Non-private members](../code-conventions.md#c3-non-private-members) | the consumer of a member needs what the signature does not say, whatever its visibility; text that repeats the signature costs upkeep and adds nothing |
-| [C4. Private members](../code-conventions.md#c4-private-members) | the only consumer of a private member is its own class, which has the code in view; what it needs is a constraint or a reason the code does not show, and a `//` gives exactly that without a second description to keep true |
-| [C5. Length and exceptions](../code-conventions.md#c5-length-and-exceptions) | short comments are read and kept true; one limit for all Javadoc and one for other comments is easy to apply and check, and an approved exception keeps room for a contract that needs more |
-| [C6. Wording and claims](../code-conventions.md#c6-wording-and-claims) | a comment can sound right and state something false; requiring that the code, the tests or a specification back it keeps a comment from excusing a shortcut |
-| [C7. Links](../code-conventions.md#c7-links) | a link to a specification saves repeating it, and the contract stays readable without it; Javadoc is published alone, where an ADR number leads nowhere |
-| [C8. Tests](../code-conventions.md#c8-tests) | the name and the assertions of a test say its case; a comment there costs upkeep unless it explains what they cannot |
-| [C9. POM files](../code-conventions.md#c9-pom-files) | a POM comment is worth its upkeep only where the build does something unusual |
-| [C10. Form, limitations and what is not allowed](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) | one form for each kind keeps the code uniform; git keeps the history and an issue keeps a task, so neither costs upkeep in the code |
-| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | a change keeps its own comments true at small cost, a sweep handles the rest, and a build check frees review for what a tool cannot see |
+| Rule | Benefit | Cost |
+|---|---|---|
+| [C1. Reader](../code-conventions.md#c1-reader) | a comment says what the code cannot; the manual explains API testing once | a reader new to API testing reads the manual first |
+| [C2. Types and modules](../code-conventions.md#c2-types-and-modules) | a reader of any type learns what it is for in one sentence; one rule is easy to apply and check | one sentence to keep true on each type that is not private |
+| [C3. Non-private members](../code-conventions.md#c3-non-private-members) | the consumer gets what the signature does not say, and no text repeats it | each member needs a judgement of what its consumer lacks |
+| [C4. Private members](../code-conventions.md#c4-private-members) | no second description of the code to keep true | an editor shows no documentation on hover for a private member |
+| [C5. Length and exceptions](../code-conventions.md#c5-length-and-exceptions) | short comments are read and kept true; two limits are easy to apply and check | a contract that needs more waits for an approved exception |
+| [C6. Wording and claims](../code-conventions.md#c6-wording-and-claims) | a comment cannot excuse a shortcut or state something false | every claim has to be checked |
+| [C7. Links](../code-conventions.md#c7-links) | a specification is not repeated, and published Javadoc stands alone | Javadoc cannot point to the ADR behind a choice |
+| [C8. Tests](../code-conventions.md#c8-tests) | the name and the assertions say the case, with no comment to keep in step | a test name has to say its case |
+| [C9. POM files](../code-conventions.md#c9-pom-files) | comments only where the build does something unusual | — |
+| [C10. Form, limitations and what is not allowed](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) | one form for each kind; git keeps the history, and an issue keeps a task | a task is read in the issue, not beside the code |
+| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | a change keeps its own comments true; a build check frees review for what a tool cannot see | existing comments stay off the rules until a sweep reaches them |
 
 A sweep is a change that rewrites the comments of one module.
 
@@ -196,6 +185,34 @@ class ABrokenRunAnswersFourTest {
                     throw new StackOverflowError(said != null ? said
 ```
 
+#### Placement: a member that is not private
+
+Before, `BudgetDuration.parse` in `restest-cli/src/main/java/io/restest/cli/BudgetDuration.java`,
+package-private, which `BudgetDurationTest` calls:
+
+```java
+    /**
+     * The length of time the text describes, which has to be one a run can be given.
+     *
+     * @param value what was typed, for instance {@code 30s}
+     * @return that length of time
+     * @throws IllegalArgumentException if the text is not a length of time, or is not a positive one
+     */
+    static Duration parse(String value) {
+```
+
+After, 2 lines. Its consumer needs the exception, which the signature does not express (C3). The
+`@param` and the `@return` add nothing (C6):
+
+```java
+    /**
+     * Reads a budget such as {@code 30s}.
+     *
+     * @throws IllegalArgumentException if the text is not a length of time greater than zero
+     */
+    static Duration parse(String value) {
+```
+
 #### Length: a contract that stays
 
 Before, `HttpEngine.close` in `restest-core/src/main/java/io/restest/core/exec/HttpEngine.java`:
@@ -248,8 +265,8 @@ example, not the reason:
 
 ```java
         // Not asked for by name: on Java 21 and 22, L64X128MixRandom and the rest of its family
-        // are in the optional module jdk.random. Asking a runtime without it, such as a jlink
-        // image, fails before the first request. SplittableRandom is in java.base on every release.
+        // are in the optional module jdk.random, which jlink leaves out unless asked. Asking a
+        // runtime without it fails before the first request. SplittableRandom is in java.base.
         this.random = new SplittableRandom(seed);
 ```
 

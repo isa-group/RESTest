@@ -20,14 +20,15 @@ merged, and a new rule takes the next one.
 - Every top-level type, and every nested type that is not private, has Javadoc that says what it
   is for.
 - A private nested type has no Javadoc, and a `//` where one is needed.
-- Test classes, test methods and their fields follow C8.
+- Test classes follow C8.
 - A `module-info.java` has one sentence on the responsibility of its module. It lists none of the
   dependencies, packages or services that the declaration already shows.
 
 ### C3. Non-private members
 
 One rule for every member that is not private, in any module or package: Javadoc only when the
-consumer needs information the signature does not express.
+consumer needs information the signature does not express. The consumer is the code that calls,
+extends or implements the member.
 
 - It covers methods, constructors, fields, enum constants and record components.
 - No Javadoc when the member is obvious, or when an override keeps the inherited contract.
@@ -83,10 +84,12 @@ In a `//` or an XML comment:
 
 ### C8. Tests
 
-- No Javadoc on test classes, test methods or their fields. The name and the assertions say the
-  case.
+- A test class declares or inherits tests, contains nested test classes, or carries `@Nested`.
+- A test class carries no Javadoc, nor do its fields or its test, setup and teardown methods. The
+  name and the assertions say the case.
+- Helpers follow the rules of production code. A base class without tests or nested test classes
+  counts as a helper.
 - A `//` for an odd fixture, a synchronisation or the cause of a regression.
-- A helper of the tests follows the rules of production code.
 
 ### C9. POM files
 
@@ -116,7 +119,7 @@ Two places need a reason:
 A known limitation:
 
 - Document it only when readers need it to use or maintain the code correctly.
-- The comment does not approve the limitation or resolve the issue.
+- The comment neither approves the limitation nor resolves it.
 
 ### C11. Existing comments and checks
 
@@ -125,7 +128,8 @@ A known limitation:
 - It also updates any comment that it leaves false or incomplete, even in another file.
 - Modifying a method does not mean reviewing the whole class.
 - A change of formatting only does not widen this scope.
-- A comment sweep brings to these rules every comment within the scope a maintainer approved for it.
+- A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
+  comment within the scope a maintainer approved for it.
 
 A build check is meant to hold form and absolute limits. A reviewer judges need, precision, a
 complete contract and exceptions. Until a build check exists, review holds every rule.
@@ -133,7 +137,7 @@ complete contract and exceptions. Until a build check exists, review holds every
 | What | Meant to be held by |
 |---|---|
 | Javadoc present on the types that are not private (C2) | a build check |
-| Javadoc absent on private members (C4), and on test classes, test methods and their fields (C8) | a build check, which keeps test helpers under the rules of production code |
+| Javadoc absent on private members (C4), and on test classes, their fields and their test, setup and teardown methods (C8) | a build check, which treats helpers by the rules of production code (C8) |
 | Lines with comment text of 100 columns at most (C5) | a build check |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | a build check |
 | No `TODO` (C10) | a build check |
