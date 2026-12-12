@@ -34,14 +34,12 @@ version may change (ADR-0044).
 English only — code, comments, tests, commits, branches, issues, pull requests, documentation.
 No exceptions.
 
-## Javadoc comments
+## Comments
 
-- Javadoc (`/** ... */`) must be self-contained: the only references it may carry are `{@link}`s to
-  other code. This does not apply to plain `//` or `/* */` comments, or to string literals such as
-  `@DisplayName` or `.as(...)` rule descriptions.
-- Keep Javadoc simple and avoid unnecessary technical jargon.
-- At least the class-level comment must explain, in plain language a non-programmer could follow,
-  what the class is used for when testing a REST API and how it relates to other classes.
+- Read [`docs/code-conventions.md`](docs/code-conventions.md) before you write or change a comment.
+- Its rules bind people and coding agents alike, in code, tests and POM files.
+- [ADR-0048](docs/adr/0048-comment-policy.md) gives the reason for each rule, and representative
+  examples.
 
 ## Branches and pull requests
 
@@ -165,6 +163,7 @@ docker build --tag restest . && docker run --rm restest version   # the containe
 | The JSON Schemas of a dictionary and a plan, which a test holds to RESTest's reader | `schemas/`, `docs/schemas.md` |
 | The skill that teaches a coding agent to use RESTest, which a test holds to the tool, and the page for coding agents that ends with it | `skills/restest/SKILL.md`, `docs/for-coding-agents.md` |
 | Architecture, glossary, quality gates, extension points | `docs/DESIGN.md` |
+| The rules for comments in code, tests and POM files, each with a number such as C4 | `docs/code-conventions.md` |
 | Why the tool is shaped as it is, one decision per file | `docs/adr/` |
 | Continuous integration and how to reproduce it | `docs/ci.md` |
 | How a release is made and what it carries: the image, the archives and their launchers, the Homebrew formula, the modules on Maven Central, and the jbang catalog | `docs/ci.md`, `docs/adr/0032-how-a-release-is-published.md`, `docs/adr/0040-homebrew.md`, `docs/adr/0044-maven-central.md`, `docs/adr/0045-jbang.md`, `Dockerfile`, `dist/` |
