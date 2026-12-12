@@ -58,9 +58,9 @@ decided.
 
 ## Decision
 
-The rules are on one page, [Coding conventions](../code-conventions.md#comments), numbered C1 to
-C13. `AGENTS.md` sends every contributor there before a comment is written or changed. This record
-keeps the reasons and the examples. The maintainers decided the rules on 12 December 2026.
+The rules are on one page, [Coding conventions](../code-conventions.md#comments), numbered from C1.
+`AGENTS.md` sends every contributor there before a comment is written or changed. This record keeps
+the reasons and the examples. The maintainers decided the rules on 12 December 2026.
 
 | Rule | Reason |
 |---|---|
@@ -112,7 +112,7 @@ final class BudgetDuration implements ITypeConverter<Duration> {
 After, 1 line. The reader knows Java, picocli and the terms of RESTest:
 
 ```java
-/** Reads {@code --budget}: a {@link LengthOfTime} greater than zero. */
+/** Reads {@code --budget}: a length of time as {@link LengthOfTime} reads it, above zero. */
 final class BudgetDuration implements ITypeConverter<Duration> {
 ```
 
@@ -238,8 +238,8 @@ reason, which `SchemaConverterTest` checks with 5,000 levels:
 
 #### C6. A record and an enum constant
 
-Before, the start of the Javadoc of the record `GenerationSettings`, which has 78 lines of text in
-all. Lines 21 to 45 of
+Before, two parts of the Javadoc of the record `GenerationSettings`, which has 78 lines of text in
+all. Lines 21 to 45, its start, and lines 97 to 102, its longest tag, of
 `restest-core/src/main/java/io/restest/core/settings/GenerationSettings.java`:
 
 ```java
@@ -270,8 +270,18 @@ all. Lines 21 to 45 of
  *     value
 ```
 
-After, the same part. The purpose takes 1 line, and each `@param` 3 lines at most. Each is checked
-against `RandomValueProvider` and the record itself:
+```java
+ * @param usualRepetitions how many times a repetition with no stated end - "one or more letters" -
+ *     runs in a word built to a pattern, unless the length the description demands needs more.
+ *     Small, and much smaller than the longest word, because repetitions multiply: a pattern of
+ *     four nested "one or more" groups builds this number raised to the fourth power. Eight of
+ *     them is a few thousand characters; the hundred the pattern library would otherwise use is a
+ *     hundred million
+```
+
+After, the same parts. The purpose takes 1 line, and each `@param` 3 lines at most, the reason of
+the longest tag included. Each is checked against `RandomValueProvider`, `MatchingStrings`, the
+record itself and the default of rgxgen 3.0:
 
 ```java
 /**
@@ -281,9 +291,15 @@ against `RandomValueProvider` and the record itself:
  * @param hardNestingDepth beyond this depth, nothing is built
  * @param usualLongestString the longest invented string, unless the schema demands a longer one
  * @param longestString a string whose minimum length is above this is not built
- * @param lowestNumber the lowest invented number when the schema gives no minimum, unless its
- *     only bound is a maximum below this one, where numbers then end. Stored without trailing
- *     zeros, so {@code 1000} and {@code 1E+3} are equal
+ * @param lowestNumber the lowest invented number when the schema gives no minimum; if its only
+ *     bound is a maximum below this, numbers end at that maximum. Stored without trailing zeros,
+ *     so {@code 1000} and {@code 1E+3} are equal
+```
+
+```java
+ * @param usualRepetitions how many times an open-ended repetition runs in a value built to a
+ *     pattern, unless the minimum length needs more. Repetitions multiply: four nested ones build
+ *     about 4,000 characters at 8, and a hundred million at 100, the default of rgxgen
 ```
 
 Before, the enum constant `UNKNOWN` in
@@ -305,8 +321,8 @@ After, 2 lines. `Sequences` gives this intent to a second delete:
 
 ```java
     /**
-     * No answer is expected. An invented value may break a rule the specification does not state,
-     * and a thing deleted a second time may be answered as missing or with a success.
+     * No particular answer is expected. An invented value may break a rule the specification does
+     * not state, and a thing deleted a second time may be answered as missing or with a success.
      */
     UNKNOWN,
 ```
@@ -327,12 +343,13 @@ Before, 7 lines of `//` in
         this.random = new SplittableRandom(seed);
 ```
 
-After, 2 lines. The constraint stays; the images that lack the module are an example, not the
-reason:
+After, 3 lines. The constraint and its consequence stay; the images that lack the module are an
+example, not the reason:
 
 ```java
-        // Not asked for by name: on Java 21 and 22, L64X128MixRandom and the other LXM algorithms
-        // are in the optional module jdk.random. SplittableRandom is in java.base on every release.
+        // Not asked for by name: on Java 21 and 22, L64X128MixRandom and the rest of its family
+        // are in the optional module jdk.random. Asking a runtime without it, such as a jlink
+        // image, fails before the first request. SplittableRandom is in java.base on every release.
         this.random = new SplittableRandom(seed);
 ```
 
@@ -384,8 +401,9 @@ After. The link leads to the section, and the contract is clear without it:
 
 ```java
     /**
-     * The media type of a body, whole or partial, when nothing declared one: arbitrary binary
-     * data, in <a href="https://www.rfc-editor.org/rfc/rfc2046#section-4.5.1">RFC 2046</a>.
+     * The media type of a body, whole or partial, when nothing declared one: the type that
+     * <a href="https://www.rfc-editor.org/rfc/rfc2046#section-4.5.1">RFC 2046</a> defines for
+     * arbitrary binary data.
      */
     public static final String UNKNOWN_MEDIA_TYPE = "application/octet-stream";
 ```
@@ -424,8 +442,8 @@ class ABrokenRunAnswersFourTest {
 ```
 
 ```java
-                    // Stands in for an OutOfMemoryError: both are VirtualMachineError, and only
-                    // the second is one that JUnit treats as unrecoverable.
+                    // Stands in for an OutOfMemoryError: both are VirtualMachineError, but JUnit
+                    // treats only OutOfMemoryError as unrecoverable.
                     throw new StackOverflowError(said != null ? said
 ```
 
@@ -470,11 +488,12 @@ in `restest-core/src/main/java/io/restest/core/schema/NumberSchema.java`:
      */
 ```
 
-After, 2 lines of `//`:
+After, 3 lines of `//`:
 
 ```java
     // No lowerBound() or upperBound(): a bound is of no use without knowing whether it is
-    // inclusive. JSON Schema says what both kinds at once mean, and an accessor could get it wrong.
+    // inclusive. When a document states both kinds, the tighter bound wins, as JSON Schema says,
+    // and an accessor could get that wrong.
 ```
 
 Before, the first 4 of the 19 lines of text of a `TODO` in
@@ -488,12 +507,20 @@ Before, the first 4 of the 19 lines of text of a `TODO` in
      * design principle 6 forbids.
 ```
 
-After: no comment. An issue holds the task, with why it is more than one line.
+After, the split. The task goes into an issue, with why it is more than one line. The limit is
+still true, so it stays as a `//` on the line it explains, without the word `TODO`:
+
+```java
+                .and().areDeclaredInClassesThat().resideInAPackage(root + "..")
+                // A static final field of a mutable type passes, though two runs can share it:
+                // static final List<String> SEEN = new ArrayList<>(), for example.
+                .should().beFinal()
+```
 
 ### What a build check holds, and what a reviewer judges
 
-- A build check is meant to hold what a tool can see. That is where Javadoc must be and must not
-  be, the width of 100 columns, the limits of 3 and 10 lines, and no `TODO`.
+- A build check is meant to hold what a tool can see. That is the presence and absence of
+  Javadoc, the width, the limits of 3 and 10 lines, and no `TODO`.
 - A reviewer judges whether a comment is needed, whether it is true, whether the contract is
   complete, and the exceptions.
 - Until a build check exists, review holds every rule. The table is on the page, under

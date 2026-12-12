@@ -18,11 +18,11 @@ merged: a new rule takes the next number, and a removed rule leaves its number u
 ### C2. Types and modules
 
 - Every top-level type, and every nested type that is not private, has Javadoc on what it is for.
-- A type description takes 3 lines at most. It takes up to 10 only to document a contract of the
-  API (C3).
+- The Javadoc may add the contract of the type: what other classes must respect to use or
+  implement it.
 - A private nested type has no Javadoc, and a `//` where one is needed.
-- A `module-info.java` has one sentence on the responsibility of its module, in 3 lines at most.
-  It lists none of the dependencies, packages or services that the declaration already shows.
+- A `module-info.java` has one sentence on the responsibility of its module. It lists none of the
+  dependencies, packages or services that the declaration already shows.
 
 ### C3. The API
 
@@ -38,7 +38,6 @@ everything. Examples: what it throws, whether it blocks, the order or the nulls.
 
 - It has none when it is obvious.
 - It has none when it overrides a method without changing the inherited contract.
-- Javadoc that documents a contract of the API takes up to 10 lines.
 
 ### C4. Members outside the API that are not private
 
@@ -46,9 +45,8 @@ This covers package-private members, and public or protected members outside the
 those of `restest-cli`.
 
 - Javadoc only when another class needs a contract that the name and signature do not express.
-- 3 lines as the aim, and 10 at most, tags included.
 - No comment when the member is obvious.
-- A reason of implementation goes in a `//` of 3 lines at most.
+- A reason of implementation goes in a `//`.
 - Package-private visibility alone never requires Javadoc.
 
 ### C5. Private members
@@ -58,21 +56,36 @@ those of `restest-cli`.
 
 ### C6. Records, enum constants and fields
 
-- The purpose of a record takes 3 lines at most.
+- A record has Javadoc on its purpose, as every type has (C2).
 - Each `@param` of a record is the Javadoc of its component. It is there only when the name and
-  type of the component do not say it all. 3 lines at most.
+  type of the component do not say it all.
 - Enum constants, public fields and constants of interfaces: Javadoc only when the name and type do
-  not express necessary information. 3 lines at most.
+  not express necessary information.
 
 ### C7. Length and exceptions
 
-The limits, in lines of text:
+The limits of Javadoc, in lines of text:
 
-| Comment | Lines at most |
-|---|---|
-| Any comment, unless a row below says otherwise: Javadoc, `//` or XML | 3 |
-| Javadoc that documents a contract of the API (C3) | 10 |
-| Javadoc of a member outside the API that is not private (C4) | 10, with 3 as the aim |
+| Declaration | In the API (C3) | Outside the API, not private |
+|---|---|---|
+| Type, records included | 3, or 10 with a contract | 3, or 10 with a contract |
+| Purpose of a record | 3 | 3 |
+| Each component of a record, its `@param` | 3 | 3 |
+| Method or constructor | 3, or 10 with a contract | 10, with 3 as the aim |
+| Enum constant, public field, constant of an interface | 3 | 3 |
+| Any other field | 3, or 10 with a contract | 10, with 3 as the aim |
+
+The other limits:
+
+- Private members and private nested types have no Javadoc (C2, C5).
+- A module takes 3 lines (C2).
+- A `//` comment, and an XML comment, take 3 lines.
+
+**A contract** is the concrete conditions that other classes must respect, or can rely on, to use
+or implement a declaration. Examples: accepted values, failures, effects or guarantees.
+
+- An explanation of how the code works inside is not a contract.
+- Do not use the word to lengthen a comment needlessly.
 
 How lines are counted:
 
@@ -112,7 +125,7 @@ approves it before it is applied.
 In Javadoc:
 
 - `{@link}` to code, and stable links to a specification, such as an RFC or OpenAPI.
-- No link to an ADR.
+- No link to an ADR, and no mention of one.
 - The contract is understood without opening the link.
 
 In a `//` or an XML comment:
@@ -149,6 +162,8 @@ Not allowed:
 - change history, and an author or a date on a declaration;
 - any `TODO`: what is left to do goes into an issue.
 
+A limit of the code that is still true stays as a `//` of 3 lines at most, without the word `TODO`.
+
 Two places need a reason:
 
 - An empty `catch` says why the exception is ignored.
@@ -156,9 +171,12 @@ Two places need a reason:
 
 ### C13. Existing comments and checks
 
-- A change brings to these rules the comments it adds, and those that its code makes wrong or
-  affects.
-- A change that rewrites the comments of a module brings the rest.
+- A change reviews the comments of the declarations it adds or modifies, and of the changed code
+  inside them.
+- It also corrects any comment that it leaves false or incomplete, even in another file.
+- Modifying a method does not mean reviewing the whole class.
+- A change of formatting only does not widen this scope.
+- A change that rewrites the comments of a module reviews every comment within its approved scope.
 - Until a build check exists, review holds every rule.
 
 What a build check is meant to hold, and what a reviewer judges:
@@ -166,7 +184,7 @@ What a build check is meant to hold, and what a reviewer judges:
 | What | Held by |
 |---|---|
 | Javadoc present on the types that are not private (C2) | a build check |
-| Javadoc absent on private members (C5) and on tests (C10) | a build check |
+| Javadoc absent on private members (C5), and on test classes, test methods and their fields (C10) | a build check |
 | Comment lines of 100 columns at most (C7) | a build check |
 | The limits of 3 and 10 lines (C7) | a build check |
 | No `TODO` (C12) | a build check |
