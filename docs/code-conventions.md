@@ -56,11 +56,12 @@ those of `restest-cli`.
 
 ### C6. Records, enum constants and fields
 
-- A record has Javadoc on its purpose, as every type has (C2).
+- A record has Javadoc on its purpose, as every type has (C2). It may add its contract: what whoever
+  builds it must respect, such as what its compact constructor rejects.
 - Each `@param` of a record is the Javadoc of its component. It is there only when the name and
   type of the component do not say it all.
-- Enum constants, public fields and constants of interfaces: Javadoc only when the name and type do
-  not express necessary information.
+- Enum constants, public or protected fields, and constants of interfaces: Javadoc only when the
+  name and type do not express necessary information.
 
 ### C7. Length and exceptions
 
@@ -68,12 +69,11 @@ The limits of Javadoc, in lines of text:
 
 | Declaration | In the API (C3) | Outside the API, not private |
 |---|---|---|
-| Type, records included | 3, or 10 with a contract | 3, or 10 with a contract |
-| Purpose of a record | 3 | 3 |
-| Each component of a record, its `@param` | 3 | 3 |
+| Type | 3, or 10 with a contract | 3, or 10 with a contract |
+| Record | its purpose 3, or 10 with a contract; each `@param` 3, counted apart | the same |
 | Method or constructor | 3, or 10 with a contract | 10, with 3 as the aim |
-| Enum constant, public field, constant of an interface | 3 | 3 |
-| Any other field | 3, or 10 with a contract | 10, with 3 as the aim |
+| Enum constant, public or protected field, constant of an interface | 3 | 3 |
+| Any other field that is not private | none: such a field is outside the API | 10, with 3 as the aim |
 
 The other limits:
 
@@ -92,7 +92,7 @@ How lines are counted:
 - A line of text is a line of the comment that has content. Empty lines do not count.
 - A comment line is 100 columns wide at most, from the start of the line.
 - Tags count, such as `@param`, `@return` and `@throws`.
-- The purpose of a record and each of its `@param` tags count apart (C6).
+- Each `@param` of a record counts apart from the rest of its Javadoc (C6).
 - Delimiters do not count: a line with only `/**`, `*/` or `*` is not a line of text.
 - Licenses do not count, nor the tool directives that are needed.
 
@@ -162,7 +162,8 @@ Not allowed:
 - change history, and an author or a date on a declaration;
 - any `TODO`: what is left to do goes into an issue.
 
-A limit of the code that is still true stays as a `//` of 3 lines at most, without the word `TODO`.
+A limitation of the code that is still true stays as a `//` of 3 lines at most, without the word
+`TODO`.
 
 Two places need a reason:
 
@@ -171,12 +172,13 @@ Two places need a reason:
 
 ### C13. Existing comments and checks
 
-- A change reviews the comments of the declarations it adds or modifies, and of the changed code
-  inside them.
+- A change brings to these rules the comments of the declarations it adds or modifies, and of the
+  changed code inside them.
 - It also corrects any comment that it leaves false or incomplete, even in another file.
 - Modifying a method does not mean reviewing the whole class.
 - A change of formatting only does not widen this scope.
-- A change that rewrites the comments of a module reviews every comment within its approved scope.
+- A change that rewrites the comments of a module is a sweep. It brings to these rules every comment
+  within the scope a maintainer approved for it.
 - Until a build check exists, review holds every rule.
 
 What a build check is meant to hold, and what a reviewer judges:

@@ -224,7 +224,7 @@ Before, the field `insert` in
         private static final int DEEPEST = 64;
 ```
 
-After. A final `PreparedStatement` already says it is made once. The limit keeps a `//` with its
+After. A final `PreparedStatement` already says it is made once. `DEEPEST` keeps a `//` with its
 reason, which `SchemaConverterTest` checks with 5,000 levels:
 
 ```java
@@ -507,8 +507,8 @@ Before, the first 4 of the 19 lines of text of a `TODO` in
      * design principle 6 forbids.
 ```
 
-After, the split. The task goes into an issue, with why it is more than one line. The limit is
-still true, so it stays as a `//` on the line it explains, without the word `TODO`:
+After, the split. The task goes into an issue, with why it is more than one line. The limitation
+is still true, so it stays as a `//` on the line it explains, without the word `TODO`:
 
 ```java
                 .and().areDeclaredInClassesThat().resideInAPackage(root + "..")
