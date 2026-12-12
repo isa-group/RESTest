@@ -38,7 +38,8 @@ No exceptions.
 
 - Read [`docs/code-conventions.md`](docs/code-conventions.md) before you write or change a comment.
 - Its rules bind people and coding agents alike, in code, tests and POM files.
-- [ADR-0048](docs/adr/0048-comment-policy.md) gives the reason for each rule, and an example.
+- [ADR-0048](docs/adr/0048-comment-policy.md) gives the reason for each rule, and representative
+  examples.
 
 ## Branches and pull requests
 
