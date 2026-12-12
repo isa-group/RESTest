@@ -49,8 +49,9 @@ How each count is made:
   indentation. License headers are left out.
 - The width of an XML comment is read on every line it spans, the line of `<!--` included.
 - The 748 on private declarations are 696 on private members, with 2,279 lines of text, and 52 on
-  private nested types, with 182. The pull request of this record gives the tool, the procedure,
-  and why a first count gave 750.
+  private nested types, with 182. The pull request of this record,
+  [#455](https://github.com/isa-group/RESTest/pull/455), gives the tool, the procedure, and why a
+  first count gave 750.
 
 What the counts show:
 
