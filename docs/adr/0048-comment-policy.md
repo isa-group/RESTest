@@ -13,7 +13,7 @@ Until this record, `AGENTS.md` held the only rule on comments, under "Javadoc co
 - Javadoc refers to nothing but other code, through `{@link}`;
 - nothing on length, or on where a comment goes.
 
-The code shows the result. Counted at `1b3d908c`, in `src/main/java` of the eight modules:
+The counts below come from `src/main/java` of the eight modules at `1b3d908c`:
 
 | What | Count |
 |---|---|
@@ -32,41 +32,28 @@ The code shows the result. Counted at `1b3d908c`, in `src/main/java` of the eigh
 In the 10 POM files, 34 of the 56 XML comments are over 3 lines of text. 15 hold a line over 100
 columns, 18 lines in all.
 
-Test code, in `src/test/java` of the nine modules, carries 947 Javadoc comments. 215 are on types,
-449 on methods and constructors, and 283 on fields. 151 of its lines with comment text are over 100
+Test code, in `src/test/java` of the nine modules, carries 947 Javadoc comments: 215 on types, 449
+on methods and constructors, and 283 on fields. 151 of its lines with comment text are over 100
 columns.
 
 How each count is made:
 
 - A line of code is a non-blank line that is neither license nor comment.
 - A line of comment is a line that a comment spans, delimiters included.
-- A line of text is a line of a comment with words in it. Delimiters and empty lines are left out.
-- Strings and text blocks are not taken for comments.
+- A line of text is a line of a comment with words in it. It excludes delimiters and empty lines.
+- Strings and text blocks do not count as comments.
 - A Javadoc counts for the declaration that follows it.
-- Consecutive `//` lines, each on a line of its own, form one group. Counting groups across blank
-  lines, as C5 does, gives the same 102.
+- Consecutive `//` lines, each on a line of its own, form one group. Grouping across blank lines,
+  as C5 does, gives the same 102.
 - A line with comment text holds text of a comment, alone or after code. Its width includes the
-  indentation. License headers are left out.
-- The width of an XML comment is read on every line it spans, the line of `<!--` included.
+  indentation. License headers do not count.
+- The width of an XML comment counts on every line it spans, the `<!--` line included.
 - The 748 on private declarations are 696 on private members, with 2,279 lines of text, and 52 on
   private nested types, with 182. The pull request of this record,
   [#455](https://github.com/isa-group/RESTest/pull/455), gives the tool, the procedure, and why a
   first count gave 750.
 
-What the counts show:
-
-- **Type comments talk about APIs.** 177 of the 351 contain "API": 170 as the word API or APIs,
-  and 7 only in OpenAPI.
-- **Comments outgrow the code.** `BudgetDuration`, which reads `--budget 30s`, holds 15 lines of
-  code under a class comment of 9 lines of text. Its package and imports are left out.
-- **748 Javadoc comments sit on private declarations.** Every module publishes its Javadoc on Maven
-  Central ([ADR-0044](0044-maven-central.md)), and a private declaration shows on none of it.
-- **The limits of C5 refuse many comments today.** In production code: 196 Javadoc comments over 10
-  lines, 102 groups of `//` over 3, and 638 lines over 100 columns. In the POM files: 34 XML
-  comments over 3 lines.
-
-No check of comments could be configured, and no comment of a module rewritten, until a rule was
-decided.
+A build check and a rewrite of the comments both need a rule first.
 
 ## Decision
 
@@ -74,28 +61,26 @@ The rules are on one page, [Coding conventions](../code-conventions.md#comments)
 `AGENTS.md` sends every contributor there before a comment is written or changed. This record keeps
 the reasons and representative examples. The maintainers decided the rules on 12 December 2026.
 
-Each rule has a benefit, and a cost where it has a real one. The counts describe the code today.
-They do not prove, by themselves, that a comment is surplus.
+The table gives the benefit of each rule, and its cost where one exists. The counts describe the
+code. They do not show that a given comment is surplus.
 
 | Rule | Benefit | Cost |
 |---|---|---|
-| [C1. Reader](../code-conventions.md#c1-reader) | a comment says what the code cannot; the manual explains API testing once | a reader new to API testing reads the manual first |
-| [C2. Types and modules](../code-conventions.md#c2-types-and-modules) | a reader of any type learns what it is for in one sentence; one rule is easy to apply and check | one sentence to keep true on each type that is not private |
-| [C3. Non-private members](../code-conventions.md#c3-non-private-members) | the consumer gets what the signature does not say, and no text repeats it | each member needs a judgement of what its consumer lacks |
-| [C4. Private members](../code-conventions.md#c4-private-members) | no second description of the code to keep true | an editor shows no documentation on hover for a private member |
-| [C5. Length and exceptions](../code-conventions.md#c5-length-and-exceptions) | short comments are read and kept true; two limits are easy to apply and check | a contract that needs more waits for an approved exception |
-| [C6. Wording and claims](../code-conventions.md#c6-wording-and-claims) | a comment cannot excuse a shortcut or state something false | every claim has to be checked |
-| [C7. Links](../code-conventions.md#c7-links) | a specification is not repeated, and published Javadoc stands alone | Javadoc cannot point to the ADR behind a choice |
-| [C8. Tests](../code-conventions.md#c8-tests) | the name and the assertions say the case, with no comment to keep in step | a test name has to say its case |
+| [C1. Reader](../code-conventions.md#c1-reader) | the manual explains API testing once, not each class | a reader new to API testing reads the manual first |
+| [C2. Types and modules](../code-conventions.md#c2-types-and-modules) | each type that is not private states its purpose; one rule is simple to check | one sentence to maintain on each type that is not private |
+| [C3. Non-private members](../code-conventions.md#c3-non-private-members) | the consumer gets what the signature omits, without repetition | each member requires a judgement of what its consumer needs |
+| [C4. Private members](../code-conventions.md#c4-private-members) | no second description of private code to maintain | an editor shows no documentation on hover for a private member |
+| [C5. Length and exceptions](../code-conventions.md#c5-length-and-exceptions) | short comments reduce reading and maintenance effort; two limits are simple to check | a longer contract needs an approved exception |
+| [C6. Wording and claims](../code-conventions.md#c6-wording-and-claims) | review can verify each claim and reject a comment that excuses a shortcut | each claim needs checking |
+| [C7. Links](../code-conventions.md#c7-links) | Javadoc links to a specification instead of repeating it, and reads without the ADRs | Javadoc cannot point to the ADR behind a choice |
+| [C8. Tests](../code-conventions.md#c8-tests) | no test comments to keep in step with the assertions | a test name must state its case |
 | [C9. POM files](../code-conventions.md#c9-pom-files) | comments only where the build does something unusual | — |
 | [C10. Form, limitations and what is not allowed](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) | one form for each kind; git keeps the history, and an issue keeps a task | a task is read in the issue, not beside the code |
-| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | a change keeps its own comments true; a build check frees review for what a tool cannot see | existing comments stay off the rules until a sweep reaches them |
-
-A sweep is a change that rewrites the comments of one module.
+| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | each change keeps its own comments accurate; a build check leaves review to judgement | untouched comments may remain non-compliant until a later sweep |
 
 ### Examples
 
-Representative examples, of placement, length, wording, claims and a known limitation.
+Representative examples of placement, length, wording, claims and a known limitation.
 
 - Each "before" is copied from the code at `1b3d908c`.
 - Each "after" keeps only claims checked against the code, the tests or a specification, within the
@@ -126,7 +111,7 @@ final class BudgetDuration implements ITypeConverter<Duration> {
 After, 1 line. The reader knows Java, picocli and the terms of RESTest (C1, C2):
 
 ```java
-/** Reads {@code --budget}: a length of time as {@link LengthOfTime} reads it, above zero. */
+/** Parses {@code --budget} as a positive duration using {@link LengthOfTime}. */
 final class BudgetDuration implements ITypeConverter<Duration> {
 ```
 
@@ -140,8 +125,8 @@ Before, the field `insert` in
     private final PreparedStatement insert;
 ```
 
-After, no comment. A final `PreparedStatement` already says it is made once. The comment holds no
-constraint or reason that the code does not show (C4):
+After, no comment (C4). The constructor prepares the statement once. Each insert reuses it. The
+comment adds no information:
 
 ```java
     private final PreparedStatement insert;
@@ -173,16 +158,16 @@ Before, the class comment of
 class ABrokenRunAnswersFourTest {
 ```
 
-After, no Javadoc: the display names of its six tests say each case (C8). The odd fixture keeps a
-`//`, where the engine of the test throws:
+After, no Javadoc: the test names and assertions state the cases (C8). A `//` explains the choice of
+`StackOverflowError`, where the test throws it:
 
 ```java
 class ABrokenRunAnswersFourTest {
 ```
 
 ```java
-                    // Stands in for an OutOfMemoryError: both are VirtualMachineError, but JUnit
-                    // treats only OutOfMemoryError as unrecoverable.
+                    // JUnit treats OutOfMemoryError as unrecoverable.
+                    // Use StackOverflowError instead.
                     throw new StackOverflowError(said != null ? said
 ```
 
@@ -202,14 +187,14 @@ package-private, which `BudgetDurationTest` calls:
     static Duration parse(String value) {
 ```
 
-After, 2 lines. Its consumer needs the exception, which the signature does not express (C3). The
+After, 2 lines. The consumer needs the exception, which the signature does not express (C3). The
 `@param` and the `@return` add nothing (C6):
 
 ```java
     /**
-     * Reads a budget such as {@code 30s}.
+     * Parses a duration such as {@code 30s}.
      *
-     * @throws IllegalArgumentException if the text is not a length of time greater than zero
+     * @throws IllegalArgumentException for invalid or non-positive durations
      */
     static Duration parse(String value) {
 ```
@@ -230,16 +215,15 @@ Before, `HttpEngine.close` in `restest-core/src/main/java/io/restest/core/exec/H
     void close();
 ```
 
-After, 4 lines. It overrides `AutoCloseable.close` and changes its contract, so its Javadoc stays
-(C3). The words are checked against `OkHttpEngine.close`:
+After, 4 lines. The method overrides `AutoCloseable.close` and changes its contract, so its Javadoc
+stays (C3). Each sentence matches `OkHttpEngine.close`:
 
 ```java
     /**
-     * Releases the connections and threads of the engine.
-     *
-     * <p>Does not throw, and a second call does nothing. Does not wait for requests in flight: a
-     * caller that wants their interactions waits first. A request not yet sent comes back as one
-     * that never went out.
+     * Releases connections and threads without waiting for in-flight requests.
+     * Reports requests still waiting for a slot as unsent.
+     * Callers must await pending responses before closing if they need them.
+     * Repeated calls have no effect. Closing does not throw.
      */
     @Override
     void close();
@@ -261,13 +245,10 @@ Before, 7 lines of `//` in
         this.random = new SplittableRandom(seed);
 ```
 
-After, 3 lines. The constraint and its consequence stay; the images that lack the module are an
-example, not the reason:
+After, 1 line. The constraint stays; the history of the alternatives, the images and jlink go:
 
 ```java
-        // Not asked for by name: on Java 21 and 22, L64X128MixRandom and the rest of its family
-        // are in the optional module jdk.random, which jlink leaves out unless asked. Asking a
-        // runtime without it fails before the first request. SplittableRandom is in java.base.
+        // SplittableRandom avoids the optional jdk.random module on Java 21 and 22.
         this.random = new SplittableRandom(seed);
 ```
 
@@ -285,13 +266,12 @@ Before, in the root `pom.xml`, 4 lines of text:
                         <excludedEnvironmentVariables>RESTEST_AUTH</excludedEnvironmentVariables>
 ```
 
-After, 3 lines (C9):
+After, 2 lines. The reason for the exclusion stays; its possible consequences go (C9):
 
 ```xml
                         <!--
-                          A key left in RESTEST_AUTH would change what the tests of the command
-                          send, or make them refuse to start. Tests of that variable pass an
-                          environment of their own.
+                          Prevent local credentials from affecting CLI tests.
+                          Authentication tests supply their own environment.
                         -->
                         <excludedEnvironmentVariables>RESTEST_AUTH</excludedEnvironmentVariables>
 ```
@@ -299,9 +279,8 @@ After, 3 lines (C9):
 #### Wording
 
 Before, the enum `Statement` nested in
-`restest-core/src/main/java/io/restest/core/execution/ValueOrigin.java`. It tells a story: "hand
-us", "worth telling apart", "earned its keep". And "which is the usual shape" is a claim nothing
-checks:
+`restest-core/src/main/java/io/restest/core/execution/ValueOrigin.java`. It narrates ("hand us",
+"earned its keep"), and "which is the usual shape" is a claim nothing checks:
 
 ```java
         /**
@@ -316,13 +295,11 @@ checks:
         public enum Statement {
 ```
 
-After, 2 lines, the fact first (C6):
+After, 1 line (C6). The purpose is enough; why the origin is recorded rather than inferred is a
+design reason, not a contract:
 
 ```java
-        /**
-         * Which statement of the specification gave a value: a default, an enumeration or an
-         * example. Recorded with the value, since a default can also be an enumerated value.
-         */
+        /** Identifies the statement that supplied a value: default, enumeration or example. */
         public enum Statement {
 ```
 
@@ -348,19 +325,18 @@ module io.restest.exec {
     requires okhttp3;
 ```
 
-It says this is the only module that opens a network connection. That is false:
-`SwaggerSpecificationParser`, in `restest-spec`, opens one to read a specification given as an
-`http://` or `https://` address. `HttpEngine` and `OkHttpEngine` make the same claim. These
-comments are wrong today, and a later change corrects them; this record does not touch the code.
+"The only module that opens a network connection" is false: `SwaggerSpecificationParser`, in
+`restest-spec`, opens one to read a specification given as an `http://` or `https://` address.
+`HttpEngine` and `OkHttpEngine` make the same claim. A later change corrects them.
 
-After, 1 sentence that states what the code does (C6). The reason for the name `okhttp3` moves to
-the line it explains (C2):
+After, 1 sentence that states what the module does (C2, C6). The module name `okhttp3` matches the
+group `com.squareup.okhttp3` and needs no comment. A reason for the artifact `okhttp-jvm` belongs
+beside the dependency in the POM (C9):
 
 ```java
-/** The HTTP engine: sends the requests of a run and reports what came back for each. */
+/** Sends HTTP requests and reports their outcomes. */
 module io.restest.exec {
     requires io.restest.core;
-    // OkHttp 5 keeps its classes for the JVM in the artifact okhttp-jvm, whose module is okhttp3.
     requires okhttp3;
 ```
 
@@ -377,28 +353,23 @@ Before, the first 4 of the 19 lines of text of a `TODO` in
      * design principle 6 forbids.
 ```
 
-After, the split (C10):
+After (C10):
 
-- The task goes into an issue, with why it is more than one line.
-- The limitation is still true: the rule asks static fields only to be final.
-- A reader needs it to maintain the rule, and to know that principle 6 is not checked for such a
-  field. So a `//` keeps it, on the line it explains.
-- The comment neither resolves the limitation nor approves it.
+- The task goes into an issue.
+- The limitation stays true, and a reader needs it to maintain the rule. A `//` keeps it, on the
+  line it explains, without an example in code.
 
 ```java
                 .and().areDeclaredInClassesThat().resideInAPackage(root + "..")
-                // A static final field of a mutable type passes, though two runs can share it:
-                // static final List<String> SEEN = new ArrayList<>(), for example.
+                // This rule checks final references, not the mutability of their contents.
                 .should().beFinal()
 ```
 
-### What a build check holds, and what a reviewer judges
+### Build checks and review
 
-- A build check is meant to hold form and absolute limits. That is the presence and absence of
-  Javadoc, 100 columns on lines with comment text, the limits of 10 and 3 lines, and no `TODO`.
-- A reviewer judges need, precision, a complete contract and exceptions.
-- Until a build check exists, review holds every rule. The table is on the page, under
-  [C11](../code-conventions.md#c11-existing-comments-and-checks).
+A build check holds form and absolute limits. A reviewer judges need, precision, a complete contract
+and exceptions. The table under [C11](../code-conventions.md#c11-existing-comments-and-checks) says
+which holds each rule. Until a build check exists, review holds every rule.
 
 ### What a sweep reports
 
@@ -413,26 +384,25 @@ and after:
 ## Consequences
 
 - Later changes rewrite the existing comments, module by module, and report as above.
-- A later change configures the build check. Until then, review holds every rule.
+- A later change configures the build check.
 - 8 records have 10 components or more, such as `GenerationSettings` with 24. Their Javadoc fits 10
   lines only by leaving out obvious components, or with an approved exception.
-- An approved exception is recorded in the pull request that applies it.
 
 ## Alternatives considered
 
 | Alternative | Rejected because |
 |---|---|
-| The non-programmer as reader | it leads each class to explain concepts the manual explains once, at a cost of upkeep |
-| No type comment, or only on public types | a reader of any type needs to know what it is for, and one rule for every type that is not private is simpler to check |
+| The non-programmer as reader | each class would explain concepts the manual explains once |
+| No type comment, or only on public types | a reader of any type needs its purpose, and one rule for every type that is not private is simpler to check |
 | Javadoc on every member | it rewards paraphrase of the obvious |
-| Different rules inside and outside the published API | one rule for every non-private member is simpler, and the consumer needs the same information |
-| Javadoc on private members | its only reader has the code in view; a `//` gives the constraint or reason that reader needs, without a second description to keep true |
+| Different rules inside and outside the published API | the consumer needs the same information, and one rule is simpler |
+| Javadoc on private members | its only reader has the code in view; a `//` gives a constraint or reason without a second description |
 | Limits per kind of declaration, with `@param` counted apart | one limit is simpler to apply and to check |
 | One limit of 3 lines for all | it would cut contracts short |
 | No limit | review has no boundary |
-| Links to ADRs in Javadoc | Javadoc is published and must stand alone |
-| Javadoc on test classes and methods | the name says the case |
-| The rules in `AGENTS.md` itself | the conventions grow, and one page holds them all |
-| A `TODO` with an issue | what is left to do belongs in the issue |
+| Links to ADRs in Javadoc | published Javadoc must stand alone |
+| Javadoc on test classes and methods | the name states the case |
+| The rules in `AGENTS.md` itself | the conventions grow, and one page holds them |
+| A `TODO` with an issue | the task belongs in the issue |
 | Every comment of a touched class | it turns a small change into a sweep |
 | A target ratio of comment to code | it rewards deleting useful text |

@@ -4,8 +4,8 @@ The rules for the code, the tests and the POM files of RESTest. They bind people
 alike. [ADR-0048](adr/0048-comment-policy.md) gives the reason for each rule, and representative
 examples before and after.
 
-Each rule has a number, such as C3, that a review or a pull request cites. A number is fixed once
-merged, and a new rule takes the next one.
+Each rule has a number, such as C3, that a review or a pull request cites. A merged number never
+changes. A new rule takes the next number.
 
 ## Comments
 
@@ -42,17 +42,18 @@ extends or implements the member.
 
 ### C5. Length and exceptions
 
-- Keep comments to 1 to 3 lines whenever possible.
+- Keep comments to 1 to 3 lines whenever possible. The limits are maximums, not targets.
 - Javadoc: at most 10 non-empty content lines, including all tags and record components.
 - Implementation and XML comments: at most 3 non-empty content lines.
 - Lines containing comment text have at most 100 columns, including indentation. Lines of code
-  alone are not limited by this rule.
+  alone have no limit.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.
 - Count consecutive `//` lines as one comment, including those separated only by blank lines.
-  Whether code between two blocks splits one explanation is a matter for review.
+  Review decides whether code between two blocks splits one explanation.
 - Do not split comments or omit necessary contract information to meet a limit.
-- A maintainer must approve the exact text of any exception before it is applied.
+- A maintainer must approve the exact text of any exception before it is applied. Record the
+  approval and its reason in the pull request.
 
 **A contract** is concrete conditions, such as accepted values, failures, effects or guarantees. An
 explanation of the internal workings is not a contract. Do not use the label to lengthen comments
@@ -61,11 +62,13 @@ needlessly.
 ### C6. Wording and claims
 
 - Active voice, precise and true.
+- Use the shortest wording that preserves the necessary information. Prefer one sentence.
 - No introductions, narrative, metaphors, filler, repetition of the code, narration of the session,
   words addressed to the reviewer or the agent, or "This method".
 - "Always", "never" and "safe" carry their condition.
 - `@param`, `@return` and `@throws` only when they add something.
-- **A comment cannot justify, by itself, a shortcut, a defect or an exception to these rules.**
+- **Never use a comment to justify a shortcut, excuse a defect, bypass a rule or replace a missing
+  implementation or test.**
 - The code, the tests or a specification back every claim of a comment.
 - A discrepancy still open stays a problem, even when the comment calls it intended.
 
@@ -131,10 +134,10 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-A build check is meant to hold form and absolute limits. A reviewer judges need, precision, a
-complete contract and exceptions. Until a build check exists, review holds every rule.
+A build check holds form and absolute limits. A reviewer judges need, precision, a complete contract
+and exceptions. Until a build check exists, review holds every rule.
 
-| What | Meant to be held by |
+| What | Held by |
 |---|---|
 | Javadoc present on the types that are not private (C2) | a build check |
 | Javadoc absent on private members (C4), and on test classes, their fields and their test, setup and teardown methods (C8) | a build check, which treats helpers by the rules of production code (C8) |
