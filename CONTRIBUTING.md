@@ -13,8 +13,8 @@ Read, in this order:
 2. `docs/README.md` — the index of the documentation: a page per subject, from the command line to
    every key of `report.json`.
 3. `AGENTS.md` — the rules of the project. Short, and binding on people as much as on coding agents.
-4. `docs/code-conventions.md` — the rules for comments: when to write one, where, in what form and
-   how long.
+4. `docs/code-conventions.md` — the rules for code and comments: names, sizes and simple mistakes;
+   when to write a comment, where, in what form and how long.
 5. `docs/adr/` — why the system is shaped the way it is, one decision per file.
 6. `docs/DESIGN.md` — the architecture, the extension points and the quality gates, with a
    glossary of the terms used throughout the repository.

@@ -1,0 +1,212 @@
+# ADR-0049: Hold the code to a few checked rules
+
+**Status:** Accepted
+**Date:** 2026-12-13
+
+## Context
+
+Until this record, the rules of RESTest covered comments only: C1 to C11 of the
+[Coding conventions](../code-conventions.md), decided in [ADR-0048](0048-comment-policy.md).
+
+- Nothing said how names are written, how long a method may grow or which simple mistakes are
+  refused.
+- The build checked none of it.
+- `RunCommand.testing` has 113 counted lines and 13 parameters, and no rule said that is too many.
+- A module sweep, a change that brings one module to the rules, needs a fixed target: the checks,
+  the limits and the exceptions that stay.
+
+The counts below come from `src/main/java` of the eight modules at `cd3f0c20`, 202 files, with
+Checkstyle 14.5.0. ADR-0048 counts at `1b3d908c`. No file of `src/main` differs between the two
+commits.
+
+| What | Count |
+|---|---|
+| Files over 1,000 lines | 6 |
+| Methods and constructors over 80 counted lines | 9 |
+| Methods and constructors over 7 parameters | 9 |
+| Methods and constructors over a cyclomatic complexity of 15 | 16 |
+| Names over four words, counted by capitals | 117, in 46 files |
+| Javadoc comments on private declarations | 748 |
+| Records with more than 7 components | 13, `GenerationSettings` with 24 |
+
+How each count is made:
+
+- Each uses the check and the setting of [the table below](#the-checks).
+- A count at a lower limit, such as the 45 over 40 lines, uses the same check with that limit.
+- The records use `RecordComponentNumber` with a maximum of 7.
+- The pull request of this record gives the configuration and the command that reproduce every
+  count.
+
+## Decision
+
+The rules are C12 to C15, in the section [Code](../code-conventions.md#code) of the Coding
+conventions. This record keeps their reasons, the checks of the build, the exceptions and what a
+module sweep must reach. The maintainers decided them on 13 December 2026.
+
+### The four limits
+
+**80 lines for a method or a constructor**, blank and comment lines not counted.
+
+- 9 exceed it, among them `RunLoop.run` with 173 lines and `RunCommand.testing` with 113.
+- 11 exceed 60, and 45 exceed 40.
+- **Reason:** the 9 stand apart, since only 2 more exceed 60. A limit of 40 would give the sweeps
+  45 to split.
+
+**7 parameters for a method or a constructor.**
+
+- 9 exceed it, the longest `RunCommand.explain` with 14.
+- 14 exceed 6, and 29 exceed 5.
+- **Reason:** 7 holds the 9 longest parameter lists, from 8 to 14. A limit of 5 would more than
+  triple the work, to 29.
+- Record components are not parameters. A record names each of its values, and its design is for
+  review.
+
+**A cyclomatic complexity of 15, a `switch` counting 1.**
+
+- 16 exceed it.
+- 31 exceed 12, and 49 exceed 10.
+- **Reason:** 15 holds the 16 with the most branches. A limit of 10 would more than triple
+  the work, to 49.
+- A `switch` counts 1, so a `switch` that gives each value its own case counts as one decision.
+
+**1,000 lines for a file.**
+
+- 6 exceed it, the six largest files.
+- **Reason:** a coarse limit. It counts every line, the license and the comments included, so the
+  limits on methods do the finer work.
+
+### The checks
+
+29 checks are blocking and 1 is advisory. The findings count before the permanent exceptions.
+
+| # | Check | Setting | Findings | Kind | Rule |
+|---|---|---|---:|---|---|
+| 1 | `AvoidStarImport` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 2 | `UnusedImports` | — | 3 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 3 | `NeedBraces` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 4 | `EmptyStatement` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 5 | `FallThrough` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 6 | `EmptyCatchBlock` | some text inside, `\S` | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes), [C10](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) |
+| 7 | `EqualsHashCode` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 8 | `StringLiteralEquality` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 9 | `OneStatementPerLine` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 10 | `MultipleVariableDeclarations` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 11 | `FileTabCharacter` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 12 | `NewlineAtEndOfFile` | — | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 13 | Trailing whitespace, `RegexpSingleline` | `\s+$` | 0 | blocking | [C14](../code-conventions.md#c14-simple-mistakes) |
+| 14 | `MethodLength` | 80, blank and comment lines not counted | 9 | blocking | [C13](../code-conventions.md#c13-size) |
+| 15 | `ParameterNumber` | 7, a method with `@Override` skipped | 9 | blocking | [C13](../code-conventions.md#c13-size) |
+| 16 | `CyclomaticComplexity` | 15, a `switch` counting 1 | 16 | blocking | [C13](../code-conventions.md#c13-size) |
+| 17 | `FileLength` | 1,000 lines | 6 | blocking | [C13](../code-conventions.md#c13-size) |
+| 18–25 | `TypeName`, `MethodName`, `MemberName`, `ParameterName`, `LocalVariableName`, `LocalFinalVariableName`, `RecordComponentName`, `ConstantName` | default patterns | 0 | blocking | [C12](../code-conventions.md#c12-names) |
+| 26 | More than four words in a name: a second instance of checks 18 to 24 | capitals mark the words; severity `warning` | 117 | advisory | [C12](../code-conventions.md#c12-names) |
+| 27 | Javadoc on a private declaration, `MatchXpath` | the query below | 748 | blocking | [C4](../code-conventions.md#c4-private-members), [C2](../code-conventions.md#c2-types-and-modules) |
+| 28 | `InvalidJavadocPosition` | — | 2 | blocking | [C10](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) |
+| 29 | `MissingJavadocType` | `scope=package` | 0 | blocking | [C2](../code-conventions.md#c2-types-and-modules) |
+| 30 | `TodoComment` | `TODO` | 0 | blocking | [C10](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) |
+
+Check 27 finds each Javadoc that stands before a private member or a private nested type.
+Checkstyle attaches the comments before a declaration to its modifiers, so the query reads:
+`//MODIFIERS[LITERAL_PRIVATE]//BLOCK_COMMENT_BEGIN[COMMENT_CONTENT[starts-with(@text, '*')]]`.
+
+With the three permanent exceptions, the checks report 790 errors and 117 warnings.
+
+### How the build runs them
+
+- Checkstyle runs in the `validate` phase of every build, with no profile to activate.
+- It reads `src/main/java` only. Review holds the comment rules of tests until checks for tests are
+  decided.
+- An error fails the build. The warnings of check 26 are printed, and do not.
+
+### Permanent exceptions
+
+Three, all in `restest-gen`:
+
+| Method | Rule | Finding | Reason |
+|---|---|---|---|
+| `DateTimeTemplate.fromLetters(String)` | cyclomatic complexity | 45 | a linear tokeniser, with explicit handling of each date and time token |
+| `DateTimeTemplate.fromLetters(String)` | method length | 81 lines | keeping the tokeniser together justifies its 81 counted lines |
+| `MatchLength.Reading.escape()` | cyclomatic complexity | 18 | explicit recognition of the regular expression escapes it supports |
+
+- Each is a `SuppressionXpathSingleFilter` in the configuration, one per method and rule, with a
+  comment that gives its reason. No Java file changes.
+- Each names the full path of its file, its class and the signature of its method. An overload, or
+  a file of the same name elsewhere, stays checked.
+- They remove only what they name: `DateTimeTemplate.fromSample`, complexity 17, stays reported.
+- The sweep of `restest-gen` reviews them.
+- A new one needs the four conditions of
+  [C15](../code-conventions.md#c15-where-the-checks-run-and-exceptions), a new or amending ADR
+  among them.
+
+### Temporary exceptions
+
+- One file of suppressions holds one entry per file and rule. No entry names a whole module or a
+  line.
+- At `cd3f0c20`, 120 entries bring the errors to 0. The 117 warnings stay.
+- **Limitation:** an entry also hides a new finding of the same rule in the same file. A new
+  method of 200 lines in `RunCommand.java` would pass. Review holds that.
+- The file only shrinks. Each module sweep removes the entries of its module and adds none.
+- Once every module is swept, the file and its reference in the configuration go.
+
+### Comment rules no check holds yet
+
+This record changes the table under
+[C11](../code-conventions.md#c11-existing-comments-and-checks). ADR-0048 expected a build check for
+the limits of C5. A check that reads lines as text takes strings and text blocks for comments, so
+review keeps holding these:
+
+- C5: Javadoc of 10 lines at most; `//` and XML comments of 3 lines at most.
+- C5: 100 columns on lines with comment text, in Java and in XML.
+- C2: a nested type that is not private, inside a private type, without Javadoc.
+- C2: the sentence a `module-info.java` carries on the responsibility of its module.
+- C4: Javadoc on an enum constructor written without `private`, which is private all the same.
+- C8, and every comment rule in tests and POM files: the checks read production code only.
+- C10: whether the reason of an empty `catch` or of a `@SuppressWarnings` holds. `EmptyCatchBlock`
+  checks only that some text is there.
+
+### What a module sweep must reach
+
+1. It reviews every production file of the module, including files with no finding and classes
+   refactored before.
+2. It reviews the meaning and consistency of every name, short ones included, and every name over
+   four words.
+3. It reviews every comment against C1 to C11, including the rules no check holds.
+4. It ends with no temporary exception for the module.
+5. In `restest-gen`, it runs the checks without each permanent exception. It removes the exception
+   when the code can meet the rule without losing clarity or changing behaviour. An exception that
+   stays is justified in its pull request.
+6. After the last sweep, the file of suppressions and its reference in the configuration go.
+7. Its pull request gives the production files reviewed out of the total of the module: all of
+   them.
+8. It checks compatibility before it renames a public declaration.
+9. A sweep split by package covers the whole module across its parts.
+
+### Copies of code
+
+When the build adds CPD, the copy-paste detector of PMD, it refuses a copy of 100 tokens or more in
+production code.
+
+## Consequences
+
+- A later change installs the configuration and its 120 temporary entries in the build.
+- Each module sweep removes the entries of its module. The sweep of `restest-gen` reviews the three
+  permanent exceptions.
+- Review keeps what no check holds: the meaning of names, a new finding that a temporary entry
+  hides, and the comment rules above.
+- 13 records have more than 7 components and pass the build. Their design is for review.
+
+## Alternatives considered
+
+| Alternative | Rejected because |
+|---|---|
+| A limit on the length of a line of code | C5 already limits the lines with comment text |
+| `MissingSwitchDefault`, a `default` in every `switch` | no check tells whether a `switch` already covers every value; review judges it |
+| `IllegalCatch`, no broad `catch` | no check tells whether a broad `catch` stands at an isolation boundary; review judges it |
+| `MagicNumber`, no bare number | it cannot tell a fact from a tuning decision, and [ADR-0025](0025-settings.md) governs decisions |
+| `NPathComplexity`, `ClassFanOutComplexity`, `JavaNCSS`, `ReturnCount`, `BooleanExpressionComplexity` and a limit of nesting depth | simplicity, and little added benefit over the four size limits; any of them can join later with its own count |
+| The four optional naming checks: lambda parameters, pattern variables, `catch` parameters and static fields that are not final | simplicity, and little added benefit observed |
+| An earlier configuration of 72 checks | rules with no evidence that they matter, and many findings |
+| A limit of characters on a name | the length of a name is judged in words, not characters |
+| A profile of its own for the checks | a profile nobody activates holds nothing; hence `validate` |
+| Exceptions written in Java with `@SuppressWarnings` | the configuration keeps the Java unchanged |
+| Temporary exceptions by module | an entry would hide any new finding in the whole module |

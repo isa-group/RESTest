@@ -101,3 +101,4 @@ so records written from now on cite none.
 | [0046](0046-a-skill-for-coding-agents.md) | A skill in the open format of agent skills teaches a coding agent to use RESTest; it ships with every release as the JSON Schemas do, ends the page for coding agents word for word, and is held to the tool by a test | Accepted |
 | [0047](0047-the-documentation-site.md) | The documentation is a website, built from a released version's files as they are by a repository of its own, and moved on to each release once it is published; a test holds the pages to the shape the site reads | Accepted |
 | [0048](0048-comment-policy.md) | Keep comments concise and necessary | Accepted |
+| [0049](0049-hold-the-code-to-a-few-checked-rules.md) | Hold the code to a few checked rules | Accepted |
