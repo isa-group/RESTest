@@ -41,8 +41,8 @@ No exceptions.
 - Its rules bind people and coding agents alike, in code, tests and POM files.
 - [ADR-0048](docs/adr/0048-comment-policy.md) gives the reason for each rule on comments, and
   representative examples.
-- [ADR-0049](docs/adr/0049-hold-the-code-to-a-few-checked-rules.md) gives the reason for each rule
-  on code, and the checks of the build.
+- [ADR-0049](docs/adr/0049-coding-conventions-and-automated-checks.md) gives the reason for each
+  rule on code, and the checks of the build.
 
 ## Branches and pull requests
 
@@ -143,6 +143,7 @@ that sees every module at once. See `docs/ci.md`.
                                    # without -am, Maven tests it against old snapshots in ~/.m2
 ./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false
                                    # the architecture and documentation rules alone
+./mvnw validate                    # the checks of the coding conventions alone, with their warnings
 ./mvnw verify -Pit                 # everything, container tests included (needs Docker)
 ./mvnw verify -Psmoke              # just the smoke run against two containerised APIs (needs Docker)
 ./restest run <spec> --url <base> --budget 30s   # the tool itself, from this checkout
@@ -167,6 +168,7 @@ docker build --tag restest . && docker run --rm restest version   # the containe
 | The skill that teaches a coding agent to use RESTest, which a test holds to the tool, and the page for coding agents that ends with it | `skills/restest/SKILL.md`, `docs/for-coding-agents.md` |
 | Architecture, glossary, quality gates, extension points | `docs/DESIGN.md` |
 | The rules for code, and for comments in code, tests and POM files, each with a number such as C4 | `docs/code-conventions.md` |
+| The configuration of Checkstyle, which holds those rules in the build, and its temporary suppressions | `config/checkstyle/` |
 | Why the tool is shaped as it is, one decision per file | `docs/adr/` |
 | Continuous integration and how to reproduce it | `docs/ci.md` |
 | How a release is made and what it carries: the image, the archives and their launchers, the Homebrew formula, the modules on Maven Central, and the jbang catalog | `docs/ci.md`, `docs/adr/0032-how-a-release-is-published.md`, `docs/adr/0040-homebrew.md`, `docs/adr/0044-maven-central.md`, `docs/adr/0045-jbang.md`, `Dockerfile`, `dist/` |

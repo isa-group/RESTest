@@ -3,7 +3,7 @@
 The rules for the code, the tests and the POM files of RESTest. They bind people and coding agents
 alike. [ADR-0048](adr/0048-comment-policy.md) gives the reason for each rule on comments, and
 representative examples before and after.
-[ADR-0049](adr/0049-hold-the-code-to-a-few-checked-rules.md) gives the reason for each rule on
+[ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives the reason for each rule on
 code, and the checks of the build.
 
 Each rule has a number, such as C3, that a review or a pull request cites. A merged number never
@@ -140,10 +140,10 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-Once it is configured, the build checks some of these rules in production code. Reviewers check
-the rest, every rule in tests and POM files, and every rule until then.
+The build checks some of these rules in production code. Reviewers check the rest, and every rule
+in tests and POM files.
 
-| What | Checked by, once configured |
+| What | Checked by |
 |---|---|
 | Javadoc on every top-level type and every nested type that is not private (C2) | the build, except a nested type that is not private inside a private one: reviewers |
 | No Javadoc on private members (C4) or on private nested types (C2) | the build, except an enum constructor written without `private`: reviewers |
@@ -159,8 +159,7 @@ the rest, every rule in tests and POM files, and every rule until then.
 ## Code
 
 These rules bind production code: `src/main/java` of the eight modules. Each rule says what it
-asks, what the build checks and what reviewers check. Until the build is configured, reviewers
-check every rule of C12 to C15.
+asks, what the build checks and what reviewers check.
 
 ### C12. Names
 

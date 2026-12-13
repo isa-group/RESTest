@@ -1,6 +1,6 @@
 # ADR-0048: Keep comments concise and necessary
 
-**Status:** Accepted
+**Status:** Accepted; its build checks of C5 changed by ADR-0049
 **Date:** 2026-12-12
 
 ## Context
