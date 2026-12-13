@@ -414,7 +414,8 @@
                     <artifactId>maven-javadoc-plugin</artifactId>
                     <version>3.12.0</version>
                     <configuration>
-                        <!-- A missing comment is no error: C1 to C11 say when one is needed. -->
+                        <!-- Javadoc does not report a missing comment: C1 to C11 say when one is
+                             needed. -->
                         <doclint>all,-missing</doclint>
                         <archive>
                             <manifest>
@@ -458,9 +459,10 @@
                     </dependencies>
                     <configuration>
                         <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
-                        <!-- Not propertyExpansion, which breaks a path with a non-ASCII character.
-                             The plugin applies this file itself too; without the SuppressionFilter
-                             of checkstyle.xml, findings of a removed entry pass until clean. -->
+                        <!-- propertyExpansion breaks non-ASCII paths. The plugin applies this file
+                             too, but without the SuppressionFilter of checkstyle.xml the cache of
+                             Checkstyle hides the findings of a removed entry until a clean build.
+                        -->
                         <suppressionsLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/suppressions.xml</suppressionsLocation>
                         <consoleOutput>true</consoleOutput>
                         <violationSeverity>error</violationSeverity>
