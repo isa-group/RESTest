@@ -6,7 +6,6 @@
      none. The file goes once every module is swept. -->
 <suppressions>
   <!-- restest-cli -->
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]BaseAddress\.java$" checks="InvalidJavadocPosition"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]BaseAddress\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]FilesOfArguments\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RefusedOpeningLap\.java$" id="privateJavadoc"/>
@@ -86,7 +85,6 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomTestCaseGenerator\.java$" checks="FileLength"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomTestCaseGenerator\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomTestCaseGenerator\.java$" checks="MethodLength"/>
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomValueProvider\.java$" checks="InvalidJavadocPosition"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomValueProvider\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RequestBuilder\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Scheduler\.java$" id="privateJavadoc"/>

@@ -28,7 +28,7 @@
  * built on this module depends on a JSON library either.
  */
 module io.restest.store {
-    requires io.restest.core;
+    requires transitive io.restest.core;
     requires java.sql;
     requires org.xerial.sqlitejdbc;
 

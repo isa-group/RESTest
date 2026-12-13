@@ -21,9 +21,23 @@
             <artifactId>restest-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Nothing here compiles against it: it brings the reader of OpenAPI 2.0, which the
+             parser finds among its readers and loads at run time. -->
         <dependency>
             <groupId>io.swagger.parser.v3</groupId>
             <artifactId>swagger-parser</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.parser.v3</groupId>
+            <artifactId>swagger-parser-v3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.parser.v3</groupId>
+            <artifactId>swagger-parser-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-models</artifactId>
         </dependency>
         <!-- Used directly to write the parsed document back out as one JSON document, which is what
              an oracle later checks replies against. Arrives transitively through swagger-parser too,

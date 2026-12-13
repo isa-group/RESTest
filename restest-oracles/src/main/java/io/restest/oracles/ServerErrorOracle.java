@@ -48,6 +48,9 @@ public final class ServerErrorOracle implements Oracle {
     /** The one status code this reports on. */
     private static final int INTERNAL_SERVER_ERROR = 500;
 
+    public ServerErrorOracle() {
+    }
+
     @Override
     public String name() {
         return "server-error";

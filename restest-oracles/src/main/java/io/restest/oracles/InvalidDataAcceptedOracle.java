@@ -55,6 +55,9 @@ import java.util.Optional;
  */
 public final class InvalidDataAcceptedOracle implements Oracle {
 
+    public InvalidDataAcceptedOracle() {
+    }
+
     @Override
     public String name() {
         return "invalid-data-accepted";

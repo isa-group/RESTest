@@ -27,7 +27,7 @@
  * artifact names itself {@code okhttp3}, which is why the clause below reads as it does.
  */
 module io.restest.exec {
-    requires io.restest.core;
+    requires transitive io.restest.core;
     requires okhttp3;
 
     exports io.restest.exec;

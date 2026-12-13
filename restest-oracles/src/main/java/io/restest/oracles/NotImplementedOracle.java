@@ -42,6 +42,9 @@ public final class NotImplementedOracle implements Oracle {
     /** "Not Implemented". */
     private static final int NOT_IMPLEMENTED = 501;
 
+    public NotImplementedOracle() {
+    }
+
     @Override
     public String name() {
         return "not-implemented";

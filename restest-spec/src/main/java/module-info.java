@@ -37,7 +37,7 @@
  * document to each reader in turn instead of calling the one entry point.
  */
 module io.restest.spec {
-    requires io.restest.core;
+    requires transitive io.restest.core;
     requires swagger.parser.core;
     requires swagger.parser.v3;
     requires io.swagger.v3.core;

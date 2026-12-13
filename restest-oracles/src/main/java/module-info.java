@@ -38,7 +38,7 @@
  * ships are also listed in one place, each beside the switch a run turns it off with.
  */
 module io.restest.oracles {
-    requires io.restest.core;
+    requires transitive io.restest.core;
     requires com.networknt.schema;
 
     exports io.restest.oracles;

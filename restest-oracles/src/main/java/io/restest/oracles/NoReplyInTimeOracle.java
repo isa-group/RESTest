@@ -48,6 +48,9 @@ import java.util.Locale;
  */
 public final class NoReplyInTimeOracle implements Oracle {
 
+    public NoReplyInTimeOracle() {
+    }
+
     @Override
     public String name() {
         return "no-reply-in-time";
