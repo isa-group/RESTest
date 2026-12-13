@@ -71,6 +71,10 @@ of its own. Whether you may test an API at all is not something any tool can che
   place it goes, through `--auth` ([an API that asks for a key](manual/08-an-api-that-asks-for-a-key.md)).
   RESTest does not sign in by itself, does not do OAuth2, does not refresh what expires, and holds one
   set of credentials per run.
+- **A password in an address may be printed.** Some addresses with a user name and a password are
+  printed or written into the reports, such as `http://alice:s3cr3t@pet_store:8080` given with
+  `--url`, or one the document declares. Give them with
+  `--auth 'header:Authorization=Basic <user:password in Base64>'` instead.
 
 ## What a run sends
 

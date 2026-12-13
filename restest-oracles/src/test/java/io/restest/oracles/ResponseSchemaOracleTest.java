@@ -305,8 +305,14 @@ class ResponseSchemaOracleTest {
         @Test
         @DisplayName("a reply that says nothing about its own kind is left alone")
         void a_reply_without_a_content_type_is_left_alone() {
-            // Another rule's to report: the document declares what types come with a 200.
-            nothingToJudge(Attempts.answeredWithoutContentType(ONE_PET, "/pets/7", 200), pets);
+            // Another rule's to report: the document declares what types come with a 200. The body
+            // breaks the shape, so this rule would report it if it read it as JSON.
+            String offShape = "{\"id\": \"seven\", \"name\": \"Rex\"}";
+            assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON, offShape),
+                    pets)).describedAs("the same body, said to be JSON").isNotEmpty();
+
+            nothingToJudge(Attempts.answeredWithoutContentType(ONE_PET, "/pets/7", 200, offShape),
+                    pets);
         }
 
         @Test

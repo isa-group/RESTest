@@ -336,28 +336,34 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a rule that can say why it could not judge finds the same faults either way it is "
-            + "asked")
-    void the_faults_of_a_verdict_are_what_judging_finds() {
+    @DisplayName("a rule that can say why it could not judge finds the faults of its verdict when "
+            + "judged, so that a rule judging otherwise fails here: its tests judge, a run asks for "
+            + "the verdict")
+    void no_rule_that_says_why_not_judges_otherwise_than_its_verdict() {
         ApiModel api = Specifications.pets();
+        // A body off its shape, a status the document leaves out, a type it leaves out, and a body
+        // where it declares none.
         List<Interaction> attempts = List.of(
                 Attempts.answered(OperationId.of("GET /pets/{petId}"), "/pets/7", 200,
                         "application/json", "{\"id\": \"seven\"}"),
                 Attempts.answered(OperationId.of("GET /pets"), "/pets", 418, "text/html", "<p>"),
+                Attempts.answered(OperationId.of("GET /pets"), "/pets", 200, "text/html", "<p>"),
                 Attempts.answered(OperationId.of("GET /noreply"), "/noreply", 200,
                         "application/json", "{}"));
+        List<SaysWhyNot> rules = Oracles.standard(CheckSettings.defaults()).stream()
+                .filter(SaysWhyNot.class::isInstance).map(SaysWhyNot.class::cast).toList();
+        assertThat(rules).extracting(Oracle::name).containsExactly("response-schema",
+                "undeclared-status-code", "undeclared-content-type");
 
-        for (Oracle oracle : Oracles.standard(CheckSettings.defaults())) {
-            if (oracle instanceof SaysWhyNot saysWhy) {
-                attempts.forEach(attempt -> assertThat(oracle.judge(attempt, api))
-                        .describedAs(oracle.name())
-                        .isEqualTo(saysWhy.verdict(attempt, api).findings()));
-            }
+        for (SaysWhyNot rule : rules) {
+            // Two empty lists would agree whatever the rule did.
+            assertThat(attempts).describedAs("%s finds a fault in one of the attempts", rule.name())
+                    .anySatisfy(attempt ->
+                            assertThat(rule.verdict(attempt, api).findings()).isNotEmpty());
+            attempts.forEach(attempt -> assertThat(rule.judge(attempt, api))
+                    .describedAs(rule.name())
+                    .isEqualTo(rule.verdict(attempt, api).findings()));
         }
-        assertThat(Oracles.standard(CheckSettings.defaults()))
-                .filteredOn(SaysWhyNot.class::isInstance).extracting(Oracle::name)
-                .containsExactly("response-schema", "undeclared-status-code",
-                        "undeclared-content-type");
     }
 
     /** A rule that does the one thing a rule is not supposed to do. */

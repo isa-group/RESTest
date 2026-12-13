@@ -76,9 +76,17 @@ final class Attempts {
                 Instant.EPOCH, Duration.ofMillis(11));
     }
 
-    /** A reply that named no kind at all. */
-    static Interaction answeredWithoutContentType(OperationId operation, String url, int status) {
-        return answered(testCase(operation), url, status);
+    /**
+     * A reply that came back with a body but named no kind at all, kept as the engine keeps such a
+     * body: as bytes of a kind nobody said.
+     */
+    static Interaction answeredWithoutContentType(OperationId operation, String url, int status,
+            String body) {
+        return Interaction.answered(testCase(operation), request(url),
+                new HttpResponseRecord(StatusLine.of(status), List.of(),
+                        Optional.of(Payload.of(body.getBytes(StandardCharsets.UTF_8),
+                                Payload.UNKNOWN_MEDIA_TYPE))),
+                Instant.EPOCH, Duration.ofMillis(11));
     }
 
     /** A request that never got an answer. */

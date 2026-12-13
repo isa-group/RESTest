@@ -13,8 +13,10 @@ Read, in this order:
 2. `docs/README.md` — the index of the documentation: a page per subject, from the command line to
    every key of `report.json`.
 3. `AGENTS.md` — the rules of the project. Short, and binding on people as much as on coding agents.
-4. `docs/adr/` — why the system is shaped the way it is, one decision per file.
-5. `docs/DESIGN.md` — the architecture, the extension points and the quality gates, with a
+4. `docs/code-conventions.md` — the rules for comments: when to write one, where, in what form and
+   how long.
+5. `docs/adr/` — why the system is shaped the way it is, one decision per file.
+6. `docs/DESIGN.md` — the architecture, the extension points and the quality gates, with a
    glossary of the terms used throughout the repository.
 
 ## What RESTest is
@@ -78,7 +80,8 @@ release ([`docs/ci.md`](docs/ci.md#the-pictures-of-the-report)).
 ## Review
 
 Continuous integration must be green ([`docs/ci.md`](docs/ci.md) says what it checks). A maintainer
-then reads the pull request against the rules in `AGENTS.md`, the decision records it touches and the
+then reads the pull request against the rules in `AGENTS.md` and in
+[`docs/code-conventions.md`](docs/code-conventions.md), the decision records it touches and the
 template's sections, runs the "Try it yourself" commands, and asks for changes or merges. A finding
 you disagree with is answered in the pull request's conversation, with the reason, not ignored.
 
