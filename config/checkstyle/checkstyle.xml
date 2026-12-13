@@ -122,9 +122,10 @@
                 value="/COMPILATION_UNIT/RECORD_DEF[IDENT[@text='MatchLength']]/OBJBLOCK/CLASS_DEF[IDENT[@text='Reading']]/OBJBLOCK/METHOD_DEF[IDENT[@text='escape'] and not(PARAMETERS/PARAMETER_DEF)]"/>
     </module>
   </module>
-  <!-- Temporary exceptions; the filter goes once every module is swept (ADR-0049). -->
+  <!-- Temporary exceptions; the filter goes once every module is swept (ADR-0049). The build
+       names the file in checkstyle.suppressions.file; an IDE must define that property too. -->
   <module name="SuppressionFilter">
-    <property name="file" value="${config_loc}/suppressions.xml"/>
+    <property name="file" value="${checkstyle.suppressions.file}"/>
     <property name="optional" value="false"/>
   </module>
 </module>

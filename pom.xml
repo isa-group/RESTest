@@ -458,7 +458,10 @@
                     </dependencies>
                     <configuration>
                         <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
-                        <propertyExpansion>config_loc=${maven.multiModuleProjectDirectory}/config/checkstyle</propertyExpansion>
+                        <!-- Not propertyExpansion, which breaks a path with a non-ASCII character.
+                             The plugin applies this file itself too; the SuppressionFilter of
+                             checkstyle.xml stays so that the cache of Checkstyle sees a change. -->
+                        <suppressionsLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/suppressions.xml</suppressionsLocation>
                         <consoleOutput>true</consoleOutput>
                         <violationSeverity>error</violationSeverity>
                         <failOnViolation>true</failOnViolation>
