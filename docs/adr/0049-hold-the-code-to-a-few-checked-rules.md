@@ -1,4 +1,4 @@
-# ADR-0049: Hold the code to a few checked rules
+# ADR-0049: Coding conventions and automated checks
 
 **Status:** Accepted
 **Date:** 2026-12-13
@@ -25,7 +25,7 @@ commits.
 | Methods and constructors over 80 counted lines | 9 |
 | Methods and constructors over 7 parameters | 9 |
 | Methods and constructors over a cyclomatic complexity of 15 | 16 |
-| Names over four words, counted by capitals | 117, in 46 files |
+| Names over four words, with words counted approximately by capitals | 117 warnings for 106 distinct names, in 46 files |
 | Javadoc comments on private declarations | 748 |
 | Records with more than 7 components | 13, `GenerationSettings` with 24 |
 
@@ -49,31 +49,31 @@ module sweep must reach. The maintainers decided them on 13 December 2026.
 
 - 9 exceed it, among them `RunLoop.run` with 173 lines and `RunCommand.testing` with 113.
 - 11 exceed 60, and 45 exceed 40.
-- **Reason:** the 9 stand apart, since only 2 more exceed 60. A limit of 40 would give the sweeps
-  45 to split.
+- **Reason:** the 9 stand apart, since only 2 more exceed 60. A limit of 40 would flag 45.
 
 **7 parameters for a method or a constructor.**
 
 - 9 exceed it, the longest `RunCommand.explain` with 14.
 - 14 exceed 6, and 29 exceed 5.
 - **Reason:** 7 holds the 9 longest parameter lists, from 8 to 14. A limit of 5 would more than
-  triple the work, to 29.
-- Record components are not parameters. A record names each of its values, and its design is for
-  review.
+  triple the number of findings, to 29.
+- Record components are not parameters. A record names each of its values, and reviewers check its
+  design.
 
 **A cyclomatic complexity of 15, a `switch` counting 1.**
 
 - 16 exceed it.
 - 31 exceed 12, and 49 exceed 10.
-- **Reason:** 15 holds the 16 with the most branches. A limit of 10 would more than triple
-  the work, to 49.
+- **Reason:** 15 holds the 16 with the most branches. A limit of 10 would more than triple the
+  number of findings, to 49.
 - A `switch` counts 1, so a `switch` that gives each value its own case counts as one decision.
 
 **1,000 lines for a file.**
 
-- 6 exceed it, the six largest files.
-- **Reason:** a coarse limit. It counts every line, the license and the comments included, so the
-  limits on methods do the finer work.
+- 6 exceed it, the six largest files, each with 1,034 lines or more. The next has 835.
+- A limit of 800 would flag 9 files.
+- **Reason:** the six stand apart from the rest. The limit is also coarse: it counts every line, the
+  license and the comments included, so the limits on methods do the finer work.
 
 ### The checks
 
@@ -99,7 +99,7 @@ module sweep must reach. The maintainers decided them on 13 December 2026.
 | 16 | `CyclomaticComplexity` | 15, a `switch` counting 1 | 16 | blocking | [C13](../code-conventions.md#c13-size) |
 | 17 | `FileLength` | 1,000 lines | 6 | blocking | [C13](../code-conventions.md#c13-size) |
 | 18–25 | `TypeName`, `MethodName`, `MemberName`, `ParameterName`, `LocalVariableName`, `LocalFinalVariableName`, `RecordComponentName`, `ConstantName` | default patterns | 0 | blocking | [C12](../code-conventions.md#c12-names) |
-| 26 | More than four words in a name: a second instance of checks 18 to 24 | capitals mark the words; severity `warning` | 117 | advisory | [C12](../code-conventions.md#c12-names) |
+| 26 | More than four words in a name: a second instance of checks 18 to 24 | words counted approximately by capitals; severity `warning` | 117 | advisory | [C12](../code-conventions.md#c12-names) |
 | 27 | Javadoc on a private declaration, `MatchXpath` | the query below | 748 | blocking | [C4](../code-conventions.md#c4-private-members), [C2](../code-conventions.md#c2-types-and-modules) |
 | 28 | `InvalidJavadocPosition` | — | 2 | blocking | [C10](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) |
 | 29 | `MissingJavadocType` | `scope=package` | 0 | blocking | [C2](../code-conventions.md#c2-types-and-modules) |
@@ -114,8 +114,8 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 ### How the build runs them
 
 - Checkstyle runs in the `validate` phase of every build, with no profile to activate.
-- It reads `src/main/java` only. Review holds the comment rules of tests until checks for tests are
-  decided.
+- It reads `src/main/java` only. Reviewers check the comment rules of tests until checks for tests
+  are decided.
 - An error fails the build. The warnings of check 26 are printed, and do not.
 
 ### Permanent exceptions
@@ -144,7 +144,7 @@ Three, all in `restest-gen`:
   line.
 - At `cd3f0c20`, 120 entries bring the errors to 0. The 117 warnings stay.
 - **Limitation:** an entry also hides a new finding of the same rule in the same file. A new
-  method of 200 lines in `RunCommand.java` would pass. Review holds that.
+  method of 200 lines in `RunCommand.java` would pass. Reviewers check for that.
 - The file only shrinks. Each module sweep removes the entries of its module and adds none.
 - Once every module is swept, the file and its reference in the configuration go.
 
@@ -153,7 +153,7 @@ Three, all in `restest-gen`:
 This record changes the table under
 [C11](../code-conventions.md#c11-existing-comments-and-checks). ADR-0048 expected a build check for
 the limits of C5. A check that reads lines as text takes strings and text blocks for comments, so
-review keeps holding these:
+reviewers keep checking these:
 
 - C5: Javadoc of 10 lines at most; `//` and XML comments of 3 lines at most.
 - C5: 100 columns on lines with comment text, in Java and in XML.
@@ -191,17 +191,17 @@ production code.
 - A later change installs the configuration and its 120 temporary entries in the build.
 - Each module sweep removes the entries of its module. The sweep of `restest-gen` reviews the three
   permanent exceptions.
-- Review keeps what no check holds: the meaning of names, a new finding that a temporary entry
-  hides, and the comment rules above.
-- 13 records have more than 7 components and pass the build. Their design is for review.
+- Reviewers check what the build does not: the meaning of names, a new finding that a temporary
+  entry hides, and the comment rules above.
+- 13 records have more than 7 components and pass the build. Reviewers check their design.
 
 ## Alternatives considered
 
 | Alternative | Rejected because |
 |---|---|
 | A limit on the length of a line of code | C5 already limits the lines with comment text |
-| `MissingSwitchDefault`, a `default` in every `switch` | no check tells whether a `switch` already covers every value; review judges it |
-| `IllegalCatch`, no broad `catch` | no check tells whether a broad `catch` stands at an isolation boundary; review judges it |
+| `MissingSwitchDefault`, a `default` in every `switch` | no check tells whether a `switch` already covers every value; reviewers judge it |
+| `IllegalCatch`, no broad `catch` | no check tells whether a broad `catch` stands at an isolation boundary; reviewers judge it |
 | `MagicNumber`, no bare number | it cannot tell a fact from a tuning decision, and [ADR-0025](0025-settings.md) governs decisions |
 | `NPathComplexity`, `ClassFanOutComplexity`, `JavaNCSS`, `ReturnCount`, `BooleanExpressionComplexity` and a limit of nesting depth | simplicity, and little added benefit over the four size limits; any of them can join later with its own count |
 | The four optional naming checks: lambda parameters, pattern variables, `catch` parameters and static fields that are not final | simplicity, and little added benefit observed |

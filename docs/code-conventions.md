@@ -140,27 +140,27 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-Once it is configured, the build checks some of these rules in production code. Review holds the
-rest, every rule in tests and POM files, and every rule until then.
+Once it is configured, the build checks some of these rules in production code. Reviewers check
+the rest, every rule in tests and POM files, and every rule until then.
 
-| What | Held by, once configured |
+| What | Checked by, once configured |
 |---|---|
-| Javadoc on every top-level type and every nested type that is not private (C2) | the build, except a nested type that is not private inside a private one: review |
-| No Javadoc on private members (C4) or on private nested types (C2) | the build, except an enum constructor written without `private`: review |
+| Javadoc on every top-level type and every nested type that is not private (C2) | the build, except a nested type that is not private inside a private one: reviewers |
+| No Javadoc on private members (C4) or on private nested types (C2) | the build, except an enum constructor written without `private`: reviewers |
 | A Javadoc right before the declaration it describes (C10) | the build |
 | No `TODO` (C10) | the build |
-| The sentence of a `module-info.java` (C2) | review |
-| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | review, until checks for tests are decided |
-| Lines with comment text of 100 columns at most (C5) | review, until a check reads Java rather than text |
-| Javadoc of 10 lines at most, and other comments of 3 (C5) | review, until a check reads Java rather than text |
-| The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | review; the build checks only that an empty `catch` holds text |
-| Whether a comment is needed, precise and its contract complete; the exceptions of C5 | review |
+| The sentence of a `module-info.java` (C2) | reviewers |
+| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until checks for tests are decided |
+| Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
+| Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
+| The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
+| Whether a comment is needed, precise and its contract complete; the exceptions of C5 | reviewers |
 
 ## Code
 
 These rules bind production code: `src/main/java` of the eight modules. Each rule says what it
-asks, what the build checks and what review holds. Until the build is configured, review holds
-every rule of C12 to C15.
+asks, what the build checks and what reviewers check. Until the build is configured, reviewers
+check every rule of C12 to C15.
 
 ### C12. Names
 
@@ -183,8 +183,10 @@ What the build checks:
   variables, record components and constants. A constant is any `static final` field.
 - A name of more than four words, with a warning that never fails the build. Capitals count the
   words, so `parseHTTPURL`, three words, counts as more. Constants are not counted.
+- A method with `@Override` skips both the check of its name and the warning, since it inherits its
+  name. Its parameters are still checked.
 
-What review holds:
+What reviewers check:
 
 - The form of enum constants, lambda and `catch` parameters, pattern variables and static fields
   that are not final.
@@ -208,7 +210,7 @@ What the build checks:
 - All four limits.
 - A method skips the limit of parameters only when it carries `@Override`.
 
-What review holds:
+What reviewers check:
 
 - The design of a record with many components.
 
@@ -228,16 +230,20 @@ The rule:
 
 What the build checks:
 
-- All of it, except that for an empty `catch` it checks only that some text is there.
+- Every rule above, with three differences:
+  - several variables declared in the header of a `for` pass;
+  - an `else` followed directly by an `if` needs no braces of its own, so an `else if` chain
+    passes; the body of each `if` still needs them;
+  - for an empty `catch`, the build checks only that some text is there.
 - A comment such as `// fall through` before the next `case` lets a fall-through pass.
 
-What review holds:
+What reviewers check:
 
 - Whether a fall-through that a comment marks is intended.
 - Whether the reason of an empty `catch` holds.
-- One variable per declaration in the header of a `for`, which the build lets pass.
-- A `switch` without `default`, a broad `catch` and a bare number. Review asks whether the `switch`
-  covers every case, the `catch` is an isolation boundary, and the number is a fact.
+- One variable per declaration in the header of a `for`.
+- A `switch` without `default`, a broad `catch` and a bare number. Reviewers ask whether the
+  `switch` covers every case, the `catch` is an isolation boundary, and the number is a fact.
   [ADR-0025](adr/0025-settings.md) governs a number that is a decision.
 
 ### C15. Where the checks run, and exceptions
@@ -274,7 +280,7 @@ What the build checks:
 
 - Errors and warnings. It skips what a permanent or a temporary entry names.
 
-What review holds:
+What reviewers check:
 
 - A new finding that a temporary entry hides.
 - That no existing finding gets worse.
