@@ -22,6 +22,7 @@ The counts below come from `src/main/java` of the eight modules at `1b3d908c`:
 | Lines of license headers | 3,030: 15 in each of 202 files |
 | Javadoc comments | 1,922, with 9,120 lines of text |
 | of which on types | 351, with 4,200 lines of text, a median of 9 |
+| of which on types and mentioning "API" | 177: 170 as API or APIs, 7 only in OpenAPI |
 | of which on private declarations | 748, with 2,461 lines of text |
 | of which over 3 lines of text | 766 |
 | of which over 10 lines of text | 196 |
@@ -76,7 +77,7 @@ code. They do not show that a given comment is surplus.
 | [C8. Tests](../code-conventions.md#c8-tests) | no test comments to keep in step with the assertions | a test name must state its case |
 | [C9. POM files](../code-conventions.md#c9-pom-files) | comments only where the build does something unusual | — |
 | [C10. Form, limitations and what is not allowed](../code-conventions.md#c10-form-limitations-and-what-is-not-allowed) | one form for each kind; git keeps the history, and an issue keeps a task | a task is read in the issue, not beside the code |
-| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | each change keeps its own comments accurate; a build check leaves review to judgement | untouched comments may remain non-compliant until a later sweep |
+| [C11. Existing comments and checks](../code-conventions.md#c11-existing-comments-and-checks) | each change keeps its own comments accurate; a build check leaves review to judgement | untouched comments may remain non-compliant until a later [sweep](../code-conventions.md#c11-existing-comments-and-checks) |
 
 ### Examples
 
@@ -89,7 +90,8 @@ Representative examples of placement, length, wording, claims and a known limita
 
 #### Placement: a type
 
-Before, in `restest-cli/src/main/java/io/restest/cli/BudgetDuration.java`, 9 lines of text:
+Before, in `restest-cli/src/main/java/io/restest/cli/BudgetDuration.java`, 9 lines of text above
+15 lines of code, package and imports left out:
 
 ```java
 /**
@@ -166,8 +168,7 @@ class ABrokenRunAnswersFourTest {
 ```
 
 ```java
-                    // JUnit treats OutOfMemoryError as unrecoverable.
-                    // Use StackOverflowError instead.
+                    // Stands in for OutOfMemoryError, which JUnit treats as unrecoverable.
                     throw new StackOverflowError(said != null ? said
 ```
 
@@ -216,13 +217,14 @@ Before, `HttpEngine.close` in `restest-core/src/main/java/io/restest/core/exec/H
 ```
 
 After, 4 lines. The method overrides `AutoCloseable.close` and changes its contract, so its Javadoc
-stays (C3). Each sentence matches `OkHttpEngine.close`:
+stays (C3). It states what the consumer receives, in the terms of the interface. Each sentence
+matches `OkHttpEngine.close`:
 
 ```java
     /**
      * Releases connections and threads without waiting for in-flight requests.
-     * Reports requests still waiting for a slot as unsent.
-     * Callers must await pending responses before closing if they need them.
+     * Requests still awaiting dispatch complete with a transport failure.
+     * Await pending responses before closing if needed.
      * Repeated calls have no effect. Closing does not throw.
      */
     @Override
@@ -245,10 +247,11 @@ Before, 7 lines of `//` in
         this.random = new SplittableRandom(seed);
 ```
 
-After, 1 line. The constraint stays; the history of the alternatives, the images and jlink go:
+After, 1 line. The constraint and its consequence stay. The code already names the generator chosen;
+the history of the alternatives, the images and jlink go:
 
 ```java
-        // SplittableRandom avoids the optional jdk.random module on Java 21 and 22.
+        // L64X128MixRandom fails without jdk.random, an optional module on Java 21 and 22.
         this.random = new SplittableRandom(seed);
 ```
 
@@ -271,7 +274,7 @@ After, 2 lines. The reason for the exclusion stays; its possible consequences go
 ```xml
                         <!--
                           Prevent local credentials from affecting CLI tests.
-                          Authentication tests supply their own environment.
+                          Tests of RESTEST_AUTH supply their own environment.
                         -->
                         <excludedEnvironmentVariables>RESTEST_AUTH</excludedEnvironmentVariables>
 ```
@@ -295,11 +298,13 @@ Before, the enum `Statement` nested in
         public enum Statement {
 ```
 
-After, 1 line (C6). The purpose is enough; why the origin is recorded rather than inferred is a
-design reason, not a contract:
+After, 1 line of text (C6). It names the specification as the source. Why the origin is recorded
+rather than inferred is a design reason, not a contract:
 
 ```java
-        /** Identifies the statement that supplied a value: default, enumeration or example. */
+        /**
+         * Identifies the source of a value in the specification: default, enumeration or example.
+         */
         public enum Statement {
 ```
 
@@ -329,9 +334,8 @@ module io.restest.exec {
 `restest-spec`, opens one to read a specification given as an `http://` or `https://` address.
 `HttpEngine` and `OkHttpEngine` make the same claim. A later change corrects them.
 
-After, 1 sentence that states what the module does (C2, C6). The module name `okhttp3` matches the
-group `com.squareup.okhttp3` and needs no comment. A reason for the artifact `okhttp-jvm` belongs
-beside the dependency in the POM (C9):
+After, 1 sentence that states what the module does (C2, C6). Where C9 requires a reason for the
+artifact `okhttp-jvm`, it belongs beside the dependency in the POM:
 
 ```java
 /** Sends HTTP requests and reports their outcomes. */
@@ -356,20 +360,22 @@ Before, the first 4 of the 19 lines of text of a `TODO` in
 After (C10):
 
 - The task goes into an issue.
-- The limitation stays true, and a reader needs it to maintain the rule. A `//` keeps it, on the
-  line it explains, without an example in code.
+- The limitation stays true, and a reader needs it to maintain the rule. A `//` states it and its
+  consequence on the line it explains.
+- The comment neither justifies, approves nor resolves the limitation.
 
 ```java
                 .and().areDeclaredInClassesThat().resideInAPackage(root + "..")
-                // This rule checks final references, not the mutability of their contents.
+                // Static final fields can still share mutable state across runs.
                 .should().beFinal()
 ```
 
 ### Build checks and review
 
-A build check holds form and absolute limits. A reviewer judges need, precision, a complete contract
-and exceptions. The table under [C11](../code-conventions.md#c11-existing-comments-and-checks) says
-which holds each rule. Until a build check exists, review holds every rule.
+Once configured, a build check holds form and absolute limits. A reviewer judges need, precision, a
+complete contract and exceptions. The table under
+[C11](../code-conventions.md#c11-existing-comments-and-checks) says which holds each rule. No build
+check exists yet: until one does, review holds every rule.
 
 ### What a sweep reports
 

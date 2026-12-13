@@ -42,11 +42,12 @@ extends or implements the member.
 
 ### C5. Length and exceptions
 
-- Keep comments to 1 to 3 lines whenever possible. The limits are maximums, not targets.
+- Keep comments to 1 to 3 lines whenever possible.
 - Javadoc: at most 10 non-empty content lines, including all tags and record components.
 - Implementation and XML comments: at most 3 non-empty content lines.
 - Lines containing comment text have at most 100 columns, including indentation. Lines of code
-  alone have no limit.
+  alone are outside this rule.
+- The limits above are maximums, not targets.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.
 - Count consecutive `//` lines as one comment, including those separated only by blank lines.
@@ -134,10 +135,11 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-A build check holds form and absolute limits. A reviewer judges need, precision, a complete contract
-and exceptions. Until a build check exists, review holds every rule.
+Once configured, a build check holds form and absolute limits. A reviewer judges need, precision, a
+complete contract and exceptions. No build check exists yet: until one does, review holds every
+rule.
 
-| What | Held by |
+| What | Held by, once configured |
 |---|---|
 | Javadoc present on the types that are not private (C2) | a build check |
 | Javadoc absent on private members (C4), and on test classes, their fields and their test, setup and teardown methods (C8) | a build check, which treats helpers by the rules of production code (C8) |
