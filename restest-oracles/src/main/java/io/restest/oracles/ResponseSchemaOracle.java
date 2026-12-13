@@ -151,7 +151,8 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
      * cannot be built for the shape; when a hidden key stopped the body being JSON; and when the
      * checker cannot finish. Otherwise the body is compared with the shape.
      */
-    // Public because SaysWhyNot declares it, and the Verdict it returns is this package's own.
+    // Public because SaysWhyNot declares it. Verdict is package-private: code outside this package
+    // cannot name it, and calls judge instead.
     @SuppressWarnings("exports")
     @Override
     public Verdict verdict(Interaction interaction, ApiModel api) {

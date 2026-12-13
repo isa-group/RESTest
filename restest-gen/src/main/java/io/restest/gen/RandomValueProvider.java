@@ -370,9 +370,9 @@ public final class RandomValueProvider implements ValueProvider {
     /** The one kind a document can name that says how a value is shown, not what it is. */
     private static final String ONLY_HIDDEN = "password";
 
-    // Only where no kind, closed list or sample is given, any of which says more than a name could;
-    // a password is marked only to be hidden, so it is still read by its name. Nothing is drawn
-    // where nothing is implied, so a place no rule recognises is invented as if this did not exist.
+    // Draws a value of the kind the name or description implies, only where no kind, closed list or
+    // sample is given, any of which says more than a name could; a password is marked only to be
+    // hidden, so it is still read by its name. A place nothing implies draws nothing from random.
     private Optional<String> ofTheKindImplied(ValueRequest request, StringSchema schema,
             long lowest, long stated, Optional<MatchingStrings> spelling) {
         if (!settings.impliedFormats()

@@ -75,7 +75,8 @@ public final class UndeclaredStatusOracle implements SaysWhyNot {
         return "the status code";
     }
 
-    // Public because SaysWhyNot declares it, and the Verdict it returns is this package's own.
+    // Public because SaysWhyNot declares it. Verdict is package-private: code outside this package
+    // cannot name it, and calls judge instead.
     @SuppressWarnings("exports")
     @Override
     public Verdict verdict(Interaction interaction, ApiModel api) {
