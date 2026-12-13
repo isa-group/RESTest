@@ -366,15 +366,6 @@ final class BaseAddress {
         }
     }
 
-    /**
-     * Whether requests can actually be sent to this address.
-     *
-     * <p>Three things are asked of it, and each has been seen in a real document or on a real
-     * command line. It has to say which protocol to speak, and it has to be one we speak. It has to
-     * name a host, which rules out the lone {@code /} that reading a document with no declared
-     * address produces. And it must carry neither a query string nor a fragment, because every
-     * request adds its own and two query strings on one address is not an address.
-     */
     /** Whether the address has something before an {@code @} in front of its host. */
     private static boolean carriesAUserNameOrAPassword(String address) {
         try {
@@ -384,6 +375,9 @@ final class BaseAddress {
         }
     }
 
+    // Each refusal has been seen in a real document or on a real command line. Asking for a host
+    // refuses the lone "/" that reading a document with no declared address produces, and a query
+    // string or a fragment is refused because every request adds its own.
     private static boolean isUsable(String address) {
         URI parsed;
         try {

@@ -50,6 +50,9 @@ public final class OtherServerErrorOracle implements Oracle {
     /** The first code this reports on: 500 and 501 are the two the catalogue keeps apart. */
     private static final int FIRST = 502;
 
+    public OtherServerErrorOracle() {
+    }
+
     @Override
     public String name() {
         return "other-server-error";

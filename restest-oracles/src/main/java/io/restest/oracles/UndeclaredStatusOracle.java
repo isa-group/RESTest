@@ -51,6 +51,9 @@ import java.util.stream.Collectors;
  */
 public final class UndeclaredStatusOracle implements SaysWhyNot {
 
+    public UndeclaredStatusOracle() {
+    }
+
     @Override
     public String name() {
         return "undeclared-status-code";
@@ -72,6 +75,8 @@ public final class UndeclaredStatusOracle implements SaysWhyNot {
         return "the status code";
     }
 
+    // Public because SaysWhyNot declares it, and the Verdict it returns is this package's own.
+    @SuppressWarnings("exports")
     @Override
     public Verdict verdict(Interaction interaction, ApiModel api) {
         return interaction.response()

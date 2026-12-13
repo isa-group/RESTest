@@ -264,8 +264,10 @@ final class SchemaConverter {
      * than the document made - the same reason a list of allowed values is refused when one of them
      * could not be read, rather than being quietly shortened.
      */
-    private static CanonicalSchema choice(List<Schema> alternatives, Schema<?> schema,
-            SchemaMetadata metadata, Components components, Combination beingCombined) {
+    // A type variable, because the parser hands oneOf and anyOf over as lists of the raw Schema.
+    private static <T extends Schema<?>> CanonicalSchema choice(List<T> alternatives,
+            Schema<?> schema, SchemaMetadata metadata, Components components,
+            Combination beingCombined) {
         CanonicalSchema statedOutsideTheChoice =
                 convertPlain(schema, metadata, components, beingCombined);
         List<CanonicalSchema> shapes = new ArrayList<>();

@@ -671,7 +671,7 @@ public final class JsonReport implements RunListener {
             row.put("at", JsonValue.of(stop.at().toString()));
             row.put("lapRequests", JsonValue.of(stop.lapRequests()));
             row.put("keysHeld", JsonValue.array(invocation.keysHeld().stream()
-                    .map(place -> (JsonValue) pair("in", JsonValue.of(place.where().reportWord()),
+                    .map(place -> pair("in", JsonValue.of(place.where().reportWord()),
                             "name", JsonValue.of(place.name())))
                     .toList()));
             return JsonValue.object(row);

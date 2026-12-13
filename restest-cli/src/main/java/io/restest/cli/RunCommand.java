@@ -425,9 +425,9 @@ final class RunCommand implements Callable<Integer> {
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
         StopFromOutside stop = new StopFromOutside();
-        ScheduleSettings schedule = settings.schedule();
-        try (StopsFromOutside.Arrangement heard = stops.whenStopped(
-                () -> stoppedFromOutside(stop, schedule, reportsOf(settings), err))) {
+        StopsFromOutside.Arrangement heard = stops.whenStopped(
+                () -> stoppedFromOutside(stop, settings.schedule(), reportsOf(settings), err));
+        try (heard) {
             try {
                 int answer = readAndTest(configuration, stop, out, err);
                 // Stopped while it was still reading, a run can go on to find something else to

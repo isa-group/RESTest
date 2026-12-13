@@ -64,6 +64,9 @@ public final class UndeclaredContentTypeOracle implements SaysWhyNot {
      */
     private static final int LONGEST_QUOTED = 100;
 
+    public UndeclaredContentTypeOracle() {
+    }
+
     @Override
     public String name() {
         return "undeclared-content-type";
@@ -85,6 +88,8 @@ public final class UndeclaredContentTypeOracle implements SaysWhyNot {
         return "the content type";
     }
 
+    // Public because SaysWhyNot declares it, and the Verdict it returns is this package's own.
+    @SuppressWarnings("exports")
     @Override
     public Verdict verdict(Interaction interaction, ApiModel api) {
         return interaction.response()

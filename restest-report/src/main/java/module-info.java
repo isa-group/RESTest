@@ -26,7 +26,7 @@
  * anybody wants when told their API has a bug.
  */
 module io.restest.report {
-    requires io.restest.core;
+    requires transitive io.restest.core;
 
     exports io.restest.report;
 }

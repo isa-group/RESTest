@@ -360,7 +360,7 @@ class SchemaConverterTest {
     @DisplayName("a combination nested far deeper than any real document is reported, not followed until the stack gives out")
     void a_combination_nested_too_deep_is_reported() {
         int depth = 5_000;
-        Map<String, Schema> schemas = new LinkedHashMap<>();
+        Map<String, Schema<?>> schemas = new LinkedHashMap<>();
         for (int level = 0; level < depth; level++) {
             Schema<Object> toNext = new Schema<>();
             toNext.set$ref("#/components/schemas/S" + (level + 1));
@@ -370,7 +370,7 @@ class SchemaConverterTest {
         }
         schemas.put("S" + depth, stringSchema());
         Components components = new Components();
-        components.setSchemas(schemas);
+        components.setSchemas(new LinkedHashMap<>(schemas));
 
         // Never mind the answer: the point is that there is one. Followed all the way down, this
         // ends the whole run with an error no catch block here can hold, so one unusual document
@@ -383,7 +383,7 @@ class SchemaConverterTest {
     @DisplayName("a combination that branches faster than it can be worked through says so rather than stalling")
     void a_combination_that_branches_beyond_the_budget_is_reported() {
         int depth = 40;
-        Map<String, Schema> schemas = new LinkedHashMap<>();
+        Map<String, Schema<?>> schemas = new LinkedHashMap<>();
         for (int level = 0; level < depth; level++) {
             Schema<Object> toNext = new Schema<>();
             toNext.set$ref("#/components/schemas/S" + (level + 1));
@@ -395,7 +395,7 @@ class SchemaConverterTest {
         }
         schemas.put("S" + depth, stringSchema());
         Components components = new Components();
-        components.setSchemas(schemas);
+        components.setSchemas(new LinkedHashMap<>(schemas));
 
         assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> assertThat(SchemaConverter.convert(schemas.get("S0"), components)).isNotNull());
