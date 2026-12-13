@@ -1,8 +1,10 @@
 # Coding conventions
 
 The rules for the code, the tests and the POM files of RESTest. They bind people and coding agents
-alike. [ADR-0048](adr/0048-comment-policy.md) gives the reason for each rule, and representative
-examples before and after.
+alike. [ADR-0048](adr/0048-comment-policy.md) gives the reason for each rule on comments, and
+representative examples before and after.
+[ADR-0049](adr/0049-hold-the-code-to-a-few-checked-rules.md) gives the reason for each rule on
+code, and the checks of the build.
 
 Each rule has a number, such as C3, that a review or a pull request cites. A merged number never
 changes. A new rule takes the next number.
@@ -105,6 +107,9 @@ In a `//` or an XML comment:
 Form:
 
 - Javadoc uses `/** */`, never the Markdown form `///`.
+- A Javadoc stands right before the declaration it describes: a module, a package, a type, a
+  method, a constructor, a field, an enum constant or an annotation member. A record component is
+  described in the Javadoc of its record, not before the component.
 - Implementation comments use `//` lines, never `/* */` blocks.
 - The license keeps its block.
 
@@ -135,18 +140,148 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-Once configured, a build check holds form and absolute limits. A reviewer judges need, precision, a
-complete contract and exceptions. No build check exists yet: until one does, review holds every
-rule.
+Once it is configured, the build checks some of these rules in production code. Reviewers check
+the rest, every rule in tests and POM files, and every rule until then.
 
-| What | Held by, once configured |
+| What | Checked by, once configured |
 |---|---|
-| Javadoc present on the types that are not private (C2) | a build check |
-| Javadoc absent on private members (C4), and on test classes, their fields and their test, setup and teardown methods (C8) | a build check, which treats helpers by the rules of production code (C8) |
-| Lines with comment text of 100 columns at most (C5) | a build check |
-| Javadoc of 10 lines at most, and other comments of 3 (C5) | a build check |
-| No `TODO` (C10) | a build check |
-| Whether a comment is needed | a reviewer |
-| Whether it is precise | a reviewer |
-| Whether the contract is complete | a reviewer |
-| The exceptions (C5) | a reviewer |
+| Javadoc on every top-level type and every nested type that is not private (C2) | the build, except a nested type that is not private inside a private one: reviewers |
+| No Javadoc on private members (C4) or on private nested types (C2) | the build, except an enum constructor written without `private`: reviewers |
+| A Javadoc right before the declaration it describes (C10) | the build |
+| No `TODO` (C10) | the build |
+| The sentence of a `module-info.java` (C2) | reviewers |
+| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until checks for tests are decided |
+| Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
+| Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
+| The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
+| Whether a comment is needed, precise and its contract complete; the exceptions of C5 | reviewers |
+
+## Code
+
+These rules bind production code: `src/main/java` of the eight modules. Each rule says what it
+asks, what the build checks and what reviewers check. Until the build is configured, reviewers
+check every rule of C12 to C15.
+
+### C12. Names
+
+The rule:
+
+- `PascalCase` for types.
+- `lowerCamelCase` for methods, fields, parameters, local and pattern variables, and record
+  components. Parameters include those of a lambda and of a `catch`.
+- `UPPER_SNAKE_CASE` for constants and enum constants.
+- `serialVersionUID` and `serialPersistentFields` keep their Java names.
+- Domain nouns for types, actions or predicates for methods, roles for variables. A name keeps its
+  unit. No forced abbreviations.
+- More than four words is a reason to review a name, never to refuse it. Keep a long name when a
+  shorter one loses meaning.
+- A public declaration is renamed only after a compatibility check.
+
+What the build checks:
+
+- The form of types, methods, instance fields, parameters of methods and constructors, local
+  variables, `catch` parameters declared `final`, record components and constants. A constant is
+  any `static final` field.
+- A name of more than four words among those kinds, constants excepted, with a warning that never
+  fails the build. Capitals count the words, so `parseHTTPURL`, three words, counts as more.
+- A method with `@Override` skips both the check of its name and the warning, since it inherits its
+  name. Its parameters are still checked.
+
+What reviewers check:
+
+- The form of enum constants, lambda parameters, `catch` parameters not declared `final`, pattern
+  variables and static fields that are not final.
+- The meaning of every name, short ones included.
+- Every name of more than four words.
+
+### C13. Size
+
+The rule:
+
+- A method or a declared constructor has at most 80 lines. Blank and comment lines do not count.
+- The count runs from its opening brace to its closing brace, both included. The lines of the
+  signature above the brace do not count; every line of a text block does.
+- It has at most 7 parameters. Record components are not parameters.
+- Its cyclomatic complexity is at most 15, a `switch` counting 1. An initializer block has the same
+  limit of complexity, and no limit of length.
+- A file has at most 1,000 lines, every line counted.
+
+What the build checks:
+
+- All four limits.
+- A method skips the limit of parameters only when it carries `@Override`.
+
+What reviewers check:
+
+- The design of a record with many components.
+
+### C14. Simple mistakes
+
+The rule:
+
+- No wildcard import, and no unused import.
+- Braces on every `if`, `else`, `for`, `while` and `do`.
+- No empty statement.
+- No fall-through between `case` labels, unless a comment marks it.
+- An empty `catch` says why, as C10 asks.
+- `equals` and `hashCode` implemented together.
+- No `==` or `!=` with a string literal.
+- One statement per line, and one variable per declaration.
+- No tab, no trailing whitespace, and a newline at the end of the file.
+
+What the build checks:
+
+- Every rule above, with three differences:
+  - several variables declared in the header of a `for` pass;
+  - an `else` followed directly by an `if` needs no braces of its own, so an `else if` chain
+    passes; the body of each `if` still needs them;
+  - for an empty `catch`, the build checks only that some text is there.
+- A comment such as `// fall through` before the next `case` lets a fall-through pass.
+
+What reviewers check:
+
+- Whether a fall-through that a comment marks is intended.
+- Whether the reason of an empty `catch` holds.
+- One variable per declaration in the header of a `for`.
+- A `switch` without `default`, a broad `catch` and a bare number. Reviewers ask whether the
+  `switch` covers every case, the `catch` is an isolation boundary, and the number is a fact.
+  [ADR-0025](adr/0025-settings.md) governs a number that is a decision.
+
+### C15. Where the checks run, and exceptions
+
+The rule:
+
+- The build runs the checks in the `validate` phase, on `src/main/java`. An error fails it; a
+  warning does not.
+- A module sweep brings every production file of one module to C1 to C15. ADR-0049 says what it
+  must reach.
+- Before its module is swept, a change makes no existing finding of C12 to C14 worse. A method over
+  a limit does not grow further past it, and a file over 1,000 lines does not grow.
+- New code meets C12 to C14, also in a file with temporary entries.
+- Changing an element does not require clearing all of its debt: its existing findings of C12 to
+  C14. C11 governs the comments of a changed declaration.
+- `@SuppressWarnings("checkstyle:…")` and `// CHECKSTYLE:OFF` have no effect. C10 still allows a
+  `@SuppressWarnings` with its reason for a compiler warning.
+
+Permanent exceptions:
+
+- ADR-0049 names them. Each is written in the configuration of the build, never in Java.
+- Each names the path of its file, its class and the signature of its method, with a comment that
+  gives the reason.
+- A new one needs the explicit approval of a maintainer, a technical reason written down, the exact
+  element and rule, and a new or amending ADR.
+
+Temporary exceptions:
+
+- A temporary exception lets an existing finding pass until its module is swept.
+- One entry per file and rule.
+- The entries only decrease. They go once every module is swept.
+
+What the build checks:
+
+- Errors and warnings. It skips what a permanent or a temporary entry names.
+
+What reviewers check:
+
+- A new finding that a temporary entry hides.
+- That no existing finding gets worse.
