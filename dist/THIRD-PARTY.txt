@@ -21,9 +21,9 @@ Apache License, Version 2.0 - the text is in LICENSE
   lib/commons-io-2.22.0.jar                                         commons-io:commons-io
   lib/commons-lang3-3.20.0.jar                                      org.apache.commons:commons-lang3
   lib/commons-logging-1.2.jar                                       commons-logging:commons-logging
-  lib/error_prone_annotations-2.41.0.jar                            com.google.errorprone:error_prone_annotations
+  lib/error_prone_annotations-2.50.0.jar                            com.google.errorprone:error_prone_annotations
   lib/failureaccess-1.0.3.jar                                       com.google.guava:failureaccess
-  lib/guava-33.5.0-jre.jar                                          com.google.guava:guava
+  lib/guava-33.7.2-jre.jar                                          com.google.guava:guava
   lib/httpclient-4.5.14.jar                                         org.apache.httpcomponents:httpclient
   lib/httpcore-4.4.16.jar                                           org.apache.httpcomponents:httpcore
   lib/itu-1.14.0.jar                                                com.ethlo.time:itu
