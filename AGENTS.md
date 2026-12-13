@@ -168,7 +168,7 @@ docker build --tag restest . && docker run --rm restest version   # the containe
 | The skill that teaches a coding agent to use RESTest, which a test holds to the tool, and the page for coding agents that ends with it | `skills/restest/SKILL.md`, `docs/for-coding-agents.md` |
 | Architecture, glossary, quality gates, extension points | `docs/DESIGN.md` |
 | The rules for code, and for comments in code, tests and POM files, each with a number such as C4 | `docs/code-conventions.md` |
-| The configuration of Checkstyle, which holds those rules in the build, and its temporary suppressions | `config/checkstyle/` |
+| The configuration of Checkstyle, which holds some of those rules in the build, and its temporary suppressions | `config/checkstyle/` |
 | Why the tool is shaped as it is, one decision per file | `docs/adr/` |
 | Continuous integration and how to reproduce it | `docs/ci.md` |
 | How a release is made and what it carries: the image, the archives and their launchers, the Homebrew formula, the modules on Maven Central, and the jbang catalog | `docs/ci.md`, `docs/adr/0032-how-a-release-is-published.md`, `docs/adr/0040-homebrew.md`, `docs/adr/0044-maven-central.md`, `docs/adr/0045-jbang.md`, `Dockerfile`, `dist/` |

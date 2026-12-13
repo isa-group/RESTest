@@ -459,8 +459,8 @@
                     <configuration>
                         <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
                         <!-- Not propertyExpansion, which breaks a path with a non-ASCII character.
-                             The plugin applies this file itself too; the SuppressionFilter of
-                             checkstyle.xml stays so that the cache of Checkstyle sees a change. -->
+                             The plugin applies this file itself too; without the SuppressionFilter
+                             of checkstyle.xml, findings of a removed entry pass until clean. -->
                         <suppressionsLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/suppressions.xml</suppressionsLocation>
                         <consoleOutput>true</consoleOutput>
                         <violationSeverity>error</violationSeverity>
@@ -478,8 +478,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <executions>
-                    <!-- In validate, the first phase of every build, so that a broken rule fails it
-                         before anything compiles (C15). -->
+                    <!-- In validate, the first phase of a module's build, so that a broken rule
+                         fails it before that module compiles (C15). -->
                     <execution>
                         <id>conventions</id>
                         <phase>validate</phase>
