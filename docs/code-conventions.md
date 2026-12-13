@@ -180,16 +180,17 @@ The rule:
 What the build checks:
 
 - The form of types, methods, instance fields, parameters of methods and constructors, local
-  variables, record components and constants. A constant is any `static final` field.
-- A name of more than four words, with a warning that never fails the build. Capitals count the
-  words, so `parseHTTPURL`, three words, counts as more. Constants are not counted.
+  variables, `catch` parameters declared `final`, record components and constants. A constant is
+  any `static final` field.
+- A name of more than four words among those kinds, constants excepted, with a warning that never
+  fails the build. Capitals count the words, so `parseHTTPURL`, three words, counts as more.
 - A method with `@Override` skips both the check of its name and the warning, since it inherits its
   name. Its parameters are still checked.
 
 What reviewers check:
 
-- The form of enum constants, lambda and `catch` parameters, pattern variables and static fields
-  that are not final.
+- The form of enum constants, lambda parameters, `catch` parameters not declared `final`, pattern
+  variables and static fields that are not final.
 - The meaning of every name, short ones included.
 - Every name of more than four words.
 
