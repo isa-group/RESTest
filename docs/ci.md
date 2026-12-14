@@ -106,7 +106,7 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
-| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md) | a module POM configuring PIT beyond the `coverageThreshold` of oracles, or binding it with `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` or `mutation.threshold` set in a profile |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a module POM configuring PIT beyond the `coverageThreshold` of oracles, or binding it with `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the finder of the mutation jobs matches; `skipPitest` or `mutation.threshold` set in a profile |
 | Coverage | JaCoCo | `restest-core` or `restest-oracles` falling below 90% of lines or 85% of branches; measured everywhere else without blocking |
 | Mutation score | PIT, in one leg per gated module and the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
@@ -142,9 +142,10 @@ There is a blocking threshold on the two modules `docs/DESIGN.md` names under "Q
 gates" and on no others: **90% of lines and 85% of branches**, enforced by the `check` goal
 configured in `restest-core/pom.xml` and `restest-oracles/pom.xml`. Both clear it with
 room to spare — `restest-core` 96% of lines and 94% of branches, `restest-oracles` 97% and 95%, when
-the gate was set — so the figures are floors that fail on a real loss of testing rather than on
-rounding. They are never lowered to make a build pass. They come under the policy of
-[ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md), which moves them to the parent POM in a
+the gate was set — so the figures are floors set below the measures: the build fails when coverage
+falls under them, not at the first line a change leaves uncovered. They are never lowered to make a
+build pass. They come under the policy of
+[ADR-0050](adr/0050-coverage-and-mutation-thresholds.md), which moves them to the parent POM in a
 later change.
 
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
@@ -153,21 +154,21 @@ integration never skips tests.
 
 ### Mutation score
 
-Mutation testing asks a different question from coverage. PIT corrupts a module's own code - flips a
-comparison, removes a call - and fails if the tests still pass. Coverage says the tests executed a
-line; this says they would have noticed if the line were wrong. "Our tool finds bugs in your API"
-is a claim worth more when the code making it has been shown to notice bugs in itself.
+Coverage counts the lines and branches the tests execute. Mutation testing counts how many small
+changes to the code make a test fail: PIT changes a module's code one mutant at a time - a
+comparison flipped, a call removed - and runs the tests that cover it. The score is the share of
+mutants killed. A line can be covered by tests that would pass with it changed; its mutant survives.
 
 Five modules are gated, each against its own threshold, under the policy of
-[ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md):
+[ADR-0050](adr/0050-coverage-and-mutation-thresholds.md), which gives the measures behind each:
 
-| Module | Threshold | Measured, lowest of a laptop and GitHub Actions |
-|---|---|---|
-| `restest-core` | 82 | 1,414 / 1,666 = 84.87% |
-| `restest-spec` | 77 | 462 / 580 = 79.66% |
-| `restest-store` | 69 | 63 / 88 = 71.59% |
-| `restest-report` | 85, the global | 405 / 434 = 93.32% |
-| `restest-oracles` | 85, the global | 294 / 304 = 96.71% |
+| Module | Threshold |
+|---|---|
+| `restest-core` | 82 |
+| `restest-spec` | 77 |
+| `restest-store` | 69 |
+| `restest-report` | 85, the global |
+| `restest-oracles` | 85, the global |
 
 The global, 85, is `mutation.threshold` in the root `pom.xml`, which configures PIT once; a module
 POM overrides the property, and nothing else of PIT but the `coverageThreshold` of oracles.
@@ -181,7 +182,9 @@ passes when the result is at least the threshold. JaCoCo compares the exact rati
 **In CI**, three jobs of `ci.yml`, beside the build rows:
 
 1. "Modules the mutation score gates" lists every module with `src/main/java` whose POM, comments
-   left out, does not set `<skipPitest>true</skipPitest>`. It fails when it finds none.
+   left out, does not hold `<skipPitest>true</skipPitest>`. It fails when it finds none.
+   `ThresholdRulesTest` refuses `skipPitest` written any other way: Maven also reads ` true `,
+   `TRUE`, a value split over lines or a CDATA section as a skip, which this match would miss.
 2. "Mutation score of `<module>`", one leg for each module listed, installs the module and the ones
    it depends on without PIT, scores that module alone, checks that PIT wrote its
    `target/pit-reports/index.html`, and uploads that report, also when the score fails. Each module
