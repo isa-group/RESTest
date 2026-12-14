@@ -42,6 +42,7 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The mutation legs restore this cache by the key it builds: see module-mutation-score below.
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -209,17 +210,23 @@ jobs:
       # path is the one setup-java builds at the SHA pinned above, in src/cache.ts: RUNNER_OS and
       # Node's process.arch of this runner, the hash of these files in this order, and the absolute
       # path, which the cache's version depends on. A new pin of setup-java is checked against it.
+      # A key that no longer matches fails nothing: the leg restores the latest cache under its
+      # restore-keys prefix, or downloads every library, and only its time shows it. The Maven
+      # prefix never returns the wrapper's cache: an entry is returned only when its version, which
+      # hashes the path, matches too.
       - name: Restore the Maven repository of the build rows
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.maven.outputs.repository }}
           key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}
+          restore-keys: setup-java-Linux-x64-maven-
 
       - name: Restore the Maven wrapper's distribution
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.maven.outputs.wrapper }}
           key: setup-java-Linux-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: setup-java-Linux-x64-maven-wrapper-
 
       - name: Build the modules it depends on
         run: ./mvnw --batch-mode --no-transfer-progress install -DskipTests -pl "$MODULE" -am

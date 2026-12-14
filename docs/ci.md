@@ -106,7 +106,7 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
-| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a module POM configuring PIT beyond `coverageThreshold`, which only oracles sets today, or binding it with `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the finder of the mutation jobs matches; `skipPitest` or `mutation.threshold` set in a profile |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` block in a module POM configuring anything beyond `coverageThreshold`, which only oracles sets today, or declaring `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the finder of the mutation jobs matches; `skipPitest` or `mutation.threshold` set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
 | Coverage | JaCoCo | `restest-core` or `restest-oracles` falling below 90% of lines or 85% of branches; measured everywhere else without blocking |
 | Mutation score | PIT, in one leg per gated module and the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
@@ -171,13 +171,15 @@ Five modules are gated, each against its own threshold, under the policy of
 | `restest-oracles` | 85, the global |
 
 The global, 85, is `mutation.threshold` in the root `pom.xml`, which configures PIT once; a module
-POM overrides the property, and may set nothing else of PIT but `coverageThreshold`, which only
-oracles sets today.
+POM overrides the property, and its `pitest-maven` block may configure nothing but
+`coverageThreshold`, which only oracles sets today.
 `restest-gen`, `restest-exec` and `restest-cli` set `skipPitest` for the cost of their run, each
 with its reason and the condition that brings it in; `restest-arch-tests` has no production code,
 and PIT leaves it out by itself. `ThresholdRulesTest` holds the POMs to this layout, as the gates
-table says; review holds each number to the two-point rule, checks that none goes down, and checks
-the value of the `coverageThreshold` of oracles.
+table says. Review holds each number to the two-point rule, checks that none goes down, and checks
+the value of the `coverageThreshold` of oracles, any property PIT reads by its own name in a module
+POM, such as `excludedClasses` or `mutators`, and that the POM of each module excluded for cost
+gives its reason and the condition that ends the exclusion.
 
 PIT computes `killed × 100 / total`, rounds it half up to two decimals, `thresholdPrecision`, and
 passes when the result is at least the threshold. JaCoCo compares the exact ratio with its minimum.

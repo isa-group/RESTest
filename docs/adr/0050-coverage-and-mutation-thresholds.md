@@ -61,7 +61,7 @@ Actions.
   minimum. They move to the parent POM under this policy in a later change.
 - In CI, one leg per gated module scores that module, and one required check, "Mutation score",
   passes only when every leg passed.
-- `ThresholdRulesTest` checks the POMs without copying a threshold into Java. Under Consequences,
+- `ThresholdRulesTest` checks the POMs without copying a threshold into Java. Consequences says
   what it refuses and what review holds.
 - [Mutation score in `docs/ci.md`](../ci.md#mutation-score) gives the jobs, the commands, what
   each check refuses, and how to score one module by hand.
@@ -103,13 +103,15 @@ report, to 7 min 14 s, for core.
   also fall below by a mutant or two between runs, which the two points make rarer without ruling it
   out.
 - Every threshold follows one rule, which the build checks only in part. For mutation,
-  `ThresholdRulesTest` refuses a module POM that configures PIT beyond `coverageThreshold` or binds
-  it in `<executions>`, sets a threshold that is not a number or not under the global, skips PIT
-  without being excluded for cost, writes `skipPitest` in any form but
+  `ThresholdRulesTest` refuses a module POM whose `pitest-maven` block configures anything beyond
+  `coverageThreshold` or declares `<executions>`, that sets a threshold that is not a number or not
+  under the global, skips PIT without being excluded for cost, writes `skipPitest` in any form but
   `<skipPitest>true</skipPitest>`, or sets either property in a profile, and a module excluded for
   cost that no longer skips; each leg fails when its module left no report. Review holds the rest:
-  that each number follows the two-point rule, that no threshold goes down, and the value of the
-  `coverageThreshold` of oracles.
+  that each number follows the two-point rule, that no threshold goes down, the value of the
+  `coverageThreshold` of oracles, a property PIT reads by its own name in a module POM, such as
+  `excludedClasses` or `mutators`, and that the POM of each module excluded for cost gives its
+  reason and the condition that ends the exclusion.
 - `./mvnw verify` runs no PIT, as before.
 - Each pull request pays one runner for each gated leg, besides the build rows.
 - Gen, exec and cli have no mutation gate until each meets its condition. Their tests and JaCoCo
