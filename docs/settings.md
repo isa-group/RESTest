@@ -102,7 +102,7 @@ engine:
   limitTheRate: false         # default
   # the most requests a minute while the rate is limited, evenly spaced: 600 is one every tenth of a second
   mostRequestsPerMinute: 600  # default
-  # how much slower than its best answer so far counts as the API struggling
+  # how much slower than a running average of the API's recent answers counts as the API struggling
   slowdownFactor: 2           # default
   # how much of a reply body is kept in memory
   maxRetainedResponseBytes: 1048576 # default
@@ -410,7 +410,7 @@ spelling `--budget` takes.
 | `maxConcurrency` | `16` | the most requests ever in flight at once. 1 for a fragile API |
 | `limitTheRate` | `false` | whether the run keeps to mostRequestsPerMinute as well; on by itself once that is named |
 | `mostRequestsPerMinute` | `600` | the most requests a minute while the rate is limited, evenly spaced: 600 is one every tenth of a second |
-| `slowdownFactor` | `2` | how much slower than its best answer so far counts as the API struggling |
+| `slowdownFactor` | `2` | how much slower than a running average of the API's recent answers counts as the API struggling |
 | `maxRetainedResponseBytes` | `1048576` | how much of a reply body is kept in memory |
 | `followRedirects` | `false` | whether a redirection is followed instead of being reported |
 | `userAgent` | `RESTest/2.0` | what the tool calls itself in the User-Agent header |
