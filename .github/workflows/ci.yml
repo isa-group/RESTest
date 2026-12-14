@@ -179,6 +179,12 @@ jobs:
           key: mutation-Linux-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: mutation-Linux-
 
+      # TEMPORARY, reverted at once: what the cache brought, before Maven runs.
+      - name: List what the cache restored
+        run: |
+          ls "$HOME/.m2/repository/org/pitest" "$HOME/.m2/repository/org/apache/maven/plugins" || true
+          find "$HOME/.m2/repository" -name '*.jar' | wc -l
+
       - name: Score every gated module
         run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify --fail-at-end
 
