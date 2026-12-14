@@ -74,9 +74,10 @@ class CentralLayoutTest {
     }
 
     @Test
-    @DisplayName("the same list without them gets its POM written, scope included, and the run goes"
-            + " on to Maven")
-    void the_same_list_without_them_gets_its_pom() throws IOException, InterruptedException {
+    @DisplayName("a list of libraries without control characters gets its POM written, scope"
+            + " included, and the run goes on to Maven")
+    void a_list_without_control_characters_gets_its_pom_and_the_run_goes_on_to_maven()
+            throws IOException, InterruptedException {
         Path checkout = checkout(COLOURED.replace(ESCAPE + "[36m", "").replace(ESCAPE + "[m", ""));
 
         Run run = layOut(checkout);
@@ -94,8 +95,9 @@ class CentralLayoutTest {
     private record Run(int exitCode, String output) {
     }
 
-    // restest-cli, which runs with restest-core, and restest-core, whose list holds the given line,
-    // each built with the central profile; and a stub mvnw, so that nothing reaches the network.
+    // restest-cli, which runs with restest-core, and restest-core, whose list holds the given line:
+    // not restest-cli's, which the script reads first, to show that every list is checked. And a
+    // stub mvnw, so that nothing reaches the network.
     private Path checkout(String coreLibrary) throws IOException {
         Path checkout = directory.resolve("checkout");
         Files.createDirectories(checkout.resolve("dist"));

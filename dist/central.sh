@@ -16,8 +16,8 @@
 # with, and unless Maven, fetching each module from the folder offline as any program depending on it
 # would, gets the libraries its POM names - and, for restest-cli, exactly the jars in
 # restest-cli/target/lib, the ones the release archive carries, byte for byte. It also refuses a
-# list holding a control character other than a tab or a line ending: Maven, run in a terminal
-# without --batch-mode, writes colour codes into the lists.
+# list holding a control character other than a tab or a carriage return: Maven, run in a
+# terminal without --batch-mode, writes colour codes into the lists.
 #
 # Plain sh and the tools every macOS and Linux has, with the checkout's own ./mvnw for that check.
 
@@ -74,16 +74,17 @@ libraries "$cli/runtime-dependencies.txt" > "$work/runs-with"
 modules="restest-cli $(sed -n "s/^$group:\([^:]*\):.*/\1/p" "$work/runs-with")"
 
 # Each list is checked before the output folder is touched, so that a refusal leaves a previous
-# layout as it was. A tab or a carriage return does no harm in a POM; a list not built is the loop
-# below's to report, with the command that builds it.
+# layout as it was. Tabs, which separate fields, and carriage returns, which end lines on Windows,
+# pass. A list not built is the loop below's to report, with the command that builds it.
 for module in $modules; do
   list=$module/target/runtime-dependencies.txt
   [ -f "$root/$list" ] || continue
-  found=$(tr -d '\r\t' < "$root/$list" | LC_ALL=C grep -an '[[:cntrl:]]' | head -n 1)
-  if [ -n "$found" ]; then
-    fail "$list holds a control character, at line ${found%%:*}, which would end up in its POM:" \
-      "    $(printf '%s\n' "${found#*:}" | LC_ALL=C sed 's/^ *//' | cat -v)" \
-      "Maven writes colour codes into the file when it runs in a terminal. Build again in batch mode:" \
+  numbered_line=$(tr -d '\r\t' < "$root/$list" | LC_ALL=C grep -an '[[:cntrl:]]' | head -n 1)
+  if [ -n "$numbered_line" ]; then
+    fail "$list holds a control character, at line ${numbered_line%%:*}, which would end up in its POM:" \
+      "    $(printf '%s\n' "${numbered_line#*:}" | LC_ALL=C sed 's/^ *//' | cat -v)" \
+      "Most often it comes from the colour codes Maven writes into the file when it runs in a terminal." \
+      "Build again in batch mode:" \
       "$build"
   fi
 done
