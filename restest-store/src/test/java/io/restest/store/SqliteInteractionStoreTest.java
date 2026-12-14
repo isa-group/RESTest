@@ -15,8 +15,8 @@
  */
 package io.restest.store;
 
-import static io.restest.store.SqliteInteractionStore.LONGEST_ANY_INTERACTION_WAITS;
-import static io.restest.store.SqliteInteractionStore.MOST_INTERACTIONS_WAITING;
+import static io.restest.store.SqliteInteractionStore.MAX_BATCH_AGE;
+import static io.restest.store.SqliteInteractionStore.MAX_BATCH_SIZE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -513,7 +513,7 @@ class SqliteInteractionStoreTest {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
-            Thread.sleep(LONGEST_ANY_INTERACTION_WAITS.plusMillis(100).toMillis());
+            Thread.sleep(MAX_BATCH_AGE.plusMillis(100).toMillis());
             // The second one is what notices the first has waited long enough. Nothing is closed.
             writing.record(Interactions.answered("GET /shelters", 200));
 
@@ -529,14 +529,14 @@ class SqliteInteractionStoreTest {
     void a_busy_run_does_not_hold_everything_until_the_end() throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
-            for (int i = 0; i < 2 * MOST_INTERACTIONS_WAITING; i++) {
+            for (int i = 0; i < 2 * MAX_BATCH_SIZE; i++) {
                 writing.record(Interactions.answered("GET /pets", 200));
             }
 
             assertThat(rowsIn(file))
                     .describedAs("what is waiting is held in memory, so a run of a hundred thousand "
                             + "requests must not be one group of a hundred thousand")
-                    .isGreaterThanOrEqualTo(MOST_INTERACTIONS_WAITING);
+                    .isGreaterThanOrEqualTo(MAX_BATCH_SIZE);
         }
     }
 
