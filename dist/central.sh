@@ -3,7 +3,7 @@
 # Lays out what Maven Central gets of a release of RESTest, from a checkout where RESTest has been
 # built with the central profile:
 #
-#     ./mvnw -q package -Pcentral -DskipTests -pl restest-cli -am
+#     ./mvnw -q --batch-mode package -Pcentral -DskipTests -pl restest-cli -am
 #     dist/central.sh <output-directory>
 #
 # leaves <output-directory>/maven-central/, a Maven repository holding restest-cli and every module it
@@ -15,7 +15,9 @@
 # in turn. The script refuses unless every module names each library at the version restest-cli runs
 # with, and unless Maven, fetching each module from the folder offline as any program depending on it
 # would, gets the libraries its POM names - and, for restest-cli, exactly the jars in
-# restest-cli/target/lib, the ones the release archive carries, byte for byte.
+# restest-cli/target/lib, the ones the release archive carries, byte for byte. It also refuses a
+# list holding a control character other than a tab or a carriage return: Maven, run in a
+# terminal without --batch-mode, writes colour codes into the lists.
 #
 # Plain sh and the tools every macOS and Linux has, with the checkout's own ./mvnw for that check.
 
@@ -37,7 +39,7 @@ fail() {
   exit 1
 }
 
-build="    ./mvnw -q package -Pcentral -DskipTests -pl restest-cli -am"
+build="    ./mvnw -q --batch-mode package -Pcentral -DskipTests -pl restest-cli -am"
 version=$("$here/version.sh")
 cli=$root/restest-cli/target
 for file in flattened-pom.xml runtime-dependencies.txt lib; do
@@ -70,6 +72,22 @@ trap 'rm -rf "$work"' EXIT
 group=$(tr -d '\r' < "$cli/flattened-pom.xml" | sed -n 's:^  <groupId>\(.*\)</groupId>$:\1:p' | head -n 1)
 libraries "$cli/runtime-dependencies.txt" > "$work/runs-with"
 modules="restest-cli $(sed -n "s/^$group:\([^:]*\):.*/\1/p" "$work/runs-with")"
+
+# Each list is checked before the output folder is touched, so that a refusal leaves a previous
+# layout as it was. Tabs, which separate fields, and carriage returns, which end lines on Windows,
+# pass. A list not built is the loop below's to report, with the command that builds it.
+for module in $modules; do
+  list=$module/target/runtime-dependencies.txt
+  [ -f "$root/$list" ] || continue
+  numbered_line=$(tr -d '\r\t' < "$root/$list" | LC_ALL=C grep -an '[[:cntrl:]]' | head -n 1)
+  if [ -n "$numbered_line" ]; then
+    fail "$list holds a control character, at line ${numbered_line%%:*}, which would end up in its POM:" \
+      "    $(printf '%s\n' "${numbered_line#*:}" | LC_ALL=C sed 's/^ *//' | cat -v)" \
+      "Most often it comes from the colour codes Maven writes into the file when it runs in a terminal." \
+      "Build again in batch mode:" \
+      "$build"
+  fi
+done
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
