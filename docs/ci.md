@@ -175,7 +175,9 @@ POM overrides the property, and may set nothing else of PIT but `coverageThresho
 oracles sets today.
 `restest-gen`, `restest-exec` and `restest-cli` set `skipPitest` for the cost of their run, each
 with its reason and the condition that brings it in; `restest-arch-tests` has no production code,
-and PIT leaves it out by itself. `ThresholdRulesTest` holds the POMs to this.
+and PIT leaves it out by itself. `ThresholdRulesTest` holds the POMs to this layout, as the gates
+table says; review holds each number to the two-point rule, checks that none goes down, and checks
+the value of the `coverageThreshold` of oracles.
 
 PIT computes `killed × 100 / total`, rounds it half up to two decimals, `thresholdPrecision`, and
 passes when the result is at least the threshold. JaCoCo compares the exact ratio with its minimum.

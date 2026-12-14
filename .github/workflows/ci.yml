@@ -191,12 +191,35 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # No cache of its own: a leg resolves only part of the libraries, and a cache it saved would
+      # be restored, partial, by every job on ubuntu.
       - name: Set up JDK 25
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      - name: Locate the Maven repository
+        id: maven
+        run: |
+          echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+          echo "wrapper=$HOME/.m2/wrapper/dists" >> "$GITHUB_OUTPUT"
+
+      # The two caches the build rows save through setup-java, read and never saved. Each key and
+      # path is the one setup-java builds at the SHA pinned above, in src/cache.ts: RUNNER_OS and
+      # Node's process.arch of this runner, the hash of these files in this order, and the absolute
+      # path, which the cache's version depends on. A new pin of setup-java is checked against it.
+      - name: Restore the Maven repository of the build rows
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.maven.outputs.repository }}
+          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}
+
+      - name: Restore the Maven wrapper's distribution
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.maven.outputs.wrapper }}
+          key: setup-java-Linux-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Build the modules it depends on
         run: ./mvnw --batch-mode --no-transfer-progress install -DskipTests -pl "$MODULE" -am
@@ -219,12 +242,6 @@ jobs:
           path: ${{ matrix.module }}/target/pit-reports/
           if-no-files-found: warn
           retention-days: 14
-
-      # The Maven cache, saved after this step, would otherwise carry the RESTest snapshots of this
-      # commit to every job that restores it.
-      - name: Remove the installed RESTest snapshots
-        if: always()
-        run: rm -rf ~/.m2/repository/es/us/isa/restest
 
   # The required check: it fails unless the modules were found and every leg passed. always(),
   # because a skipped job reports success, which would let a pull request merge.
