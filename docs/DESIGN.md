@@ -314,9 +314,11 @@ how to reproduce it locally.
   every build, every relative link is checked to lead somewhere, the pages are held to the shape the
   documentation's website reads, the run the manual pictures is held to being a whole default run of
   a version numbered as a release, and the JSON Schemas of a dictionary and a plan are held to RESTest's readers.
-- **Mutation testing** on the oracles — deliberately corrupt our own code and
-  check that the tests notice. "Our tool finds bugs" is more credible when our own oracle logic has
-  a measured score.
+- **Mutation testing** on the core, the specification, the store, the report and the oracles, each
+  held to its threshold under [ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md) —
+  deliberately corrupt our own code and check that the tests notice. "Our tool finds bugs" is more
+  credible when our own code has a measured score. Generation, the HTTP engine and the command line
+  stay out for the cost of their run, each until it meets the condition the ADR gives.
 - **Integration tests** against containerised open-source APIs.
 - **Stub-based tests** for the HTTP layer and for fault injection: malformed bodies, delays, errors.
 - **A golden corpus of specifications** — large, real, ugly ones, with recursive references,

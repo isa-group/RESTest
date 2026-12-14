@@ -2,8 +2,8 @@
 
 What runs, how to reproduce it locally, how to add a rule, and how a release is made. The decisions
 behind it are in ADR-0003 (Java versions), ADR-0004 (module boundaries), ADR-0032 (releases),
-ADR-0040 (Homebrew), ADR-0044 (Maven Central), ADR-0045 (jbang) and ADR-0047 (the documentation
-site).
+ADR-0040 (Homebrew), ADR-0044 (Maven Central), ADR-0045 (jbang), ADR-0047 (the documentation
+site) and ADR-0050 (thresholds of coverage and mutation).
 
 Five workflows. `ci.yml` builds and tests every change; `release.yml` makes a release from a version
 tag, uploading RESTest's modules to Maven Central with it, and rehearses it on a pull request that
@@ -17,7 +17,8 @@ otherwise spend nine runners per commit.
 
 ## The matrix
 
-`.github/workflows/ci.yml` has three jobs. The first builds nine rows: `ubuntu-latest`,
+`.github/workflows/ci.yml` has three jobs, and three more for the [mutation score](#mutation-score).
+The first builds nine rows: `ubuntu-latest`,
 `macos-latest` and `windows-latest` × Java 21, 25 and 26. Every row runs the same command over the
 whole reactor:
 
@@ -102,11 +103,12 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | Java 21 bytecode | `PublishedBytecodeTest` | a class file compiled for a later release; a published jar that does not say which version of RESTest it is |
 | Module boundaries | `ProductionArchitectureTest` | a dependency pointing outwards; a class in no module; `io.swagger` outside `restest-spec`; the HTTP client outside `restest-exec`; the schema validator outside `restest-oracles`; the JSON library outside `restest-core`; the YAML reader outside `restest-core` and `restest-spec`; the regular-expression builder outside `restest-gen`; the command-line framework outside `restest-cli`; the database driver outside `restest-store`; process termination outside `restest-cli` (`System.exit`, `Runtime.exit`/`halt`, this JVM's `ProcessHandle.destroy`, whether called or referenced); the environment or the system properties read outside `restest-cli`; a random generator asked for by name; a reassignable static field; a network dependency in `restest-core` |
 | The published JSON Schemas | `PublishedSchemasTest` | a schema and RESTest's reader disagreeing about a file: a whole example in `README.md` or `docs/`, the plan RESTest carries, or a file with one thing broken; a member or a word one allows and the other does not; a keyword the engines that hold a language model to a schema do not all accept; an `$id` that does not name the version being prepared |
-| The rules themselves | `ArchitectureRulesSelfTest`, and for the source-tree rules the self-tests in `SourceTreeRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
+| The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md) | a module POM configuring PIT beyond the `coverageThreshold` of oracles, or binding it with `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` or `mutation.threshold` set in a profile |
 | Coverage | JaCoCo | `restest-core` or `restest-oracles` falling below 90% of lines or 85% of branches; measured everywhere else without blocking |
-| Mutation score | PIT | `restest-oracles` scoring below 85%, on the `ubuntu-latest` / Java 25 row (`-Pmutation`) and whenever it is run by hand |
+| Mutation score | PIT, in one leg per gated module and the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
 | End-to-end smoke run | `SmokeRunTest`, in the `smoke` job | the command failing against two real containerised APIs, or answering 2, 3 or 4 rather than "ran, and here is what I found". Runs only where a container runtime exists, and fails rather than skips when it was asked for |
 | How RESTest starts | `check-restest.sh`, in the `smoke` and `image` jobs, in `release.yml` and, through `check-homebrew.sh`, in `homebrew.yml` | the image, a launcher or Homebrew's command failing to start, saying the wrong version, or answering with a number other than RESTest's own: `2` for a wrong option, `3` when nothing answers, `127` from a launcher or the image when there is no Java it can use — and anything but `0` from Homebrew's command, which brings its Java — and `143` when `docker stop` ends a run in the image; the image, or a release's folder, without the JSON Schemas of a dictionary and a plan, without the skill for coding agents, or without `THIRD-PARTY.txt`; Homebrew's formula failing `brew style` or, once a release is published, `brew audit --strict --online`, failing to install or its own test, or installing anything but the archive as it is |
@@ -141,7 +143,9 @@ gates" and on no others: **90% of lines and 85% of branches**, enforced by the `
 configured in `restest-core/pom.xml` and `restest-oracles/pom.xml`. Both clear it with
 room to spare — `restest-core` 96% of lines and 94% of branches, `restest-oracles` 97% and 95%, when
 the gate was set — so the figures are floors that fail on a real loss of testing rather than on
-rounding. They are never lowered to make a build pass.
+rounding. They are never lowered to make a build pass. They come under the policy of
+[ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md), which moves them to the parent POM in a
+later change.
 
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
 turns coverage off, because "nothing was covered" is not news when nothing was run. Continuous
@@ -149,41 +153,95 @@ integration never skips tests.
 
 ### Mutation score
 
-`restest-oracles` is mutation-tested, which is a different question from coverage: it corrupts the
-module's own code - flips a comparison, removes a call - and fails if the tests still pass. Coverage
-says the tests executed a line; this says they would have noticed if the line were wrong. "Our tool
-finds bugs in your API" is a claim worth more when the code making it has been shown to notice bugs
-in itself.
+Mutation testing asks a different question from coverage. PIT corrupts a module's own code - flips a
+comparison, removes a call - and fails if the tests still pass. Coverage says the tests executed a
+line; this says they would have noticed if the line were wrong. "Our tool finds bugs in your API"
+is a claim worth more when the code making it has been shown to notice bugs in itself.
 
-```
-./mvnw org.pitest:pitest-maven:mutationCoverage -pl restest-oracles
-```
+Five modules are gated, each against its own threshold, under the policy of
+[ADR-0050](adr/0050-thresholds-of-coverage-and-mutation.md):
 
-It re-runs the module's tests once per mutation, which takes about ten seconds, so one row of the
-matrix - `ubuntu-latest` with Java 25 - runs it on every change, as a second step after the build:
+| Module | Threshold | Measured, lowest of a laptop and GitHub Actions |
+|---|---|---|
+| `restest-core` | 82 | 1,414 / 1,666 = 84.87% |
+| `restest-spec` | 77 | 462 / 580 = 79.66% |
+| `restest-store` | 69 | 63 / 88 = 71.59% |
+| `restest-report` | 85, the global | 405 / 434 = 93.32% |
+| `restest-oracles` | 85, the global | 294 / 304 = 96.71% |
+
+The global, 85, is `mutation.threshold` in the root `pom.xml`, which configures PIT once; a module
+POM overrides the property, and nothing else of PIT but the `coverageThreshold` of oracles.
+`restest-gen`, `restest-exec` and `restest-cli` set `skipPitest` for the cost of their run, each
+with its reason and the condition that brings it in; `restest-arch-tests` has no production code,
+and PIT leaves it out by itself. `ThresholdRulesTest` holds the POMs to this.
+
+PIT computes `killed × 100 / total`, rounds it half up to two decimals, `thresholdPrecision`, and
+passes when the result is at least the threshold. JaCoCo compares the exact ratio with its minimum.
+
+**In CI**, three jobs of `ci.yml`, beside the build rows:
+
+1. "Modules the mutation score gates" lists every module with `src/main/java` whose POM, comments
+   left out, does not set `<skipPitest>true</skipPitest>`. It fails when it finds none.
+2. "Mutation score of `<module>`", one leg for each module listed, installs the module and the ones
+   it depends on without PIT, scores that module alone, checks that PIT wrote its
+   `target/pit-reports/index.html`, and uploads that report, also when the score fails. Each module
+   is scored once, and a failure in one hides no other score. The check of the report catches a
+   module PIT skipped through a property of its own, such as `skipTests`.
+3. "Mutation score" passes only when the modules were found and every leg passed. It runs even when
+   a leg failed: a job that does not run reports success, which would let a pull request merge.
+
+"Mutation score" is the required check of `master`, whatever the modules are. A pull request whose
+CI ran before it became required needs a new push or an update of its branch; a revert of this
+gate needs the check removed from the protection first.
+
+The slowest leg takes at most 15 minutes, with 10 as the target; core's, the slowest, took up to
+7 min 14 s. The legs' `timeout-minutes` of 20 is a separate number: it frees a run that hangs, and
+lets a leg slightly over the limit end, so that it can be measured. The legs give PIT 4 threads, the
+4 vCPU of a runner, which sit on 2 physical cores.
+
+**On a laptop**, the `mutation` profile of the root `pom.xml` binds PIT to `verify` in every gated
+module; `./mvnw verify` alone runs no PIT. The profile switches off JaCoCo, and surefire's own run
+of the tests, since PIT runs them. PIT reads `skipTests`, so `-DskipTests` would score nothing:
 
 ```bash
-./mvnw --batch-mode --no-transfer-progress -Pmutation verify -pl restest-oracles -am -Djacoco.skip=true
+./mvnw -Pmutation verify --fail-at-end              # every gated module
+./mvnw -Pmutation verify --fail-at-end -Dpit.threads=12   # with more threads than a runner has
 ```
 
-The `mutation` profile, in `restest-oracles/pom.xml`, binds the score to that module's `verify`;
-the ordinary `./mvnw verify` does not run it, so a laptop pays for the score only when it asks. The
-threshold is **85%**, against 98% measured when it was set and 97% (294 of 304) measured on
-22 October 2026.
+One module, excluded ones included, as a leg scores it, in one command against a local repository
+of its own, so that nothing is written to `~/.m2/repository`:
 
-Seven survive. Four are equivalent: each replaces with `null` a value returned inside
-`Optional.map`, in the rules for a status code and a content type the document does not declare, and
-`Optional` turns that `null` into the same empty result. The other three are named here rather than
-called equivalent, which they are not quite. All three are a `<` moved to a `<=` inside the schema
-oracle: how many pointers it will follow before
-deciding a document points at itself, where a character stops being one it can write into a web
-address unchanged, and whether a media type carries a semicolon at all. Both sides of each behave
-the same way for every document anyone would write, and separating them would mean a test built
-around the exact number, which would assert the number rather than the behaviour.
+```bash
+./mvnw install -DskipTests -pl <module> -am \
+    -Dmaven.repo.local=target/mutation-repository -Dmaven.repo.local.tail="$HOME/.m2/repository" \
+  && ./mvnw -Pmutation verify -pl <module> -DskipPitest=false \
+    -Dmaven.repo.local=target/mutation-repository -Dmaven.repo.local.tail="$HOME/.m2/repository"
+```
+
+- `-DskipPitest=false` scores a module excluded for cost. Gen is held to its 81; exec and cli to the
+  global 85, which exec fails today, at 194 of 241, 80.50%, with its score in the log and in its
+  report.
+- `./mvnw clean` at the root removes `target/mutation-repository`. The second step alone would then
+  use whatever RESTest of that version `~/.m2/repository` holds, so the two always run as one
+  command.
+- `./mvnw -Pmutation verify -pl <module> -am -DskipPitest=false` is shorter, but scores every module
+  upstream too, gated or excluded. For cli that includes exec, where the build stops today.
+
+The reports are in each module's `target/pit-reports/index.html`.
+
+Of the mutants of oracles, seven survive. Four are equivalent: each replaces with `null` a value
+returned inside `Optional.map`, in the rules for a status code and a content type the document does
+not declare, and `Optional` turns that `null` into the same empty result. The other three are named
+here rather than called equivalent, which they are not quite. All three are a `<` moved to a `<=`
+inside the schema oracle: how many pointers it will follow before deciding a document points at
+itself, where a character stops being one it can write into a web address unchanged, and whether a
+media type carries a semicolon at all. Both sides of each behave the same way for every document
+anyone would write, and separating them would mean a test built around the exact number, which
+would assert the number rather than the behaviour.
 
 ### What Maven Central would get
 
-The same row runs, after the build, what a release uploads to Maven Central
+The `ubuntu-latest` / Java 25 row runs, after the build, what a release uploads to Maven Central
 ([ADR-0044](adr/0044-maven-central.md)), short of signing and uploading it:
 
 ```bash
