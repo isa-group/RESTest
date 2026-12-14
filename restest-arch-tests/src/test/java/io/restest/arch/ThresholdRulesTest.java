@@ -24,10 +24,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -45,6 +48,12 @@ class ThresholdRulesTest {
     // Set in a profile, an active profile would escape the rules on the top-level properties.
     private static final List<String> PROPERTIES_ONLY_AT_THE_TOP =
             List.of("skipPitest", "mutation.threshold");
+
+    // The one form of skipPitest the finder of the mutation jobs in ci.yml matches, once XML
+    // comments are left out. Maven also reads " true ", TRUE or a CDATA section as a skip.
+    private static final String SKIP_AS_THE_FINDER_READS_IT = "<skipPitest>true</skipPitest>";
+
+    private static final Pattern XML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
 
     private static final String POM_NAMESPACE = "http://maven.apache.org/POM/4.0.0";
 
@@ -149,8 +158,8 @@ class ThresholdRulesTest {
             + " go")
     void an_exclusion_for_cost_that_no_longer_skips_is_reported() throws IOException {
         repository();
-        module("restest-exec", true, properties("<skipPitest>false</skipPitest>"));
-        module("restest-cli", true, "");
+        module("restest-exec", true, "");
+        module("restest-cli", true, properties("<mutation.threshold>80</mutation.threshold>"));
 
         assertThat(violations(root)).satisfiesExactlyInAnyOrder(
                 violation -> assertThat(violation).contains("restest-exec", "entry must go"),
@@ -172,7 +181,20 @@ class ThresholdRulesTest {
         assertThat(violations(root)).satisfiesExactlyInAnyOrder(
                 violation -> assertThat(violation).contains("restest-core", "skipPitest", "fast"),
                 violation -> assertThat(violation).contains("restest-core", "mutation.threshold",
-                        "fast"));
+                        "fast"),
+                violation -> assertThat(violation).contains("restest-core", "EXCLUDED_FOR_COST"));
+    }
+
+    @ParameterizedTest(name = "skipPitest written as [{0}] is reported")
+    @ValueSource(strings = {" true ", "TRUE", "yes", "false", "\n    true\n", "<![CDATA[true]]>",
+        "&#116;rue"})
+    void skip_pitest_written_otherwise_than_exactly_true_is_reported(String value)
+            throws IOException {
+        repository();
+        module("restest-core", true, properties("<skipPitest>" + value + "</skipPitest>"));
+
+        assertThat(violations(root)).singleElement(STRING)
+                .contains("restest-core", "exactly <skipPitest>true</skipPitest>");
     }
 
     /**
@@ -187,11 +209,13 @@ class ThresholdRulesTest {
             violations.add("pom.xml: mutation.threshold is missing or not a number");
         }
         for (String module : RepositoryRoot.declaredModules(root)) {
-            Element project = project(root.resolve(module).resolve("pom.xml"));
+            Path pom = root.resolve(module).resolve("pom.xml");
+            Element project = project(pom);
             pitBlocks(module, project, violations);
             threshold(module, project, global, violations);
+            skipForm(module, project, pom, violations);
             boolean production = Files.isDirectory(root.resolve(module).resolve("src/main/java"));
-            if (production && skipsPit(project) && !EXCLUDED_FOR_COST.contains(module)) {
+            if (production && skipsPit(pom) && !EXCLUDED_FOR_COST.contains(module)) {
                 violations.add(module + ": has production code and sets skipPitest, but is not in"
                         + " EXCLUDED_FOR_COST");
             }
@@ -199,7 +223,7 @@ class ThresholdRulesTest {
         }
         for (String module : EXCLUDED_FOR_COST) {
             Path pom = root.resolve(module).resolve("pom.xml");
-            if (!Files.isRegularFile(pom) || !skipsPit(project(pom))) {
+            if (!Files.isRegularFile(pom) || !skipsPit(pom)) {
                 violations.add(module + ": is in EXCLUDED_FOR_COST but does not set skipPitest to"
                         + " true, so its entry must go");
             }
@@ -260,11 +284,22 @@ class ThresholdRulesTest {
         }
     }
 
-    // Any value but false skips, as Maven reads the property: a value it cannot read is a skip
-    // the rules would otherwise miss.
-    private static boolean skipsPit(Element project) {
-        String value = property(project, "skipPitest");
-        return value != null && !value.equals("false");
+    // Whether the finder of the mutation jobs leaves the module out, read as the finder reads it.
+    private static boolean skipsPit(Path pom) {
+        return XML_COMMENT.matcher(RepositoryRoot.read(pom)).replaceAll("")
+                .contains(SKIP_AS_THE_FINDER_READS_IT);
+    }
+
+    // Maven trims the value and PIT reads it without regard to case, so only the literal element
+    // makes the finder and Maven agree on whether a module is scored.
+    private static void skipForm(String module, Element project, Path pom,
+            List<String> violations) {
+        Element skip = child(child(project, "properties"), "skipPitest");
+        if (skip != null && !(skip.getTextContent().equals("true") && skipsPit(pom))) {
+            violations.add(module + ": writes skipPitest otherwise than exactly "
+                    + SKIP_AS_THE_FINDER_READS_IT + ", the one form Maven and the finder of the"
+                    + " mutation jobs both read as a skip");
+        }
     }
 
     private static String property(Element project, String name) {
