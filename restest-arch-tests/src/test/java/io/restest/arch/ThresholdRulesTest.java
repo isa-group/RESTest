@@ -232,7 +232,7 @@ class ThresholdRulesTest {
             // Production code is src/main/java, as the mutation job reads it, and not the absence
             // from VERIFICATION_ONLY_MODULES: a module with it is gated unless it skips.
             boolean production = Files.isDirectory(root.resolve(module).resolve("src/main/java"));
-            if (production && mutationJobSkips(pom) && !EXCLUDED_FOR_COST.contains(module)) {
+            if (production && mutationJobLeavesOut(pom) && !EXCLUDED_FOR_COST.contains(module)) {
                 violations.add(module + ": has production code and the mutation job leaves it out"
                         + " of its check, but it is not in EXCLUDED_FOR_COST");
             }
@@ -240,7 +240,7 @@ class ThresholdRulesTest {
         }
         for (String module : EXCLUDED_FOR_COST) {
             Path pom = root.resolve(module).resolve("pom.xml");
-            if (!Files.isRegularFile(pom) || !mutationJobSkips(pom)) {
+            if (!Files.isRegularFile(pom) || !mutationJobLeavesOut(pom)) {
                 violations.add(module + ": is in EXCLUDED_FOR_COST but the mutation job does not"
                         + " read it as skipped; set " + SKIP_AS_THE_MUTATION_JOB_READS_IT
                         + " in its top-level properties, or remove the entry if it is to be"
@@ -305,7 +305,7 @@ class ThresholdRulesTest {
 
     // Whether the mutation job leaves the module out of its check: the literal anywhere outside a
     // comment, a profile included, where Maven alone would not skip PIT.
-    private static boolean mutationJobSkips(Path pom) {
+    private static boolean mutationJobLeavesOut(Path pom) {
         return RepositoryRoot.readWithoutComments(pom).contains(SKIP_AS_THE_MUTATION_JOB_READS_IT);
     }
 
@@ -314,7 +314,7 @@ class ThresholdRulesTest {
     private static void skipForm(String module, Element project, Path pom,
             List<String> violations) {
         Element skip = child(child(project, "properties"), "skipPitest");
-        if (skip != null && !(skip.getTextContent().equals("true") && mutationJobSkips(pom))) {
+        if (skip != null && !(skip.getTextContent().equals("true") && mutationJobLeavesOut(pom))) {
             violations.add(module + ": writes skipPitest otherwise than exactly "
                     + SKIP_AS_THE_MUTATION_JOB_READS_IT + ", the one form Maven and the mutation"
                     + " job both read as a skip");

@@ -214,7 +214,8 @@ is fixed by running the job again.
 required needs a new push or an update of its branch; a revert of this gate needs the check removed
 from the protection first.
 
-The job takes at most 15 minutes, with 10 as the target; with its cache missing it took 9 min 36 s.
+The job takes at most 15 minutes, with 10 as the target. It took 11 min 39 s with its cache missing,
+and 12 min 58 s and 13 min 8 s with it present: within the limit, over the target.
 Its `timeout-minutes` of 20 is a separate number: it frees a run that hangs, and lets a run slightly
 over the limit end, so that it can be measured. The job gives PIT 4 threads, the 4 vCPU of a
 runner, which sit on 2 physical cores.

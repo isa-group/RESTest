@@ -69,7 +69,7 @@ Excluded for cost today:
 
 | Module | Why |
 |---|---|
-| `restest-gen` | Its leg took 15 min 31 s in one run in GitHub Actions, and was cut at 30 minutes in another. A runner has 4 vCPU on 2 physical cores and 16 GB; under PIT on 4 threads its tests run 5 to 6 times slower there than on a laptop, bound by the processor. Gen has 2,707 mutants and runs about 12 tests for each |
+| `restest-gen` | Scored alone in CI, it took 15 min 31 s in one run in GitHub Actions, and was cut at 30 minutes in another. A runner has 4 vCPU on 2 physical cores and 16 GB; under PIT on 4 threads its tests run 5 to 6 times slower there than on a laptop, bound by the processor. Gen has 2,707 mutants and runs about 12 tests for each |
 | `restest-exec` | Its tests wait in real time: 8 min 53 s on 12 threads on a laptop, with 34 of 241 mutants in timeout |
 | `restest-cli` | `RunLoopTest` alone waits over 80 s in real time, and PIT may run it again for every mutant it covers. Not measured |
 
@@ -83,9 +83,10 @@ which exec fails today. Their own exceptions are decided when they enter the gat
 - It keeps a Maven cache of its own, apart from the build rows', of about 140 MB for each set of
   POMs. The cache holds what the job resolved, PIT and the plugins included, so later runs download
   less. It is saved only when the job passes.
-- With its cache missing, the job took 9 min 36 s in GitHub Actions, of which Maven took 9 min 16 s.
-  The five jobs it replaced, one per module, took from under 2 minutes to 7 min 14 s each, in
-  6 min 27 s of wait.
+- In GitHub Actions the job took 11 min 39 s with its cache missing, and 12 min 58 s and
+  13 min 8 s with it present: within the limit of 15 minutes and over the target of 10. An earlier
+  diagnosis run of the same job took 9 min 36 s. The five jobs it replaced, one per module, took
+  from under 2 minutes to 7 min 14 s each, in 6 min 27 s of wait.
 
 ### The measures
 
@@ -126,9 +127,9 @@ No difference reaches one point.
   excluded for cost gives its reason and the condition that ends the exclusion.
 - `./mvnw verify` runs no PIT, as before.
 - Each pull request pays one more runner, besides the build rows.
-- The 15 minutes are one budget for every gated module, of which the job uses 9 min 36 s today with
-  its cache missing. A module that enters, or a job that passes the limit, reopens the choice
-  between a faster run and a split.
+- The 15 minutes are one budget for every gated module, of which the job uses 11 min 39 s to
+  13 min 8 s today, leaving under 2 minutes after its slowest run. A module that enters, or a job
+  that passes the limit, reopens the choice between a faster run and a split.
 - Gen, exec and cli have no mutation gate until each meets its condition. Their tests and JaCoCo
   stay as they are.
 - "Mutation score" is a required check of `master`, so an older pull request and a revert of this
