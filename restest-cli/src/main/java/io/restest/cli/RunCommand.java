@@ -18,7 +18,6 @@ package io.restest.cli;
 import io.restest.core.auth.AuthGiven;
 import io.restest.core.auth.CredentialPlan;
 import io.restest.core.auth.CredentialedEngine;
-import io.restest.core.auth.Place;
 import io.restest.core.event.EventStream;
 import io.restest.core.event.RunEvent;
 import io.restest.core.event.Unauthorized;
@@ -26,8 +25,6 @@ import io.restest.core.exec.EngineSettings;
 import io.restest.core.exec.HttpEngine;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
-import io.restest.core.model.OperationId;
-import io.restest.core.model.SecurityScheme;
 import io.restest.core.model.SpecificationIssue;
 import io.restest.core.settings.ScheduleSettings;
 import io.restest.core.settings.SettingKey;
@@ -55,12 +52,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -68,8 +63,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -162,41 +155,6 @@ final class RunCommand implements Callable<Integer> {
 
     /** How many unreadable parts of a document to name before saying how many are left. */
     private static final int ISSUES_SHOWN = 5;
-
-    /**
-     * A file one of the reports writes into the run's directory, and the word the run calls it by
-     * when it says where it went: "report written to", "page written to".
-     */
-    private record ReportFile(String word, String name) {
-    }
-
-    /** What a token from OAuth 2 or OpenID Connect is sent as, once somebody holds one. */
-    private static final SecurityScheme.Http A_BEARER_TOKEN =
-            new SecurityScheme.Http("bearer", Optional.empty());
-
-    private static final ReportFile THE_REPORT = new ReportFile("report", "report.json");
-    private static final ReportFile THE_PAGE = new ReportFile("page", "report.html");
-
-    /**
-     * Everything RESTest writes into an output directory.
-     *
-     * <p>A directory holds one run, so every run begins by removing what an earlier one left there -
-     * the kept run included, and including when this run will not write one. A directory holding one
-     * run's database beside another run's report is worse than an empty one, because it reads as a
-     * single run whose two halves disagree.
-     *
-     * <p>Only these names are removed, never the directory's other contents: the directory is
-     * whatever somebody typed after {@code --out}, and may be full of work that is not ours.
-     *
-     * <p>Whoever adds a new kind of report has to name its file here too. Left out, it would survive
-     * into the next run and be read as part of it. So is the file the report is written into before
-     * it is given its name, which only a program ended outright while writing it leaves behind.
-     */
-    private static final List<String> FILES_A_RUN_WRITES = Stream.concat(
-            Stream.of("run.sqlite", "run.sqlite-wal", "run.sqlite-shm"),
-            Stream.of(THE_REPORT, THE_PAGE).flatMap(report -> Stream.of(report.name(),
-                    JsonReport.whileBeingWritten(Path.of(report.name())).toString())))
-            .toList();
 
     @Parameters(
             index = "0",
@@ -318,9 +276,6 @@ final class RunCommand implements Callable<Integer> {
                     + "against a fast API keeps hundreds of megabytes that almost nothing reads.")
     private boolean keepTheRun;
 
-    /** Whether starting this run destroyed a kept run somebody may have wanted. */
-    private boolean replacedAKeptRun;
-
     /**
      * The environment the command was started in, read for the settings and for a key left in it.
      * Handed in rather than read here, so that two commands in one program can be started in two
@@ -425,8 +380,8 @@ final class RunCommand implements Callable<Integer> {
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
         StopFromOutside stop = new StopFromOutside();
-        StopsFromOutside.Arrangement heard = stops.whenStopped(
-                () -> stoppedFromOutside(stop, settings.schedule(), reportsOf(settings), err));
+        StopsFromOutside.Arrangement heard = stops.whenStopped(() -> stoppedFromOutside(stop,
+                settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
             try {
                 int answer = readAndTest(configuration, stop, out, err);
@@ -444,10 +399,6 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * The run itself, once what was typed has been taken in: reads the document, builds what the
-     * run needs, and tests - unless it is stopped from outside before it begins testing.
-     */
     private int readAndTest(SettingsInEffect configuration, StopFromOutside stop, PrintWriter out,
             PrintWriter err) {
         Settings settings = configuration.settings();
@@ -514,7 +465,7 @@ final class RunCommand implements Callable<Integer> {
                 return nothingToTest(err, model, generator);
             }
             String address;
-            Path directory;
+            RunDirectory directory;
             try {
                 address = BaseAddress.resolve(baseUrl, model);
                 // Settled before anything in the directory is touched: a run stopped before this
@@ -522,7 +473,7 @@ final class RunCommand implements Callable<Integer> {
                 if (!stop.beginTesting()) {
                     return ExitCode.INTERRUPTED;
                 }
-                directory = prepared(outputDirectory);
+                directory = RunDirectory.prepare(outputDirectory);
             } catch (IllegalArgumentException | IOException cannotStart) {
                 err.println("restest: " + cannotStart.getMessage());
                 return ExitCode.NOTHING_TO_TEST;
@@ -532,22 +483,11 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * What the program does, on a thread of its own, once it has been told to stop: it tells the
-     * run, and waits for it to leave behind what it found. When the run is done, this returns and
-     * the program ends. When it is not done in time, this says what it has not left behind, and
-     * the program ends all the same: whoever stopped it is about to end it outright. A run stopped
-     * before it began testing is not waited for, and this says it wrote nothing.
-     *
-     * <p>How long the run is waited for is the schedule's: the time it may spend waiting for its
-     * answers, then the time it may spend writing. Writing takes a fraction of a second, so the
-     * second is how long to wait for writing that has got stuck - a report that stopped making
-     * progress, a disk that stopped answering - before saying so. The two, with the moment the
-     * directory is then given to say what is in it, have to fit inside the patience of whoever
-     * stopped the run: ten seconds, when a container is stopped.
-     */
+    // Runs on a thread of its own once the program is told to stop. The two graces it waits and
+    // the moment it then looks at the directory must fit in the patience of whoever stopped the
+    // run: ten seconds for a container.
     private void stoppedFromOutside(StopFromOutside stop, ScheduleSettings schedule,
-            List<ReportFile> reports, PrintWriter err) {
+            List<RunDirectory.ReportFile> reports, PrintWriter err) {
         Duration atMost = schedule.interruptGrace().plus(schedule.interruptWritingGrace());
         switch (stop.askAndWait(atMost)) {
             case DONE -> {
@@ -567,7 +507,8 @@ final class RunCommand implements Callable<Integer> {
         // Looked at on a thread of its own, and for a moment at most. Writing may have run out of
         // time because the directory stopped answering, and a look that waited on it for ever
         // would keep the program from ending, when a second Ctrl-C does nothing.
-        FutureTask<List<String>> look = new FutureTask<>(() -> whatWasNotLeftBehind(reports));
+        FutureTask<List<String>> look = new FutureTask<>(
+                () -> RunDirectory.whatWasNotLeftBehind(outputDirectory, reports, keepTheRun));
         Thread.ofVirtual().name("restest-looking").start(look);
         String missing;
         try {
@@ -589,33 +530,11 @@ final class RunCommand implements Callable<Integer> {
         err.flush();
     }
 
-    /**
-     * What a run stopped from outside has not left behind, read from its directory rather than from
-     * the run. A report is given its name only once it is written whole, so there being none is
-     * the answer, for each report the run was to write. The stored run keeps a working file beside
-     * it until it is closed; what it had not yet saved when the program ends is lost, and some of
-     * what it did save is in that file.
-     */
-    private List<String> whatWasNotLeftBehind(List<ReportFile> reports) {
-        List<String> missing = new ArrayList<>();
-        for (ReportFile report : reports) {
-            if (!Files.exists(outputDirectory.resolve(report.name()))) {
-                missing.add(report.name() + " was not written");
-            }
-        }
-        if (keepTheRun && Files.exists(outputDirectory.resolve("run.sqlite-wal"))) {
-            missing.add("run.sqlite was not closed, so the last interactions it had not yet saved "
-                    + "are lost, and some of what it did save is in run.sqlite-wal beside it: keep "
-                    + "the three files together");
-        }
-        return missing;
-    }
-
     private int testing(ApiModel model, RandomTestCaseGenerator generator,
-            Dictionaries.Found found, List<Operation> testable, String address, Path directory,
-            Instant startedAt, HttpEngine engine, CredentialPlan credentials,
-            SettingsInEffect configuration, StopFromOutside stop, PrintWriter out,
-            PrintWriter err) {
+            Dictionaries.Found found, List<Operation> testable, String address,
+            RunDirectory directory, Instant startedAt, HttpEngine engine,
+            CredentialPlan credentials, SettingsInEffect configuration, StopFromOutside stop,
+            PrintWriter out, PrintWriter err) {
         Settings settings = configuration.settings();
         // Each key goes into a request as it leaves, and comes out of each exchange before anything
         // else sees it. A run handed no key sends through the engine itself, exactly as it did
@@ -623,8 +542,7 @@ final class RunCommand implements Callable<Integer> {
         // closed where it was opened.
         HttpEngine sending = credentials.isEmpty()
                 ? engine : new CredentialedEngine(engine, credentials);
-        List<ReportFile> reports = reportsOf(settings);
-        Path runFile = directory.resolve("run.sqlite");
+        List<RunDirectory.ReportFile> reports = RunDirectory.reportsOf(settings);
         // What this command has to say about the run before it begins - the count, the seed, the
         // budget, what could not be read - is handed to the report that owns the screen while the
         // run lasts, and printed by it under the line naming the API. Printed from here, it was
@@ -641,10 +559,9 @@ final class RunCommand implements Callable<Integer> {
         // Held on to because what the rules failed to do is part of what the run is allowed to
         // claim at the end, and that is only readable once everything has been judged.
         OracleListener rules = null;
-        // Opened only when this run was asked to keep itself. Written as a plain variable closed in
-        // a finally, rather than as a resource that might not be there, because "there may be no
-        // store" is the thing a reader has to notice here.
-        InteractionStore store = keepTheRun ? SqliteInteractionStore.at(runFile) : null;
+        // Opened only when the run is to be kept, and closed in a finally rather than as a
+        // resource, so that a reader sees there may be no store.
+        InteractionStore store = keepTheRun ? SqliteInteractionStore.at(directory.runFile()) : null;
         try {
             events = new EventStream();
             // Closed first, and separately, so that everything announced has reached the reports and
@@ -667,17 +584,16 @@ final class RunCommand implements Callable<Integer> {
                 rules = OracleListener.standard(model, settings.checks(), drained);
                 drained.subscribe(rules);
                 drained.subscribe(console);
-                JsonReport json = JsonReport.to(directory.resolve(THE_REPORT.name()), configuration,
-                        new JsonReport.Invocation(
+                JsonReport json = JsonReport.to(directory.fileOf(RunDirectory.THE_REPORT),
+                        configuration, new JsonReport.Invocation(
                                 Optional.ofNullable(campaignFile).map(Path::toString),
                                 Optional.ofNullable(settingsFile).map(Path::toString),
-                                keepTheRun, keysNotGiven(credentials, testable),
-                                keysSent(credentials, idsOf(testable)).stream()
-                                        .flatMap(placed -> placed.places().stream()).toList()));
+                                keepTheRun, KeyUsage.keysNotGiven(credentials, testable),
+                                KeyUsage.placesOfKeysSent(credentials, testable)));
                 // The page is written from the JSON report's own text, so it goes around it and
                 // hands it every event, rather than being subscribed beside it.
-                drained.subscribe(reports.contains(THE_PAGE)
-                        ? HtmlReport.around(json, directory.resolve(THE_PAGE.name())) : json);
+                drained.subscribe(reports.contains(RunDirectory.THE_PAGE)
+                        ? HtmlReport.around(json, directory.fileOf(RunDirectory.THE_PAGE)) : json);
 
                 drained.publish(new RunEvent.RunStarted(startedAt, model.title(), address,
                         budget));
@@ -776,115 +692,20 @@ final class RunCommand implements Callable<Integer> {
         Optional<String> refused = Optional.ofNullable(outcome)
                 .flatMap(RunLoop.Outcome::refusedLap)
                 .map(lap -> refusedLap(lap, startedAt, model, credentials, testable));
-        explain(out, err, answer, outcome, address, directory, reports, runFile, ours, repeated,
-                hidden, stoppedAfter, refused, settings.schedule().interruptGrace());
+        explain(out, err, answer, outcome, address, directory, reports, ours, repeated, hidden,
+                stoppedAfter, refused, settings.schedule().interruptGrace());
         return answer;
     }
 
-    /**
-     * The sentence for a run the API stopped by answering 401 to every request of its opening lap:
-     * what happened, how soon the run stopped, and what to do about the key - the one it held, which
-     * the API refused, or the one the document asks for, which it was never handed, and how to hand
-     * it over.
-     */
     private String refusedLap(Unauthorized lap, Instant startedAt, ApiModel model,
             CredentialPlan credentials, List<Operation> testable) {
-        Set<OperationId> tested = idsOf(testable);
-        StringBuilder said = new StringBuilder("restest: the API answered 401 to "
+        return "restest: the API answered 401 to "
                 + (lap.lapRequests() == 1 ? "the one request" : "each of the " + lap.lapRequests()
                         + " requests")
                 + " of the opening lap, so the run stopped sending after "
                 + seconds(Duration.between(startedAt, lap.at())) + " of its " + human(budget)
-                + " budget (schedule.stopWhenTheOpeningLapIsRefused).");
-        List<CredentialPlan.Placed> sent = keysSent(credentials, tested);
-        for (CredentialPlan.Placed placed : credentials.placed()) {
-            if (sent.contains(placed)) {
-                said.append(" It held ").append(placed.named()).append(", in ")
-                        .append(inWords(placed.places())).append(", and the API refused it: check "
-                                + "that it is the right one and that it has not expired.");
-            } else {
-                // Never sent, so not what the API refused, and checking it would not help.
-                said.append(" ").append(capitalised(placed.named())).append(" was never sent: ")
-                        .append(placed.whyWithNone().orElse("the operations it would go with "
-                                + "cannot be tested")).append(".");
-            }
-        }
-        // The operations no key went with were refused for want of one: what they ask for, and how
-        // each is handed over.
-        Set<OperationId> withAKey = sent.stream().flatMap(placed -> placed.operations().stream())
-                .collect(Collectors.toSet());
-        Set<String> askedFor = testable.stream()
-                .filter(operation -> !withAKey.contains(operation.id()))
-                .map(model::securityFor).flatMap(Optional::stream)
-                .flatMap(requirement -> requirement.schemesNamed().stream())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        List<String> how = new ArrayList<>();
-        boolean aToken = false;
-        long keys = keySchemes(model);
-        for (Map.Entry<String, SecurityScheme> scheme : model.securitySchemes().entrySet()) {
-            if (askedFor.contains(scheme.getKey())) {
-                howToHandOver(scheme.getKey(), scheme.getValue(), credentials, keys)
-                        .ifPresent(how::add);
-                aToken |= scheme.getValue() instanceof SecurityScheme.Other other
-                                && !isACertificate(other)
-                        || scheme.getValue() instanceof SecurityScheme.Http http && isBearer(http);
-            }
-        }
-        // Whether the run was handed a key at all, which is not whether one was sent: a key that
-        // goes with none of the operations was handed over, and is said above.
-        boolean handedNone = credentials.placed().isEmpty();
-        if (!how.isEmpty()) {
-            said.append(handedNone ? " It was handed no key, and the document asks for "
-                    : " The operations no key went with ask for ")
-                    .append(String.join("; and ", how)).append(".");
-            if (aToken) {
-                said.append(" RESTest does not yet sign in by itself to get a token.");
-            }
-        } else if (handedNone) {
-            said.append(" It was handed no key, and the document declares "
-                    + (model.securitySchemes().isEmpty() ? "none" : "none RESTest can say how to "
-                            + "hand over")
-                    + ": " + AuthGiven.OPTION + " 'header:<name>=<value>' sends one with every "
-                    + "request.");
-        }
-        return said.toString();
-    }
-
-    /**
-     * How a key the document declares is handed over, in words that end a sentence: what kind of key
-     * it is, the scheme's name, and the option that gives it. Nothing for a scheme that could not be
-     * read, nor for one whose header has to be worked out afresh for every request.
-     */
-    private static Optional<String> howToHandOver(String name, SecurityScheme scheme,
-            CredentialPlan credentials, long keySchemes) {
-        return switch (scheme) {
-            case SecurityScheme.ApiKey ignored -> credentials.missing().stream()
-                    .filter(missing -> missing.scheme().equals(name)).findFirst()
-                    .map(missing -> "an API key (" + name + ", in " + missing.place().described()
-                            + "): " + howToGive(missing, keySchemes) + " gives it");
-            case SecurityScheme.Http http -> CredentialPlan.heldAlready(http)
-                    .map(option -> isBearer(http)
-                            ? "a bearer token (" + name + "): " + option + " gives it"
-                            : "a user and password (" + name + ", HTTP " + http.scheme() + "): "
-                                    + option + " gives them");
-            // A certificate the client presents goes in no header, and RESTest cannot present one.
-            case SecurityScheme.Other other when isACertificate(other) -> Optional.of(
-                    "a client certificate (" + name + ", " + other.type() + "), which RESTest "
-                            + "cannot present");
-            case SecurityScheme.Other other -> CredentialPlan.heldAlready(A_BEARER_TOKEN)
-                    .map(option -> "a token for " + name + " (" + other.type() + "): " + option
-                            + " gives one you already have");
-            case SecurityScheme.Unreadable ignored -> Optional.empty();
-        };
-    }
-
-    private static boolean isBearer(SecurityScheme.Http http) {
-        return "bearer".equals(http.scheme());
-    }
-
-    /** Whether the document asks for a certificate the client presents: OpenAPI's mutualTLS. */
-    private static boolean isACertificate(SecurityScheme.Other other) {
-        return "mutualtls".equalsIgnoreCase(other.type());
+                + " budget (schedule.stopWhenTheOpeningLapIsRefused)."
+                + KeyUsage.afterARefusedLap(model, credentials, testable);
     }
 
     /**
@@ -911,15 +732,8 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * Says what happened, in the words that fit what actually happened.
-     *
-     * <p>The files are only announced when what wrote them was working. A message saying a report
-     * was written is a promise, and a run whose reporting broke may not have kept it. A run whose
-     * <em>judging</em> broke kept it in full, so that one is still announced.
-     */
     private void explain(PrintWriter out, PrintWriter err, int answer, RunLoop.Outcome outcome,
-            String address, Path directory, List<ReportFile> reports, Path runFile,
+            String address, RunDirectory directory, List<RunDirectory.ReportFile> reports,
             OurOwnFailures ours,
             long repliesThatRepeatedAKey, UnaryOperator<String> hidden,
             Optional<Duration> stoppedAfter, Optional<String> refused, Duration interruptGrace) {
@@ -1001,18 +815,17 @@ final class RunCommand implements Callable<Integer> {
             return;
         }
 
-        for (ReportFile report : reports) {
-            Path file = directory.resolve(report.name());
+        for (RunDirectory.ReportFile report : reports) {
+            Path file = directory.fileOf(report);
             out.println(report.word() + " written to " + file + sizeOf(file));
         }
         if (keepTheRun) {
-            out.println("run stored in " + runFile + sizeOf(runFile));
+            out.println("run stored in " + directory.runFile() + sizeOf(directory.runFile()));
         } else {
             out.println("the run itself was not kept; pass --store to keep every request and reply");
         }
-        if (replacedAKeptRun) {
-            // Whoever kept a run and then ran again in the same place has just lost it. Saying so
-            // here is the difference between a rule and a nasty surprise.
+        if (directory.replacedAKeptRun()) {
+            // Whoever kept a run there has just lost it, and learns it now rather than later.
             out.println("a run kept in " + outputDirectory + " by an earlier command was replaced");
         }
 
@@ -1119,7 +932,7 @@ final class RunCommand implements Callable<Integer> {
                 + " operations can be tested, seed " + generator.seed()
                 + ", budget " + human(budget));
         // Straight under the count, so that "of them" is read against it.
-        describeTheKeys(out, model, credentials, testable);
+        KeyUsage.describe(out, model, credentials, testable);
         // Said as its own line rather than folded into the count, because the two are different
         // things: one is what the document makes impossible, the other is what somebody asked for.
         if (setAside > 0) {
@@ -1156,126 +969,6 @@ final class RunCommand implements Callable<Integer> {
         }
         report(out, model.issues());
         out.println();
-    }
-
-    /**
-     * What happens to the keys: where each one handed over goes, and which keys the document asks
-     * for that nobody handed over.
-     *
-     * <p>Said before the first request, because a protected API run without its key answers every
-     * request with a refusal, and that should not take the whole budget to find out. Only the
-     * operations that can be tested are counted, since those are the ones the count above names.
-     */
-    private static void describeTheKeys(PrintWriter out, ApiModel model,
-            CredentialPlan credentials, List<Operation> testable) {
-        Set<OperationId> tested = idsOf(testable);
-        for (CredentialPlan.Placed placed : credentials.placed()) {
-            long with = placed.operations().stream().filter(tested::contains).count();
-            if (with == 0) {
-                out.println("  " + placed.named() + " goes with none of them: "
-                        + placed.whyWithNone().orElse("the operations it would go with cannot be "
-                                + "tested"));
-            } else {
-                out.println("  " + placed.named() + " goes with " + ofThem(with, tested.size())
-                        + ", in " + inWords(placed.places()) + "; what the run writes says "
-                        + placed.mask() + " in its place");
-            }
-        }
-        long keys = keySchemes(model);
-        for (CredentialPlan.Missing missing : credentials.missing()) {
-            long asking = asking(missing, tested);
-            if (asking == 0) {
-                continue;
-            }
-            String option = howToGive(missing, keys);
-            String which = "(" + missing.scheme() + ", in " + missing.place().described() + ")";
-            if (missing.askedForNowhere()) {
-                out.println("  the document declares an API key it asks for on no operation "
-                        + which + ": " + option + " sends it with " + ofThem(asking, tested.size()));
-            } else {
-                out.println("  " + (asking == tested.size() && asking > 1 ? "all " : "") + asking
-                        + " of them " + (asking == 1 ? "asks" : "ask") + " for an API key that was "
-                        + "not given " + which + ": " + option + " gives it");
-            }
-        }
-    }
-
-    /** The files this run's reports write: report.json, and the page unless it was turned off. */
-    private static List<ReportFile> reportsOf(Settings settings) {
-        return settings.report().html() ? List.of(THE_REPORT, THE_PAGE) : List.of(THE_REPORT);
-    }
-
-    /**
-     * The keys the document asks for that nobody handed over, as the report writes them: counted by
-     * the rule the screen uses, and left out when none of the operations that can be tested ask. A
-     * key the document only declares is left out too: the screen names it, but no operation is
-     * expected to be refused for want of it.
-     */
-    private static List<JsonReport.KeyNotGiven> keysNotGiven(CredentialPlan credentials,
-            List<Operation> testable) {
-        Set<OperationId> tested = idsOf(testable);
-        return credentials.missing().stream()
-                .filter(missing -> !missing.askedForNowhere())
-                .map(missing -> new JsonReport.KeyNotGiven(missing.scheme(), missing.place(),
-                        asking(missing, tested)))
-                .filter(key -> key.operations() > 0)
-                .toList();
-    }
-
-    /** The keys handed over that go with at least one of the operations the run can test. */
-    private static List<CredentialPlan.Placed> keysSent(CredentialPlan credentials,
-            Set<OperationId> tested) {
-        return credentials.placed().stream()
-                .filter(placed -> placed.operations().stream().anyMatch(tested::contains))
-                .toList();
-    }
-
-    /** How many API keys the document declares, which decides how a key given alone is read. */
-    private static long keySchemes(ApiModel model) {
-        return model.securitySchemes().values().stream()
-                .filter(SecurityScheme.ApiKey.class::isInstance).count();
-    }
-
-    /**
-     * How a missing key is handed over: alone, when the document declares only one API key, or
-     * named after its scheme when there are several to choose from.
-     */
-    private static String howToGive(CredentialPlan.Missing missing, long keySchemes) {
-        return AuthGiven.OPTION + " "
-                + (keySchemes == 1 ? "<key>" : asAShellWord(missing.scheme() + "=<key>"));
-    }
-
-    private static String capitalised(String text) {
-        return text.isEmpty() ? text
-                : Character.toUpperCase(text.charAt(0)) + text.substring(1);
-    }
-
-    /** How many of the operations that can be tested ask for a key nobody handed over. */
-    private static long asking(CredentialPlan.Missing missing, Set<OperationId> tested) {
-        return missing.operations().stream().filter(tested::contains).count();
-    }
-
-    private static Set<OperationId> idsOf(List<Operation> operations) {
-        return operations.stream().map(Operation::id).collect(Collectors.toSet());
-    }
-
-    private static String ofThem(long some, int all) {
-        return some == all && all > 1 ? "every one of them" : some + " of them";
-    }
-
-    /** Places in words: "the header api_key", or "the query parameter k and the form field k". */
-    private static String inWords(List<Place> places) {
-        List<String> described = places.stream().map(Place::described).toList();
-        if (described.size() <= 1) {
-            return String.join("", described);
-        }
-        return String.join(", ", described.subList(0, described.size() - 1)) + " and "
-                + described.get(described.size() - 1);
-    }
-
-    /** A word as a shell needs it to arrive whole: quoted when it holds anything but the plain. */
-    private static String asAShellWord(String word) {
-        return word.matches("[A-Za-z0-9._=<>-]+") ? word : "'" + word.replace("'", "'\\''") + "'";
     }
 
     /**
@@ -1319,37 +1012,6 @@ final class RunCommand implements Callable<Integer> {
         if (issues.size() > ISSUES_SHOWN) {
             where.println("  ... and " + (issues.size() - ISSUES_SHOWN) + " more");
         }
-    }
-
-    /**
-     * Makes the output directory, and clears out whatever an earlier run left in it.
-     *
-     * <p>Including the two files the database keeps beside its own: a run cut short leaves them
-     * behind, and a fresh database next to another run's leftovers is a database that may not open.
-     */
-    private Path prepared(Path directory) throws IOException {
-        try {
-            Files.createDirectories(directory);
-            if (!Files.isWritable(directory)) {
-                // Asked now rather than discovered later, and the difference is which answer the
-                // command gives. Left to be found out when the report is written, this surfaces as
-                // a listener that failed or a database that would not open - which is RESTest
-                // malfunctioning, answer 4, printed with a stack trace. It is not a malfunction. It
-                // is one of the ordinary ways a run cannot start, it is answer 3, and it deserves a
-                // sentence naming the directory and nothing more.
-                throw new IOException("the directory is there but cannot be written to");
-            }
-            for (String leftOver : FILES_A_RUN_WRITES) {
-                if (Files.deleteIfExists(directory.resolve(leftOver))
-                        && leftOver.equals("run.sqlite")) {
-                    replacedAKeptRun = true;
-                }
-            }
-        } catch (IOException cannotBeUsed) {
-            throw new IOException("nothing can be written to " + directory + " ("
-                    + cannotBeUsed.getMessage() + "); choose somewhere else with --out");
-        }
-        return directory;
     }
 
     /**

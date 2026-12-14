@@ -88,6 +88,18 @@ class RefusedOpeningLapCommandTest {
                 bearerAuth: {type: http, scheme: bearer}
             """;
 
+    private static final String BEHIND_A_PASSWORD = """
+            openapi: 3.0.3
+            info: {title: Shelter behind a password, version: '1'}
+            security: [{basicAuth: []}]
+            paths:
+              /pets:
+                get: {operationId: listPets, responses: {'200': {description: every pet}}}
+            components:
+              securitySchemes:
+                basicAuth: {type: http, scheme: basic}
+            """;
+
     private static final String NO_SCHEME = """
             openapi: 3.0.3
             info: {title: Shelter that says nothing of keys, version: '1'}
@@ -222,6 +234,19 @@ class RefusedOpeningLapCommandTest {
         assertThat(problems.toString())
                 .contains("It was handed no key, and the document declares none: --auth "
                         + "'header:<name>=<value>' sends one with every request.");
+    }
+
+    @Test
+    @DisplayName("a document behind HTTP basic is told how a user and password go, and nothing of "
+            + "signing in for a token")
+    void a_user_and_password_are_told_how_they_go() throws IOException {
+        assertThat(run(Map.of(), BEHIND_A_PASSWORD)).describedAs("%s", problems).isEqualTo(5);
+        assertThat(problems.toString())
+                .contains(" of its 30s budget (schedule.stopWhenTheOpeningLapIsRefused). It was "
+                        + "handed no key, and the document asks for a user and password "
+                        + "(basicAuth, HTTP basic): --auth 'header:Authorization=Basic "
+                        + "<user:password in Base64>' gives them." + System.lineSeparator())
+                .doesNotContain("sign in");
     }
 
     @Test

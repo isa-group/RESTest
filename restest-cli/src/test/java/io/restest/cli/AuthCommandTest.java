@@ -431,6 +431,58 @@ class AuthCommandTest {
                             + "want of it")
                     .isEmpty();
         }
+
+        @Test
+        @DisplayName("a key whose operations the plan sets aside, or that goes with no operation, is said to go with none of them, and why")
+        void a_key_that_goes_with_none_says_why(@TempDir Path directory) throws IOException {
+            String alongsideAToken = """
+                    openapi: 3.0.3
+                    info: {title: Pets asking for both, version: '1'}
+                    security: [{api_key: [], oauth: []}]
+                    paths:
+                      /pets:
+                        get: {operationId: listPets, responses: {'200': {description: the pets}}}
+                    components:
+                      securitySchemes:
+                        api_key: {type: apiKey, name: api_key, in: header}
+                        oauth:
+                          type: oauth2
+                          flows: {implicit: {authorizationUrl: 'https://example.com/authorize', scopes: {}}}
+                    """;
+            Path onlyHealth = Files.writeString(directory.resolve("only-health.yaml"), """
+                    version: 2
+                    strategies:
+                      - name: nominal
+                        share: 100
+                        kind: nominal
+                        sources:
+                          - source: random
+                    operations:
+                      only: [health]
+                    """);
+
+            run(Map.of(), "run", document(directory, PETSTORE), "--url", "http://127.0.0.1:1",
+                    "--budget", "1ms", "--seed", "20260930", "--campaign", onlyHealth.toString(),
+                    "--out", directory.resolve("set-aside").toString(), "--auth", KEY);
+            assertThat(screen.toString().lines().skip(2).limit(3)).describedAs("%s", problems)
+                    .containsExactly(
+                            "1 of 3 operations can be tested, seed 20260930, budget 1ms",
+                            "  the key given with --auth goes with none of them: the operations it "
+                                    + "would go with cannot be tested",
+                            "  2 left alone by the plan");
+
+            screen.getBuffer().setLength(0);
+            run(Map.of(), "run", document(directory, alongsideAToken), "--url",
+                    "http://127.0.0.1:1", "--budget", "1ms", "--seed", "20260930", "--out",
+                    directory.resolve("no-operation").toString(), "--auth", "api_key=" + KEY);
+            assertThat(screen.toString().lines().skip(2).limit(2)).describedAs("%s", problems)
+                    .containsExactly(
+                            "1 of 1 operations can be tested, seed 20260930, budget 1ms",
+                            "  the key given with --auth goes with none of them: every operation "
+                                    + "that asks for api_key asks for something else with it that "
+                                    + "is not a key RESTest was given, or says it asks for "
+                                    + "nothing");
+        }
     }
 
     @Nested
