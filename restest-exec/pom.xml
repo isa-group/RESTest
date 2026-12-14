@@ -16,9 +16,9 @@
     <description>HTTP engine.</description>
 
     <properties>
-        <!-- Out of the mutation gate for cost: its tests wait in real time, and PIT took 8 min 53 s
-             on 12 threads, 34 of 241 mutants in timeout. It joins when the slowest of three
-             consecutive runs of its leg stays within 15 minutes (ADR-0050). -->
+        <!-- Out of the mutation gate for cost: its tests wait in real time. On a laptop PIT took
+             8 min 53 s, 34 of 241 mutants in timeout; its leg never ran in CI. It joins when the
+             slowest of three consecutive runs of its leg stays within 15 minutes (ADR-0050). -->
         <skipPitest>true</skipPitest>
     </properties>
 

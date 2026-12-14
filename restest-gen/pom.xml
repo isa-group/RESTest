@@ -20,7 +20,7 @@
              run and over 30 minutes in another, on a runner of 2 physical cores. It joins when the
              slowest of three consecutive runs of its leg stays within 15 minutes (ADR-0050). -->
         <skipPitest>true</skipPitest>
-        <!-- Holds a run by hand, which -DskipPitest=false allows. -->
+        <!-- Read only by a run by hand, which lifts the skip with -DskipPitest=false. -->
         <mutation.threshold>81</mutation.threshold>
     </properties>
 

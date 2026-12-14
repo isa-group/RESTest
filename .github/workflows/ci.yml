@@ -144,8 +144,8 @@ jobs:
   # system and Java. Three jobs: the first lists the modules, the second scores each in a leg of its
   # own, and the third gives the required check one name, whatever the modules are.
 
-  # A module with production code is in the gate unless its POM sets skipPitest, so the list comes
-  # from the tree and is written nowhere else.
+  # The modules the aggregator POM declares, comments left out. One with production code is in the
+  # gate unless its POM holds <skipPitest>true</skipPitest>, so the list is written nowhere else.
   gated-modules:
     name: Modules the mutation score gates
     runs-on: ubuntu-latest
@@ -155,17 +155,17 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # ThresholdRulesTest reads the modules and the skip as these two perl lines do: change them
+      # together.
       - name: Find the gated modules
         id: find
         run: |
-          shopt -s nullglob
           modules=()
-          for pom in */pom.xml; do
-            module=${pom%/pom.xml}
+          while IFS= read -r module; do
             test -d "$module/src/main/java" || continue
-            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$pom" && continue
+            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$module/pom.xml" && continue
             modules+=("$module")
-          done
+          done < <(perl -0777 -ne 's/<!--.*?-->//gs; print "$1\n" while m{<module>\s*([^<\s]+)\s*</module>}g' pom.xml)
           test "${#modules[@]}" -gt 0 || { echo "found no module to score, so the gate would check nothing" >&2; exit 1; }
           printf 'gated: %s\n' "${modules[@]}"
           echo "modules=$(jq --compact-output --null-input '$ARGS.positional' --args "${modules[@]}")" >> "$GITHUB_OUTPUT"

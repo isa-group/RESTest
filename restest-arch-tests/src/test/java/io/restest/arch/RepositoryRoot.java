@@ -80,8 +80,7 @@ final class RepositoryRoot {
      * being built while another silently skips it - two wrong answers from one cause.
      */
     static List<String> declaredModules(Path root) {
-        String pom = XML_COMMENT.matcher(read(root.resolve("pom.xml"))).replaceAll("");
-        Matcher matcher = MODULE.matcher(pom);
+        Matcher matcher = MODULE.matcher(readWithoutComments(root.resolve("pom.xml")));
         List<String> modules = new ArrayList<>();
         while (matcher.find()) {
             modules.add(matcher.group(1));
@@ -104,6 +103,11 @@ final class RepositoryRoot {
             throw new IllegalStateException("The aggregator POM says no version of its own.");
         }
         return version.group(1);
+    }
+
+    /** The XML file's text with its comments left out, as Maven reads the elements around them. */
+    static String readWithoutComments(Path file) {
+        return XML_COMMENT.matcher(read(file)).replaceAll("");
     }
 
     static String read(Path file) {
