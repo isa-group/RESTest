@@ -225,62 +225,6 @@ jobs:
         if: always()
         run: rm -rf ~/.m2/repository/es/us/isa/restest
 
-  # TEMPORARY, removed before review: diagnoses the time of restest-gen under PIT in GitHub Actions.
-  gen-diagnosis:
-    name: Gen diagnosis ${{ matrix.variant.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - { name: threads-4, flags: '' }
-          - { name: threads-2, flags: '-Dpit.threads=2' }
-          - { name: timeout-factor-3, flags: '-DtimeoutFactor=3' }
-          - { name: without-corpus-tests, flags: '-DexcludedTestClasses=io.restest.gen.*AcrossTheCorpusTest' }
-    env:
-      FLAGS: ${{ matrix.variant.flags }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Describe the runner
-        run: |
-          nproc
-          lscpu | grep -E 'Model name|Thread|Core|Socket|^CPU\(s\)'
-          free -m
-
-      - name: Build the modules it depends on
-        run: ./mvnw --batch-mode --no-transfer-progress install -DskipTests -pl restest-gen -am
-
-      - name: Score gen
-        run: |
-          mkdir -p diagnosis
-          vmstat -t 15 > diagnosis/vmstat.log &
-          # shellcheck disable=SC2086
-          ./mvnw --batch-mode --no-transfer-progress -Pmutation verify -pl restest-gen \
-            -Dmutation.threshold=0 -DoutputFormats=XML,HTML $FLAGS 2>&1 | tee diagnosis/pit.log
-          cp restest-gen/target/pit-reports/mutations.xml diagnosis/ || true
-
-      - name: Upload the diagnosis
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: gen-diagnosis-${{ matrix.variant.name }}
-          path: diagnosis/
-          retention-days: 7
-
-      - name: Remove the installed RESTest snapshots
-        if: always()
-        run: rm -rf ~/.m2/repository/es/us/isa/restest
-
   # The required check: it fails unless the modules were found and every leg passed. always(),
   # because a skipped job reports success, which would let a pull request merge.
   mutation:
