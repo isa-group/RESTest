@@ -53,11 +53,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]Settings\.java$" checks="MethodLength"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]Settings\.java$" checks="UnusedImports"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]SettingsInEffect\.java$" id="privateJavadoc"/>
-  <!-- restest-exec -->
-  <suppress files="[/\\]restest-exec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]ConcurrencyLimiter\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-exec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]ConnectionsTheApiCloses\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-exec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]EngineActivity\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-exec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]OkHttpEngine\.java$" id="privateJavadoc"/>
   <!-- restest-gen -->
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaign\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]CampaignDocument\.java$" id="privateJavadoc"/>

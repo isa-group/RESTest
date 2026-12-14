@@ -57,10 +57,10 @@ import java.util.Optional;
  *     seconds and then nothing. Ten a second by default, of the order of what APIs commonly allow
  *     one client: slow enough for any staging server, quick enough to send every operation of an
  *     API of thirty-five once in under four seconds
- * @param slowdownFactor how much slower than the best answer so far counts as "the API is
- *     struggling", at which point the engine keeps fewer requests in flight. Two is deliberately
- *     forgiving: normal APIs vary by more than a few percent, and reacting to that would leave the
- *     number of requests in flight oscillating rather than settling
+ * @param slowdownFactor how much slower than a running average of recent answers counts as "the
+ *     API is struggling", at which point the engine keeps fewer requests in flight. Two is
+ *     deliberately forgiving: normal APIs vary by more than a few percent, and reacting to that
+ *     would leave the number of requests in flight oscillating rather than settling
  * @param maxRetainedResponseBytes how much of a reply body is kept. Beyond this the reply is kept as
  *     a truncated payload that still remembers how long the whole thing was, so a report can say "12
  *     MB of JSON" without the run holding 12 MB per response in memory
@@ -248,7 +248,10 @@ public record EngineSettings(
                 : Optional.empty();
     }
 
-    /** How much slower than its best answer counts as the API struggling. Greater than one. */
+    /**
+     * How much slower than a running average of its recent answers counts as the API struggling.
+     * Greater than one.
+     */
     public EngineSettings withSlowdownFactor(double value) {
         return new EngineSettings(connectTimeout, readTimeout, writeTimeout, callTimeout,
                 minConcurrency, initialConcurrency, maxConcurrency, limitTheRate,
