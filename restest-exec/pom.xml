@@ -15,6 +15,13 @@
     <name>RESTest :: Exec</name>
     <description>HTTP engine.</description>
 
+    <properties>
+        <!-- Out of the mutation gate for cost: its tests wait in real time. PIT took 8 min 53 s on
+             a laptop, 34 of 241 mutants in timeout; it never ran in CI. It joins when the slowest
+             of three consecutive runs of the job with it stays within 15 minutes (ADR-0050). -->
+        <skipPitest>true</skipPitest>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>es.us.isa.restest</groupId>

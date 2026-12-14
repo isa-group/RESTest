@@ -148,7 +148,14 @@ that sees every module at once. See `docs/ci.md`.
 ./mvnw verify -Psmoke              # just the smoke run against two containerised APIs (needs Docker)
 ./restest run <spec> --url <base> --budget 30s   # the tool itself, from this checkout
 ./restest version                  # which RESTest and which Java
-./mvnw org.pitest:pitest-maven:mutationCoverage -pl restest-oracles
+./mvnw -Pmutation verify --fail-at-end   # the mutation score of every gated module, against its threshold
+./mvnw install -DskipTests -pl <module> -am \
+    -Dmaven.repo.local=target/mutation-repository -Dmaven.repo.local.tail="$HOME/.m2/repository" \
+  && ./mvnw -Pmutation verify -pl <module> -DskipPitest=false \
+    -Dmaven.repo.local=target/mutation-repository -Dmaven.repo.local.tail="$HOME/.m2/repository"
+                                   # the score of one module, excluded ones included, in a repository
+                                   # of its own; ./mvnw clean removes it, and the second step alone
+                                   # would then score against the snapshots in ~/.m2 (docs/ci.md)
 dist/assemble.sh target/dist --archives          # a release's archives, from a built checkout
 ./mvnw -q --batch-mode package -Pcentral -DskipTests -pl restest-cli -am && dist/central.sh target/central
                                    # what a release uploads to Maven Central, and its check

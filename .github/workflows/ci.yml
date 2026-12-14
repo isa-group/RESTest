@@ -52,16 +52,6 @@ jobs:
       - name: Build and test
         run: ./mvnw --batch-mode --no-transfer-progress verify
 
-      # The mutation score of the oracles, from one row only: the score is the same whatever the
-      # operating system and the Java, and it costs about ten seconds, which is the module's tests
-      # run once per mutation. The profile binds the score to this module's verify, and the build
-      # reaches the module through the ones it depends on, which is what resolves them without an
-      # install. Coverage is switched off because the step above has measured it already, and the
-      # agent would otherwise ride along into every mutant's run.
-      - name: Check the mutation score of the oracles
-        if: matrix.os == 'ubuntu-latest' && matrix.java == '25'
-        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify -pl restest-oracles -am -Djacoco.skip=true
-
       # What a release uploads to Maven Central, from one row only: the Javadoc, the sources and the
       # POMs dist/central.sh lays out, and its check that a program depending on restest-cli gets
       # exactly the libraries the release archive carries. On every pull request, because a Javadoc
@@ -148,3 +138,75 @@ jobs:
 
       - name: Check the image
         run: .github/scripts/check-restest.sh "$(dist/version.sh)" --image restest:check
+
+  # The mutation score of every module whose POM does not set skipPitest, each against its own
+  # threshold, in a job of its own: it takes minutes, and the score is the same on every operating
+  # system and Java. --fail-at-end goes on with every module a failure does not affect; a failure in
+  # core skips the modules built on it within the run.
+  mutation:
+    name: Mutation score
+    runs-on: ubuntu-latest
+    # Frees the check when a run hangs, long before the six hours GitHub allows. Not the limit of
+    # 15 minutes on the job, nor the target of 10: a run a little over the limit still ends, and can
+    # be measured (ADR-0050).
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # No cache input: this job keeps a cache of its own, apart from the build rows'.
+      - name: Set up JDK 25
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Locate the Maven repository
+        id: maven
+        run: |
+          echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+          echo "wrapper=$HOME/.m2/wrapper/dists" >> "$GITHUB_OUTPUT"
+
+      # What this job resolves, PIT and the plugins included; it installs nothing, so no RESTest
+      # artifact. Saved only when the job passes and the key did not hit; on new POMs it starts from
+      # the latest cache under the prefix.
+      - name: Cache the Maven repository of this job
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.maven.outputs.repository }}
+            ${{ steps.maven.outputs.wrapper }}
+          key: mutation-Linux-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mutation-Linux-
+
+      - name: Score every gated module
+        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify --fail-at-end
+
+      # PIT skips a module without failing when a property such as skipTests asks it to. The modules
+      # and the skip are read as ThresholdRulesTest reads them: change the two together.
+      - name: Check every gated module was scored
+        run: |
+          gated=0
+          missing=
+          while IFS= read -r module; do
+            test -d "$module/src/main/java" || continue
+            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$module/pom.xml" && continue
+            gated=$((gated + 1))
+            if test -f "$module/target/pit-reports/index.html"; then
+              echo "scored: $module"
+            else
+              missing="$missing $module"
+            fi
+          done < <(perl -0777 -ne 's/<!--.*?-->//gs; print "$1\n" while m{<module>\s*([^<\s]+)\s*</module>}g' pom.xml)
+          test "$gated" -gt 0 || { echo "found no module to check, so this step would check nothing" >&2; exit 1; }
+          test -z "$missing" || { echo "production code, no skipPitest, and no PIT report:$missing" >&2; exit 1; }
+
+      # Also when a score fails: the reports say which mutants survived.
+      - name: Upload the mutation reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pit-reports
+          path: '**/target/pit-reports/'
+          if-no-files-found: warn
+          retention-days: 14

@@ -15,6 +15,10 @@
     <name>RESTest :: Spec</name>
     <description>Specification parser. The only module permitted to reference io.swagger.</description>
 
+    <properties>
+        <mutation.threshold>77</mutation.threshold>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>es.us.isa.restest</groupId>

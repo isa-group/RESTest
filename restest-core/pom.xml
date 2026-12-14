@@ -15,6 +15,10 @@
     <name>RESTest :: Core</name>
     <description>Domain model and interfaces. No network, no OpenAPI parser, no heavy dependencies.</description>
 
+    <properties>
+        <mutation.threshold>82</mutation.threshold>
+    </properties>
+
     <dependencies>
         <!--
           The first of the two third-party libraries this module carries, and only its streaming

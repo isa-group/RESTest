@@ -67,16 +67,20 @@ final class RepositoryRoot {
                         + ". The source-tree rules need the checkout to read.");
     }
 
+    /** The module names the aggregator POM of this checkout declares, read as below. */
+    static List<String> declaredModules() {
+        return declaredModules(locate());
+    }
+
     /**
-     * The module names the aggregator POM declares, in declaration order.
+     * The module names the aggregator POM in {@code root} declares, in declaration order.
      *
      * <p>Comments are stripped first. A module commented out to bisect a build is not in the
      * reactor, and treating it as declared makes one rule demand a file from a module that is not
      * being built while another silently skips it - two wrong answers from one cause.
      */
-    static List<String> declaredModules() {
-        String pom = XML_COMMENT.matcher(read(locate().resolve("pom.xml"))).replaceAll("");
-        Matcher matcher = MODULE.matcher(pom);
+    static List<String> declaredModules(Path root) {
+        Matcher matcher = MODULE.matcher(readWithoutComments(root.resolve("pom.xml")));
         List<String> modules = new ArrayList<>();
         while (matcher.find()) {
             modules.add(matcher.group(1));
@@ -99,6 +103,11 @@ final class RepositoryRoot {
             throw new IllegalStateException("The aggregator POM says no version of its own.");
         }
         return version.group(1);
+    }
+
+    /** The XML file's text with its comments left out, as Maven reads the elements around them. */
+    static String readWithoutComments(Path file) {
+        return XML_COMMENT.matcher(read(file)).replaceAll("");
     }
 
     static String read(Path file) {

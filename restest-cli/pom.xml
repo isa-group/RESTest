@@ -15,6 +15,13 @@
     <name>RESTest :: CLI</name>
     <description>Command line. The only module permitted to terminate the process.</description>
 
+    <properties>
+        <!-- Out of the mutation gate for cost: RunLoopTest alone waits over 80 s in real time, and
+             PIT may run it again for every mutant it covers. It joins when the slowest of three
+             consecutive runs of the job with it stays within 15 minutes (ADR-0050). -->
+        <skipPitest>true</skipPitest>
+    </properties>
+
     <!--
       No maven.compiler.release override here. The CLI targets Java 21 like every other
       module, so a single reactor build works on any JDK from 21 upwards, and no toolchain

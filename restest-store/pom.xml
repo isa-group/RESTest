@@ -15,6 +15,10 @@
     <name>RESTest :: Store</name>
     <description>Interaction store.</description>
 
+    <properties>
+        <mutation.threshold>69</mutation.threshold>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>es.us.isa.restest</groupId>

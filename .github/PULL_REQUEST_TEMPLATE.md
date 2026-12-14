@@ -65,7 +65,7 @@ large change, three to six.
 - [ ] AC1. <!-- what a person can see --> — <!-- the test that checks it -->
 - [ ] Tests: <!-- N added, all green --> — <!-- CI run link -->
 - [ ] Architecture tests: <!-- unchanged / N added --> — none weakened
-- [ ] Mutation score (if oracles or constraints were touched): <!-- X% (previous Y%) -->
+- [ ] Mutation score of each module the change touches: <!-- module: X% (previous Y%) -->
 - [ ] Per-request overhead: <!-- X ms (previous Y ms) -->
 - [ ] Smoke run, two containerised APIs: operations covered <!-- X (previous Y) -->, unique faults <!-- Z (previous W) -->
 - [ ] Idle time: <!-- X% of budget -->
