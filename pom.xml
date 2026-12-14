@@ -135,6 +135,12 @@
         <maven-help-plugin.version>3.5.2</maven-help-plugin.version>
         <pitest.version>1.30.0</pitest.version>
         <pitest-junit5.version>1.2.3</pitest-junit5.version>
+        <!-- The mutation score each module must reach. A module scoring under it plus two points
+             sets its own in its POM: its exact score minus two, rounded down, never lowered. -->
+        <mutation.threshold>85</mutation.threshold>
+        <!-- The cores of a GitHub-hosted Linux runner, where the mutation job runs. A machine with
+             more passes -Dpit.threads=<n>. -->
+        <pit.threads>4</pit.threads>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
 
@@ -470,6 +476,24 @@
                             <version>${pitest-junit5.version}</version>
                         </dependency>
                     </dependencies>
+                    <configuration>
+                        <!-- PIT's default is the groupId, which no package carries. PIT mutates
+                             only the classes of the module it runs in: one pattern serves all. -->
+                        <targetClasses>
+                            <param>io.restest.*</param>
+                        </targetClasses>
+                        <targetTests>
+                            <param>io.restest.*</param>
+                        </targetTests>
+                        <!-- The mutation job checks that each gated module wrote
+                             target/pit-reports/index.html. -->
+                        <timestampedReports>false</timestampedReports>
+                        <mutationThreshold>${mutation.threshold}</mutationThreshold>
+                        <!-- PIT rounds the score half up to this many decimals before comparing
+                             it; with the default, 0, a score of 84.50% passes 85. -->
+                        <thresholdPrecision>2</thresholdPrecision>
+                        <threads>${pit.threads}</threads>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -632,6 +656,43 @@
                                 <restest.smoke.required>true</restest.smoke.required>
                             </systemPropertyVariables>
                         </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- The mutation score as a gate of verify, in every module whose POM does not set
+             skipPitest. A profile, so that ./mvnw verify runs no PIT. -->
+        <profile>
+            <id>mutation</id>
+            <properties>
+                <!-- PIT passes ${argLine} to the run of every mutant, so the JaCoCo agent would
+                     ride into each. -->
+                <jacoco.skip>true</jacoco.skip>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!-- PIT runs the tests itself, and ignores this parameter. It does
+                                 read skipTests: -DskipTests would score nothing. -->
+                            <skip>true</skip>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <executions>
+                            <execution>
+                                <id>mutation-score</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>mutationCoverage</goal>
+                                </goals>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>

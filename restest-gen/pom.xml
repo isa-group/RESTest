@@ -15,6 +15,10 @@
     <name>RESTest :: Gen</name>
     <description>Generation phases, value providers, and scheduler.</description>
 
+    <properties>
+        <mutation.threshold>81</mutation.threshold>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>es.us.isa.restest</groupId>
