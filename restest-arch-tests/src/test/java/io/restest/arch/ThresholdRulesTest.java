@@ -49,9 +49,9 @@ class ThresholdRulesTest {
     private static final List<String> PROPERTIES_ONLY_AT_THE_TOP =
             List.of("skipPitest", "mutation.threshold");
 
-    // The one form of skipPitest the finder of the mutation jobs in ci.yml matches, once XML
-    // comments are left out. Maven also reads " true ", TRUE or a CDATA section as a skip.
-    private static final String SKIP_AS_THE_FINDER_READS_IT = "<skipPitest>true</skipPitest>";
+    // The one form of skipPitest the mutation job in ci.yml matches, once XML comments are left
+    // out. Maven also reads " true ", TRUE or a CDATA section as a skip.
+    private static final String SKIP_AS_THE_MUTATION_JOB_READS_IT = "<skipPitest>true</skipPitest>";
 
     private static final String POM_NAMESPACE = "http://maven.apache.org/POM/4.0.0";
 
@@ -191,8 +191,8 @@ class ThresholdRulesTest {
                 </properties></profile></profiles>
                 """);
 
-        // The third: the literal in a profile also makes the finder of the mutation jobs leave core
-        // out, though Maven would score it while the profile is inactive.
+        // The third: the literal in a profile also makes the mutation job leave core out of its
+        // check, though Maven would score it while the profile is inactive.
         assertThat(violations(root)).satisfiesExactlyInAnyOrder(
                 violation -> assertThat(violation).contains("restest-core", "skipPitest", "fast"),
                 violation -> assertThat(violation).contains("restest-core", "mutation.threshold",
@@ -229,20 +229,20 @@ class ThresholdRulesTest {
             pitBlocks(module, project, violations);
             threshold(module, project, global, violations);
             skipForm(module, project, pom, violations);
-            // Production code is src/main/java, as the finder reads it, and not the absence from
-            // VERIFICATION_ONLY_MODULES: a module with that directory is gated unless it skips.
+            // Production code is src/main/java, as the mutation job reads it, and not the absence
+            // from VERIFICATION_ONLY_MODULES: a module with it is gated unless it skips.
             boolean production = Files.isDirectory(root.resolve(module).resolve("src/main/java"));
-            if (production && finderSkips(pom) && !EXCLUDED_FOR_COST.contains(module)) {
-                violations.add(module + ": has production code and the finder of the mutation jobs"
-                        + " leaves it out, but it is not in EXCLUDED_FOR_COST");
+            if (production && mutationJobSkips(pom) && !EXCLUDED_FOR_COST.contains(module)) {
+                violations.add(module + ": has production code and the mutation job leaves it out"
+                        + " of its check, but it is not in EXCLUDED_FOR_COST");
             }
             profileProperties(module, project, violations);
         }
         for (String module : EXCLUDED_FOR_COST) {
             Path pom = root.resolve(module).resolve("pom.xml");
-            if (!Files.isRegularFile(pom) || !finderSkips(pom)) {
-                violations.add(module + ": is in EXCLUDED_FOR_COST but the finder of the mutation"
-                        + " jobs does not read it as skipped; set " + SKIP_AS_THE_FINDER_READS_IT
+            if (!Files.isRegularFile(pom) || !mutationJobSkips(pom)) {
+                violations.add(module + ": is in EXCLUDED_FOR_COST but the mutation job does not"
+                        + " read it as skipped; set " + SKIP_AS_THE_MUTATION_JOB_READS_IT
                         + " in its top-level properties, or remove the entry if it is to be"
                         + " scored");
             }
@@ -303,21 +303,21 @@ class ThresholdRulesTest {
         }
     }
 
-    // Whether the finder of the mutation jobs leaves the module out: the literal anywhere outside a
+    // Whether the mutation job leaves the module out of its check: the literal anywhere outside a
     // comment, a profile included, where Maven alone would not skip PIT.
-    private static boolean finderSkips(Path pom) {
-        return RepositoryRoot.readWithoutComments(pom).contains(SKIP_AS_THE_FINDER_READS_IT);
+    private static boolean mutationJobSkips(Path pom) {
+        return RepositoryRoot.readWithoutComments(pom).contains(SKIP_AS_THE_MUTATION_JOB_READS_IT);
     }
 
     // Maven trims the value and PIT reads it without regard to case, so only the literal element
-    // makes the finder and Maven agree on whether a module is scored.
+    // makes the mutation job and Maven agree on whether a module is scored.
     private static void skipForm(String module, Element project, Path pom,
             List<String> violations) {
         Element skip = child(child(project, "properties"), "skipPitest");
-        if (skip != null && !(skip.getTextContent().equals("true") && finderSkips(pom))) {
+        if (skip != null && !(skip.getTextContent().equals("true") && mutationJobSkips(pom))) {
             violations.add(module + ": writes skipPitest otherwise than exactly "
-                    + SKIP_AS_THE_FINDER_READS_IT + ", the one form Maven and the finder of the"
-                    + " mutation jobs both read as a skip");
+                    + SKIP_AS_THE_MUTATION_JOB_READS_IT + ", the one form Maven and the mutation"
+                    + " job both read as a skip");
         }
     }
 

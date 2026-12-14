@@ -16,9 +16,9 @@
     <description>Generation phases, value providers, and scheduler.</description>
 
     <properties>
-        <!-- Out of the mutation gate for cost: its leg took 15 min 31 s in GitHub Actions in one
-             run and over 30 minutes in another, on a runner of 2 physical cores. It joins when the
-             slowest of three consecutive runs of its leg stays within 15 minutes (ADR-0050). -->
+        <!-- Out of the mutation gate for cost: scored alone in CI, it took 15 min 31 s in one run
+             and over 30 minutes in another. It joins when the slowest of three consecutive runs of
+             the job with it stays within 15 minutes (ADR-0050). -->
         <skipPitest>true</skipPitest>
         <!-- Read only by a run by hand, which lifts the skip with -DskipPitest=false. -->
         <mutation.threshold>81</mutation.threshold>

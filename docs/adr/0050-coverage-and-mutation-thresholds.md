@@ -45,12 +45,12 @@ Actions.
 - **Three kinds of module out of a global:**
   1. a numeric exception, as above;
   2. a module excluded for cost, whose POM gives the reason and the condition that ends the
-     exclusion; it comes in when the slowest of three consecutive runs of its leg in GitHub Actions
-     stays within the cost limit below;
+     exclusion. A module excluded for cost comes in when the slowest of three consecutive runs of
+     the job with it stays within 15 minutes;
   3. a module with no production code, which PIT leaves out by itself.
-- **The cost limit.** The slowest leg of the mutation score takes at most 15 minutes, with 10 as the
-  target. The legs' safety timeout, 20 minutes, is a separate number, so that a leg slightly over
-  the limit still ends and can be measured.
+- **The cost limit.** The mutation job takes at most 15 minutes, with 10 as the target. Its safety
+  timeout, 20 minutes, is a separate number, so that a run slightly over the limit still ends and
+  can be measured.
 
 ### Its implementation today
 
@@ -59,12 +59,11 @@ Actions.
   store 69.
 - **Coverage** keeps its thresholds in the POMs of core and oracles, the only two modules with a
   minimum. They move to the parent POM under this policy in a later change.
-- In CI, one leg per gated module scores that module, and one required check, "Mutation score",
-  passes only when every leg passed.
+- In CI, one job, "Mutation score", scores the gated modules and is the required check.
 - `ThresholdRulesTest` checks the POMs without copying a threshold into Java. Consequences says
   what it refuses and what review holds.
-- [Mutation score in `docs/ci.md`](../ci.md#mutation-score) gives the jobs, the commands, what
-  each check refuses, and how to score one module by hand.
+- [Mutation score in `docs/ci.md`](../ci.md#mutation-score) gives the job, its cache, the
+  commands, what each check refuses, and how to score one module by hand.
 
 Excluded for cost today:
 
@@ -76,6 +75,17 @@ Excluded for cost today:
 
 A run by hand holds gen to its 81, from the measures below, and exec and cli to the global 85,
 which exec fails today. Their own exceptions are decided when they enter the gate.
+
+### The cost of the gate
+
+- One job, "Mutation score", scores the five gated modules in one run of the reactor, beside the
+  build rows.
+- It keeps a Maven cache of its own, apart from the build rows', of about 140 MB for each set of
+  POMs. The cache holds what the job resolved, PIT and the plugins included, so later runs download
+  less. It is saved only when the job passes.
+- With its cache missing, the job took 9 min 36 s in GitHub Actions, of which Maven took 9 min 16 s.
+  The five jobs it replaced, one per module, took from under 2 minutes to 7 min 14 s each, in
+  6 min 27 s of wait.
 
 ### The measures
 
@@ -92,8 +102,7 @@ counters; the laptop with 4 and 12 threads, GitHub Actions with 4.
 | `restest-gen` | 2,252 / 2,707 = 83.19% | 2,258 / 2,707 = 83.41% | 81, for a run by hand |
 | `restest-exec` | 194 / 241 = 80.50% | not measured | 85, inherited, for a run by hand |
 
-No difference reaches one point. The gated legs took from under 2 minutes, for store, oracles and
-report, to 7 min 14 s, for core.
+No difference reaches one point.
 
 ## Consequences
 
@@ -102,18 +111,24 @@ report, to 7 min 14 s, for core.
 - A test that gets weaker while its module's score stays above the threshold passes. A score can
   also fall below by a mutant or two between runs, which the two points make rarer without ruling it
   out.
+- With `--fail-at-end`, a failure in core skips the modules built on it within the run; the run
+  after the fix scores them.
 - Every threshold follows one rule, which the build checks only in part. For mutation,
   `ThresholdRulesTest` refuses a module POM whose `pitest-maven` block configures anything beyond
   `coverageThreshold` or declares `<executions>`, that sets a threshold that is not a number or not
   under the global, skips PIT without being excluded for cost, writes `skipPitest` in any form but
   `<skipPitest>true</skipPitest>`, or sets either property in a profile, and a module excluded for
-  cost that no longer skips; each leg fails when its module left no report. Review holds the rest:
-  that each number follows the two-point rule, that no threshold goes down, the value of the
+  cost that no longer skips; the job fails when a gated module left no report. Review holds the
+  rest: that each number follows the two-point rule, that no threshold goes down, the value of the
   `coverageThreshold` of oracles, a property PIT reads by its own name in a module POM, such as
-  `excludedClasses` or `mutators`, and that the POM of each module excluded for cost gives its
-  reason and the condition that ends the exclusion.
+  `excludedClasses` or `mutators`, a `combine.self` on the configuration of a module's
+  `pitest-maven` block, which would drop the inherited threshold, and that the POM of each module
+  excluded for cost gives its reason and the condition that ends the exclusion.
 - `./mvnw verify` runs no PIT, as before.
-- Each pull request pays one runner for each gated leg, besides the build rows.
+- Each pull request pays one more runner, besides the build rows.
+- The 15 minutes are one budget for every gated module, of which the job uses 9 min 36 s today with
+  its cache missing. A module that enters, or a job that passes the limit, reopens the choice
+  between a faster run and a split.
 - Gen, exec and cli have no mutation gate until each meets its condition. Their tests and JaCoCo
   stay as they are.
 - "Mutation score" is a required check of `master`, so an older pull request and a revert of this
@@ -127,9 +142,12 @@ report, to 7 min 14 s, for core.
   would fail on noise far more often.
 - **A threshold that follows each run upwards by itself.** A number that changes without a commit is
   not reviewed.
-- **One job for the whole reactor.** It was cut by its timeout of 20 minutes while scoring gen, and
-  a failure in core hid every module built on it.
+- **One job per gated module.** Each installed the modules its module depends on and scored it
+  alone, so a failure in one hid no other score, in 6 min 27 s of wait. They restored only the
+  build rows' cache, which never holds PIT or `maven-install-plugin`, so each downloaded them on
+  every run, and 2 of 5 runs failed the required check on a `429` from Maven Central. With gen out,
+  one job fits the limit, and three jobs, a matrix and a check of their results are more to keep.
 - **Leaving the slowest tests of gen out of its score.** It saved a third on the laptop and 6% in
   GitHub Actions, and weakens what is measured.
-- **A list of PIT's parameters in the test.** It would grow with each version of PIT; the check of
-  each leg's report catches a module skipped by any of them.
+- **A list of PIT's parameters in the test.** It would grow with each version of PIT; the job's
+  check of each gated module's report catches a module skipped by any of them.

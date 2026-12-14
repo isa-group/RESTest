@@ -17,7 +17,7 @@ otherwise spend nine runners per commit.
 
 ## The matrix
 
-`.github/workflows/ci.yml` has three jobs, and three more for the [mutation score](#mutation-score).
+`.github/workflows/ci.yml` has four jobs; the fourth gives the [mutation score](#mutation-score).
 The first builds nine rows: `ubuntu-latest`,
 `macos-latest` and `windows-latest` × Java 21, 25 and 26. Every row runs the same command over the
 whole reactor:
@@ -106,9 +106,9 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
-| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` block in a module POM configuring anything beyond `coverageThreshold`, which only oracles sets today, or declaring `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the finder of the mutation jobs matches; `skipPitest` or `mutation.threshold` set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` block in a module POM configuring anything beyond `coverageThreshold`, which only oracles sets today, or declaring `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or `mutation.threshold` set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
 | Coverage | JaCoCo | `restest-core` or `restest-oracles` falling below 90% of lines or 85% of branches; measured everywhere else without blocking |
-| Mutation score | PIT, in one leg per gated module and the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
+| Mutation score | PIT, in the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
 | End-to-end smoke run | `SmokeRunTest`, in the `smoke` job | the command failing against two real containerised APIs, or answering 2, 3 or 4 rather than "ran, and here is what I found". Runs only where a container runtime exists, and fails rather than skips when it was asked for |
 | How RESTest starts | `check-restest.sh`, in the `smoke` and `image` jobs, in `release.yml` and, through `check-homebrew.sh`, in `homebrew.yml` | the image, a launcher or Homebrew's command failing to start, saying the wrong version, or answering with a number other than RESTest's own: `2` for a wrong option, `3` when nothing answers, `127` from a launcher or the image when there is no Java it can use — and anything but `0` from Homebrew's command, which brings its Java — and `143` when `docker stop` ends a run in the image; the image, or a release's folder, without the JSON Schemas of a dictionary and a plan, without the skill for coding agents, or without `THIRD-PARTY.txt`; Homebrew's formula failing `brew style` or, once a release is published, `brew audit --strict --online`, failing to install or its own test, or installing anything but the archive as it is |
@@ -184,30 +184,40 @@ gives its reason and the condition that ends the exclusion.
 PIT computes `killed × 100 / total`, rounds it half up to two decimals, `thresholdPrecision`, and
 passes when the result is at least the threshold. JaCoCo compares the exact ratio with its minimum.
 
-**In CI**, three jobs of `ci.yml`, beside the build rows:
+**In CI**, one job of `ci.yml`, "Mutation score", beside the build rows, runs the profile over the
+reactor:
 
-1. "Modules the mutation score gates" lists every module the root `pom.xml` declares, comments left
-   out, that has `src/main/java` and whose POM, comments left out, does not hold
-   `<skipPitest>true</skipPitest>`. It fails when it finds none. `ThresholdRulesTest` reads the
-   modules and the property the same way, and refuses `skipPitest` written any other way: Maven
-   also reads ` true `, `TRUE`, a value split over lines or a CDATA section as a skip, which this
-   match would miss.
-2. "Mutation score of `<module>`", one leg for each module listed, installs the module and the ones
-   it depends on without PIT, scores that module alone, checks that PIT wrote its
-   `target/pit-reports/index.html`, and uploads that report, also when the score fails. Each module
-   is scored once, and a failure in one hides no other score. The check of the report catches a
-   module PIT skipped through a property of its own, such as `skipTests`.
-3. "Mutation score" passes only when the modules were found and every leg passed. It runs even when
-   a leg failed: a job that does not run reports success, which would let a pull request merge.
+```bash
+./mvnw --batch-mode --no-transfer-progress -Pmutation verify --fail-at-end
+```
 
-"Mutation score" is the required check of `master`, whatever the modules are. A pull request whose
-CI ran before it became required needs a new push or an update of its branch; a revert of this
-gate needs the check removed from the protection first.
+Each gated module is scored once. `--fail-at-end` goes on with every module a failure does not
+affect; a failure in core skips the modules built on it within the run, and the run after the fix
+scores them.
 
-The slowest leg takes at most 15 minutes, with 10 as the target; core's, the slowest, took up to
-7 min 14 s. The legs' `timeout-minutes` of 20 is a separate number: it frees a run that hangs, and
-lets a leg slightly over the limit end, so that it can be measured. The legs give PIT 4 threads, the
-4 vCPU of a runner, which sit on 2 physical cores.
+The job then checks that every gated module left its `target/pit-reports/index.html`, which catches
+a module PIT skipped through a property of its own, such as `skipTests`. It reads the gated modules
+as `ThresholdRulesTest` does: every module the root `pom.xml` declares, comments left out, that has
+`src/main/java` and whose POM, comments left out, does not hold `<skipPitest>true</skipPitest>`. It
+fails when it finds none. `ThresholdRulesTest` refuses `skipPitest` written any other way: Maven
+also reads ` true `, `TRUE`, a value split over lines or a CDATA section as a skip, which this match
+would miss. The job uploads the reports as `pit-reports`, also when a score fails.
+
+The job keeps a Maven cache of its own, apart from the build rows', keyed on the POMs and the
+wrapper's properties, with the latest earlier cache restored when the key is new. It holds what the
+job resolved, PIT and the plugins included, and no RESTest artifact, since the job installs nothing.
+The job saves its cache only when it passes and the key was not already there. So the first run on
+`master` after a change of the POMs fills it, and a failure there on a download from Maven Central
+is fixed by running the job again.
+
+"Mutation score" is the required check of `master`. A pull request whose CI ran before it became
+required needs a new push or an update of its branch; a revert of this gate needs the check removed
+from the protection first.
+
+The job takes at most 15 minutes, with 10 as the target; with its cache missing it took 9 min 36 s.
+Its `timeout-minutes` of 20 is a separate number: it frees a run that hangs, and lets a run slightly
+over the limit end, so that it can be measured. The job gives PIT 4 threads, the 4 vCPU of a
+runner, which sit on 2 physical cores.
 
 **On a laptop**, the `mutation` profile of the root `pom.xml` binds PIT to `verify` in every gated
 module; `./mvnw verify` alone runs no PIT. The profile switches off JaCoCo, and surefire's own run
@@ -218,8 +228,8 @@ of the tests, since PIT runs them. PIT reads `skipTests`, so `-DskipTests` would
 ./mvnw -Pmutation verify --fail-at-end -Dpit.threads=12   # with more threads than a runner has
 ```
 
-One module, excluded ones included, as a leg scores it, in one command against a local repository
-of its own, so that nothing is written to `~/.m2/repository`:
+One module, excluded ones included, in one command against a local repository of its own, so that
+nothing is written to `~/.m2/repository`:
 
 ```bash
 ./mvnw install -DskipTests -pl <module> -am \
