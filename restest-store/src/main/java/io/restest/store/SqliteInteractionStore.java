@@ -52,8 +52,8 @@ import org.sqlite.SQLiteDataSource;
  * process loses the uncommitted rows. A failed commit attempts to roll them back and throws
  * {@link InteractionStoreException}.
  *
- * <p>SQLite may keep files ending in {@code -wal} and {@code -shm} beside the file. Committed rows
- * can be in the {@code -wal} file alone.
+ * <p>SQLite may keep files ending in {@code -wal} and {@code -shm} beside the database file.
+ * Committed rows can be in the {@code -wal} file and not yet in the database file.
  */
 public final class SqliteInteractionStore implements InteractionStore {
 
@@ -395,7 +395,8 @@ public final class SqliteInteractionStore implements InteractionStore {
         }
     }
 
-    // Commits pending rows first, so new read transactions can see them.
+    // Commits first, so new read transactions of other connections can see pending rows and this
+    // query starts a new snapshot, not the one a previous query left open.
     private PreparedStatement prepareQuery(String sql) throws SQLException {
         ensureOpen();
         commit();
