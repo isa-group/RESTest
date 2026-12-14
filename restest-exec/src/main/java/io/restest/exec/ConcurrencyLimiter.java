@@ -26,7 +26,7 @@ import java.util.function.LongSupplier;
  * the initial concurrency of the settings and stays between their minimum and maximum. A failure
  * reported to {@link #observe} halves it. An answer slower than {@code slowdownFactor} times the
  * running average of earlier answers lowers it by one. Otherwise it grows by one if every slot has
- * been in use at once since the limit was last set.
+ * been in use at once since the limit last changed or a hold began.
  *
  * <p>A hold sets the limit to the minimum and gives no slot until it ends. A configured rate sets
  * the least time between two requests taking a slot. A request waiting for either holds no slot.
@@ -59,8 +59,8 @@ final class ConcurrencyLimiter {
     private long heldUntilNanos;
     private boolean closed;
     private boolean dropHeldOrEarly;
-    // Volatile because nextTurn() reads it without the lock.
-    private volatile long nextTurn;
+    // Volatile because nextTurnNanos() reads it without the lock.
+    private volatile long nextTurnNanos;
     private int waitingToGo;
 
     ConcurrencyLimiter(EngineSettings settings) {
@@ -75,11 +75,11 @@ final class ConcurrencyLimiter {
         this.limit = settings.initialConcurrency();
         this.nanosBetweenRequests =
                 settings.timeBetweenRequests().map(Duration::toNanos).orElse(0L);
-        this.nextTurn = nanoTime.getAsLong();
+        this.nextTurnNanos = nanoTime.getAsLong();
     }
 
     /**
-     * Counts a request for {@link #untilItsTurn} until its {@link #acquire} returns or
+     * Counts a request for {@link #untilItsTurn} until its {@link #acquire} returns or throws, or
      * {@link #notGoing} is called. Called on the thread that hands the request over, so that the
      * next {@code untilItsTurn} there counts it.
      */
@@ -111,8 +111,8 @@ final class ConcurrencyLimiter {
      * When the next request may take a slot, as a reading of the clock; without a rate, the moment
      * of construction.
      */
-    long nextTurn() {
-        return nextTurn;
+    long nextTurnNanos() {
+        return nextTurnNanos;
     }
 
     /**
@@ -125,7 +125,7 @@ final class ConcurrencyLimiter {
         }
         lock.lock();
         try {
-            long untilTheNext = Math.max(0, nextTurn - nanoTime.getAsLong());
+            long untilTheNext = Math.max(0, nextTurnNanos - nanoTime.getAsLong());
             long longest = LONGEST_HOLD.toNanos();
             long theOthers = Math.min(waitingToGo, longest / nanosBetweenRequests)
                     * nanosBetweenRequests;
@@ -155,7 +155,7 @@ final class ConcurrencyLimiter {
                     continue;
                 }
                 held = false;
-                long untilTheTurn = nanosBetweenRequests > 0 ? nextTurn - now : 0;
+                long untilTheTurn = nanosBetweenRequests > 0 ? nextTurnNanos - now : 0;
                 if (untilTheTurn > 0) {
                     if (dropHeldOrEarly) {
                         return false;
@@ -176,7 +176,7 @@ final class ConcurrencyLimiter {
                     if (nanosBetweenRequests > 0) {
                         // From now, not from the turn that was due, so that a quiet spell is not
                         // made up for with a burst.
-                        nextTurn = now + nanosBetweenRequests;
+                        nextTurnNanos = now + nanosBetweenRequests;
                     }
                     return true;
                 }

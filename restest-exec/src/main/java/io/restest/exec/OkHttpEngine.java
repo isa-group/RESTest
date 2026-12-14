@@ -88,7 +88,7 @@ public final class OkHttpEngine implements HttpEngine {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
         this.limiter = new ConcurrencyLimiter(settings, nanoTime);
-        this.activity = new EngineActivity(nanoTime, limiter::nextTurn);
+        this.activity = new EngineActivity(nanoTime, limiter::nextTurnNanos);
         this.senders = Executors.newThreadPerTaskExecutor(
                 Thread.ofVirtual().name("restest-request-", 0).factory());
         this.client = new OkHttpClient.Builder()
@@ -137,6 +137,8 @@ public final class OkHttpEngine implements HttpEngine {
         return sendAccepted(testCase, request);
     }
 
+    // No check of closed: a request accepted before close() gets no slot after it, and comes back
+    // as never sent.
     private Interaction sendAccepted(TestCase testCase, HttpRequestRecord request) {
         WireCapture.Slot slot = new WireCapture.Slot(request);
         Request outgoing;
@@ -224,7 +226,7 @@ public final class OkHttpEngine implements HttpEngine {
     private Interaction attempt(TestCase testCase, HttpRequestRecord asked, Request outgoing,
             WireCapture.Slot slot) {
         Instant sentAt = Instant.now();
-        long startedAt = nanoTime.getAsLong();
+        long startedAtNanos = nanoTime.getAsLong();
         try (Response response = client.newCall(outgoing).execute()) {
             StatusLine statusLine = statusLineOf(response);
             List<Header> headers = headersOf(response);
@@ -232,21 +234,22 @@ public final class OkHttpEngine implements HttpEngine {
             if (reply.failure() != null) {
                 return Interaction.malformedResponse(testCase, slot.sent(), reply.failure(),
                         Optional.of(statusLine), headers, reply.payload(), sentAt,
-                        since(startedAt));
+                        since(startedAtNanos));
             }
             return Interaction.answered(testCase, slot.sent(),
                     new HttpResponseRecord(statusLine, headers, reply.payload()), sentAt,
-                    since(startedAt));
+                    since(startedAtNanos));
         } catch (IOException | RuntimeException e) {
             return Interaction.transportFailure(testCase, slot.sent(), reason(e),
-                    timedOutWaitingFor(e, slot.awaitingAReply()), sentAt, since(startedAt));
+                    timedOutWaitingFor(e, slot.awaitingAReply()), sentAt, since(startedAtNanos));
         }
     }
 
     /**
      * Which wait ran out, if the failure is a timeout: a {@link SocketTimeoutException}, or an
      * {@link InterruptedIOException} on a thread not interrupted, as OkHttp throws when the call
-     * timeout runs out.
+     * timeout runs out. An interrupted thread gets the same exception from OkHttp, and an
+     * interruption is not the API being slow.
      *
      * @param awaitingAReply whether a connection was open with no status line and headers back yet
      * @return {@code REPLY} if awaiting a reply, else {@code CONNECTION}; empty for other failures
@@ -272,32 +275,32 @@ public final class OkHttpEngine implements HttpEngine {
         String mediaType = typeDeclared ? body.contentType().toString() : Payload.UNKNOWN_MEDIA_TYPE;
         ByteArrayOutputStream kept = new ByteArrayOutputStream();
         byte[] buffer = new byte[READ_BUFFER_BYTES];
-        long delivered = 0;
+        long deliveredBytes = 0;
         long maxRetainedBytes = settings.maxRetainedResponseBytes();
-        try (InputStream bytes = body.byteStream()) {
-            int read;
-            while ((read = bytes.read(buffer)) != -1) {
-                delivered += read;
-                long room = maxRetainedBytes - kept.size();
-                if (room > 0) {
-                    kept.write(buffer, 0, (int) Math.min(read, room));
+        try (InputStream bodyStream = body.byteStream()) {
+            int readBytes;
+            while ((readBytes = bodyStream.read(buffer)) != -1) {
+                deliveredBytes += readBytes;
+                long roomBytes = maxRetainedBytes - kept.size();
+                if (roomBytes > 0) {
+                    kept.write(buffer, 0, (int) Math.min(readBytes, roomBytes));
                 }
             }
         } catch (IOException e) {
-            return new Reply(payload(kept, delivered, mediaType, typeDeclared),
-                    "the reply stopped after " + delivered + " bytes: " + reason(e));
+            return new Reply(payload(kept, deliveredBytes, mediaType, typeDeclared),
+                    "the reply stopped after " + deliveredBytes + " bytes: " + reason(e));
         }
-        return new Reply(payload(kept, delivered, mediaType, typeDeclared), null);
+        return new Reply(payload(kept, deliveredBytes, mediaType, typeDeclared), null);
     }
 
-    private static Optional<Payload> payload(ByteArrayOutputStream kept, long delivered,
+    private static Optional<Payload> payload(ByteArrayOutputStream kept, long deliveredBytes,
             String mediaType, boolean typeDeclared) {
-        if (delivered == 0) {
+        if (deliveredBytes == 0) {
             return typeDeclared ? Optional.of(Payload.empty(mediaType)) : Optional.empty();
         }
         byte[] retained = kept.toByteArray();
-        return Optional.of(delivered > retained.length
-                ? Payload.partial(retained, mediaType, delivered)
+        return Optional.of(deliveredBytes > retained.length
+                ? Payload.partial(retained, mediaType, deliveredBytes)
                 : Payload.of(retained, mediaType));
     }
 
@@ -345,8 +348,8 @@ public final class OkHttpEngine implements HttpEngine {
         return headers;
     }
 
-    private Duration since(long startedAt) {
-        return Duration.ofNanos(Math.max(0, nanoTime.getAsLong() - startedAt));
+    private Duration since(long startedAtNanos) {
+        return Duration.ofNanos(Math.max(0, nanoTime.getAsLong() - startedAtNanos));
     }
 
     private static String reason(Throwable failure) {

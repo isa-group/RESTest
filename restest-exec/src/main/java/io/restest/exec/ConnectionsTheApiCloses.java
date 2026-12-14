@@ -27,9 +27,9 @@ import okhttp3.Protocol;
 import okhttp3.Response;
 
 /**
- * Marks a connection that an HTTP/1.0 reply without {@code keep-alive} will close, so that OkHttp
- * sends the next request on another. OkHttp must open its connections with {@link #sockets()} and
- * run this as a network interceptor.
+ * Marks a plain connection that an HTTP/1.0 reply without {@code keep-alive} will close, so that
+ * OkHttp sends the next request on another. OkHttp must open its connections with
+ * {@link #sockets()} and run this as a network interceptor. A connection over TLS is not marked.
  */
 final class ConnectionsTheApiCloses implements Interceptor {
 
@@ -43,7 +43,7 @@ final class ConnectionsTheApiCloses implements Interceptor {
         Connection connection = chain.connection();
         if (connection != null && connection.socket() instanceof ApiSocket socket
                 && closesAfter(response)) {
-            socket.closesAfterThisReply();
+            socket.markClosing();
         }
         return response;
     }
@@ -68,13 +68,14 @@ final class ConnectionsTheApiCloses implements Interceptor {
 
     /**
      * A socket that reports its output as shut down once the API has said it will close the
-     * connection. Over TLS the mark has no effect: OkHttp asks the TLS socket laid over this one.
+     * connection. Over TLS it is never marked: OkHttp hands out and asks the TLS socket laid over
+     * it.
      */
     static final class ApiSocket extends Socket {
 
         private volatile boolean closing;
 
-        void closesAfterThisReply() {
+        void markClosing() {
             closing = true;
             try {
                 // A close then resets the connection, so that no local port waits in TIME_WAIT
@@ -85,7 +86,7 @@ final class ConnectionsTheApiCloses implements Interceptor {
             }
         }
 
-        /** Also true once {@link #closesAfterThisReply} has been called. */
+        /** Also true once {@link #markClosing} has been called. */
         @Override
         public boolean isOutputShutdown() {
             return closing || super.isOutputShutdown();

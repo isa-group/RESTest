@@ -70,7 +70,8 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("answers much slower than the quickest one mean requests are queueing: allow fewer")
+    @DisplayName("answers much slower than the running average mean requests are queueing: allow "
+            + "fewer")
     void a_slowdown_lowers_the_limit() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         for (int i = 0; i < 5; i++) {

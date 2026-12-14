@@ -28,47 +28,47 @@ final class EngineActivity {
 
     // Readings are compared by subtraction, as System.nanoTime asks, because of overflow.
     private final LongSupplier nanoTime;
-    private final long startedAt;
-    private final LongSupplier nextTurn;
+    private final long startedAtNanos;
+    private final LongSupplier nextTurnNanos;
 
     private int inFlight;
     private int peakConcurrency;
     private long idleNanos;
-    private long idleSince;
+    private long idleSinceNanos;
     private long requestsSent;
     private long totalResponseNanos;
     private long idleKeepingToTheRateNanos;
-    private long turnAfterTheLast;
+    private long latestTurnNanos;
 
     /**
-     * @param nextTurn when the next request may take a slot under the rate, on the same clock, read
-     *     as each request starts; a moment already past without a rate
+     * @param nextTurnNanos when the next request may take a slot under the rate, on the same clock,
+     *     read as each request starts; a moment already past without a rate
      */
-    EngineActivity(LongSupplier nanoTime, LongSupplier nextTurn) {
+    EngineActivity(LongSupplier nanoTime, LongSupplier nextTurnNanos) {
         this.nanoTime = nanoTime;
-        this.nextTurn = nextTurn;
-        this.startedAt = nanoTime.getAsLong();
-        this.idleSince = startedAt;
-        this.turnAfterTheLast = startedAt;
+        this.nextTurnNanos = nextTurnNanos;
+        this.startedAtNanos = nanoTime.getAsLong();
+        this.idleSinceNanos = startedAtNanos;
+        this.latestTurnNanos = startedAtNanos;
     }
 
     synchronized void requestStarted() {
         long now = nanoTime.getAsLong();
         if (inFlight == 0) {
-            idleNanos += now - idleSince;
+            idleNanos += now - idleSinceNanos;
             idleKeepingToTheRateNanos += idleBeforeTurn(now);
         }
-        long turn = nextTurn.getAsLong();
-        if (turn - turnAfterTheLast > 0) {
-            turnAfterTheLast = turn;
+        long turn = nextTurnNanos.getAsLong();
+        if (turn - latestTurnNanos > 0) {
+            latestTurnNanos = turn;
         }
         inFlight++;
         peakConcurrency = Math.max(peakConcurrency, inFlight);
     }
 
     private long idleBeforeTurn(long until) {
-        long end = until - turnAfterTheLast < 0 ? until : turnAfterTheLast;
-        return Math.max(0, end - idleSince);
+        long end = until - latestTurnNanos < 0 ? until : latestTurnNanos;
+        return Math.max(0, end - idleSinceNanos);
     }
 
     synchronized void requestFinished(Duration elapsed) {
@@ -76,7 +76,7 @@ final class EngineActivity {
         totalResponseNanos += Math.max(0, elapsed.toNanos());
         inFlight--;
         if (inFlight == 0) {
-            idleSince = nanoTime.getAsLong();
+            idleSinceNanos = nanoTime.getAsLong();
         }
     }
 
@@ -87,12 +87,12 @@ final class EngineActivity {
 
     synchronized EngineStatistics snapshot(int concurrencyLimit) {
         long now = nanoTime.getAsLong();
-        long wallNanos = now - startedAt;
-        long idle = idleNanos + (inFlight == 0 ? now - idleSince : 0);
-        long keepingToTheRate =
+        long wallNanos = now - startedAtNanos;
+        long totalIdleNanos = idleNanos + (inFlight == 0 ? now - idleSinceNanos : 0);
+        long rateIdleNanos =
                 idleKeepingToTheRateNanos + (inFlight == 0 ? idleBeforeTurn(now) : 0);
         return new EngineStatistics(requestsSent, Duration.ofNanos(wallNanos),
-                Duration.ofNanos(idle), Duration.ofNanos(totalResponseNanos), peakConcurrency,
-                concurrencyLimit, Duration.ofNanos(keepingToTheRate));
+                Duration.ofNanos(totalIdleNanos), Duration.ofNanos(totalResponseNanos),
+                peakConcurrency, concurrencyLimit, Duration.ofNanos(rateIdleNanos));
     }
 }
