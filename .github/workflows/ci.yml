@@ -176,9 +176,10 @@ jobs:
     name: Mutation score of ${{ matrix.module }}
     needs: gated-modules
     runs-on: ubuntu-latest
-    # Frees the check when a run hangs, long before the six hours GitHub allows; not the limit on
-    # what the job may cost. 30 minutes while these legs are measured; the measured runs set it.
-    timeout-minutes: 30
+    # Frees the check when a run hangs, long before the six hours GitHub allows. Not the limit of
+    # 15 minutes on the slowest leg, nor the target of 10: a leg a little over the limit still ends,
+    # and can be measured (ADR-0050).
+    timeout-minutes: 20
     strategy:
       # One failing module must not hide the score of the others.
       fail-fast: false
