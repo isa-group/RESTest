@@ -14,19 +14,7 @@
  * limitations under the License.
  */
 
-/**
- * Where a run's evidence is kept: every request RESTest sent, every reply it got back, and enough
- * about each one to look at it again long after the run ended.
- *
- * <p>A run is kept in a single SQLite file - a database that is one ordinary file rather than a
- * server somebody has to install - so a finished run can be copied, attached to a bug report, or
- * opened by any tool that reads SQLite. Everything else in RESTest asks this module through the
- * small interface in {@code io.restest.core.store} and never learns that a database is involved.
- *
- * <p>One third-party library is needed and it is confined here: the SQLite driver. Turning a value
- * into JSON text, which this module also has to do, is done through types RESTest owns, so nothing
- * built on this module depends on a JSON library either.
- */
+/** Stores the interactions of a run in a SQLite database. */
 module io.restest.store {
     requires transitive io.restest.core;
     requires java.sql;

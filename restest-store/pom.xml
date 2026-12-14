@@ -33,13 +33,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!--
-                      The SQLite driver is a Java wrapper around a small native library, which it
-                      loads at startup. Recent JVMs warn about that unless the program says it is
-                      expected, and a future one will refuse it outright. Saying so here keeps the
-                      test output free of a warning that means nothing is wrong, and records where
-                      the native code enters the build.
-                    -->
+                    <!-- The SQLite driver loads a native library, which Java 24 and later warn
+                         about unless native access is enabled. -->
                     <argLine>@{argLine} --enable-native-access=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>
