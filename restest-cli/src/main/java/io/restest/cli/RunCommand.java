@@ -63,7 +63,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import java.util.stream.Stream;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -156,37 +155,6 @@ final class RunCommand implements Callable<Integer> {
 
     /** How many unreadable parts of a document to name before saying how many are left. */
     private static final int ISSUES_SHOWN = 5;
-
-    /**
-     * A file one of the reports writes into the run's directory, and the word the run calls it by
-     * when it says where it went: "report written to", "page written to".
-     */
-    private record ReportFile(String word, String name) {
-    }
-
-    private static final ReportFile THE_REPORT = new ReportFile("report", "report.json");
-    private static final ReportFile THE_PAGE = new ReportFile("page", "report.html");
-
-    /**
-     * Everything RESTest writes into an output directory.
-     *
-     * <p>A directory holds one run, so every run begins by removing what an earlier one left there -
-     * the kept run included, and including when this run will not write one. A directory holding one
-     * run's database beside another run's report is worse than an empty one, because it reads as a
-     * single run whose two halves disagree.
-     *
-     * <p>Only these names are removed, never the directory's other contents: the directory is
-     * whatever somebody typed after {@code --out}, and may be full of work that is not ours.
-     *
-     * <p>Whoever adds a new kind of report has to name its file here too. Left out, it would survive
-     * into the next run and be read as part of it. So is the file the report is written into before
-     * it is given its name, which only a program ended outright while writing it leaves behind.
-     */
-    private static final List<String> FILES_A_RUN_WRITES = Stream.concat(
-            Stream.of("run.sqlite", "run.sqlite-wal", "run.sqlite-shm"),
-            Stream.of(THE_REPORT, THE_PAGE).flatMap(report -> Stream.of(report.name(),
-                    JsonReport.whileBeingWritten(Path.of(report.name())).toString())))
-            .toList();
 
     @Parameters(
             index = "0",
@@ -308,9 +276,6 @@ final class RunCommand implements Callable<Integer> {
                     + "against a fast API keeps hundreds of megabytes that almost nothing reads.")
     private boolean keepTheRun;
 
-    /** Whether starting this run destroyed a kept run somebody may have wanted. */
-    private boolean replacedAKeptRun;
-
     /**
      * The environment the command was started in, read for the settings and for a key left in it.
      * Handed in rather than read here, so that two commands in one program can be started in two
@@ -415,8 +380,8 @@ final class RunCommand implements Callable<Integer> {
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
         StopFromOutside stop = new StopFromOutside();
-        StopsFromOutside.Arrangement heard = stops.whenStopped(
-                () -> stoppedFromOutside(stop, settings.schedule(), reportsOf(settings), err));
+        StopsFromOutside.Arrangement heard = stops.whenStopped(() -> stoppedFromOutside(stop,
+                settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
             try {
                 int answer = readAndTest(configuration, stop, out, err);
@@ -434,10 +399,6 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * The run itself, once what was typed has been taken in: reads the document, builds what the
-     * run needs, and tests - unless it is stopped from outside before it begins testing.
-     */
     private int readAndTest(SettingsInEffect configuration, StopFromOutside stop, PrintWriter out,
             PrintWriter err) {
         Settings settings = configuration.settings();
@@ -504,7 +465,7 @@ final class RunCommand implements Callable<Integer> {
                 return nothingToTest(err, model, generator);
             }
             String address;
-            Path directory;
+            RunDirectory directory;
             try {
                 address = BaseAddress.resolve(baseUrl, model);
                 // Settled before anything in the directory is touched: a run stopped before this
@@ -512,7 +473,7 @@ final class RunCommand implements Callable<Integer> {
                 if (!stop.beginTesting()) {
                     return ExitCode.INTERRUPTED;
                 }
-                directory = prepared(outputDirectory);
+                directory = RunDirectory.prepare(outputDirectory);
             } catch (IllegalArgumentException | IOException cannotStart) {
                 err.println("restest: " + cannotStart.getMessage());
                 return ExitCode.NOTHING_TO_TEST;
@@ -522,22 +483,11 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * What the program does, on a thread of its own, once it has been told to stop: it tells the
-     * run, and waits for it to leave behind what it found. When the run is done, this returns and
-     * the program ends. When it is not done in time, this says what it has not left behind, and
-     * the program ends all the same: whoever stopped it is about to end it outright. A run stopped
-     * before it began testing is not waited for, and this says it wrote nothing.
-     *
-     * <p>How long the run is waited for is the schedule's: the time it may spend waiting for its
-     * answers, then the time it may spend writing. Writing takes a fraction of a second, so the
-     * second is how long to wait for writing that has got stuck - a report that stopped making
-     * progress, a disk that stopped answering - before saying so. The two, with the moment the
-     * directory is then given to say what is in it, have to fit inside the patience of whoever
-     * stopped the run: ten seconds, when a container is stopped.
-     */
+    // Runs on a thread of its own once the program is told to stop. The two graces it waits and
+    // the moment it then looks at the directory must fit in the patience of whoever stopped the
+    // run: ten seconds for a container.
     private void stoppedFromOutside(StopFromOutside stop, ScheduleSettings schedule,
-            List<ReportFile> reports, PrintWriter err) {
+            List<RunDirectory.ReportFile> reports, PrintWriter err) {
         Duration atMost = schedule.interruptGrace().plus(schedule.interruptWritingGrace());
         switch (stop.askAndWait(atMost)) {
             case DONE -> {
@@ -557,7 +507,8 @@ final class RunCommand implements Callable<Integer> {
         // Looked at on a thread of its own, and for a moment at most. Writing may have run out of
         // time because the directory stopped answering, and a look that waited on it for ever
         // would keep the program from ending, when a second Ctrl-C does nothing.
-        FutureTask<List<String>> look = new FutureTask<>(() -> whatWasNotLeftBehind(reports));
+        FutureTask<List<String>> look = new FutureTask<>(
+                () -> RunDirectory.whatWasNotLeftBehind(outputDirectory, reports, keepTheRun));
         Thread.ofVirtual().name("restest-looking").start(look);
         String missing;
         try {
@@ -579,33 +530,11 @@ final class RunCommand implements Callable<Integer> {
         err.flush();
     }
 
-    /**
-     * What a run stopped from outside has not left behind, read from its directory rather than from
-     * the run. A report is given its name only once it is written whole, so there being none is
-     * the answer, for each report the run was to write. The stored run keeps a working file beside
-     * it until it is closed; what it had not yet saved when the program ends is lost, and some of
-     * what it did save is in that file.
-     */
-    private List<String> whatWasNotLeftBehind(List<ReportFile> reports) {
-        List<String> missing = new ArrayList<>();
-        for (ReportFile report : reports) {
-            if (!Files.exists(outputDirectory.resolve(report.name()))) {
-                missing.add(report.name() + " was not written");
-            }
-        }
-        if (keepTheRun && Files.exists(outputDirectory.resolve("run.sqlite-wal"))) {
-            missing.add("run.sqlite was not closed, so the last interactions it had not yet saved "
-                    + "are lost, and some of what it did save is in run.sqlite-wal beside it: keep "
-                    + "the three files together");
-        }
-        return missing;
-    }
-
     private int testing(ApiModel model, RandomTestCaseGenerator generator,
-            Dictionaries.Found found, List<Operation> testable, String address, Path directory,
-            Instant startedAt, HttpEngine engine, CredentialPlan credentials,
-            SettingsInEffect configuration, StopFromOutside stop, PrintWriter out,
-            PrintWriter err) {
+            Dictionaries.Found found, List<Operation> testable, String address,
+            RunDirectory directory, Instant startedAt, HttpEngine engine,
+            CredentialPlan credentials, SettingsInEffect configuration, StopFromOutside stop,
+            PrintWriter out, PrintWriter err) {
         Settings settings = configuration.settings();
         // Each key goes into a request as it leaves, and comes out of each exchange before anything
         // else sees it. A run handed no key sends through the engine itself, exactly as it did
@@ -613,8 +542,7 @@ final class RunCommand implements Callable<Integer> {
         // closed where it was opened.
         HttpEngine sending = credentials.isEmpty()
                 ? engine : new CredentialedEngine(engine, credentials);
-        List<ReportFile> reports = reportsOf(settings);
-        Path runFile = directory.resolve("run.sqlite");
+        List<RunDirectory.ReportFile> reports = RunDirectory.reportsOf(settings);
         // What this command has to say about the run before it begins - the count, the seed, the
         // budget, what could not be read - is handed to the report that owns the screen while the
         // run lasts, and printed by it under the line naming the API. Printed from here, it was
@@ -631,10 +559,9 @@ final class RunCommand implements Callable<Integer> {
         // Held on to because what the rules failed to do is part of what the run is allowed to
         // claim at the end, and that is only readable once everything has been judged.
         OracleListener rules = null;
-        // Opened only when this run was asked to keep itself. Written as a plain variable closed in
-        // a finally, rather than as a resource that might not be there, because "there may be no
-        // store" is the thing a reader has to notice here.
-        InteractionStore store = keepTheRun ? SqliteInteractionStore.at(runFile) : null;
+        // Opened only when the run is to be kept, and closed in a finally rather than as a
+        // resource, so that a reader sees there may be no store.
+        InteractionStore store = keepTheRun ? SqliteInteractionStore.at(directory.runFile()) : null;
         try {
             events = new EventStream();
             // Closed first, and separately, so that everything announced has reached the reports and
@@ -657,16 +584,16 @@ final class RunCommand implements Callable<Integer> {
                 rules = OracleListener.standard(model, settings.checks(), drained);
                 drained.subscribe(rules);
                 drained.subscribe(console);
-                JsonReport json = JsonReport.to(directory.resolve(THE_REPORT.name()), configuration,
-                        new JsonReport.Invocation(
+                JsonReport json = JsonReport.to(directory.fileOf(RunDirectory.THE_REPORT),
+                        configuration, new JsonReport.Invocation(
                                 Optional.ofNullable(campaignFile).map(Path::toString),
                                 Optional.ofNullable(settingsFile).map(Path::toString),
                                 keepTheRun, KeyUsage.keysNotGiven(credentials, testable),
                                 KeyUsage.keysHeld(credentials, testable)));
                 // The page is written from the JSON report's own text, so it goes around it and
                 // hands it every event, rather than being subscribed beside it.
-                drained.subscribe(reports.contains(THE_PAGE)
-                        ? HtmlReport.around(json, directory.resolve(THE_PAGE.name())) : json);
+                drained.subscribe(reports.contains(RunDirectory.THE_PAGE)
+                        ? HtmlReport.around(json, directory.fileOf(RunDirectory.THE_PAGE)) : json);
 
                 drained.publish(new RunEvent.RunStarted(startedAt, model.title(), address,
                         budget));
@@ -765,8 +692,8 @@ final class RunCommand implements Callable<Integer> {
         Optional<String> refused = Optional.ofNullable(outcome)
                 .flatMap(RunLoop.Outcome::refusedLap)
                 .map(lap -> refusedLap(lap, startedAt, model, credentials, testable));
-        explain(out, err, answer, outcome, address, directory, reports, runFile, ours, repeated,
-                hidden, stoppedAfter, refused, settings.schedule().interruptGrace());
+        explain(out, err, answer, outcome, address, directory, reports, ours, repeated, hidden,
+                stoppedAfter, refused, settings.schedule().interruptGrace());
         return answer;
     }
 
@@ -805,15 +732,8 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    /**
-     * Says what happened, in the words that fit what actually happened.
-     *
-     * <p>The files are only announced when what wrote them was working. A message saying a report
-     * was written is a promise, and a run whose reporting broke may not have kept it. A run whose
-     * <em>judging</em> broke kept it in full, so that one is still announced.
-     */
     private void explain(PrintWriter out, PrintWriter err, int answer, RunLoop.Outcome outcome,
-            String address, Path directory, List<ReportFile> reports, Path runFile,
+            String address, RunDirectory directory, List<RunDirectory.ReportFile> reports,
             OurOwnFailures ours,
             long repliesThatRepeatedAKey, UnaryOperator<String> hidden,
             Optional<Duration> stoppedAfter, Optional<String> refused, Duration interruptGrace) {
@@ -895,18 +815,17 @@ final class RunCommand implements Callable<Integer> {
             return;
         }
 
-        for (ReportFile report : reports) {
-            Path file = directory.resolve(report.name());
+        for (RunDirectory.ReportFile report : reports) {
+            Path file = directory.fileOf(report);
             out.println(report.word() + " written to " + file + sizeOf(file));
         }
         if (keepTheRun) {
-            out.println("run stored in " + runFile + sizeOf(runFile));
+            out.println("run stored in " + directory.runFile() + sizeOf(directory.runFile()));
         } else {
             out.println("the run itself was not kept; pass --store to keep every request and reply");
         }
-        if (replacedAKeptRun) {
-            // Whoever kept a run and then ran again in the same place has just lost it. Saying so
-            // here is the difference between a rule and a nasty surprise.
+        if (directory.replacedAKeptRun()) {
+            // Whoever kept a run there has just lost it, and learns it now rather than later.
             out.println("a run kept in " + outputDirectory + " by an earlier command was replaced");
         }
 
@@ -1052,11 +971,6 @@ final class RunCommand implements Callable<Integer> {
         out.println();
     }
 
-    /** The files this run's reports write: report.json, and the page unless it was turned off. */
-    private static List<ReportFile> reportsOf(Settings settings) {
-        return settings.report().html() ? List.of(THE_REPORT, THE_PAGE) : List.of(THE_REPORT);
-    }
-
     /**
      * Every key handed over: the one left in the environment first, then each one typed, in the
      * order typed - which is the order in which a key typed wins over one left in the environment
@@ -1098,37 +1012,6 @@ final class RunCommand implements Callable<Integer> {
         if (issues.size() > ISSUES_SHOWN) {
             where.println("  ... and " + (issues.size() - ISSUES_SHOWN) + " more");
         }
-    }
-
-    /**
-     * Makes the output directory, and clears out whatever an earlier run left in it.
-     *
-     * <p>Including the two files the database keeps beside its own: a run cut short leaves them
-     * behind, and a fresh database next to another run's leftovers is a database that may not open.
-     */
-    private Path prepared(Path directory) throws IOException {
-        try {
-            Files.createDirectories(directory);
-            if (!Files.isWritable(directory)) {
-                // Asked now rather than discovered later, and the difference is which answer the
-                // command gives. Left to be found out when the report is written, this surfaces as
-                // a listener that failed or a database that would not open - which is RESTest
-                // malfunctioning, answer 4, printed with a stack trace. It is not a malfunction. It
-                // is one of the ordinary ways a run cannot start, it is answer 3, and it deserves a
-                // sentence naming the directory and nothing more.
-                throw new IOException("the directory is there but cannot be written to");
-            }
-            for (String leftOver : FILES_A_RUN_WRITES) {
-                if (Files.deleteIfExists(directory.resolve(leftOver))
-                        && leftOver.equals("run.sqlite")) {
-                    replacedAKeptRun = true;
-                }
-            }
-        } catch (IOException cannotBeUsed) {
-            throw new IOException("nothing can be written to " + directory + " ("
-                    + cannotBeUsed.getMessage() + "); choose somewhere else with --out");
-        }
-        return directory;
     }
 
     /**
