@@ -220,6 +220,29 @@ class RestestTest {
     }
 
     @Test
+    @DisplayName("a run removes what an earlier one left that it will not write itself, and says "
+            + "nothing was replaced when no kept run was there")
+    void a_run_removes_the_leftovers_it_does_not_write(@TempDir Path directory) throws Exception {
+        List<String> leftOvers = List.of("run.sqlite-wal", "run.sqlite-shm",
+                "report.json.partial", "report.html", "report.html.partial");
+        for (String leftOver : leftOvers) {
+            Files.writeString(directory.resolve(leftOver), "an earlier run's");
+        }
+        Path somebodysWork = Files.writeString(directory.resolve("notes.txt"), "not ours");
+
+        run("run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
+                "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS, "--seed", "1",
+                "--set", "report.html=false", "--out", directory.toString());
+
+        assertThat(leftOvers).allSatisfy(leftOver -> assertThat(directory.resolve(leftOver))
+                .doesNotExist());
+        assertThat(Files.readString(somebodysWork)).isEqualTo("not ours");
+        assertThat(directory.resolve("report.json")).exists();
+        assertThat(screen.toString()).describedAs("no run.sqlite was there to replace")
+                .doesNotContain("was replaced");
+    }
+
+    @Test
     @DisplayName("a run writes the page beside report.json and says where; told to write no page, "
             + "it writes none and leaves no page of an earlier run behind")
     void the_page_is_written_unless_asked_not_to(@TempDir Path directory) throws Exception {
