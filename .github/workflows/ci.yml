@@ -140,15 +140,52 @@ jobs:
         run: .github/scripts/check-restest.sh "$(dist/version.sh)" --image restest:check
 
   # The mutation score of every module whose POM does not set skipPitest, each against its own
-  # threshold. A job of its own: it takes minutes, and the score is the same on every operating
-  # system and Java. --fail-at-end goes on with every module a failure does not affect; a failure in
-  # core hides the scores of the modules built on it, which the reactor then skips.
-  mutation:
-    name: Mutation score
+  # threshold, in jobs of their own: they take minutes, and the score is the same on every operating
+  # system and Java. Three jobs: the first lists the modules, the second scores each in a leg of its
+  # own, and the third gives the required check one name, whatever the modules are.
+
+  # A module with production code is in the gate unless its POM sets skipPitest, so the list comes
+  # from the tree and is written nowhere else.
+  gated-modules:
+    name: Modules the mutation score gates
     runs-on: ubuntu-latest
-    # Frees the check when a run hangs, long before the six hours GitHub allows. It is not the
-    # limit on what the job may cost.
-    timeout-minutes: 20
+    outputs:
+      modules: ${{ steps.find.outputs.modules }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find the gated modules
+        id: find
+        run: |
+          shopt -s nullglob
+          modules=()
+          for pom in */pom.xml; do
+            module=${pom%/pom.xml}
+            test -d "$module/src/main/java" || continue
+            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$pom" && continue
+            modules+=("$module")
+          done
+          test "${#modules[@]}" -gt 0 || { echo "found no module to score, so the gate would check nothing" >&2; exit 1; }
+          printf 'gated: %s\n' "${modules[@]}"
+          echo "modules=$(jq --compact-output --null-input '$ARGS.positional' --args "${modules[@]}")" >> "$GITHUB_OUTPUT"
+
+  # Each leg installs its module and the modules it depends on without PIT, then scores its module
+  # alone: every module is scored once, and a failure in one hides no other score.
+  module-mutation-score:
+    name: Mutation score of ${{ matrix.module }}
+    needs: gated-modules
+    runs-on: ubuntu-latest
+    # Frees the check when a run hangs, long before the six hours GitHub allows; not the limit on
+    # what the job may cost. 30 minutes while these legs are measured; the measured runs set it.
+    timeout-minutes: 30
+    strategy:
+      # One failing module must not hide the score of the others.
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.gated-modules.outputs.modules) }}
+    env:
+      MODULE: ${{ matrix.module }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,36 +197,46 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Score every gated module
-        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify --fail-at-end
+      - name: Build the modules it depends on
+        run: ./mvnw --batch-mode --no-transfer-progress install -DskipTests -pl "$MODULE" -am
 
-      # PIT skips a module without failing when a property such as skipTests asks it to. So every
-      # module with production code whose POM does not set skipPitest must have left a report.
-      - name: Check every gated module was scored
+      - name: Score the module
+        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify -pl "$MODULE"
+
+      # PIT skips a module without failing when a property such as skipTests asks it to.
+      - name: Check the module was scored
         run: |
-          shopt -s nullglob
-          gated=0
-          missing=
-          for pom in */pom.xml; do
-            module=${pom%/pom.xml}
-            test -d "$module/src/main/java" || continue
-            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$pom" && continue
-            gated=$((gated + 1))
-            if test -f "$module/target/pit-reports/index.html"; then
-              echo "scored: $module"
-            else
-              missing="$missing $module"
-            fi
-          done
-          test "$gated" -gt 0 || { echo "found no module to check, so this step would check nothing" >&2; exit 1; }
-          test -z "$missing" || { echo "production code, no skipPitest, and no PIT report:$missing" >&2; exit 1; }
+          test -f "$MODULE/target/pit-reports/index.html" \
+            || { echo "$MODULE has production code and no skipPitest, but PIT wrote no report" >&2; exit 1; }
 
-      # Also when a score fails: the reports say which mutants survived.
-      - name: Upload the mutation reports
+      # Also when the score fails: the report says which mutants survived.
+      - name: Upload the mutation report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: pit-reports
-          path: '*/target/pit-reports/'
+          name: pit-reports-${{ matrix.module }}
+          path: ${{ matrix.module }}/target/pit-reports/
           if-no-files-found: warn
           retention-days: 14
+
+      # The Maven cache, saved after this step, would otherwise carry the RESTest snapshots of this
+      # commit to every job that restores it.
+      - name: Remove the installed RESTest snapshots
+        if: always()
+        run: rm -rf ~/.m2/repository/es/us/isa/restest
+
+  # The required check: it fails unless the modules were found and every leg passed. always(),
+  # because a skipped job reports success, which would let a pull request merge.
+  mutation:
+    name: Mutation score
+    needs: [gated-modules, module-mutation-score]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every gated module passed
+        env:
+          FOUND: ${{ needs.gated-modules.result }}
+          SCORED: ${{ needs.module-mutation-score.result }}
+        run: |
+          test "$FOUND" = success || { echo "finding the gated modules ended in $FOUND" >&2; exit 1; }
+          test "$SCORED" = success || { echo "scoring the gated modules ended in $SCORED" >&2; exit 1; }
