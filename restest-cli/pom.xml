@@ -17,8 +17,8 @@
 
     <properties>
         <!-- Out of the mutation gate for cost: RunLoopTest alone waits over 80 s in real time, and
-             PIT may run it again for every mutant it covers. It joins when the mutation job with it
-             stays within 15 minutes (ADR-0050). -->
+             PIT may run it again for every mutant it covers. It joins when the slowest of three
+             consecutive runs of its leg stays within 15 minutes (ADR-0050). -->
         <skipPitest>true</skipPitest>
     </properties>
 

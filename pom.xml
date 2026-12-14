@@ -138,8 +138,8 @@
         <!-- The mutation score each module must reach. A module scoring under it plus two points
              sets its own in its POM: its exact score minus two, rounded down, never lowered. -->
         <mutation.threshold>85</mutation.threshold>
-        <!-- The cores of a GitHub-hosted Linux runner, where the mutation job runs. A machine with
-             more passes -Dpit.threads=<n>. -->
+        <!-- The 4 vCPU, on 2 physical cores, of a GitHub-hosted Linux runner, where the legs of the
+             mutation score run. A machine with more passes -Dpit.threads=<n>. -->
         <pit.threads>4</pit.threads>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
@@ -485,7 +485,7 @@
                         <targetTests>
                             <param>io.restest.*</param>
                         </targetTests>
-                        <!-- The mutation job checks that each gated module wrote
+                        <!-- Each leg of the mutation score checks that its module wrote
                              target/pit-reports/index.html. -->
                         <timestampedReports>false</timestampedReports>
                         <mutationThreshold>${mutation.threshold}</mutationThreshold>
