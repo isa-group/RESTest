@@ -42,7 +42,6 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The mutation legs restore this cache by the key it builds: see module-mutation-score below.
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -141,59 +140,21 @@ jobs:
         run: .github/scripts/check-restest.sh "$(dist/version.sh)" --image restest:check
 
   # The mutation score of every module whose POM does not set skipPitest, each against its own
-  # threshold, in jobs of their own: they take minutes, and the score is the same on every operating
-  # system and Java. Three jobs: the first lists the modules, the second scores each in a leg of its
-  # own, and the third gives the required check one name, whatever the modules are.
-
-  # The modules the aggregator POM declares, comments left out. One with production code is in the
-  # gate unless its POM holds <skipPitest>true</skipPitest>, so the list is written nowhere else.
-  gated-modules:
-    name: Modules the mutation score gates
-    runs-on: ubuntu-latest
-    outputs:
-      modules: ${{ steps.find.outputs.modules }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # ThresholdRulesTest reads the modules and the skip as these two perl lines do: change them
-      # together.
-      - name: Find the gated modules
-        id: find
-        run: |
-          modules=()
-          while IFS= read -r module; do
-            test -d "$module/src/main/java" || continue
-            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$module/pom.xml" && continue
-            modules+=("$module")
-          done < <(perl -0777 -ne 's/<!--.*?-->//gs; print "$1\n" while m{<module>\s*([^<\s]+)\s*</module>}g' pom.xml)
-          test "${#modules[@]}" -gt 0 || { echo "found no module to score, so the gate would check nothing" >&2; exit 1; }
-          printf 'gated: %s\n' "${modules[@]}"
-          echo "modules=$(jq --compact-output --null-input '$ARGS.positional' --args "${modules[@]}")" >> "$GITHUB_OUTPUT"
-
-  # Each leg installs its module and the modules it depends on without PIT, then scores its module
-  # alone: every module is scored once, and a failure in one hides no other score.
-  module-mutation-score:
-    name: Mutation score of ${{ matrix.module }}
-    needs: gated-modules
+  # threshold, in a job of its own: it takes minutes, and the score is the same on every operating
+  # system and Java. --fail-at-end goes on with every module a failure does not affect; a failure in
+  # core skips the modules built on it within the run.
+  mutation:
+    name: Mutation score
     runs-on: ubuntu-latest
     # Frees the check when a run hangs, long before the six hours GitHub allows. Not the limit of
-    # 15 minutes on the slowest leg, nor the target of 10: a leg a little over the limit still ends,
-    # and can be measured (ADR-0050).
+    # 15 minutes on the job, nor the target of 10: a run a little over the limit still ends, and can
+    # be measured (ADR-0050).
     timeout-minutes: 20
-    strategy:
-      # One failing module must not hide the score of the others.
-      fail-fast: false
-      matrix:
-        module: ${{ fromJSON(needs.gated-modules.outputs.modules) }}
-    env:
-      MODULE: ${{ matrix.module }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # No cache of its own: a leg resolves only part of the libraries, and a cache it saved would
-      # be restored, partial, by every job on ubuntu.
+      # No cache input: this job keeps a cache of its own, apart from the build rows'.
       - name: Set up JDK 25
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -206,62 +167,46 @@ jobs:
           echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
           echo "wrapper=$HOME/.m2/wrapper/dists" >> "$GITHUB_OUTPUT"
 
-      # The two caches the build rows save through setup-java, read and never saved. Each key and
-      # path is the one setup-java builds at the SHA pinned above, in src/cache.ts: RUNNER_OS and
-      # Node's process.arch of this runner, the hash of these files in this order, and the absolute
-      # path, which the cache's version depends on. A new pin of setup-java is checked against it.
-      # A key that no longer matches fails nothing: the leg restores the latest cache under its
-      # restore-keys prefix, or downloads every library, and only its time shows it. The Maven
-      # prefix never returns the wrapper's cache: an entry is returned only when its version, which
-      # hashes the path, matches too.
-      - name: Restore the Maven repository of the build rows
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # What this job resolves, PIT and the plugins included; it installs nothing, so no RESTest
+      # artifact. Saved only when the job passes and the key did not hit; on new POMs it starts from
+      # the latest cache under the prefix.
+      - name: Cache the Maven repository of this job
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ steps.maven.outputs.repository }}
-          key: setup-java-Linux-x64-maven-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}
-          restore-keys: setup-java-Linux-x64-maven-
+          path: |
+            ${{ steps.maven.outputs.repository }}
+            ${{ steps.maven.outputs.wrapper }}
+          key: mutation-Linux-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mutation-Linux-
 
-      - name: Restore the Maven wrapper's distribution
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.maven.outputs.wrapper }}
-          key: setup-java-Linux-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
-          restore-keys: setup-java-Linux-x64-maven-wrapper-
+      - name: Score every gated module
+        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify --fail-at-end
 
-      - name: Build the modules it depends on
-        run: ./mvnw --batch-mode --no-transfer-progress install -DskipTests -pl "$MODULE" -am
-
-      - name: Score the module
-        run: ./mvnw --batch-mode --no-transfer-progress -Pmutation verify -pl "$MODULE"
-
-      # PIT skips a module without failing when a property such as skipTests asks it to.
-      - name: Check the module was scored
+      # PIT skips a module without failing when a property such as skipTests asks it to. The modules
+      # and the skip are read as ThresholdRulesTest reads them: change the two together.
+      - name: Check every gated module was scored
         run: |
-          test -f "$MODULE/target/pit-reports/index.html" \
-            || { echo "$MODULE has production code and no skipPitest, but PIT wrote no report" >&2; exit 1; }
+          gated=0
+          missing=
+          while IFS= read -r module; do
+            test -d "$module/src/main/java" || continue
+            perl -0777 -ne 's/<!--.*?-->//gs; exit(m{<skipPitest>true</skipPitest>} ? 0 : 1)' "$module/pom.xml" && continue
+            gated=$((gated + 1))
+            if test -f "$module/target/pit-reports/index.html"; then
+              echo "scored: $module"
+            else
+              missing="$missing $module"
+            fi
+          done < <(perl -0777 -ne 's/<!--.*?-->//gs; print "$1\n" while m{<module>\s*([^<\s]+)\s*</module>}g' pom.xml)
+          test "$gated" -gt 0 || { echo "found no module to check, so this step would check nothing" >&2; exit 1; }
+          test -z "$missing" || { echo "production code, no skipPitest, and no PIT report:$missing" >&2; exit 1; }
 
-      # Also when the score fails: the report says which mutants survived.
-      - name: Upload the mutation report
+      # Also when a score fails: the reports say which mutants survived.
+      - name: Upload the mutation reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: pit-reports-${{ matrix.module }}
-          path: ${{ matrix.module }}/target/pit-reports/
+          name: pit-reports
+          path: '**/target/pit-reports/'
           if-no-files-found: warn
           retention-days: 14
-
-  # The required check: it fails unless the modules were found and every leg passed. always(),
-  # because a skipped job reports success, which would let a pull request merge.
-  mutation:
-    name: Mutation score
-    needs: [gated-modules, module-mutation-score]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check every gated module passed
-        env:
-          FOUND: ${{ needs.gated-modules.result }}
-          SCORED: ${{ needs.module-mutation-score.result }}
-        run: |
-          test "$FOUND" = success || { echo "finding the gated modules ended in $FOUND" >&2; exit 1; }
-          test "$SCORED" = success || { echo "scoring the gated modules ended in $SCORED" >&2; exit 1; }
