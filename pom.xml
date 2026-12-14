@@ -477,7 +477,8 @@
                         </dependency>
                     </dependencies>
                     <configuration>
-                        <!-- PIT's default is the groupId, which no package carries. PIT mutates
+                        <!-- Named rather than left to PIT's default, the packages it finds in the
+                             build directory, so every module scores the same scope. PIT mutates
                              only the classes of the module it runs in: one pattern serves all. -->
                         <targetClasses>
                             <param>io.restest.*</param>
