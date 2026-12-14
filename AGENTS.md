@@ -150,7 +150,7 @@ that sees every module at once. See `docs/ci.md`.
 ./restest version                  # which RESTest and which Java
 ./mvnw org.pitest:pitest-maven:mutationCoverage -pl restest-oracles
 dist/assemble.sh target/dist --archives          # a release's archives, from a built checkout
-./mvnw -q package -Pcentral -DskipTests -pl restest-cli -am && dist/central.sh target/central
+./mvnw -q --batch-mode package -Pcentral -DskipTests -pl restest-cli -am && dist/central.sh target/central
                                    # what a release uploads to Maven Central, and its check
 docker build --tag restest . && docker run --rm restest version   # the container image (needs Docker)
 ```
