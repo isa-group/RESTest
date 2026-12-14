@@ -46,10 +46,11 @@ import org.sqlite.SQLiteDataSource;
  * with indexed columns for its operation, status code and outcome.
  *
  * <p>A file store uses write-ahead logging, so other programs can read it during a run without
- * blocking its writes. Rows are committed in batches, when an interaction arrives and the batch has
- * {@code MAX_BATCH_SIZE} rows or its first row is {@code MAX_BATCH_AGE} old. {@link #find},
- * {@link #count}, {@link #byId} and {@link #close} commit first. A killed process loses the
- * uncommitted rows. A failed commit rolls them back and throws {@link InteractionStoreException}.
+ * blocking its writes. Rows are committed in batches: when an interaction arrives, the batch is
+ * committed if it has reached a maximum size or its first row a maximum age. Nothing else checks
+ * the age. {@link #find}, {@link #count}, {@link #byId} and {@link #close} commit first. A killed
+ * process loses the uncommitted rows. A failed commit attempts to roll them back and throws
+ * {@link InteractionStoreException}.
  *
  * <p>SQLite may keep files ending in {@code -wal} and {@code -shm} beside the file. Committed rows
  * can be in the {@code -wal} file alone.
@@ -239,7 +240,7 @@ public final class SqliteInteractionStore implements InteractionStore {
     // Commits even with no uncommitted rows: that ends the read transaction a query leaves open.
     private void commit() {
         int lost = uncommittedRows;
-        // Reset first, so the count is also zero after a failed commit rolls the batch back.
+        // Reset first, so the rows of a failed commit do not count toward the next batch.
         uncommittedRows = 0;
         try {
             connection.commit();
@@ -356,7 +357,6 @@ public final class SqliteInteractionStore implements InteractionStore {
         } catch (SQLException e) {
             throw failure("close", e);
         } finally {
-            // Closes the connection also when commit throws.
             closeQuietly(connection);
             lock.unlock();
         }
@@ -395,7 +395,7 @@ public final class SqliteInteractionStore implements InteractionStore {
         }
     }
 
-    // Commits first, so other readers of the file see every row a query reads.
+    // Commits pending rows first, so new read transactions can see them.
     private PreparedStatement prepareQuery(String sql) throws SQLException {
         ensureOpen();
         commit();
