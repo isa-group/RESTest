@@ -72,8 +72,8 @@ record RunDirectory(Path path, boolean replacedAKeptRun) {
         try {
             Files.createDirectories(directory);
             if (!Files.isWritable(directory)) {
-                // Asked now: found later, it would surface as RESTest failing, answer 4 with a
-                // stack trace, rather than as a run that cannot start, answer 3.
+                // Asked now: found later, it would surface as RESTest failing (exit code 4) with a
+                // stack trace, rather than as a run that cannot start (exit code 3).
                 throw new IOException("the directory is there but cannot be written to");
             }
             for (String leftOver : FILES_A_RUN_WRITES) {
@@ -97,7 +97,8 @@ record RunDirectory(Path path, boolean replacedAKeptRun) {
     /**
      * What a run stopped from outside has not left in {@code directory}, one clause each: every
      * report not yet given its name, which it is given only once written whole, and, for a run
-     * being kept, a store that was not closed.
+     * being kept, a store that was not closed. Takes the path, not a {@code RunDirectory}: the stop
+     * is heard on another thread, possibly while the directory is still being prepared.
      */
     static List<String> whatWasNotLeftBehind(Path directory, List<ReportFile> reports,
             boolean kept) {

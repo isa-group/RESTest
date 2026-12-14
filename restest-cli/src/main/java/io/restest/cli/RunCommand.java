@@ -589,7 +589,7 @@ final class RunCommand implements Callable<Integer> {
                                 Optional.ofNullable(campaignFile).map(Path::toString),
                                 Optional.ofNullable(settingsFile).map(Path::toString),
                                 keepTheRun, KeyUsage.keysNotGiven(credentials, testable),
-                                KeyUsage.keysHeld(credentials, testable)));
+                                KeyUsage.placesOfKeysSent(credentials, testable)));
                 // The page is written from the JSON report's own text, so it goes around it and
                 // hands it every event, rather than being subscribed beside it.
                 drained.subscribe(reports.contains(RunDirectory.THE_PAGE)

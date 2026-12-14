@@ -48,8 +48,8 @@ final class KeyUsage {
 
     /**
      * Prints one indented line for each key handed over, saying where it goes, and one for each key
-     * the document asks for that nobody handed over. The lines say "of them" of the testable
-     * operations, so they belong straight under the line that counts those.
+     * nobody handed over that would go with a testable operation. The lines say "of them" of the
+     * testable operations, so they belong straight under the line that counts those.
      */
     static void describe(PrintWriter out, ApiModel model, CredentialPlan credentials,
             List<Operation> testable) {
@@ -66,13 +66,13 @@ final class KeyUsage {
                         + placed.mask() + " in its place");
             }
         }
-        long keys = keySchemes(model);
+        long apiKeySchemeCount = countApiKeySchemes(model);
         for (CredentialPlan.Missing missing : credentials.missing()) {
             long asking = asking(missing, tested);
             if (asking == 0) {
                 continue;
             }
-            String option = howToGive(missing, keys);
+            String option = howToGive(missing, apiKeySchemeCount);
             String which = "(" + missing.scheme() + ", in " + missing.place().described() + ")";
             if (missing.askedForNowhere()) {
                 out.println("  the document declares an API key it asks for on no operation "
@@ -116,10 +116,10 @@ final class KeyUsage {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         List<String> how = new ArrayList<>();
         boolean aToken = false;
-        long keys = keySchemes(model);
+        long apiKeySchemeCount = countApiKeySchemes(model);
         for (Map.Entry<String, SecurityScheme> scheme : model.securitySchemes().entrySet()) {
             if (askedFor.contains(scheme.getKey())) {
-                howToHandOver(scheme.getKey(), scheme.getValue(), credentials, keys)
+                howToHandOver(scheme.getKey(), scheme.getValue(), credentials, apiKeySchemeCount)
                         .ifPresent(how::add);
                 aToken |= scheme.getValue() instanceof SecurityScheme.Other other
                                 && !isACertificate(other)
@@ -163,19 +163,19 @@ final class KeyUsage {
     }
 
     /** Where the keys that go with at least one testable operation are sent, for report.json. */
-    static List<Place> keysHeld(CredentialPlan credentials, List<Operation> testable) {
+    static List<Place> placesOfKeysSent(CredentialPlan credentials, List<Operation> testable) {
         return keysSent(credentials, idsOf(testable)).stream()
                 .flatMap(placed -> placed.places().stream()).toList();
     }
 
     // Words that end a sentence, or nothing when RESTest cannot say how the scheme is handed over.
     private static Optional<String> howToHandOver(String name, SecurityScheme scheme,
-            CredentialPlan credentials, long keySchemes) {
+            CredentialPlan credentials, long apiKeySchemeCount) {
         return switch (scheme) {
             case SecurityScheme.ApiKey ignored -> credentials.missing().stream()
                     .filter(missing -> missing.scheme().equals(name)).findFirst()
                     .map(missing -> "an API key (" + name + ", in " + missing.place().described()
-                            + "): " + howToGive(missing, keySchemes) + " gives it");
+                            + "): " + howToGive(missing, apiKeySchemeCount) + " gives it");
             case SecurityScheme.Http http -> CredentialPlan.heldAlready(http)
                     .map(option -> isBearer(http)
                             ? "a bearer token (" + name + "): " + option + " gives it"
@@ -207,15 +207,15 @@ final class KeyUsage {
                 .toList();
     }
 
-    private static long keySchemes(ApiModel model) {
+    private static long countApiKeySchemes(ApiModel model) {
         return model.securitySchemes().values().stream()
                 .filter(SecurityScheme.ApiKey.class::isInstance).count();
     }
 
     // A key typed alone goes to the document's only API key; with several, it has to name one.
-    private static String howToGive(CredentialPlan.Missing missing, long keySchemes) {
+    private static String howToGive(CredentialPlan.Missing missing, long apiKeySchemeCount) {
         return AuthGiven.OPTION + " "
-                + (keySchemes == 1 ? "<key>" : asAShellWord(missing.scheme() + "=<key>"));
+                + (apiKeySchemeCount == 1 ? "<key>" : asAShellWord(missing.scheme() + "=<key>"));
     }
 
     private static String capitalised(String text) {
