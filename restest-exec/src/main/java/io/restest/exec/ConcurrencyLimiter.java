@@ -108,8 +108,8 @@ final class ConcurrencyLimiter {
     }
 
     /**
-     * When the next request may take a slot, as a reading of the clock; without a rate, the moment
-     * of construction.
+     * When the rate lets the next request take a slot, as a reading of the clock; without a rate,
+     * the moment of construction.
      */
     long nextTurnNanos() {
         return nextTurnNanos;
@@ -117,7 +117,7 @@ final class ConcurrencyLimiter {
 
     /**
      * The wait until the next turn, plus one turn for each request counted by {@link #handedOver};
-     * zero without a rate. The wait for a free slot is not included.
+     * zero without a rate. A hold and the wait for a free slot are not included.
      */
     Duration untilItsTurn() {
         if (nanosBetweenRequests == 0) {

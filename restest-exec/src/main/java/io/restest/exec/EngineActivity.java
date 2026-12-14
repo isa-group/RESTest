@@ -56,7 +56,7 @@ final class EngineActivity {
         long now = nanoTime.getAsLong();
         if (inFlight == 0) {
             idleNanos += now - idleSinceNanos;
-            idleKeepingToTheRateNanos += idleBeforeTurn(now);
+            idleKeepingToTheRateNanos += idleBeforeTurnNanos(now);
         }
         long turn = nextTurnNanos.getAsLong();
         if (turn - latestTurnNanos > 0) {
@@ -66,8 +66,8 @@ final class EngineActivity {
         peakConcurrency = Math.max(peakConcurrency, inFlight);
     }
 
-    private long idleBeforeTurn(long until) {
-        long end = until - latestTurnNanos < 0 ? until : latestTurnNanos;
+    private long idleBeforeTurnNanos(long untilNanos) {
+        long end = untilNanos - latestTurnNanos < 0 ? untilNanos : latestTurnNanos;
         return Math.max(0, end - idleSinceNanos);
     }
 
@@ -80,7 +80,10 @@ final class EngineActivity {
         }
     }
 
-    /** Counts a request that never reached the network as sent, with no response time. */
+    /**
+     * Counts a request that never reached the network as sent, with no response time, so that a run
+     * that could send nothing does not report zero requests.
+     */
     synchronized void requestNeverSent() {
         requestsSent++;
     }
@@ -89,10 +92,10 @@ final class EngineActivity {
         long now = nanoTime.getAsLong();
         long wallNanos = now - startedAtNanos;
         long totalIdleNanos = idleNanos + (inFlight == 0 ? now - idleSinceNanos : 0);
-        long rateIdleNanos =
-                idleKeepingToTheRateNanos + (inFlight == 0 ? idleBeforeTurn(now) : 0);
+        long totalRateIdleNanos =
+                idleKeepingToTheRateNanos + (inFlight == 0 ? idleBeforeTurnNanos(now) : 0);
         return new EngineStatistics(requestsSent, Duration.ofNanos(wallNanos),
                 Duration.ofNanos(totalIdleNanos), Duration.ofNanos(totalResponseNanos),
-                peakConcurrency, concurrencyLimit, Duration.ofNanos(rateIdleNanos));
+                peakConcurrency, concurrencyLimit, Duration.ofNanos(totalRateIdleNanos));
     }
 }

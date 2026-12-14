@@ -184,8 +184,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "the most requests a minute while the rate is limited, evenly spaced: 600 "
                             + "is one every tenth of a second"),
             key("engine", "slowdownFactor", SettingKind.NUMBER,
-                    "how much slower than a running average of its recent answers counts as the "
-                            + "API struggling"),
+                    "how much slower than a running average of the API's recent answers counts "
+                            + "as the API struggling"),
             key("engine", "maxRetainedResponseBytes", SettingKind.WHOLE_NUMBER,
                     "how much of a reply body is kept in memory"),
             key("engine", "followRedirects", SettingKind.YES_OR_NO,

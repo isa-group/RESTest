@@ -67,9 +67,9 @@ final class ConnectionsTheApiCloses implements Interceptor {
     }
 
     /**
-     * A socket that reports its output as shut down once the API has said it will close the
-     * connection. Over TLS it is never marked: OkHttp hands out and asks the TLS socket laid over
-     * it.
+     * A socket that reports its output as shut down once a reply shows that the API will close the
+     * connection. Over TLS it is never marked: {@link Connection#socket()} and OkHttp's health
+     * check use the TLS socket laid over it.
      */
     static final class ApiSocket extends Socket {
 

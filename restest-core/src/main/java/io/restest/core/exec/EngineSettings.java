@@ -57,8 +57,8 @@ import java.util.Optional;
  *     seconds and then nothing. Ten a second by default, of the order of what APIs commonly allow
  *     one client: slow enough for any staging server, quick enough to send every operation of an
  *     API of thirty-five once in under four seconds
- * @param slowdownFactor how much slower than a running average of recent answers counts as "the
- *     API is struggling", at which point the engine keeps fewer requests in flight. Two is
+ * @param slowdownFactor how much slower than a running average of the API's recent answers counts
+ *     as "the API is struggling", at which point the engine keeps fewer requests in flight. Two is
  *     deliberately forgiving: normal APIs vary by more than a few percent, and reacting to that
  *     would leave the number of requests in flight oscillating rather than settling
  * @param maxRetainedResponseBytes how much of a reply body is kept. Beyond this the reply is kept as
@@ -153,14 +153,12 @@ public record EngineSettings(
                     + "engine.limitTheRate=false");
         }
         if (!(slowdownFactor > 1) || !Double.isFinite(slowdownFactor)) {
-            // The second half is not belt and braces. A number typed as 1e400 is larger than a
-            // double can hold and arrives here as infinity, which satisfies "greater than 1" and
-            // then cannot be written down again - so a run would be configured with a value no
-            // report could state.
+            // A number such as 1e400 arrives here as infinity, which passes "> 1" but cannot be
+            // written back: Settings writes a number through BigDecimal.valueOf, which refuses it.
             throw new IllegalArgumentException("slowdownFactor must be greater than 1 and a number "
                     + "that can be written down: at 1 every answer slower than a running average "
-                    + "of its recent answers would count as the API struggling, and the engine "
-                    + "would never settle: " + slowdownFactor);
+                    + "of the API's recent answers would count as the API struggling, and the "
+                    + "engine would never settle: " + slowdownFactor);
         }
         if (maxRetainedResponseBytes < 1) {
             throw new IllegalArgumentException("maxRetainedResponseBytes must be at least 1; an "
@@ -249,8 +247,8 @@ public record EngineSettings(
     }
 
     /**
-     * How much slower than a running average of its recent answers counts as the API struggling.
-     * Greater than one.
+     * How much slower than a running average of the API's recent answers counts as the API
+     * struggling. Greater than one.
      */
     public EngineSettings withSlowdownFactor(double value) {
         return new EngineSettings(connectTimeout, readTimeout, writeTimeout, callTimeout,
