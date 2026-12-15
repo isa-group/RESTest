@@ -98,15 +98,16 @@ class WholeOutputOfOneRunTest {
     }
 
     @Test
-    @DisplayName("the console prints, character for character, what it printed for this run")
-    void the_console_prints_the_same_text() {
+    @DisplayName("the whole console text of a run that reaches every count, character for "
+            + "character")
+    void the_console_text_of_a_run_that_reaches_every_count() {
         assertThat(screen.toString()).isEqualTo(
                 expected("console.txt").replace("\n", System.lineSeparator()));
     }
 
     @Test
-    @DisplayName("report.json is, byte for byte, what it was for this run")
-    void report_json_is_the_same_text() {
+    @DisplayName("the whole report.json of a run that reaches every count, byte for byte")
+    void report_json_of_a_run_that_reaches_every_count() {
         // Held indented so that a reader can follow it; written back as the report writes JSON,
         // which keeps every member, its order and the form of every number.
         assertThat(file.asText().orElseThrow())
@@ -320,6 +321,8 @@ class WholeOutputOfOneRunTest {
                 Duration.ofMillis(500 * times), turnsSkipped);
     }
 
+    // What each report writes for this run. A change meant to alter either output updates its
+    // resource in the same commit.
     private static String expected(String name) {
         try (InputStream in = WholeOutputOfOneRunTest.class.getResourceAsStream(
                 "whole-output-of-one-run/" + name)) {
