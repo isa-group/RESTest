@@ -19,33 +19,23 @@ package io.restest.report;
  * What a finished run amounts to, in one word: whether it found errors in the API, found none, or
  * could not say because nothing was tested or the run was stopped.
  *
- * <p>A report writes it where a person or a program looks first, and the number the command ends
- * with is worked out from the same answer, so the two cannot disagree: a run whose report says the
- * API answered nothing does not end as one that found errors in it, however many requests went
- * unanswered. The one thing it cannot know is whether RESTest itself went wrong after the report
- * was written; the command's number says that, and only that, on its own.
- *
- * <p>The questions are asked in an order, and the order is the meaning: a run stopped from outside
- * is said to have been stopped whatever it found until then, and so is a run the API stopped by
- * refusing it; a run that sent nothing, or was answered by nothing, tested nothing, so its faults say
- * nothing about the API; only then do errors, and warnings when the run was told they fail it,
- * decide.
+ * <p>A report writes it, and the exit code is worked out from the same verdict; only the exit code
+ * says whether RESTest itself failed.
  */
 public enum Verdict {
 
-    /** Stopped from outside - with Ctrl-C, say - before the time it was given ran out. */
+    /** Stopped from outside, by Ctrl-C for example, before its time ran out. */
     STOPPED("stopped"),
 
     /**
-     * Stopped sending before its time ran out because the API answered 401 - "who are you?" - to
-     * every request of the opening lap: it refused the whole API to this run, for want of a key or
-     * because the key was wrong.
+     * The API answered 401 to every request of the opening lap, so the run stopped sending before
+     * its time ran out.
      */
     UNAUTHORIZED("unauthorized"),
 
     /**
      * Not one request went out: none could be built from the document, or the time ran out before
-     * the first. The screen says which.
+     * the first.
      */
     NOTHING_TESTED("nothingTested"),
 
@@ -58,7 +48,7 @@ public enum Verdict {
     /** No error, but warnings, and the run was told that warnings fail it. */
     FAILED_ON_WARNINGS("failedOnWarnings"),
 
-    /** No error was found. There may have been warnings, which do not fail a run unless told to. */
+    /** No error was found; there may have been warnings, which did not fail the run. */
     NO_ERRORS_FOUND("noErrorsFound");
 
     private final String word;
@@ -72,31 +62,20 @@ public enum Verdict {
         return word;
     }
 
-    /**
-     * What stopped a run before its time ran out, if anything did.
-     *
-     * <p>Said as one of three rather than as two yes-or-no answers side by side, which could be
-     * swapped without anything noticing, and decided by {@link #of(boolean, boolean)} alone, so that
-     * the number a run ends with and the word its report writes come from the same answer.
-     */
+    /** What stopped a run before its time ran out, if anything did. */
     public enum Stop {
         /** Nothing did: the run ended when its time, or the requests it was allowed, ran out. */
         NONE,
-        /** It was stopped from outside - with Ctrl-C, {@code kill}, a container being stopped. */
+        /** It was stopped from outside: with Ctrl-C, {@code kill}, a container being stopped. */
         FROM_OUTSIDE,
-        /** The API answered 401 to every request of its opening lap, and the run stopped sending. */
+        /** The API answered 401 to every request of the opening lap, so the run stopped sending. */
         UNAUTHORIZED;
 
         /**
-         * What stopped a run, from what is known about it.
-         *
-         * <p>A run the API stopped can be stopped from outside too, while it waits for the answers
-         * it is still owed. Being stopped from outside then wins, because the run ends with the
-         * number that is Java's for it whatever else happened.
+         * What stopped a run; {@link #FROM_OUTSIDE} when the API stopped it too.
          *
          * @param cutShort whether it was stopped from outside
          * @param unauthorized whether it stopped sending because the API refused its opening lap
-         * @return what stopped it
          */
         public static Stop of(boolean cutShort, boolean unauthorized) {
             if (cutShort) {
@@ -107,15 +86,11 @@ public enum Verdict {
     }
 
     /**
-     * The verdict a run deserves.
+     * The first verdict, in the order they are declared, that applies to a run.
      *
-     * @param stop what stopped it before its time ran out, if anything did
      * @param sent how many requests went out
      * @param answered how many of them came back with a reply
-     * @param errors how many errors were found
-     * @param warnings how many warnings were found
-     * @param warningsFail whether the run was told that warnings fail it, as errors do
-     * @return the verdict
+     * @param warningsFail whether warnings fail the run, as errors do
      */
     public static Verdict of(Stop stop, long sent, long answered, long errors, long warnings,
             boolean warningsFail) {

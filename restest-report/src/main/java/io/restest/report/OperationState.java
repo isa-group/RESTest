@@ -15,14 +15,7 @@
  */
 package io.restest.report;
 
-/**
- * What happened to one of the API's operations in a run, as a report says it beside the operation.
- *
- * <p>Four answers, kept apart because each tells a reader something different. An operation that
- * was tested and answered every request well is good news; one the run never got to is no news at
- * all, however clean it looks; one that could not be tested is something the tool could not do;
- * and one the plan left alone was left alone on purpose, which is neither of the last two.
- */
+/** What happened to one operation of the API in a run, as a report writes it. */
 public enum OperationState {
 
     /** At least one request went to it. */

@@ -29,10 +29,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * How the requests of a run were sent and answered, as the summary on the screen counts them: how
- * many, to how many operations, by family of status code ({@link StatusClass}), how many pushed at
- * the API with awkward values, how many changed one thing in an accepted request, and the steps of
- * series about a thing the run created.
+ * The requests of a run as the console's summary counts them: in all, by operation, by
+ * {@link StatusClass}, by intent and mutation, and the steps of series.
  */
 final class ReplyTally {
 
@@ -45,7 +43,6 @@ final class ReplyTally {
     private long seriesBegun;
     private long seriesNotBegun;
 
-    /** Takes note of one request, answered or not. */
     void note(Interaction interaction) {
         TestCase sent = interaction.testCase();
         requests++;
@@ -61,8 +58,7 @@ final class ReplyTally {
     }
 
     private void noteStep(SequenceStep step, Interaction interaction) {
-        // A creation refused made nothing for a series to be about, so it is no step of one: it is
-        // an ordinary request that did not work.
+        // A creation the API did not accept begins no series, so it is not counted as a step.
         if (step.step() == 1 && !theApiAccepted(interaction)) {
             seriesNotBegun++;
             return;
@@ -87,33 +83,31 @@ final class ReplyTally {
     }
 
     /**
-     * How many requests ended in each family of status code, in the order of the families' names,
-     * which puts every family of codes before {@link StatusClass#NO_REPLY}; a family no request
-     * ended in is absent.
+     * How many requests ended in each class of status code, ordered by name, which puts
+     * {@link StatusClass#NO_REPLY} last; a class no request ended in is absent.
      */
     Map<String, Long> byFamily() {
         return Collections.unmodifiableMap(byFamily);
     }
 
-    /** How many requests the API refused: those answered with a code of the {@code 4xx} family. */
+    /** How many requests the API answered with a status from 400 to 499. */
     long refusals() {
         return byFamily.getOrDefault("4xx", 0L);
     }
 
-    /** How many requests were built to push at the API with awkward values throughout. */
+    /** How many requests were sent with {@link Intent#PUSHING}. */
     long pushing() {
         return pushing;
     }
 
-    /** How many requests changed one thing in a request the API had accepted. */
+    /** How many requests carried a mutation: one change to a request the API had accepted. */
     long changed() {
         return changed;
     }
 
     /**
-     * How many steps of series were sent, by kind of series ({@link SequenceStep#shape()}), in the
-     * order the kinds were first heard of: every creation the API accepted, and every step after
-     * one.
+     * How many steps of series were sent, by {@link SequenceStep#shape()} in the order first seen:
+     * every creation the API accepted, and every step after one.
      */
     Map<String, Long> stepsByShape() {
         return Collections.unmodifiableMap(stepsByShape);

@@ -22,68 +22,38 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * How many operations made the API fall over.
- *
- * <p>This is the number benchmarks rank testing tools on, and it is counted in a particular way that
- * is worth stating rather than leaving in the arithmetic. It counts **operations**, not replies: a
- * run spends its whole budget, so one broken operation asked ten thousand times produces ten thousand
- * broken replies, and counting those would measure how long the run was rather than how much of the
- * API is broken. And it counts what the API **did**, not what any rule of ours made of it, because
- * which rules run changes between releases and a reply nobody judged still happened.
- *
- * <p>Two numbers rather than one. The shared fault catalogue names the status 500 as a fault of its
- * own, and the rest of the 5xx family, but for 501, as another: a 503 is an API saying it will not
- * serve you now, which is not the same as an API falling over while trying. Both are worth knowing
- * and they are not the same claim.
- *
- * <p>Kept here, once, rather than in each report that prints it. Every report showing this has to
- * show the same number, and the way to guarantee that is for there to be one place where it is
- * worked out. The alternative was tried in this same codebase: three copies of how to read a status
- * code, two of which had drifted apart by the time anybody looked.
+ * How many operations answered 500, and how many any status from 500 to 599, at least once: counted
+ * over replies, whatever the oracles judged, for every report that shows it.
  */
 final class ServerErrors {
 
-    /**
-     * The one status code the shared fault catalogue names as a fault in its own right.
-     */
-    private static final int FELL_OVER = 500;
+    private static final int INTERNAL_SERVER_ERROR = 500;
 
-    private final Set<OperationId> fellOver = new LinkedHashSet<>();
-    private final Set<OperationId> refusedOrFellOver = new LinkedHashSet<>();
+    private final Set<OperationId> answering500 = new LinkedHashSet<>();
+    private final Set<OperationId> answeringAny5xx = new LinkedHashSet<>();
 
-    /**
-     * Takes note of one finished attempt.
-     *
-     * <p>A reply the tool could not finish reading still counts, as long as its status line arrived:
-     * the status is the first thing an API sends and is complete long before the body it precedes,
-     * so "the reply broke off halfway" and "we never learned what it said" are different facts.
-     *
-     * <p>A code above the family, such as 999, is not a server error and is not counted as one; the
-     * catalogue carries a fault of its own for it.
-     */
+    /** Takes note of one attempt; a reply that was not read whole counts by its status line. */
     void note(Interaction interaction) {
         interaction.statusCode()
                 .filter(StatusCodes::isServerError)
                 .ifPresent(status -> {
-                    refusedOrFellOver.add(interaction.testCase().operation());
-                    if (status == FELL_OVER) {
-                        fellOver.add(interaction.testCase().operation());
+                    answeringAny5xx.add(interaction.testCase().operation());
+                    if (status == INTERNAL_SERVER_ERROR) {
+                        answering500.add(interaction.testCase().operation());
                     }
                 });
     }
 
-    /** How many operations answered 500 at least once. */
     int operationsAnswering500() {
-        return fellOver.size();
+        return answering500.size();
     }
 
-    /** How many operations answered anything in the 5xx family at least once. */
     int operationsAnsweringAny5xx() {
-        return refusedOrFellOver.size();
+        return answeringAny5xx.size();
     }
 
-    /** Whether the API got through the whole run without a single server error. */
+    /** Whether no operation answered a status from 500 to 599. */
     boolean none() {
-        return refusedOrFellOver.isEmpty();
+        return answeringAny5xx.isEmpty();
     }
 }

@@ -30,17 +30,12 @@ import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 
 /**
- * Writes one of a run's report files so that a file with its name is always a whole one.
- *
- * <p>A report is written in full beside the file it becomes, under a name of its own, and then
- * given its name in one step. A program ended outright while it was writing - a run stopped from
- * outside that ran out of time, say - leaves that other file behind instead, and never half a
- * report under the name a reader looks for. {@link JsonReport} and {@link HtmlReport} write their
- * files this way.
+ * Writes a report file under a temporary name and then renames it, so that a file under its own
+ * name is whole: {@link JsonReport} and {@link HtmlReport} write their files this way.
  */
 final class WholeFile {
 
-    /** What goes into a file, written to whatever it is handed. */
+    /** What goes into a file. */
     @FunctionalInterface
     interface Content {
         void writeTo(Writer out) throws IOException;
@@ -49,26 +44,23 @@ final class WholeFile {
     private WholeFile() {
     }
 
-    /** Where a file is written before it is given its own name: beside it, with a word added. */
+    /** The temporary name of a file: beside it, with {@code .partial} added. */
     static Path whileBeingWritten(Path file) {
         Objects.requireNonNull(file, "file");
         return file.resolveSibling(file.getFileName() + ".partial");
     }
 
     /**
-     * Writes the file whole, or leaves nothing of this attempt behind.
+     * Writes the file in place of any file of that name. On failure, it deletes the temporary file
+     * if it can, and throws {@link UncheckedIOException}.
      *
-     * @param file where it goes
-     * @param what what it is, in words, for the message if it cannot be written
-     * @param content what goes into it
-     * @throws UncheckedIOException if it could not be written
+     * @param what what the file is, for the message of the exception
      */
     static void write(Path file, String what, Content content) {
         Path partial = whileBeingWritten(file);
         try {
-            // Half a character - the first or last half of an emoji, say, from text cut in the
-            // wrong place - cannot be written in UTF-8. The writer Files hands out refuses it and
-            // takes the whole report with it; this one writes a question mark in its place.
+            // An unpaired surrogate, from text cut inside a character, is written as '?': the
+            // writer of Files.newBufferedWriter throws on it, and the file would not be written.
             CharsetEncoder utf8 = StandardCharsets.UTF_8.newEncoder()
                     .onMalformedInput(CodingErrorAction.REPLACE)
                     .onUnmappableCharacter(CodingErrorAction.REPLACE);
@@ -80,15 +72,14 @@ final class WholeFile {
                 Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException notInOneStep) {
-                // A file system that cannot rename in one step still renames: the file is then
-                // whole or absent everywhere but in the instant of the rename.
+                // The file is then whole or absent, except while it is being renamed.
                 Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
             try {
                 Files.deleteIfExists(partial);
-            } catch (IOException alsoNot) {
-                e.addSuppressed(alsoNot);
+            } catch (IOException notDeleted) {
+                e.addSuppressed(notDeleted);
             }
             throw new UncheckedIOException(what + " could not be written to " + file, e);
         }

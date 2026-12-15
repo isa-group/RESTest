@@ -31,27 +31,21 @@ import java.util.Set;
  * How many faults a run found: of each kind, in the order the kinds were first found, of each
  * severity, and on how many operations.
  *
- * <p>Kept here, once, for the screen and {@code report.json}, as {@link ServerErrors} is: the exit
- * code is decided from the errors and warnings the screen counts, and the verdict in the file from
- * the ones the file counts, so the two must be counted the same way.
- *
- * <p>Kinds are told apart by their number. Two descriptions with the same number, from a rule that
- * makes a new one for each fault, are one kind, described by the first.
+ * <p>The console's counts decide the exit code and those of {@code report.json} its verdict, so
+ * both count here. Kinds are told apart by their code, and the first fault of a code describes its
+ * kind.
  */
 final class FaultTally {
 
     private final Map<Integer, KindFound> kinds = new LinkedHashMap<>();
     private final Map<Severity, Set<OperationId>> operations = new EnumMap<>(Severity.class);
 
-    // Counted as each fault is noted, so that reading them never walks the kinds: the command reads
-    // the errors and warnings from its own thread, and a fault may still be arriving then.
+    // Counted as each fault is noted, so that reading them walks no collection: the command reads
+    // them from its own thread, while faults may still be arriving.
     private final Map<Severity, Integer> bySeverity = new EnumMap<>(Severity.class);
     private int total;
 
-    /**
-     * One kind of fault a run found: the first description of it heard, how RESTest reads it,
-     * worked out once for the kind, and how many faults of it there were.
-     */
+    /** One kind of fault: its first description, how RESTest reads it, and how many were found. */
     static final class KindFound {
 
         private final FaultCategory category;
@@ -76,11 +70,7 @@ final class FaultTally {
         }
     }
 
-    /**
-     * Takes note of one fault.
-     *
-     * @return the kind it belongs to, the same object for every fault of the same number
-     */
+    /** Takes note of one fault and returns its kind, the same object for every fault of a code. */
     KindFound note(Finding finding) {
         KindFound kind = kinds.computeIfAbsent(finding.category().code(),
                 ignored -> new KindFound(finding.category()));
@@ -92,15 +82,14 @@ final class FaultTally {
         return kind;
     }
 
-    /** Whether no fault was found. */
     boolean isEmpty() {
         return kinds.isEmpty();
     }
 
     /**
-     * The kind with this number, described by the first fault that carried it.
+     * The kind of this code.
      *
-     * @throws IllegalArgumentException when no fault of this number was noted
+     * @throws IllegalArgumentException when no fault of this code was noted
      */
     KindFound kind(int code) {
         KindFound kind = kinds.get(code);
@@ -115,12 +104,10 @@ final class FaultTally {
         return List.copyOf(kinds.values());
     }
 
-    /** How many faults were found, of every kind. */
     int total() {
         return total;
     }
 
-    /** How many faults were of kinds of this severity. */
     int count(Severity severity) {
         return bySeverity.getOrDefault(severity, 0);
     }
