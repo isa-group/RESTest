@@ -42,9 +42,10 @@ class CoverageCheckedTest {
 
     private static final String ESCAPE = "\u001b";
 
-    // Lines of real builds, ./mvnw -B -ntp clean verify -pl restest-store -am, with the change the
-    // comment above them gives. Their folder is written /checkout, and a blank [INFO] line loses
-    // its trailing space. No change, for this constant and the next.
+    // Lines of real builds, ./mvnw -B -ntp clean verify -pl restest-store -am, with the change
+    // named above each group. Their folder is /checkout; blank [INFO] lines lose a trailing space.
+
+    // No change, for this constant and the next.
     private static final String CORE_CHECKED = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- jacoco:0.8.15:report (report) @ restest-core ---

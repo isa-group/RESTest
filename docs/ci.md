@@ -400,13 +400,17 @@ JAVA_HOME=/path/to/jdk-21 ./mvnw --batch-mode verify
 ```
 
 On macOS, `/usr/libexec/java_home -V` lists what is installed and `/usr/libexec/java_home -v 21`
-prints the path. A row and the step after it, which fails a module JaCoCo did not check. `clean`
-leaves no execution data of an earlier build for JaCoCo to check, as on a runner:
+prints the path. A row and the step after it, which fails a module JaCoCo did not check:
+
+- `clean` removes the execution data of an earlier build, as a runner starts with none. Without
+  it, JaCoCo may check old data and the step may pass wrongly.
+- The script runs only when Maven succeeds, as in CI. The subshell keeps `pipefail` out of the
+  shell it is typed in.
 
 ```bash
 log=$(mktemp)
-./mvnw --batch-mode clean verify | tee "$log"
-.github/scripts/check-coverage-checked.sh "$log"
+(set -o pipefail && ./mvnw --batch-mode clean verify | tee "$log" &&
+  .github/scripts/check-coverage-checked.sh "$log")
 ```
 
 Just the rules — the architecture and documentation tests, after building what
