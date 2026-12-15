@@ -30,8 +30,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Writes a request as a {@code curl} command for a Unix shell, each value in single quotes and
- * the headers the HTTP client adds by itself left out.
+ * Writes a request as a {@code curl} command for a Unix shell, leaving out the headers the HTTP
+ * client adds by itself.
  */
 public final class CurlCommand {
 

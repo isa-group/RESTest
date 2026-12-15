@@ -26,8 +26,8 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Writes {@code report.html} when the run finishes: the page RESTest carries, with the text of the
- * {@link JsonReport} it wraps inside. It passes every event to that report.
+ * Writes the HTML report to the file it is given when the run finishes: the page RESTest carries,
+ * with the text of the {@link JsonReport} it wraps inside. It passes every event to that report.
  */
 public final class HtmlReport implements RunListener {
 

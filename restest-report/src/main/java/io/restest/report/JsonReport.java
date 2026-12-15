@@ -55,7 +55,8 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * Writes a run as {@code report.json} when it finishes, or keeps it in memory.
+ * Writes a run as a JSON report to the file it is given when the run finishes, or keeps it in
+ * memory.
  *
  * <p>Every fault is counted: by kind, by kind and class of status code, and by operation and kind.
  * The first faults of each kind on each operation are written out whole, as many as
