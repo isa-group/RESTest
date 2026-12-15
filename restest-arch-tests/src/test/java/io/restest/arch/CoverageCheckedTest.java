@@ -42,9 +42,9 @@ class CoverageCheckedTest {
 
     private static final String ESCAPE = "\u001b";
 
-    // Lines of real builds: ./mvnw -B -ntp clean verify -pl restest-store -am with one change each,
-    // and the whole reactor for restest-arch-tests. Their folder is written /checkout, and a blank
-    // [INFO] line loses its trailing space.
+    // Lines of real builds: ./mvnw -B -ntp clean verify -pl restest-store -am, with the change a
+    // name or a comment gives, and the whole reactor for restest-arch-tests. Their folder is written
+    // /checkout, and a blank [INFO] line loses its trailing space.
     private static final String CORE_CHECKED = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- jacoco:0.8.15:report (report) @ restest-core ---
@@ -172,7 +172,7 @@ class CoverageCheckedTest {
             [WARNING] Coverage checks have not been met. See log for details.
             """;
 
-    // -Dcoverage.line.threshold=90, which fails the build, so that CI does not run the script.
+    // -Dcoverage.line.threshold=90, which fails the build; CI then skips the script.
     private static final String STORE_FAILED_THE_BUILD = """
             [INFO] ------------------< es.us.isa.restest:restest-store >-------------------
             [INFO] --- jacoco:0.8.15:check (check) @ restest-store ---
@@ -214,7 +214,7 @@ class CoverageCheckedTest {
             [INFO] ------------------------------------------------------------------------
             """;
 
-    // Maven in a terminal, without -B, as cat -v shows it: ^[ stands for the escape character.
+    // Maven with -Dstyle.color=always, as cat -v shows it: ^[ stands for the escape character.
     private static final String COLOURED = """
             [^[[1;34mINFO^[[m] ^[[1m--- ^[[0;32mjacoco:0.8.15:check^[[m ^[[1m(check)^[[m @ ^[[36mrestest-core^[[0;1m ---^[[m
             [^[[1;34mINFO^[[m] Loading execution data file /checkout/restest-core/target/jacoco.exec
@@ -230,9 +230,9 @@ class CoverageCheckedTest {
             [^[[1;34mINFO^[[m] ^[[1;32mBUILD SUCCESS^[[m
             """;
 
-    private static final String NO_EXECUTION_DATA = "restest-store: production code, and JaCoCo did not"
-            + " check its coverage. JaCoCo said: Skipping JaCoCo execution due to missing execution"
-            + " data file:/checkout/restest-store/target/jacoco.exec";
+    private static final String NO_EXECUTION_DATA = "restest-store: production code, and JaCoCo"
+            + " did not check its coverage. JaCoCo said: Skipping JaCoCo execution due to missing"
+            + " execution data file:/checkout/restest-store/target/jacoco.exec";
 
     @TempDir
     Path directory;
@@ -375,7 +375,7 @@ class CoverageCheckedTest {
         return checkout;
     }
 
-    // The parent comes first, so that a script reading the first artifactId would read its own.
+    // The artifactId of the parent comes first, to catch a script that reads the first one.
     private static void module(Path checkout, String folder, String artifactId, boolean production)
             throws IOException {
         Path module = checkout.resolve(folder);
