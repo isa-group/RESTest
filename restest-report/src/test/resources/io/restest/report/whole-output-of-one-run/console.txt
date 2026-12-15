@@ -1,0 +1,85 @@
+RESTest testing Pets at https://api.example
+
+4 of 6 operations can be tested, seed 7, budget 20s
+error    Internal server error  (F100)
+         addPet - POST https://api.example/pets?attempt=i06  ->  500
+         the API answered 500
+         curl -i -X POST 'https://api.example/pets?attempt=i06' -H 'Accept: application/json'
+
+error    Invalid data accepted  (F206)
+         addPet - POST https://api.example/pets?attempt=i07  ->  201
+         the API accepted a request it should have refused: left out the required body.name
+         curl -i -X POST 'https://api.example/pets?attempt=i07' -H 'Accept: application/json'
+
+warning  Undeclared status code  (F920)
+         getPet - GET https://api.example/pets/7?attempt=i08  ->  400
+         the API answered 400, which the document does not declare for this operation
+         curl -i -X GET 'https://api.example/pets/7?attempt=i08' -H 'Accept: application/json'
+
+error    Other server error  (F121)
+         addPet - POST https://api.example/pets?attempt=i10  ->  503
+         the API answered 503
+         step 2 of a createTwice series: send the same creation again. The command below sends this step alone, without the ones before it
+         curl -i -X POST 'https://api.example/pets?attempt=i10' -H 'Accept: application/json'
+
+warning  Reply off schema  (F200)
+         listPets - GET https://api.example/pets?attempt=i15  ->  200
+         the body does not match the shape the document declares for it
+           /id: string found, integer expected
+           ... and 2 more
+         curl -i -X GET 'https://api.example/pets?attempt=i15' -H 'Accept: application/json'
+
+... more warnings are being found; every one of them is counted in the run's report and in the total below
+
+error    F950  (F950)
+         getPet - GET https://api.example/pets/7?attempt=i18  ->  200, and the reply could not be read
+         another party's rule found something
+         curl -i -X GET 'https://api.example/pets/7?attempt=i18' -H 'Accept: application/json'
+
+error    Internal server error  (F100)
+         getPet - GET https://api.example/pets/7?attempt=i19  ->  a reply that could not be read
+         the reply broke off before its status line
+         curl -i -X GET 'https://api.example/pets/7?attempt=i19' -H 'Accept: application/json'
+
+error    No reply in time  (F312)
+         listPets - GET https://api.example/pets?attempt=i20  ->  no reply
+         no reply within 30.0s
+         curl -i -X GET 'https://api.example/pets?attempt=i20' -H 'Accept: application/json'
+
+... more faults are being found; every one of them is counted in the run's report and in the total below
+
+25 requests to 4 operations in 20.0s, 30% of it idle (13% waiting as the API asked, 10% keeping to the rate it was given)
+  opening lap: 4 requests in 1.0s, 3 of 4 operations answered 2xx
+  10 2xx, 1 3xx, 5 4xx, 5 5xx, 1 9xx, 3 no reply
+  2 of them were pushing at the API with values nobody sensible would send, which accounts for some of the 5 refusals above
+  2 of them changed one thing in a request the API had accepted
+  5 of them were steps of 2 series about a thing the run created: createTwice 2, readAfterDelete 3; 1 creation(s) meant to begin one were not accepted
+  told to wait: the whole API 2 times, 3.0s in all; listPets 3 times, 1.5s in all, 2 turns skipped; addPet 1 time, 500ms in all, 0 turns skipped; getPet 2 times, 1.0s in all, 1 turn skipped; and 1 more; the run's report names every one
+  3 operation(s) answered 500, 4 answered some 5xx
+9 errors, on 4 operations:
+  4 x Internal server error  (F100)
+        look in the API's log for what failed while it handled the request; the document is not what to fix
+  1 x Invalid data accepted  (F206)
+        make the API refuse what its document forbids; where the document forbids more than the API should, loosen the document instead
+  1 x Other server error  (F121)
+        look at what the API sits behind or calls - a gateway, a database, another service - as well as at its code; the document is not what to fix
+  2 x F950  (F950)
+  1 x No reply in time  (F312)
+        look at what the operation waits on - a database, another service, a lock; an API known to be slow gets longer with engine.readTimeout
+5 warnings, on 3 operations, which do not fail the run (checks.failOnWarnings):
+  2 x Undeclared status code  (F920)
+        declare the status code for the operation in the document, or stop the API answering it
+  2 x Reply off schema  (F200)
+        the API and its document disagree about the reply's body: compare the places listed with the document, and fix whichever is wrong
+  1 x Not implemented  (F205)
+        implement the operation, or take it out of the document
+some replies could not be checked; report.json names their operations:
+  the content type of 2 replies, on 1 operation: the document declares the status code with no content type
+  the shape of 1 reply, on 1 operation: the document gives no shape
+2 operations could not be tested:
+  uploadPhoto: its body can only be sent as multipart/form-data
+  ... and 1 more; the run's report names every one
+1 list of values could not be read, so none of its values were sent:
+  ids.yaml could not be read: while parsing
+   in 'reader', line 1
+          ^
