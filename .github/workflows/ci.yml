@@ -49,8 +49,16 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
+      # The log goes to a file, for the step after this one. bash runs with -o pipefail, so the step
+      # still fails when Maven does.
       - name: Build and test
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: ./mvnw --batch-mode --no-transfer-progress verify | tee "$RUNNER_TEMP/build.log"
+
+      # JaCoCo lets the build pass without checking a module whose tests left no execution data,
+      # whatever the cause. On every row, since a profile can depend on the operating system or the
+      # Java version. docs/ci.md, Coverage.
+      - name: Check that JaCoCo checked every module
+        run: .github/scripts/check-coverage-checked.sh "$RUNNER_TEMP/build.log"
 
       # What a release uploads to Maven Central, from one row only: the Javadoc, the sources and the
       # POMs dist/central.sh lays out, and its check that a program depending on restest-cli gets

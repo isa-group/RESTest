@@ -26,6 +26,9 @@ whole reactor:
 ./mvnw --batch-mode --no-transfer-progress verify
 ```
 
+Each row then reads the log of that command, and fails a module with production code that JaCoCo
+did not check ([Coverage](#coverage)).
+
 Three operating systems because path handling, line endings and file locking differ, and RESTest
 reads and writes files on all of them. Three Java versions because 21 is the bytecode target we
 promise library consumers, 25 is the long-term-support release the build toolchain uses, and 26 is
@@ -108,6 +111,7 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
 | Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` or `jacoco-maven-plugin` block in a module POM; a `mutation.threshold`, `coverage.line.threshold` or `coverage.branch.threshold` in a module POM that is not a whole number from 1 up to the parent POM's, that one excluded, such as `0.88`; one of the three missing from the parent POM, or not a whole number from 1 to 100 there; a property whose name starts with `jacoco.` in a module POM, such as `jacoco.skip`; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or a threshold set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
 | Coverage | JaCoCo, configured in the root `pom.xml` | a module with production code covering less than its threshold of lines or of branches: 90% and 85%, or the exception its POM sets, as [Coverage](#coverage) lists |
+| Coverage checked | `check-coverage-checked.sh`, after the build on every row of the `build` job; its cases in `CoverageCheckedTest` | a module with production code without `All coverage checks have been met.` in the log of `verify`, whatever the cause: tests that left no execution data, as after a surefire `argLine` without `@{argLine}`, `skipTests` or a surefire `<skip>` in its POM, or `-Dmaven.test.skip.exec=true`; `jacoco.skip`; a check told not to fail the build; or no check at all. Not `restest-arch-tests`, which has no production code |
 | Mutation score | PIT, in the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
 | End-to-end smoke run | `SmokeRunTest`, in the `smoke` job | the command failing against two real containerised APIs, or answering 2, 3 or 4 rather than "ran, and here is what I found". Runs only where a container runtime exists, and fails rather than skips when it was asked for |
@@ -159,12 +163,41 @@ gives the measures behind each:
 - **JaCoCo compares** the exact covered ratio with its minimum. Its message names the module and the
   counter that failed.
 - **JaCoCo skips** a module with no classes, such as `restest-arch-tests`, and a module whose tests
-  left no execution data. It says so in the log.
+  left no execution data. It says so in the log, and the build passes.
 - `ThresholdRulesTest` holds the POMs to this layout, as the gates table says.
+
+**CI fails a module JaCoCo did not check.** After `verify`, every row of the `build` job runs
+`.github/scripts/check-coverage-checked.sh` on the log of the build:
+
+- **A module passes** when its check of JaCoCo wrote `All coverage checks have been met.`
+- **Otherwise the step fails**, with one line per module that says what JaCoCo did instead. It
+  quotes the line of JaCoCo when JaCoCo wrote one:
+
+  ```
+  restest-store: production code, and JaCoCo did not check its coverage. JaCoCo said: Skipping JaCoCo execution due to missing execution data file:.../restest-store/target/jacoco.exec
+  ```
+
+- **It reads what JaCoCo did**, not the settings, so it also catches a cause nobody listed. Four
+  causes, each reproduced on `restest-store`, leave a module without execution data:
+  - a surefire `argLine` without `@{argLine}`, where JaCoCo puts its agent;
+  - `skipTests` in the properties of a module POM;
+  - `<skip>true</skip>` in the surefire block of a module POM;
+  - `-Dmaven.test.skip.exec=true` on the command line, which activates neither the profile of
+    `-DskipTests` nor that of `-Dmaven.test.skip`.
+
+  It also reports `jacoco.skip`, a check told not to fail the build, and a module with no check at
+  all.
+- **The modules** are found as the mutation job finds them: each `<module>` of the root `pom.xml`,
+  comments left out, with `src/main/java`. The log names each by its `artifactId`. The step fails
+  when it finds none.
+- **The log must come from a build on one thread**, as CI builds. With `-T`, the sections of two
+  modules interleave, and a line is read under the wrong module.
+- `CoverageCheckedTest` runs the script on lines of real builds, on Linux and macOS.
 
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
 turns coverage off, because "nothing was covered" is not news when nothing was run. Continuous
-integration never skips tests.
+integration never skips tests. The check of the log is a step of CI, not of the build, so these
+builds still pass.
 
 A `verify` that runs only some tests, with `-Dtest`, can fail the check: JaCoCo measures each
 module by those tests alone, or by the data an earlier build left. For such a run, use
@@ -367,7 +400,20 @@ JAVA_HOME=/path/to/jdk-21 ./mvnw --batch-mode verify
 ```
 
 On macOS, `/usr/libexec/java_home -V` lists what is installed and `/usr/libexec/java_home -v 21`
-prints the path. Just the rules — the architecture and documentation tests, after building what
+prints the path. A row and the step after it, which fails a module JaCoCo did not check:
+
+- `clean` removes the execution data of an earlier build, as a runner starts with none. Without
+  it, JaCoCo may check old data and the step may pass wrongly.
+- The script runs only when Maven succeeds, as in CI. The subshell keeps `pipefail` out of the
+  shell it is typed in.
+
+```bash
+log=$(mktemp)
+(set -o pipefail && ./mvnw --batch-mode clean verify | tee "$log" &&
+  .github/scripts/check-coverage-checked.sh "$log")
+```
+
+Just the rules — the architecture and documentation tests, after building what
 they read, with no coverage check, which would read the data an earlier build left:
 
 ```bash
