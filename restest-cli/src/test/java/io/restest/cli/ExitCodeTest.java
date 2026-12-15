@@ -56,16 +56,18 @@ class ExitCodeTest {
     @Test
     @DisplayName("a run that tested the API and found nothing wrong answers 0")
     void a_clean_run() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 0, 0, false)).isEqualTo(ExitCode.NO_ERRORS);
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), noFaults(), false))
+                .isEqualTo(ExitCode.NO_ERRORS);
     }
 
     @Test
     @DisplayName("a run that found an error answers 1: the API is what is wrong, not the tool")
     void errors_found() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 1, 0, false)).isEqualTo(ExitCode.ERRORS_FOUND);
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 4_312, 0, false))
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), errors(1), false))
                 .isEqualTo(ExitCode.ERRORS_FOUND);
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 1, 900, false))
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), errors(4_312), false))
+                .isEqualTo(ExitCode.ERRORS_FOUND);
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), faults(1, 900), false))
                 .describedAs("warnings beside it change nothing")
                 .isEqualTo(ExitCode.ERRORS_FOUND);
     }
@@ -74,70 +76,76 @@ class ExitCodeTest {
     @DisplayName("a run that found only warnings answers 0: the API and its document disagree, and "
             + "the document may be the one out of date")
     void only_warnings_found() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 0, 31_255, false))
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), warnings(31_255), false))
                 .isEqualTo(ExitCode.NO_ERRORS);
     }
 
     @Test
     @DisplayName("told that warnings fail it, a run that found only warnings answers 1")
     void warnings_found_when_they_fail_the_run() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 0, 1, true)).isEqualTo(ExitCode.ERRORS_FOUND);
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 0, 0, true))
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), warnings(1), true))
+                .isEqualTo(ExitCode.ERRORS_FOUND);
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), noFaults(), true))
                 .describedAs("and with no warning at all, still 0")
                 .isEqualTo(ExitCode.NO_ERRORS);
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 0, 3, 0, true)).isEqualTo(ExitCode.ERRORS_FOUND);
+        assertThat(ExitCode.of(A_REAL_RUN, nothingFailed(), errors(3), true))
+                .isEqualTo(ExitCode.ERRORS_FOUND);
     }
 
     @Test
     @DisplayName("warnings that fail a run come after every question asked before them")
     void warnings_never_outrank_what_comes_first() {
-        assertThat(ExitCode.of(A_REAL_RUN, 1, 0, 0, 0, 5, true)).isEqualTo(ExitCode.TOOL_FAILED);
-        assertThat(ExitCode.of(outcome(500, 0), 0, 0, 0, 0, 5, true))
+        assertThat(ExitCode.of(A_REAL_RUN, failures(1), warnings(5), true))
+                .isEqualTo(ExitCode.TOOL_FAILED);
+        assertThat(ExitCode.of(outcome(500, 0), nothingFailed(), warnings(5), true))
                 .isEqualTo(ExitCode.NOTHING_TO_TEST);
-        assertThat(ExitCode.of(cutShort(120, 120, 0), 0, 0, 0, 0, 5, true))
+        assertThat(ExitCode.of(cutShort(120, 120, 0), nothingFailed(), warnings(5), true))
                 .isEqualTo(ExitCode.INTERRUPTED);
     }
 
     @Test
     @DisplayName("a run that sent nothing answers 3, however clean it looks")
     void nothing_was_sent() {
-        assertThat(ExitCode.of(outcome(0, 0), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(outcome(0, 0), nothingFailed(), noFaults(), false))
                 .isEqualTo(ExitCode.NOTHING_TO_TEST);
     }
 
     @Test
     @DisplayName("a run nothing answered answers 3, because it learnt nothing about the API")
     void nothing_answered() {
-        assertThat(ExitCode.of(outcome(500, 0), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(outcome(500, 0), nothingFailed(), noFaults(), false))
                 .isEqualTo(ExitCode.NOTHING_TO_TEST);
     }
 
     @Test
     @DisplayName("a run that never got as far as a loop answers 3 rather than a clean bill of health")
     void the_run_never_started() {
-        assertThat(ExitCode.of(null, 0, 0, 0, 0, 0, false)).isEqualTo(ExitCode.NOTHING_TO_TEST);
+        assertThat(ExitCode.of(null, nothingFailed(), noFaults(), false))
+                .isEqualTo(ExitCode.NOTHING_TO_TEST);
     }
 
     @Test
     @DisplayName("a report that threw answers 4, because what was printed may be wrong")
     void a_report_broke() {
-        assertThat(ExitCode.of(A_REAL_RUN, 1, 0, 0, 0, 0, false)).isEqualTo(ExitCode.TOOL_FAILED);
+        assertThat(ExitCode.of(A_REAL_RUN, failures(1), noFaults(), false))
+                .isEqualTo(ExitCode.TOOL_FAILED);
     }
 
     @Test
     @DisplayName("an announcement that never arrived answers 4, for the same reason")
     void something_was_never_heard() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 7, 0, 0, 0, false)).isEqualTo(ExitCode.TOOL_FAILED);
+        assertThat(ExitCode.of(A_REAL_RUN, neverHeard(7), noFaults(), false))
+                .isEqualTo(ExitCode.TOOL_FAILED);
     }
 
     @Test
     @DisplayName("our own failure is reported before the API's, whichever else is true")
     void the_tool_breaking_outranks_everything() {
-        assertThat(ExitCode.of(A_REAL_RUN, 1, 0, 0, 900, 0, false))
+        assertThat(ExitCode.of(A_REAL_RUN, failures(1), errors(900), false))
                 .describedAs("faults found by a run whose reporting broke cannot be trusted to be "
                         + "all of them")
                 .isEqualTo(ExitCode.TOOL_FAILED);
-        assertThat(ExitCode.of(outcome(0, 0), 1, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(outcome(0, 0), failures(1), noFaults(), false))
                 .describedAs("and a broken report is more specific than 'nothing was tested'")
                 .isEqualTo(ExitCode.TOOL_FAILED);
     }
@@ -145,7 +153,7 @@ class ExitCodeTest {
     @Test
     @DisplayName("having tested nothing is reported before anything found while testing nothing")
     void testing_nothing_outranks_finding_nothing() {
-        assertThat(ExitCode.of(outcome(0, 0), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(outcome(0, 0), nothingFailed(), noFaults(), false))
                 .describedAs("0 would read as 'this API is fine', which such a run cannot know")
                 .isNotEqualTo(ExitCode.NO_ERRORS);
     }
@@ -153,9 +161,9 @@ class ExitCodeTest {
     @Test
     @DisplayName("a run in which RESTest lost a request answers 4, whatever it found besides")
     void a_lost_request_answers_four() {
-        assertThat(ExitCode.of(lost(120, 119, 1), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(lost(120, 119, 1), nothingFailed(), noFaults(), false))
                 .isEqualTo(ExitCode.TOOL_FAILED);
-        assertThat(ExitCode.of(lost(120, 110, 10), 0, 0, 0, 37, 0, false))
+        assertThat(ExitCode.of(lost(120, 110, 10), nothingFailed(), errors(37), false))
                 .describedAs("faults found by a run that lost part of its own work cannot be "
                         + "trusted to be all of them")
                 .isEqualTo(ExitCode.TOOL_FAILED);
@@ -164,7 +172,7 @@ class ExitCodeTest {
     @Test
     @DisplayName("a run in which RESTest lost every request answers 4, not the 3 that blames the address")
     void losing_everything_is_our_fault_not_the_addresses() {
-        assertThat(ExitCode.of(lost(32, 0, 32), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(lost(32, 0, 32), nothingFailed(), noFaults(), false))
                 .describedAs("nothing was answered, and the reason is RESTest")
                 .isEqualTo(ExitCode.TOOL_FAILED);
     }
@@ -172,22 +180,25 @@ class ExitCodeTest {
     @Test
     @DisplayName("an exchange kept without its details answers 4, because every report is missing it")
     void an_exchange_kept_without_its_details_answers_four() {
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 1, 0, 0, false)).isEqualTo(ExitCode.TOOL_FAILED);
-        assertThat(ExitCode.of(A_REAL_RUN, 0, 0, 3, 12, 0, false)).isEqualTo(ExitCode.TOOL_FAILED);
+        assertThat(ExitCode.of(A_REAL_RUN, keptWithoutTheirDetails(1), noFaults(), false))
+                .isEqualTo(ExitCode.TOOL_FAILED);
+        assertThat(ExitCode.of(A_REAL_RUN, keptWithoutTheirDetails(3), errors(12), false))
+                .isEqualTo(ExitCode.TOOL_FAILED);
     }
 
     @Test
     @DisplayName("a run stopped from outside answers 130, whatever it found and whatever else went wrong")
     void a_run_stopped_from_outside_answers_what_java_would() {
-        assertThat(ExitCode.of(cutShort(120, 120, 0), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(cutShort(120, 120, 0), nothingFailed(), noFaults(), false))
                 .describedAs("a run stopped half-way that found nothing has not passed")
                 .isEqualTo(ExitCode.INTERRUPTED).isEqualTo(130);
-        assertThat(ExitCode.of(cutShort(120, 120, 0), 0, 0, 0, 7, 0, false))
+        assertThat(ExitCode.of(cutShort(120, 120, 0), nothingFailed(), errors(7), false))
                 .isEqualTo(ExitCode.INTERRUPTED);
-        assertThat(ExitCode.of(cutShort(0, 0, 0), 0, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(cutShort(0, 0, 0), nothingFailed(), noFaults(), false))
                 .describedAs("stopped before it sent anything: not 3, which says look at the address")
                 .isEqualTo(ExitCode.INTERRUPTED);
-        assertThat(ExitCode.of(cutShort(32, 0, 32), 1, 2, 3, 0, 0, false))
+        assertThat(ExitCode.of(cutShort(32, 0, 32), new ExitCode.OurSide(1, 2, 3), noFaults(),
+                false))
                 .describedAs("a program stopped from outside ends with Java's number whatever this "
                         + "says, so a test must read the same")
                 .isEqualTo(ExitCode.INTERRUPTED);
@@ -236,9 +247,9 @@ class ExitCodeTest {
     @DisplayName("a run the API stopped by refusing its whole opening lap ends with 5, which is "
             + "nothing else's number")
     void a_run_the_api_stopped_ends_with_five() {
-        assertThat(ExitCode.of(refused(38, false), 0, 0, 0, 0, 38, false))
+        assertThat(ExitCode.of(refused(38, false), nothingFailed(), warnings(38), false))
                 .isEqualTo(ExitCode.STOPPED_BY_THE_API).isEqualTo(5);
-        assertThat(ExitCode.of(refused(38, false), 1, 0, 0, 0, 0, false))
+        assertThat(ExitCode.of(refused(38, false), failures(1), noFaults(), false))
                 .describedAs("RESTest's own failure is still said first")
                 .isEqualTo(ExitCode.TOOL_FAILED);
         assertThat(List.of(ExitCode.NO_ERRORS, ExitCode.ERRORS_FOUND, ExitCode.BAD_COMMAND_LINE,
@@ -256,7 +267,7 @@ class ExitCodeTest {
                 run.outcome().answered(), run.errors(), run.warnings(), run.warningsFail()))
                 .describedAs("the verdict a report writes")
                 .isEqualTo(run.says());
-        assertThat(ExitCode.of(run.outcome(), 0, 0, 0, run.errors(), run.warnings(),
+        assertThat(ExitCode.of(run.outcome(), nothingFailed(), faults(run.errors(), run.warnings()),
                 run.warningsFail()))
                 .describedAs("ends as its report says it went: %s", run.says().word())
                 .isEqualTo(run.endsWith());
@@ -300,6 +311,38 @@ class ExitCodeTest {
         int start = page.indexOf("var EXIT_CODES = {");
         assertThat(start).describedAs("the page carries its table of exit codes").isNotNegative();
         return page.substring(start, page.indexOf("};", start));
+    }
+
+    private static ExitCode.OurSide nothingFailed() {
+        return new ExitCode.OurSide(0, 0, 0);
+    }
+
+    private static ExitCode.OurSide failures(long failures) {
+        return new ExitCode.OurSide(failures, 0, 0);
+    }
+
+    private static ExitCode.OurSide neverHeard(long events) {
+        return new ExitCode.OurSide(0, events, 0);
+    }
+
+    private static ExitCode.OurSide keptWithoutTheirDetails(long exchanges) {
+        return new ExitCode.OurSide(0, 0, exchanges);
+    }
+
+    private static ExitCode.Faults noFaults() {
+        return faults(0, 0);
+    }
+
+    private static ExitCode.Faults errors(long errors) {
+        return faults(errors, 0);
+    }
+
+    private static ExitCode.Faults warnings(long warnings) {
+        return faults(0, warnings);
+    }
+
+    private static ExitCode.Faults faults(long errors, long warnings) {
+        return new ExitCode.Faults(errors, warnings);
     }
 
     private static RunLoop.Outcome outcome(long sent, long answered) {

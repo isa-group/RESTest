@@ -679,9 +679,9 @@ final class RunCommand implements Callable<Integer> {
                 rules == null ? 0 : rules.failures(),
                 rules == null ? 0 : rules.rulesThatFailed(),
                 events.undelivered());
-        int answer = ExitCode.of(outcome, ours.reports() + ours.judgements(),
-                ours.eventsNeverHeard(), keptWithoutTheirDetails, console.errors(),
-                console.warnings(), settings.checks().failOnWarnings());
+        int answer = ExitCode.of(outcome, new ExitCode.OurSide(ours.reports() + ours.judgements(),
+                ours.eventsNeverHeard(), keptWithoutTheirDetails), new ExitCode.Faults(
+                console.errors(), console.warnings()), settings.checks().failOnWarnings());
         long repeated = sending instanceof CredentialedEngine door
                 ? door.repliesThatRepeatedAKey() : 0;
         UnaryOperator<String> hidden = sending instanceof CredentialedEngine door
