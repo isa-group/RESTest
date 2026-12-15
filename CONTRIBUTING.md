@@ -89,7 +89,7 @@ you disagree with is answered in the pull request's conversation, with the reaso
 
 They are in [`AGENTS.md`](AGENTS.md#hard-rules), and none is negotiable in a pull request. The build
 enforces some of them: the module boundaries, the evaluation platform's name, the Java 21 bytecode,
-and the coverage floors of `restest-core` and `restest-oracles`. The mutation job holds
+and the coverage thresholds of every module with production code. The mutation job holds
 `restest-core`, `restest-spec`, `restest-store`, `restest-report` and `restest-oracles` to their
 mutation thresholds, and review checks everything else ([`docs/ci.md`](docs/ci.md) lists each
 gate). If a rule is wrong, change it deliberately, in its own pull request, with the reasoning.

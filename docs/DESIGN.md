@@ -297,7 +297,7 @@ interface outlast a specific integration.
 All mechanical, all blocking. [`docs/ci.md`](ci.md) describes what runs, where each gate lives and
 how to reproduce it locally.
 
-- **Unit tests with coverage thresholds** on the core and the oracles.
+- **Unit tests with coverage thresholds** in every module with production code.
 - **Architecture tests**: dependencies point inwards; no global mutable state; nothing outside the
   specification module touches the third-party parser; no process termination outside the
   command-line module; nothing outside the command-line module reads the environment or the system
