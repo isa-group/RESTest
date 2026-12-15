@@ -17,6 +17,8 @@
 
     <properties>
         <mutation.threshold>69</mutation.threshold>
+        <!-- 86.81% of lines, minus two, rounded down (ADR-0050). -->
+        <coverage.line.threshold>84</coverage.line.threshold>
     </properties>
 
     <dependencies>

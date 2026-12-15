@@ -138,6 +138,11 @@
         <!-- The mutation score each module must reach. A module scoring under it plus two points
              sets its own in its POM: its exact score minus two, rounded down, never lowered. -->
         <mutation.threshold>85</mutation.threshold>
+        <!-- The percentage of lines and of branches the tests of each module must cover. A module
+             whose measure of one is under its threshold plus two points sets that one in its POM:
+             its exact measure minus two, rounded down, never lowered. -->
+        <coverage.line.threshold>90</coverage.line.threshold>
+        <coverage.branch.threshold>85</coverage.branch.threshold>
         <!-- The 4 vCPU, on 2 physical cores, of a GitHub-hosted Linux runner, where the mutation
              job runs. A machine with more passes -Dpit.threads=<n>. -->
         <pit.threads>4</pit.threads>
@@ -558,17 +563,35 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
-                    <!--
-                      Measured everywhere, blocking on two modules. `check` executions live in
-                      restest-core/pom.xml and restest-oracles/pom.xml - the two modules
-                      docs/DESIGN.md names under "Quality gates" - rather than here, because a
-                      minimum imposed on every module would be a different promise from the one
-                      that was made, and would have to be set low enough to be worthless.
-
-                      Everywhere else the agent is attached and `report` runs, so a module's
-                      coverage is visible without being enforced. A module with no tests produces
-                      no execution data and the report goal skips, saying so. See docs/ci.md.
-                    -->
+                    <!-- Checks every module against the properties coverage.line.threshold and
+                         coverage.branch.threshold. JaCoCo skips a module with no classes, such
+                         as restest-arch-tests, or with no execution data, and says so. -->
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.line.threshold}%</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.branch.threshold}%</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
@@ -576,10 +599,8 @@
 
     <profiles>
         <!--
-          Asking for no tests asks for no coverage check. The two modules with a blocking minimum
-          would otherwise fail a `-DskipTests` build for having covered nothing - which is true, and
-          is not news: nothing was run. Continuous integration never skips tests, so the gate is
-          never skipped where it matters. Both spellings are covered because both are in common use.
+          Asking for no tests asks for no coverage check, since no module ran any. Continuous
+          integration never skips tests. Both spellings are covered because both are in common use.
         -->
         <profile>
             <id>tests-skipped</id>
@@ -608,13 +629,7 @@
 
         <!--
           Just the smoke run: the whole tool, from the command line, against two real APIs in
-          containers. Nothing else runs, so coverage is switched off for the same reason the two
-          profiles above switch it off - the two modules with a blocking minimum would be measured
-          at nothing, which is not news when nothing was run.
-
-          The property is what turns a missing container runtime from a skipped test into a failed
-          build. Asking for this profile is asking for the containers; a gate that quietly reports
-          success because it could not run is worse than no gate, because it looks like one.
+          containers. No unit test runs, so coverage is off, as in the two profiles above.
         -->
         <profile>
             <id>smoke</id>
@@ -630,6 +645,8 @@
                             <groups>smoke</groups>
                             <excludedGroups>none</excludedGroups>
                             <failIfNoTests>false</failIfNoTests>
+                            <!-- Asking for this profile is asking for the containers: with none
+                                 available, the build fails rather than skipping the run. -->
                             <systemPropertyVariables>
                                 <restest.smoke.required>true</restest.smoke.required>
                             </systemPropertyVariables>

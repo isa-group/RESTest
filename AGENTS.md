@@ -141,8 +141,9 @@ that sees every module at once. See `docs/ci.md`.
 ./mvnw verify                      # build and test everything
 ./mvnw -q verify -pl restest-core -am   # one module, built with the modules it needs
                                    # without -am, Maven tests it against old snapshots in ~/.m2
-./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false
-                                   # the architecture and documentation rules alone
+./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
+                                   # the architecture and documentation rules alone, with no
+                                   # coverage check, which would read the data an earlier build left
 ./mvnw validate                    # the checks of the coding conventions alone, with their warnings
 ./mvnw verify -Pit                 # everything, container tests included (needs Docker)
 ./mvnw verify -Psmoke              # just the smoke run against two containerised APIs (needs Docker)

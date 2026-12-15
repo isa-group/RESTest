@@ -1,6 +1,6 @@
 # ADR-0050: Coverage and mutation thresholds
 
-**Status:** Accepted
+**Status:** Accepted, amended on 15 December 2026
 **Date:** 2026-12-14
 
 ## Context
@@ -152,3 +152,70 @@ No difference reaches one point.
   GitHub Actions, and weakens what is measured.
 - **A list of PIT's parameters in the test.** It would grow with each version of PIT; the job's
   check of each gated module's report catches a module skipped by any of them.
+
+## Amendment (15 December 2026): coverage in the parent POM
+
+**Date:** 2026-12-15
+
+JaCoCo now follows the policy, as PIT does. This is the later change that "Its implementation
+today" announces.
+
+- **One check for every module.** The root `pom.xml` runs the `check` goal of JaCoCo at `verify`,
+  with one rule on each module as a whole.
+- **The globals are properties** of the root `pom.xml`: `coverage.line.threshold`, 90, and
+  `coverage.branch.threshold`, 85. A module POM overrides either, as it does `mutation.threshold`.
+- **Two exceptions**, `restest-spec` and `restest-store`, from the measures below.
+- **`restest-arch-tests`** has no production classes. JaCoCo skips its check, so it needs no
+  exception.
+- **The PIT coverage threshold of oracles goes.** PIT checked 90% of the lines of oracles, which
+  JaCoCo now checks on all nine rows of the build, with branches too.
+
+### The measures of coverage
+
+On `45b0fbed`, JaCoCo on a laptop and in GitHub Actions run 49500014126 (ubuntu-latest, Java 25).
+The two agree on every module but cli: 1,386 of 1,463 lines and 767 of 853 branches on the laptop,
+1,385 and 766 in GitHub Actions. The table gives the lower.
+
+| Module | Lines | Branches | Threshold of lines | Threshold of branches |
+|---|---|---|---|---|
+| `restest-core` | 96.17% | 92.19% | 90, inherited | 85, inherited |
+| `restest-spec` | 878 / 969 = 90.61% | 580 / 728 = 79.67% | 88 | 77 |
+| `restest-gen` | 95.29% | 87.61% | 90, inherited | 85, inherited |
+| `restest-exec` | 93.83% | 89.61% | 90, inherited | 85, inherited |
+| `restest-store` | 158 / 182 = 86.81% | 89.19% | 84 | 85, inherited |
+| `restest-oracles` | 99.14% | 97.84% | 90, inherited | 85, inherited |
+| `restest-report` | 98.04% | 93.31% | 90, inherited | 85, inherited |
+| `restest-cli` | 94.67% | 89.80% | 90, inherited | 85, inherited |
+
+The two tools count lines differently. On the same commit, PIT counted 455 of 463 lines of oracles
+covered, 98.27%, and JaCoCo 460 of 464, 99.14%. The difference, under one point, is accepted.
+
+### What ThresholdRulesTest refuses now
+
+In a module POM:
+
+- a `pitest-maven` or a `jacoco-maven-plugin` block, anywhere, a profile or `pluginManagement`
+  included;
+- a `coverage.line.threshold`, a `coverage.branch.threshold` or a `mutation.threshold` that is not
+  a whole number from 1 up to the global, the global excluded;
+- a coverage threshold set in a profile;
+- a property whose name starts with `jacoco.`, such as `jacoco.skip` or `jacoco.haltOnFailure`, at
+  the top or in a profile.
+
+It also refuses a parent POM without one of the three globals, or with one that is not a whole
+number from 1 to 100.
+
+- **Whole numbers only**, since the rule of the two points gives no other. The parent POM adds a
+  percent sign to a coverage threshold, so a ratio such as `0.88` would require 0.88% of lines.
+- **Nothing of PIT** is set in a module POM any longer, so the `coverageThreshold` that
+  Consequences lets oracles set is refused too.
+
+### Consequences of the amendment
+
+- A pull request that brings the coverage of any of the eight modules with production code under
+  its threshold fails every row of the build. Before, only core and oracles were held.
+- A module whose tests leave no execution data has nothing to check, and JaCoCo skips it.
+- `-DskipTests`, `-Dmaven.test.skip=true` and the profiles `smoke` and `mutation` switch JaCoCo
+  off, as before.
+- Review holds the rest, as for mutation: each number against the two-point rule, no threshold
+  lowered, and that the `check` execution of the root `pom.xml` reads the two properties.

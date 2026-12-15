@@ -106,8 +106,8 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
-| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` block in a module POM configuring anything beyond `coverageThreshold`, which only oracles sets today, or declaring `<executions>`; a `mutation.threshold` in a module POM that is not a number, or not under the parent POM's; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or `mutation.threshold` set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
-| Coverage | JaCoCo | `restest-core` or `restest-oracles` falling below 90% of lines or 85% of branches; measured everywhere else without blocking |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` or `jacoco-maven-plugin` block in a module POM; a `mutation.threshold`, `coverage.line.threshold` or `coverage.branch.threshold` in a module POM that is not a whole number from 1 up to the parent POM's, that one excluded, such as `0.88`; one of the three missing from the parent POM, or not a whole number from 1 to 100 there; a property whose name starts with `jacoco.` in a module POM, such as `jacoco.skip`; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or a threshold set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
+| Coverage | JaCoCo, configured in the root `pom.xml` | a module with production code covering less than its threshold of lines or of branches: 90% and 85%, or the exception its POM sets, as [Coverage](#coverage) lists |
 | Mutation score | PIT, in the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
 | End-to-end smoke run | `SmokeRunTest`, in the `smoke` job | the command failing against two real containerised APIs, or answering 2, 3 or 4 rather than "ran, and here is what I found". Runs only where a container runtime exists, and fails rather than skips when it was asked for |
@@ -138,19 +138,37 @@ The ubuntu / 25 row uploads whatever exists as the `jacoco-report` artifact, wit
 `if-no-files-found: warn`. Warn rather than ignore on purpose: a silent green upload of nothing
 would hide both an empty build and a real break later.
 
-There is a blocking threshold on the two modules `docs/DESIGN.md` names under "Quality
-gates" and on no others: **90% of lines and 85% of branches**, enforced by the `check` goal
-configured in `restest-core/pom.xml` and `restest-oracles/pom.xml`. Both clear it with
-room to spare — `restest-core` 96% of lines and 94% of branches, `restest-oracles` 97% and 95%, when
-the gate was set — so the figures are floors set below the measures: the build fails when coverage
-falls under them, not at the first line a change leaves uncovered. They are never lowered to make a
-build pass. They come under the policy of
-[ADR-0050](adr/0050-coverage-and-mutation-thresholds.md), which moves them to the parent POM in a
-later change.
+**Every module with production code is held** to a share of its lines and of its branches covered.
+The `check` goal of JaCoCo does it at `verify`, configured once in the root `pom.xml`. The
+thresholds follow the policy of [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md), which
+gives the measures behind each:
+
+| Module | Lines | Branches |
+|---|---|---|
+| `restest-spec` | 88 | 77 |
+| `restest-store` | 84 | 85, the global |
+| the other six | 90, the global | 85, the global |
+
+- **The globals** are two properties of the root `pom.xml`, in percent: `coverage.line.threshold`,
+  90, and `coverage.branch.threshold`, 85.
+- **A module under a global plus two points** sets the same property in its POM: its exact measure
+  minus two, rounded down. Spec measured 90.61% of lines and 79.67% of branches, store 86.81% of
+  lines.
+- **The two points** absorb a difference of a few lines or branches between rows of the matrix.
+  They do not rule out a failure. No threshold is lowered to make a build pass.
+- **JaCoCo compares** the exact covered ratio with its minimum. Its message names the module and the
+  counter that failed.
+- **JaCoCo skips** a module with no classes, such as `restest-arch-tests`, and a module whose tests
+  left no execution data. It says so in the log.
+- `ThresholdRulesTest` holds the POMs to this layout, as the gates table says.
 
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
 turns coverage off, because "nothing was covered" is not news when nothing was run. Continuous
 integration never skips tests.
+
+A `verify` that runs only some tests, with `-Dtest`, can fail the check: JaCoCo measures each
+module by those tests alone, or by the data an earlier build left. For such a run, use
+`./mvnw test -Dtest=...`, or add `-Djacoco.haltOnFailure=false`.
 
 ### Mutation score
 
@@ -171,15 +189,14 @@ Five modules are gated, each against its own threshold, under the policy of
 | `restest-oracles` | 85, the global |
 
 The global, 85, is `mutation.threshold` in the root `pom.xml`, which configures PIT once; a module
-POM overrides the property, and its `pitest-maven` block may configure nothing but
-`coverageThreshold`, which only oracles sets today.
+POM overrides the property, and declares no `pitest-maven` block.
 `restest-gen`, `restest-exec` and `restest-cli` set `skipPitest` for the cost of their run, each
 with its reason and the condition that brings it in; `restest-arch-tests` has no production code,
 and PIT leaves it out by itself. `ThresholdRulesTest` holds the POMs to this layout, as the gates
 table says. Review holds each number to the two-point rule, checks that none goes down, and checks
-the value of the `coverageThreshold` of oracles, any property PIT reads by its own name in a module
-POM, such as `excludedClasses` or `mutators`, and that the POM of each module excluded for cost
-gives its reason and the condition that ends the exclusion.
+any property PIT reads by its own name in a module POM, such as `excludedClasses` or `mutators`,
+and that the POM of each module excluded for cost gives its reason and the condition that ends the
+exclusion.
 
 PIT computes `killed × 100 / total`, rounds it half up to two decimals, `thresholdPrecision`, and
 passes when the result is at least the threshold. JaCoCo compares the exact ratio with its minimum.
@@ -351,10 +368,10 @@ JAVA_HOME=/path/to/jdk-21 ./mvnw --batch-mode verify
 
 On macOS, `/usr/libexec/java_home -V` lists what is installed and `/usr/libexec/java_home -v 21`
 prints the path. Just the rules — the architecture and documentation tests, after building what
-they read:
+they read, with no coverage check, which would read the data an earlier build left:
 
 ```bash
-./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false
+./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
 ```
 
 The smoke job, given a running container runtime:
