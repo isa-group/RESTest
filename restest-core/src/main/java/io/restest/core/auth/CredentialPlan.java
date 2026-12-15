@@ -647,8 +647,7 @@ public final class CredentialPlan {
             Map<String, Credential> here = new LinkedHashMap<>();
             Map<String, Key> whose = new LinkedHashMap<>();
             Optional<SecurityRequirement> requirement = model.securityFor(operation);
-            boolean asksForNothing = requirement.map(SecurityRequirement::asksForNothing)
-                    .orElse(false);
+            boolean asksForNothing = asksForNothing(model, operation);
 
             for (Key key : keys) {
                 if (key.scheme().isEmpty()) {
@@ -657,11 +656,11 @@ public final class CredentialPlan {
             }
             if (requirement.isPresent() && !asksForNothing) {
                 for (Set<String> alternative : requirement.get().alternatives()) {
-                    if (!alternative.isEmpty() && alternative.stream().allMatch(forScheme::containsKey)) {
+                    if (satisfiedBy(alternative, forScheme)) {
                         for (String scheme : alternative) {
                             Key key = forScheme.get(scheme);
-                            put(key, placeOf((SecurityScheme.ApiKey) model.securitySchemes()
-                                    .get(scheme)), operation, here, whose, refusals);
+                            put(key, placeOfScheme(model, scheme), operation, here, whose,
+                                    refusals);
                         }
                         break;
                     }
@@ -670,8 +669,7 @@ public final class CredentialPlan {
             if (!asksForNothing) {
                 forScheme.forEach((scheme, key) -> {
                     if (!askedForSomewhere.contains(scheme)) {
-                        put(key, placeOf((SecurityScheme.ApiKey) model.securitySchemes()
-                                .get(scheme)), operation, here, whose, refusals);
+                        put(key, placeOfScheme(model, scheme), operation, here, whose, refusals);
                     }
                 });
             }
@@ -790,8 +788,8 @@ public final class CredentialPlan {
             }
             List<Set<String>> alternatives = requirement.get().alternatives();
             boolean anybody = alternatives.stream().anyMatch(Set::isEmpty);
-            boolean satisfied = alternatives.stream().anyMatch(alternative -> !alternative.isEmpty()
-                    && alternative.stream().allMatch(forScheme::containsKey));
+            boolean satisfied = alternatives.stream()
+                    .anyMatch(alternative -> satisfiedBy(alternative, forScheme));
             if (anybody || satisfied) {
                 continue;
             }
@@ -821,9 +819,7 @@ public final class CredentialPlan {
             } else if (declaredAndNeverAskedFor.contains(name) && !oneOfThoseWasGiven) {
                 Set<OperationId> everyOperation = new LinkedHashSet<>();
                 for (Operation operation : model.operations()) {
-                    boolean saysNothing = model.securityFor(operation)
-                            .map(SecurityRequirement::asksForNothing).orElse(false);
-                    if (!saysNothing) {
+                    if (!asksForNothing(model, operation)) {
                         everyOperation.add(operation.id());
                     }
                 }
@@ -831,5 +827,17 @@ public final class CredentialPlan {
             }
         });
         return missing;
+    }
+
+    private static boolean satisfiedBy(Set<String> alternative, Map<String, Key> forScheme) {
+        return !alternative.isEmpty() && alternative.stream().allMatch(forScheme::containsKey);
+    }
+
+    private static boolean asksForNothing(ApiModel model, Operation operation) {
+        return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
+    }
+
+    private static Place placeOfScheme(ApiModel model, String scheme) {
+        return placeOf((SecurityScheme.ApiKey) model.securitySchemes().get(scheme));
     }
 }
