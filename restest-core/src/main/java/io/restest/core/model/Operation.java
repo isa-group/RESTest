@@ -84,29 +84,6 @@ public record Operation(
         rejectUnfillableTemplate(path, parameters);
     }
 
-    /**
-     * An operation that says nothing of its own about what a request has to prove.
-     *
-     * @param id what this operation is called throughout the tool
-     * @param method the HTTP method
-     * @param path the path template as the document wrote it
-     * @param servers the servers this operation overrides the API's with
-     * @param parameters the inputs, in declaration order
-     * @param requestBody what the operation accepts in the body, if anything
-     * @param responses what the document says it answers
-     * @param tags the document's own grouping
-     * @param summary the document's one-line description
-     * @param description the document's longer description
-     * @param deprecated whether the document marks the operation as on its way out
-     */
-    public Operation(OperationId id, HttpMethod method, String path, List<Server> servers,
-            List<Parameter> parameters, Optional<RequestBodyModel> requestBody,
-            List<ResponseModel> responses, List<String> tags, Optional<String> summary,
-            Optional<String> description, boolean deprecated) {
-        this(id, method, path, servers, parameters, requestBody, responses, tags, summary,
-                description, deprecated, Optional.empty());
-    }
-
     /** The variables a path template carries: {@code petId} in {@code /pets/{petId}}. */
     private static final Pattern TEMPLATE_VARIABLE =
             Pattern.compile("\\{([^{}/]+)}");
@@ -176,7 +153,7 @@ public record Operation(
     public static Operation of(HttpMethod method, String path, List<Parameter> parameters) {
         return new Operation(OperationId.synthesised(method, path), method, path, List.of(),
                 parameters, Optional.empty(), List.of(), List.of(), Optional.empty(),
-                Optional.empty(), false);
+                Optional.empty(), false, Optional.empty());
     }
 
     /** The same operation, taking the given parameters. */

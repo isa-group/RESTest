@@ -117,39 +117,21 @@ final class ExitCode {
     }
 
     /**
-     * Which of the above a finished run deserves.
+     * Which of the above a finished run deserves. The order of the questions is the contract. "Was
+     * the run stopped from outside" comes first, since a program stopped that way ends with Java's
+     * number whatever this says. "Did anything break on our side" comes next, before "did we test
+     * anything", before "was anything wrong with the API": neither a broken report nor a run that
+     * sent nothing can pass for a clean bill of health.
      *
-     * <p>Kept as one decision in one place rather than spread through the command, because it is the
-     * part of RESTest other people's scripts depend on, and because the order the questions are
-     * asked in is the whole of the meaning. "Was the run stopped from outside" comes first, because
-     * a program stopped that way ends with Java's number whatever this says. "Did anything break on
-     * our side" comes next, before "did we actually test anything", which comes before "was anything
-     * wrong with the API" - so a broken report can never be reported as a clean bill of health, and
-     * neither can a run that sent nothing.
-     *
-     * @param outcome what the loop did with the time
-     * @param whatFailedOnOurSide how many things RESTest itself got wrong: listeners that threw
-     *     while being told something, and judgements a rule failed to make. Added together on
-     *     purpose - both mean some of this run was not done, and the answer to "did anything break
-     *     on our side" is the same either way. Which of the two it was belongs in the words printed
-     *     alongside, not in the number a script reads
-     * @param eventsNeverHeard how many announcements never reached the listeners
-     * @param keptWithoutTheirDetails how many exchanges had to be kept without their details,
-     *     because a key could not be picked out of them: every report and the stored run have those
-     *     exchanges with next to nothing in them
-     * @param errors how many errors were reported: faults of a kind that says the API failed at its
-     *     job
-     * @param warnings how many warnings were reported: faults of a kind that says the API answered
-     *     something its document does not describe
+     * @param outcome what the loop did with the time, {@code null} when no loop ran
      * @param warningsFail whether the run was told that warnings fail it, as errors do
-     * @return the number the command should answer with
      */
-    static int of(RunLoop.Outcome outcome, long whatFailedOnOurSide, long eventsNeverHeard,
-            long keptWithoutTheirDetails, long errors, long warnings, boolean warningsFail) {
+    static int of(RunLoop.Outcome outcome, OurSide ourSide, Faults faults, boolean warningsFail) {
         if (outcome != null && outcome.cutShort()) {
             return INTERRUPTED;
         }
-        if (whatFailedOnOurSide > 0 || eventsNeverHeard > 0 || keptWithoutTheirDetails > 0) {
+        if (ourSide.failures() > 0 || ourSide.eventsNeverHeard() > 0
+                || ourSide.keptWithoutTheirDetails() > 0) {
             return TOOL_FAILED;
         }
         // Before asking whether anything was tested: a run in which RESTest lost every request it
@@ -162,8 +144,8 @@ final class ExitCode {
         // answered above.
         boolean ran = outcome != null;
         return of(Verdict.of(Verdict.Stop.of(false, ran && outcome.refusedLap().isPresent()),
-                ran ? outcome.sent() : 0, ran ? outcome.answered() : 0, errors, warnings,
-                warningsFail));
+                ran ? outcome.sent() : 0, ran ? outcome.answered() : 0, faults.errors(),
+                faults.warnings(), warningsFail));
     }
 
     /**
@@ -181,5 +163,27 @@ final class ExitCode {
             case ERRORS_FOUND, FAILED_ON_WARNINGS -> ERRORS_FOUND;
             case NO_ERRORS_FOUND -> NO_ERRORS;
         };
+    }
+
+    /**
+     * What went wrong in RESTest itself during a run.
+     *
+     * @param failures listeners that threw while being told something, and judgements a rule failed
+     *     to make, added together: either means part of the run was not done
+     * @param eventsNeverHeard announcements that never reached the listeners
+     * @param keptWithoutTheirDetails exchanges kept without their details, because a key could not
+     *     be picked out of them
+     */
+    record OurSide(long failures, long eventsNeverHeard, long keptWithoutTheirDetails) {
+    }
+
+    /**
+     * What the run reported against the API.
+     *
+     * @param errors faults of a kind that says the API failed at its job
+     * @param warnings faults of a kind that says the API answered something its document does not
+     *     describe
+     */
+    record Faults(long errors, long warnings) {
     }
 }

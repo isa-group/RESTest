@@ -142,47 +142,80 @@ final class AllOfMerger {
                     first.metadata().nullable() || second.metadata().nullable()));
         }
 
-        // Said explicitly rather than left to the arms below. This is a chain of instanceof
-        // tests, not a switch over the sealed interface, so a shape added later does not break it:
-        // a choice would fall past every arm to the last one, which answers "no value satisfies
-        // this" - a claim the document never made. Combining a choice is possible in principle, by
-        // distributing the combination over the shapes on offer, and is not supported yet.
+        // A choice could be combined by distributing the combination over the shapes on offer.
+        // Until that is supported it is reported here, never called a value that cannot exist.
         if (first instanceof ChoiceSchema || second instanceof ChoiceSchema) {
             return new UnsupportedSchema(metadata, "this has to be a choice between shapes and "
                     + "something else at once, and working out what satisfies both is not "
                     + "supported yet");
         }
-        if (first instanceof ObjectSchema left && second instanceof ObjectSchema right) {
-            return mergeObjects(left, right, metadata);
+        return mergeTypedKinds(first, second, metadata);
+    }
+
+    private static CanonicalSchema mergeTypedKinds(CanonicalSchema first, CanonicalSchema second,
+            SchemaMetadata metadata) {
+        // No default, here or in the switch over the second half in mergeDifferentKinds: a kind
+        // added to CanonicalSchema does not compile until both halves have an arm for it.
+        return switch (first) {
+            case ObjectSchema left -> second instanceof ObjectSchema right
+                    ? mergeObjects(left, right, metadata) : mergeDifferentKinds(second, metadata);
+            case StringSchema left -> second instanceof StringSchema right
+                    ? mergeStrings(left, right, metadata) : mergeDifferentKinds(second, metadata);
+            case NumberSchema left -> second instanceof NumberSchema right
+                    ? mergeNumbers(left, right, metadata) : mergeDifferentKinds(second, metadata);
+            case ArraySchema left -> second instanceof ArraySchema right
+                    ? mergeArrays(left, right, metadata) : mergeDifferentKinds(second, metadata);
+            case BooleanSchema ignored -> second instanceof BooleanSchema
+                    ? new BooleanSchema(metadata) : mergeDifferentKinds(second, metadata);
+            case NullSchema ignored -> second instanceof NullSchema
+                    ? new NullSchema(metadata) : mergeDifferentKinds(second, metadata);
+            case SchemaReference left -> second instanceof SchemaReference right
+                    ? mergeReferences(left, right, metadata)
+                    : unsupportedNamedBesideWrittenOut(metadata);
+            case AnySchema ignored -> throw answeredBefore(first);
+            case NothingSchema ignored -> throw answeredBefore(first);
+            case ChoiceSchema ignored -> throw answeredBefore(first);
+            case UnsupportedSchema ignored -> throw answeredBefore(first);
+        };
+    }
+
+    // Only for a first half of a concrete kind and a second half of another kind.
+    private static CanonicalSchema mergeDifferentKinds(CanonicalSchema second,
+            SchemaMetadata metadata) {
+        return switch (second) {
+            case SchemaReference ignored -> unsupportedNamedBesideWrittenOut(metadata);
+            // Two different types, each understood: a value cannot be a word and a number at once.
+            case ObjectSchema ignored -> NothingSchema.of();
+            case StringSchema ignored -> NothingSchema.of();
+            case NumberSchema ignored -> NothingSchema.of();
+            case ArraySchema ignored -> NothingSchema.of();
+            case BooleanSchema ignored -> NothingSchema.of();
+            case NullSchema ignored -> NothingSchema.of();
+            case AnySchema ignored -> throw answeredBefore(second);
+            case NothingSchema ignored -> throw answeredBefore(second);
+            case ChoiceSchema ignored -> throw answeredBefore(second);
+            case UnsupportedSchema ignored -> throw answeredBefore(second);
+        };
+    }
+
+    private static CanonicalSchema mergeReferences(SchemaReference first, SchemaReference second,
+            SchemaMetadata metadata) {
+        if (first.name().equals(second.name())) {
+            return new SchemaReference(metadata, first.name());
         }
-        if (first instanceof StringSchema left && second instanceof StringSchema right) {
-            return mergeStrings(left, right, metadata);
-        }
-        if (first instanceof NumberSchema left && second instanceof NumberSchema right) {
-            return mergeNumbers(left, right, metadata);
-        }
-        if (first instanceof ArraySchema left && second instanceof ArraySchema right) {
-            return mergeArrays(left, right, metadata);
-        }
-        if (first instanceof BooleanSchema && second instanceof BooleanSchema) {
-            return new BooleanSchema(metadata);
-        }
-        if (first instanceof NullSchema && second instanceof NullSchema) {
-            return new NullSchema(metadata);
-        }
-        if (first instanceof SchemaReference left && second instanceof SchemaReference right) {
-            return left.name().equals(right.name())
-                    ? new SchemaReference(metadata, left.name())
-                    : new UnsupportedSchema(metadata, "this has to be both '" + left.name()
-                            + "' and '" + right.name() + "' at once, and combining two shapes named "
-                            + "elsewhere is not supported yet");
-        }
-        if (first instanceof SchemaReference || second instanceof SchemaReference) {
-            return new UnsupportedSchema(metadata, "this has to be both a shape named elsewhere and "
-                    + "one written out in place, and combining those is not supported yet");
-        }
-        // Two different types, each understood: a value cannot be a word and a number at once.
-        return NothingSchema.of();
+        return new UnsupportedSchema(metadata, "this has to be both '" + first.name() + "' and '"
+                + second.name() + "' at once, and combining two shapes named elsewhere is not "
+                + "supported yet");
+    }
+
+    private static UnsupportedSchema unsupportedNamedBesideWrittenOut(SchemaMetadata metadata) {
+        return new UnsupportedSchema(metadata, "this has to be both a shape named elsewhere and "
+                + "one written out in place, and combining those is not supported yet");
+    }
+
+    private static IllegalStateException answeredBefore(CanonicalSchema schema) {
+        return new IllegalStateException("mergeShapes answers " + schema.getClass().getSimpleName()
+                + " before comparing kinds");
     }
 
     /**
@@ -257,19 +290,15 @@ final class AllOfMerger {
 
     private static CanonicalSchema mergeStrings(StringSchema first, StringSchema second,
             SchemaMetadata metadata) {
-        Optional<String> pattern = onlyPossibleValue(first.pattern(), second.pattern());
-        if (pattern == null) {
+        if (bothStatedDifferent(first.pattern(), second.pattern())) {
             return new UnsupportedSchema(metadata, "this has to match two different patterns at "
                     + "once ('" + first.pattern().orElseThrow() + "' and '"
                     + second.pattern().orElseThrow() + "'), and working out what satisfies both is "
                     + "not supported yet");
         }
-        Optional<String> format = onlyPossibleValue(first.format(), second.format());
-        if (format == null) {
-            return new UnsupportedSchema(metadata, "this is written in two different formats at "
-                    + "once ('" + first.format().orElseThrow() + "' and '"
-                    + second.format().orElseThrow() + "'), and working out what satisfies both is "
-                    + "not supported yet");
+        if (bothStatedDifferent(first.format(), second.format())) {
+            return unsupportedTwoFormats(first.format().orElseThrow(),
+                    second.format().orElseThrow(), metadata);
         }
 
         Optional<Integer> minLength = largest(first.minLength(), second.minLength());
@@ -277,17 +306,15 @@ final class AllOfMerger {
         if (leavesNoRoom(minLength, maxLength)) {
             return NothingSchema.of();
         }
-        return new StringSchema(metadata, minLength, maxLength, pattern, format);
+        return new StringSchema(metadata, minLength, maxLength,
+                first.pattern().or(second::pattern), first.format().or(second::format));
     }
 
     private static CanonicalSchema mergeNumbers(NumberSchema first, NumberSchema second,
             SchemaMetadata metadata) {
-        Optional<String> format = onlyPossibleValue(first.format(), second.format());
-        if (format == null) {
-            return new UnsupportedSchema(metadata, "this is written in two different formats at "
-                    + "once ('" + first.format().orElseThrow() + "' and '"
-                    + second.format().orElseThrow() + "'), and working out what satisfies both is "
-                    + "not supported yet");
+        if (bothStatedDifferent(first.format(), second.format())) {
+            return unsupportedTwoFormats(first.format().orElseThrow(),
+                    second.format().orElseThrow(), metadata);
         }
         if (bothStatedDifferent(first.multipleOf(), second.multipleOf())) {
             return new UnsupportedSchema(metadata, "this has to be a multiple of two different "
@@ -309,7 +336,14 @@ final class AllOfMerger {
             return NothingSchema.of();
         }
         return new NumberSchema(metadata, kind, minimum, exclusiveMinimum, maximum, exclusiveMaximum,
-                first.multipleOf().or(second::multipleOf), format);
+                first.multipleOf().or(second::multipleOf), first.format().or(second::format));
+    }
+
+    private static UnsupportedSchema unsupportedTwoFormats(String first, String second,
+            SchemaMetadata metadata) {
+        return new UnsupportedSchema(metadata, "this is written in two different formats at once ('"
+                + first + "' and '" + second + "'), and working out what satisfies both is not "
+                + "supported yet");
     }
 
     private static CanonicalSchema mergeArrays(ArraySchema first, ArraySchema second,
@@ -403,18 +437,6 @@ final class AllOfMerger {
             case SchemaReference r -> new SchemaReference(metadata, r.name());
             case UnsupportedSchema u -> new UnsupportedSchema(metadata, u.reason());
         };
-    }
-
-    /**
-     * The value both halves state, when they agree or only one of them states it, and {@code null}
-     * when they state different ones - a caller's signal that it has to say so rather than pick.
-     */
-    private static Optional<String> onlyPossibleValue(Optional<String> first,
-            Optional<String> second) {
-        if (bothStatedDifferent(first, second)) {
-            return null;
-        }
-        return first.or(() -> second);
     }
 
     private static <T extends Comparable<T>> boolean bothStatedDifferent(Optional<T> first,

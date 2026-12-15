@@ -25,6 +25,7 @@ import io.restest.core.schema.BooleanSchema;
 import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.ChoiceSchema;
 import io.restest.core.schema.NothingSchema;
+import io.restest.core.schema.NullSchema;
 import io.restest.core.schema.NumberKind;
 import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
@@ -33,12 +34,16 @@ import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
 import io.restest.core.schema.UnsupportedSchema;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * One case per rule {@link AllOfMerger} applies when a document describes a value as being several
@@ -436,10 +441,8 @@ class AllOfMergerTest {
         ChoiceSchema aNumberOrAWord = ChoiceSchema.of(List.of(
                 NumberSchema.of(NumberKind.INTEGER), string()));
 
-        // The merge is a chain of instanceof tests rather than a switch over the sealed interface,
-        // so nothing made the compiler ask about this shape. Without its own arm a choice falls
-        // through to the last one, which answers "no value satisfies this" about a document that
-        // said nothing of the kind - and no document in the corpus would have caught it.
+        // A choice once fell through to the answer "no value satisfies this", about a document that
+        // said nothing of the kind, and no document in the corpus would have caught it.
         assertThat(AllOfMerger.merge(aNumberOrAWord, string()))
                 .asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString().contains("choice between shapes");
@@ -485,6 +488,160 @@ class AllOfMergerTest {
                 .describedAs("we made this contradiction by putting the halves together, so "
                         + "removing it restores what the document said")
                 .containsExactly(JsonValue.of("ok"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("everyOrderedPairOfTypedHalves")
+    @DisplayName("two typed halves of one kind give that kind, of two kinds nothing, and a name "
+            + "beside anything else is unsupported with its reason")
+    void every_ordered_pair_of_typed_halves_has_one_answer(Case pair) {
+        CanonicalSchema merged = AllOfMerger.merge(pair.first(), pair.second());
+
+        assertThat(merged).isExactlyInstanceOf(pair.answer().kind());
+        pair.answer().reason().ifPresent(reason -> assertThat(merged)
+                .asInstanceOf(type(UnsupportedSchema.class))
+                .extracting(UnsupportedSchema::reason).isEqualTo(reason));
+    }
+
+    static List<Case> everyOrderedPairOfTypedHalves() {
+        Map<String, CanonicalSchema> kinds = new LinkedHashMap<>();
+        kinds.put("object", object(Map.of(), Set.of()));
+        kinds.put("string", string());
+        kinds.put("number", NumberSchema.of(NumberKind.NUMBER));
+        kinds.put("array", ArraySchema.of(string()));
+        kinds.put("boolean", BooleanSchema.of());
+        kinds.put("null", NullSchema.of());
+        kinds.put("Pet", SchemaReference.to("Pet"));
+        Answer objects = new Answer(ObjectSchema.class, Optional.empty());
+        Answer strings = new Answer(StringSchema.class, Optional.empty());
+        Answer numbers = new Answer(NumberSchema.class, Optional.empty());
+        Answer arrays = new Answer(ArraySchema.class, Optional.empty());
+        Answer booleans = new Answer(BooleanSchema.class, Optional.empty());
+        Answer nulls = new Answer(NullSchema.class, Optional.empty());
+        Answer named = new Answer(SchemaReference.class, Optional.empty());
+        Answer nothing = new Answer(NothingSchema.class, Optional.empty());
+        Answer mixed = new Answer(UnsupportedSchema.class, Optional.of("this has to be both a "
+                + "shape named elsewhere and one written out in place, and combining those is not "
+                + "supported yet"));
+        // A row for each first half and a column for each second, both in the order of kinds.
+        List<List<Answer>> answers = List.of(
+                List.of(objects, nothing, nothing, nothing, nothing, nothing, mixed),
+                List.of(nothing, strings, nothing, nothing, nothing, nothing, mixed),
+                List.of(nothing, nothing, numbers, nothing, nothing, nothing, mixed),
+                List.of(nothing, nothing, nothing, arrays, nothing, nothing, mixed),
+                List.of(nothing, nothing, nothing, nothing, booleans, nothing, mixed),
+                List.of(nothing, nothing, nothing, nothing, nothing, nulls, mixed),
+                List.of(mixed, mixed, mixed, mixed, mixed, mixed, named));
+
+        List<String> names = List.copyOf(kinds.keySet());
+        List<Case> pairs = new ArrayList<>();
+        for (int row = 0; row < names.size(); row++) {
+            for (int column = 0; column < names.size(); column++) {
+                pairs.add(new Case(names.get(row) + " and " + names.get(column),
+                        kinds.get(names.get(row)), kinds.get(names.get(column)),
+                        answers.get(row).get(column)));
+            }
+        }
+        pairs.add(new Case("Pet and Order", SchemaReference.to("Pet"),
+                SchemaReference.to("Order"), new Answer(UnsupportedSchema.class,
+                        Optional.of("this has to be both 'Pet' and 'Order' at once, and combining "
+                                + "two shapes named elsewhere is not supported yet"))));
+        return pairs;
+    }
+
+    @Test
+    @DisplayName("two patterns, two formats and two steps are reported with both values, the first "
+            + "half's first")
+    void two_stated_values_are_reported_in_the_order_written() {
+        assertThat(reasonOf(patterned("^[a-z]+$"), patterned("^.{3}$"))).isEqualTo(
+                "this has to match two different patterns at once ('^[a-z]+$' and '^.{3}$'), and "
+                        + "working out what satisfies both is not supported yet");
+        assertThat(reasonOf(formatted("date"), formatted("date-time"))).isEqualTo(
+                "this is written in two different formats at once ('date' and 'date-time'), and "
+                        + "working out what satisfies both is not supported yet");
+        assertThat(reasonOf(numberFormatted("int32"), numberFormatted("int64"))).isEqualTo(
+                "this is written in two different formats at once ('int32' and 'int64'), and "
+                        + "working out what satisfies both is not supported yet");
+        assertThat(reasonOf(everyStep(new BigDecimal("0.5")), everyStep(BigDecimal.valueOf(3))))
+                .isEqualTo("this has to be a multiple of two different numbers at once (0.5 and "
+                        + "3), and working out what satisfies both is not supported yet");
+    }
+
+    @Test
+    @DisplayName("a pattern one half states and a format the other states both come out, whichever "
+            + "half states which")
+    void a_pattern_and_a_format_from_either_half_are_kept() {
+        StringSchema lowercase = patterned("^[a-z]+$");
+        StringSchema email = formatted("email");
+
+        assertThat(AllOfMerger.merge(lowercase, email)).asInstanceOf(type(StringSchema.class))
+                .satisfies(merged -> {
+                    assertThat(merged.pattern()).contains("^[a-z]+$");
+                    assertThat(merged.format()).contains("email");
+                });
+        assertThat(AllOfMerger.merge(email, lowercase)).asInstanceOf(type(StringSchema.class))
+                .satisfies(merged -> {
+                    assertThat(merged.pattern()).contains("^[a-z]+$");
+                    assertThat(merged.format()).contains("email");
+                });
+        assertThat(AllOfMerger.merge(lowercase, lowercase)).asInstanceOf(type(StringSchema.class))
+                .extracting(StringSchema::pattern).isEqualTo(Optional.of("^[a-z]+$"));
+        assertThat(AllOfMerger.merge(email, email)).asInstanceOf(type(StringSchema.class))
+                .extracting(StringSchema::format).isEqualTo(Optional.of("email"));
+    }
+
+    @Test
+    @DisplayName("a format one half of a number states comes out, whichever half states it")
+    void a_number_format_from_either_half_is_kept() {
+        NumberSchema large = numberFormatted("int64");
+        NumberSchema whole = NumberSchema.of(NumberKind.INTEGER);
+
+        assertThat(AllOfMerger.merge(large, whole)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+        assertThat(AllOfMerger.merge(whole, large)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+        assertThat(AllOfMerger.merge(large, large)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+    }
+
+    private record Case(String name, CanonicalSchema first, CanonicalSchema second,
+            Answer answer) {
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    private record Answer(Class<? extends CanonicalSchema> kind, Optional<String> reason) {
+    }
+
+    private static String reasonOf(CanonicalSchema first, CanonicalSchema second) {
+        CanonicalSchema merged = AllOfMerger.merge(first, second);
+        assertThat(merged).isInstanceOf(UnsupportedSchema.class);
+        return ((UnsupportedSchema) merged).reason();
+    }
+
+    private static StringSchema patterned(String pattern) {
+        return new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.empty(),
+                Optional.of(pattern), Optional.empty());
+    }
+
+    private static StringSchema formatted(String format) {
+        return new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.of(format));
+    }
+
+    private static NumberSchema numberFormatted(String format) {
+        return new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(format));
+    }
+
+    private static NumberSchema everyStep(BigDecimal step) {
+        return new NumberSchema(SchemaMetadata.none(), NumberKind.NUMBER, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(step),
+                Optional.empty());
     }
 
     private static StringSchema string() {

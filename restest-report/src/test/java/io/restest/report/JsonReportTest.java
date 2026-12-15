@@ -601,7 +601,7 @@ class JsonReportTest {
         report.on(new RunEvent.DocumentRead(WHEN, List.of(
                 new Operation(OperationId.synthesised(HttpMethod.GET, "/pets"), HttpMethod.GET,
                         "/pets", List.of(), List.of(), Optional.empty(), List.of(), List.of(),
-                        Optional.of("List the pets"), Optional.empty(), false),
+                        Optional.of("List the pets"), Optional.empty(), false, Optional.empty()),
                 Operation.of(HttpMethod.POST, "/pets"),
                 Operation.of(HttpMethod.DELETE, "/pets"),
                 Operation.of(HttpMethod.GET, "/owners")), List.of()));
