@@ -42,9 +42,9 @@ class CoverageCheckedTest {
 
     private static final String ESCAPE = "\u001b";
 
-    // Lines of real builds: ./mvnw -B -ntp clean verify -pl restest-store -am, with the change a
-    // name or a comment gives, and the whole reactor for restest-arch-tests. Their folder is written
-    // /checkout, and a blank [INFO] line loses its trailing space.
+    // Lines of real builds, ./mvnw -B -ntp clean verify -pl restest-store -am, with the change the
+    // comment above them gives. Their folder is written /checkout, and a blank [INFO] line loses
+    // its trailing space. No change, for this constant and the next.
     private static final String CORE_CHECKED = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- jacoco:0.8.15:report (report) @ restest-core ---
@@ -102,6 +102,7 @@ class CoverageCheckedTest {
             [INFO] Skipping JaCoCo execution due to missing execution data file:/checkout/restest-store/target/jacoco.exec
             """;
 
+    // -Dmaven.test.skip.exec=true, for this constant and the next.
     private static final String CORE_TESTS_SKIPPED_EXEC = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- surefire:3.5.4:test (default-test) @ restest-core ---
@@ -129,6 +130,7 @@ class CoverageCheckedTest {
             [INFO] Skipping JaCoCo execution due to missing execution data file:/checkout/restest-store/target/jacoco.exec
             """;
 
+    // -Djacoco.skip=true, for this constant and the next.
     private static final String CORE_JACOCO_SKIPPED = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- jacoco:0.8.15:report (report) @ restest-core ---
@@ -152,7 +154,7 @@ class CoverageCheckedTest {
             [INFO] Skipping JaCoCo execution because property jacoco.skip is set.
             """;
 
-    // -Djacoco.haltOnFailure=false -Dcoverage.line.threshold=100.
+    // -Djacoco.haltOnFailure=false -Dcoverage.line.threshold=100, for this constant and the next.
     private static final String CORE_UNDER_THRESHOLD = """
             [INFO] -------------------< es.us.isa.restest:restest-core >-------------------
             [INFO] --- jacoco:0.8.15:check (check) @ restest-core ---
@@ -196,6 +198,7 @@ class CoverageCheckedTest {
             [INFO]
             """;
 
+    // The whole reactor, ./mvnw -B -ntp clean verify, with no change.
     private static final String ARCH_TESTS = """
             [INFO] ----------------< es.us.isa.restest:restest-arch-tests >----------------
             [INFO] --- surefire:3.5.4:test (default-test) @ restest-arch-tests ---
@@ -214,7 +217,7 @@ class CoverageCheckedTest {
             [INFO] ------------------------------------------------------------------------
             """;
 
-    // Maven with -Dstyle.color=always, as cat -v shows it: ^[ stands for the escape character.
+    // -Dstyle.color=always, without -B, as cat -v shows it: ^[ stands for the escape character.
     private static final String COLOURED = """
             [^[[1;34mINFO^[[m] ^[[1m--- ^[[0;32mjacoco:0.8.15:check^[[m ^[[1m(check)^[[m @ ^[[36mrestest-core^[[0;1m ---^[[m
             [^[[1;34mINFO^[[m] Loading execution data file /checkout/restest-core/target/jacoco.exec
@@ -268,7 +271,7 @@ class CoverageCheckedTest {
     @MethodSource("builds_that_leave_restest_store_unchecked")
     void a_module_jacoco_did_not_check_is_reported_with_what_jacoco_said(String cause, String log,
             String report) throws IOException, InterruptedException {
-        Run run = check(checkout(), log);
+        Run run = runOnLog(checkout(), log);
 
         assertThat(run.exitCode()).describedAs(cause).isEqualTo(1);
         assertThat(run.output()).contains(report + "\n");
@@ -279,7 +282,7 @@ class CoverageCheckedTest {
             + " restest-arch-tests no classes fails, and reports restest-store alone")
     void a_mixed_build_reports_only_the_module_with_production_code_left_unchecked()
             throws IOException, InterruptedException {
-        Run run = check(checkout(), CORE_CHECKED + STORE_TESTS_SKIPPED + ARCH_TESTS + END);
+        Run run = runOnLog(checkout(), CORE_CHECKED + STORE_TESTS_SKIPPED + ARCH_TESTS + END);
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.output()).contains("checked: restest-core\n");
@@ -292,7 +295,7 @@ class CoverageCheckedTest {
             + " leaving out restest-arch-tests and a module commented out of the root POM")
     void a_build_that_checked_every_module_with_production_code_passes()
             throws IOException, InterruptedException {
-        Run run = check(checkout(), CORE_CHECKED + STORE_CHECKED + ARCH_TESTS + END);
+        Run run = runOnLog(checkout(), CORE_CHECKED + STORE_CHECKED + ARCH_TESTS + END);
 
         assertThat(run.exitCode()).isZero();
         assertThat(run.output()).isEqualTo("checked: restest-core\nchecked: restest-store\n");
@@ -304,7 +307,7 @@ class CoverageCheckedTest {
             throws IOException, InterruptedException {
         String log = COLOURED.replace("^[", ESCAPE).replace("\n", "\r\n");
 
-        Run run = check(checkout(), log);
+        Run run = runOnLog(checkout(), log);
 
         assertThat(run.exitCode()).isZero();
         assertThat(run.output()).isEqualTo("checked: restest-core\nchecked: restest-store\n");
@@ -315,9 +318,9 @@ class CoverageCheckedTest {
     void a_module_is_found_by_its_artifact_id_not_its_folder()
             throws IOException, InterruptedException {
         Path checkout = root("<module>store</module>");
-        module(checkout, "store", "restest-store", true);
+        module(checkout.resolve("store"), "restest-store", "src/main/java");
 
-        Run run = check(checkout, STORE_CHECKED + END);
+        Run run = runOnLog(checkout, STORE_CHECKED + END);
 
         assertThat(run.exitCode()).isZero();
         assertThat(run.output()).isEqualTo("checked: restest-store\n");
@@ -328,9 +331,9 @@ class CoverageCheckedTest {
     void a_checkout_with_no_module_of_production_code_fails() throws IOException,
             InterruptedException {
         Path checkout = root("<module>restest-arch-tests</module>");
-        module(checkout, "restest-arch-tests", "restest-arch-tests", false);
+        moduleWithoutCode(checkout, "restest-arch-tests");
 
-        Run run = check(checkout, CORE_CHECKED + ARCH_TESTS + END);
+        Run run = runOnLog(checkout, CORE_CHECKED + ARCH_TESTS + END);
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.output()).isEqualTo("check-coverage-checked: found no module with"
@@ -342,7 +345,7 @@ class CoverageCheckedTest {
     void a_log_that_does_not_exist_fails() throws IOException, InterruptedException {
         Path missing = directory.resolve("missing.log");
 
-        Run run = run(checkout(), missing);
+        Run run = runOnFile(checkout(), missing);
 
         assertThat(run.exitCode()).isEqualTo(1);
         assertThat(run.output()).isEqualTo("check-coverage-checked: no log at " + missing + "\n");
@@ -356,10 +359,10 @@ class CoverageCheckedTest {
     private Path checkout() throws IOException {
         Path checkout = root("<module>restest-core</module>", "<module>restest-store</module>",
                 "<!-- <module>restest-gen</module> -->", "<module>restest-arch-tests</module>");
-        module(checkout, "restest-core", "restest-core", true);
-        module(checkout, "restest-store", "restest-store", true);
-        module(checkout, "restest-gen", "restest-gen", true);
-        module(checkout, "restest-arch-tests", "restest-arch-tests", false);
+        moduleWithCode(checkout, "restest-core");
+        moduleWithCode(checkout, "restest-store");
+        moduleWithCode(checkout, "restest-gen");
+        moduleWithoutCode(checkout, "restest-arch-tests");
         return checkout;
     }
 
@@ -375,12 +378,19 @@ class CoverageCheckedTest {
         return checkout;
     }
 
+    // A module whose folder is named as its artifactId, as every module of RESTest is.
+    private static void moduleWithCode(Path checkout, String name) throws IOException {
+        module(checkout.resolve(name), name, "src/main/java");
+    }
+
+    private static void moduleWithoutCode(Path checkout, String name) throws IOException {
+        module(checkout.resolve(name), name, "src/test/java");
+    }
+
     // The artifactId of the parent comes first, to catch a script that reads the first one.
-    private static void module(Path checkout, String folder, String artifactId, boolean production)
-            throws IOException {
-        Path module = checkout.resolve(folder);
-        Files.createDirectories(module.resolve(production ? "src/main/java" : "src/test/java"));
-        Files.writeString(module.resolve("pom.xml"), """
+    private static void module(Path folder, String artifactId, String sources) throws IOException {
+        Files.createDirectories(folder.resolve(sources));
+        Files.writeString(folder.resolve("pom.xml"), """
                 <project>
                     <parent>
                         <artifactId>restest</artifactId>
@@ -390,13 +400,13 @@ class CoverageCheckedTest {
                 """.formatted(artifactId));
     }
 
-    private Run check(Path checkout, String log) throws IOException, InterruptedException {
+    private Run runOnLog(Path checkout, String log) throws IOException, InterruptedException {
         Path file = directory.resolve("verify.log");
         Files.writeString(file, log);
-        return run(checkout, file);
+        return runOnFile(checkout, file);
     }
 
-    private Run run(Path checkout, Path log) throws IOException, InterruptedException {
+    private Run runOnFile(Path checkout, Path log) throws IOException, InterruptedException {
         Path output = directory.resolve("output.txt");
         Process process = new ProcessBuilder("bash",
                 RepositoryRoot.locate().resolve(SCRIPT).toString(), log.toString())

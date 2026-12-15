@@ -170,20 +170,28 @@ gives the measures behind each:
 `.github/scripts/check-coverage-checked.sh` on the log of the build:
 
 - **A module passes** when its check of JaCoCo wrote `All coverage checks have been met.`
-- **Otherwise the step fails**, with one line per module that quotes what JaCoCo said instead:
+- **Otherwise the step fails**, with one line per module that says what JaCoCo did instead. It
+  quotes the line of JaCoCo when JaCoCo wrote one:
 
   ```
   restest-store: production code, and JaCoCo did not check its coverage. JaCoCo said: Skipping JaCoCo execution due to missing execution data file:.../restest-store/target/jacoco.exec
   ```
 
 - **It reads what JaCoCo did**, not the settings, so it also catches a cause nobody listed. Four
-  were found: a surefire `argLine` without `@{argLine}`, where JaCoCo puts its agent; `skipTests`
-  or a surefire `<skip>` in a module POM; and `-Dmaven.test.skip.exec=true`, which neither profile
-  below matches. It also reports `jacoco.skip`, a check told not to fail the build, and a module
-  with no check at all.
+  causes, each reproduced on `restest-store`, leave a module without execution data:
+  - a surefire `argLine` without `@{argLine}`, where JaCoCo puts its agent;
+  - `skipTests` in the properties of a module POM;
+  - `<skip>true</skip>` in the surefire block of a module POM;
+  - `-Dmaven.test.skip.exec=true` on the command line, which activates neither the profile of
+    `-DskipTests` nor that of `-Dmaven.test.skip`.
+
+  It also reports `jacoco.skip`, a check told not to fail the build, and a module with no check at
+  all.
 - **The modules** are found as the mutation job finds them: each `<module>` of the root `pom.xml`,
   comments left out, with `src/main/java`. The log names each by its `artifactId`. The step fails
   when it finds none.
+- **The log must come from a build on one thread**, as CI builds. With `-T`, the sections of two
+  modules interleave, and a line is read under the wrong module.
 - `CoverageCheckedTest` runs the script on lines of real builds, on Linux and macOS.
 
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
@@ -392,11 +400,12 @@ JAVA_HOME=/path/to/jdk-21 ./mvnw --batch-mode verify
 ```
 
 On macOS, `/usr/libexec/java_home -V` lists what is installed and `/usr/libexec/java_home -v 21`
-prints the path. A row and the step after it, which fails a module JaCoCo did not check:
+prints the path. A row and the step after it, which fails a module JaCoCo did not check. `clean`
+leaves no execution data of an earlier build for JaCoCo to check, as on a runner:
 
 ```bash
 log=$(mktemp)
-./mvnw --batch-mode verify | tee "$log"
+./mvnw --batch-mode clean verify | tee "$log"
 .github/scripts/check-coverage-checked.sh "$log"
 ```
 

@@ -214,11 +214,11 @@ number from 1 to 100.
 
 - A pull request that brings the coverage of any of the eight modules with production code under
   its threshold fails every row of the build. Before, only core and oracles were held.
-- A module whose tests leave no execution data has nothing to check, and JaCoCo skips it without
-  failing the build; the `build` job then fails, naming it. After `verify`, each row reads its log,
-  and every module with production code must have `All coverage checks have been met.` there.
+- A module whose tests leave no execution data has nothing to check. JaCoCo skips it without
+  failing the build, and the `build` job then fails, naming it. After `verify`, each row reads its
+  log. Every module with production code must have `All coverage checks have been met.` there.
 - **A check of the log, not a list of settings**, as the mutation job checks the reports of PIT. A
-  list in `ThresholdRulesTest` would miss what it does not name: a review found three settings of a
+  list in `ThresholdRulesTest` would miss what it does not name. A review found three settings of a
   POM that switch the check off, and `-Dmaven.test.skip.exec=true` was a fourth.
 - `-DskipTests`, `-Dmaven.test.skip=true` and the profiles `smoke` and `mutation` switch JaCoCo
   off, as before.
