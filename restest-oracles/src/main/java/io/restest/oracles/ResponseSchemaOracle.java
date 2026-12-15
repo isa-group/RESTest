@@ -51,10 +51,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * document declares for its operation, status code and media type, as
  * {@link WfcFault#SCHEMA_INVALID_RESPONSE}. The body is checked against
  * {@link ApiModel#document()}, not against the model, and {@code format} is not asserted. A reply
- * with no body, or to an operation not in the model, is left alone; one whose status code or media
- * type the document does not declare, or that has no {@code Content-Type}, is left to
- * {@link UndeclaredStatusOracle} and {@link UndeclaredContentTypeOracle}. A reply it cannot judge
- * is reported as not judged, with its {@link WhyNotJudged}.
+ * with no body, to an operation not in the model, with no {@code Content-Type}, or whose status
+ * code or media type the document does not declare is left alone. A reply it cannot judge is
+ * reported as not judged, with its {@link WhyNotJudged}.
  */
 public final class ResponseSchemaOracle extends SaysWhyNot {
 
