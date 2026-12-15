@@ -104,9 +104,8 @@ class UndeclaredStatusOracleTest {
         return oracle.judge(answered(operation, status), API);
     }
 
-    /** Why the rule could not judge a reply of this status, when it could not. */
     private Optional<WhyNotJudged> why(Operation operation, int status) {
-        return oracle.verdict(answered(operation, status), API).notJudged();
+        return oracle.judgement(answered(operation, status), API).notJudged();
     }
 
     private static Interaction answered(Operation operation, int status) {
@@ -251,7 +250,7 @@ class UndeclaredStatusOracleTest {
                     "application/json", "{}");
 
             assertThat(oracle.judge(unknown, API)).isEmpty();
-            assertThat(oracle.verdict(unknown, API).notJudged()).isEmpty();
+            assertThat(oracle.judgement(unknown, API).notJudged()).isEmpty();
         }
 
         @Test
@@ -273,7 +272,7 @@ class UndeclaredStatusOracleTest {
                     .isEmpty();
             assertThat(oracle.judge(Attempts.neverAnswered(LIST_PETS.id(), "/pets"), API))
                     .isEmpty();
-            assertThat(oracle.verdict(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API)
+            assertThat(oracle.judgement(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API)
                     .notJudged()).isEmpty();
         }
     }
@@ -294,7 +293,7 @@ class UndeclaredStatusOracleTest {
         void is_left_alone() {
             assertThat(judge(ADD_PET, Attempts.sentWithBody(HttpMethod.POST, "/pets",
                     "text/plain"))).isEmpty();
-            assertThat(oracle.verdict(Attempts.replied(Attempts.testCase(ADD_PET.id()),
+            assertThat(oracle.judgement(Attempts.replied(Attempts.testCase(ADD_PET.id()),
                     Attempts.sentWithBody(HttpMethod.POST, "/pets", "text/plain"), 415,
                     List.of(), Optional.empty()), API).notJudged())
                     .describedAs("not one the rule could not judge: nothing to judge").isEmpty();

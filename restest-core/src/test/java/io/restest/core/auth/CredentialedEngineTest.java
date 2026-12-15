@@ -251,6 +251,17 @@ class CredentialedEngineTest {
     }
 
     @Test
+    @DisplayName("dropping what is held back reaches the engine behind the door")
+    void dropping_what_is_held_is_passed_on() {
+        CredentialedEngine engine = new CredentialedEngine(api,
+                gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
+
+        engine.dropWhatIsHeld();
+
+        assertThat(api.drops).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("how long a request would wait for its turn is the engine behind the door's answer")
     void the_wait_for_a_turn_is_passed_on() {
         api.untilItsTurn = Duration.ofMillis(700);
@@ -265,6 +276,7 @@ class CredentialedEngineTest {
 
         private final List<HttpRequestRecord> received = new ArrayList<>();
         private final List<Duration> holds = new ArrayList<>();
+        private int drops;
         private final EngineStatistics statistics = new EngineStatistics(0, Duration.ZERO,
                 Duration.ZERO, Duration.ZERO, 0, 1);
         private String echo = "";
@@ -297,6 +309,7 @@ class CredentialedEngineTest {
 
         @Override
         public void dropWhatIsHeld() {
+            drops++;
         }
 
         @Override

@@ -106,14 +106,14 @@ public final class OracleListener implements RunListener {
         for (Oracle oracle : oracles) {
             try {
                 if (oracle instanceof SaysWhyNot saysWhy) {
-                    Verdict verdict = saysWhy.verdict(completed.interaction(), api);
-                    announce(verdict.findings());
-                    if (verdict.notJudged().isPresent()) {
+                    Judgement judgement = saysWhy.judgement(completed.interaction(), api);
+                    announce(judgement.findings());
+                    if (judgement.notJudged().isPresent()) {
                         if (notJudged == null) {
                             notJudged = new ArrayList<>();
                         }
                         notJudged.add(new CouldNotJudge(saysWhy.kind(), saysWhy.what(),
-                                verdict.notJudged().get()));
+                                judgement.notJudged().get()));
                     }
                 } else {
                     announce(oracle.judge(completed.interaction(), api));

@@ -49,7 +49,7 @@ import java.util.stream.Collectors;
  * refusals an API makes, and every request that meets one is reported. Its switch turns it off for
  * a run where that is known and not wanted.
  */
-public final class UndeclaredStatusOracle implements SaysWhyNot {
+public final class UndeclaredStatusOracle extends SaysWhyNot {
 
     public UndeclaredStatusOracle() {
     }
@@ -75,34 +75,26 @@ public final class UndeclaredStatusOracle implements SaysWhyNot {
         return "the status code";
     }
 
-    // Public because SaysWhyNot declares it. Verdict is package-private: code outside this package
-    // cannot name it, and calls judge instead.
-    @SuppressWarnings("exports")
     @Override
-    public Verdict verdict(Interaction interaction, ApiModel api) {
+    Judgement judgement(Interaction interaction, ApiModel api) {
         return interaction.response()
                 .flatMap(response -> HeldToTheDocument.operationFor(interaction, response, api)
-                        .map(operation -> verdict(interaction, response, operation, api)))
-                .orElse(Verdict.NOTHING);
+                        .map(operation -> judgement(interaction, response, operation, api)))
+                .orElse(Judgement.NOTHING);
     }
 
-    /**
-     * In this order: a code the document declares is fine, even on an operation read only in part;
-     * then a code that may be declared in the part RESTest could not read, and an operation that
-     * declares no reply at all, cannot be judged; anything else is a code the document leaves out.
-     */
-    private Verdict verdict(Interaction interaction, HttpResponseRecord response,
+    private Judgement judgement(Interaction interaction, HttpResponseRecord response,
             Operation operation, ApiModel api) {
         if (operation.responseFor(response.statusCode()).isPresent()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         if (api.readInPart(operation.id())) {
-            return Verdict.couldNot(WhyNotJudged.READ_IN_PART);
+            return Judgement.couldNot(WhyNotJudged.READ_IN_PART);
         }
         if (operation.responses().isEmpty()) {
-            return Verdict.couldNot(WhyNotJudged.NO_REPLY_DECLARED);
+            return Judgement.couldNot(WhyNotJudged.NO_REPLY_DECLARED);
         }
-        return Verdict.of(Finding.of(kind(), interaction,
+        return Judgement.of(Finding.of(kind(), interaction,
                 "the API answered " + response.statusCode() + ", which the document does not "
                         + "declare for this operation; it declares " + declared(operation)));
     }

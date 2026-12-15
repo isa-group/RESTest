@@ -80,7 +80,7 @@ import java.util.function.Predicate;
  * rule; different tools enforce different ones, and enforcing them here would report working APIs
  * as broken over a matter of opinion.
  */
-public final class ResponseSchemaOracle implements SaysWhyNot {
+public final class ResponseSchemaOracle extends SaysWhyNot {
 
     /** What a JSON reply calls itself: {@code application/json}, or anything ending in +json. */
     private static final String JSON_SUFFIX = "+json";
@@ -151,55 +151,52 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
      * cannot be built for the shape; when a hidden key stopped the body being JSON; and when the
      * checker cannot finish. Otherwise the body is compared with the shape.
      */
-    // Public because SaysWhyNot declares it. Verdict is package-private: code outside this package
-    // cannot name it, and calls judge instead.
-    @SuppressWarnings("exports")
     @Override
-    public Verdict verdict(Interaction interaction, ApiModel api) {
+    Judgement judgement(Interaction interaction, ApiModel api) {
         Optional<HttpResponseRecord> answer = interaction.response();
         if (answer.isEmpty()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         HttpResponseRecord response = answer.get();
         Optional<Operation> operation = api.operation(interaction.testCase().operation());
         if (operation.isEmpty() || !hasBody(response)) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         Optional<ResponseModel> declared = operation.get().responseFor(response.statusCode());
         if (declared.isEmpty()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         if (declared.get().content().isEmpty()) {
-            return Verdict.couldNot(WhyNotJudged.NO_SHAPE_DECLARED);
+            return Judgement.couldNot(WhyNotJudged.NO_SHAPE_DECLARED);
         }
         Optional<String> mediaType = response.headerValues("Content-Type").stream().findFirst();
         Optional<String> contentType = mediaType.flatMap(declared.get()::declaredContentTypeFor);
         if (contentType.isEmpty()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         Optional<Reader> reader = readerFor(api);
         if (reader.isEmpty()) {
-            return Verdict.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
+            return Judgement.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
         }
         SpecificationDocument.Shape shape = reader.get().shapeOf(operation.get(), declared.get(),
                 contentType.get());
         if (!(shape instanceof SpecificationDocument.Shape.At at)) {
-            return Verdict.couldNot(shape == SpecificationDocument.Shape.Missing.NONE_GIVEN
+            return Judgement.couldNot(shape == SpecificationDocument.Shape.Missing.NONE_GIVEN
                     ? WhyNotJudged.NO_SHAPE_DECLARED
                     : WhyNotJudged.SHAPE_UNUSABLE);
         }
         if (!isJson(mediaType.get())) {
-            return Verdict.couldNot(WhyNotJudged.NOT_JSON);
+            return Judgement.couldNot(WhyNotJudged.NOT_JSON);
         }
         if (isTruncated(response)) {
-            return Verdict.couldNot(WhyNotJudged.CUT_SHORT);
+            return Judgement.couldNot(WhyNotJudged.CUT_SHORT);
         }
         if (!isUtf8(mediaType.get())) {
-            return Verdict.couldNot(WhyNotJudged.NOT_UTF8);
+            return Judgement.couldNot(WhyNotJudged.NOT_UTF8);
         }
         Optional<Schema> checker = reader.get().checkerAt(at.trail());
         if (checker.isEmpty()) {
-            return Verdict.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
+            return Judgement.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
         }
         return judgeBody(interaction, checker.get(), bodyText(response), response.statusCode(),
                 contentType.get());
@@ -267,7 +264,7 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
         return true;
     }
 
-    private Verdict judgeBody(Interaction interaction, Schema checker, String body,
+    private Judgement judgeBody(Interaction interaction, Schema checker, String body,
             int statusCode, String contentType) {
         // Whether the body is JSON at all is decided here, with our own reader, before the checker
         // is asked anything. It used to be decided by the checker throwing, and that was a way of
@@ -288,8 +285,8 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
             JsonText.checkOneValue(body);
         } catch (JsonException notJson) {
             return hidesAKey
-                    ? Verdict.couldNot(WhyNotJudged.KEY_HIDDEN)
-                    : Verdict.of(mismatch(interaction, statusCode, contentType,
+                    ? Judgement.couldNot(WhyNotJudged.KEY_HIDDEN)
+                    : Judgement.of(mismatch(interaction, statusCode, contentType,
                             "the body is not JSON at all", List.of(firstLineOf(notJson))));
         }
         List<Error> errors;
@@ -303,7 +300,7 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
             // The body is JSON and the checker still could not finish. Whatever the reason, it is
             // something about the declared shape rather than about the reply, so nothing is claimed.
             // A reply RESTest was unable to check is not evidence that the API did anything wrong.
-            return Verdict.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
+            return Judgement.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
         }
         // Each line once: a document that says one thing two ways - in OpenAPI 3.1, a kind written
         // beside a pointer to a shape that says it too - has one wrong value break it twice.
@@ -321,9 +318,9 @@ public final class ResponseSchemaOracle implements SaysWhyNot {
             details.add((where.isEmpty() ? "the body" : where) + ": " + error.getMessage());
         }
         if (details.isEmpty()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
-        return Verdict.of(mismatch(interaction, statusCode, contentType,
+        return Judgement.of(mismatch(interaction, statusCode, contentType,
                 "the body does not match the shape the specification declares for it",
                 List.copyOf(details)));
     }
