@@ -178,8 +178,7 @@ final class ExitCode {
     }
 
     /**
-     * What the run reported against the API. The compiler refuses an {@link OurSide} passed in
-     * its place, but not errors and warnings swapped.
+     * What the run reported against the API.
      *
      * @param errors faults of a kind that says the API failed at its job
      * @param warnings faults of a kind that says the API answered something its document does not
