@@ -34,7 +34,7 @@ record Judgement(List<Finding> findings, Optional<WhyNotJudged> notJudged) {
     static final Judgement NOTHING = new Judgement(List.of(), Optional.empty());
 
     // One per reason, made once, since an oracle may give one for every reply of a run.
-    private static final Map<WhyNotJudged, Judgement> COULD_NOT = unjudgedByReason();
+    private static final Map<WhyNotJudged, Judgement> COULD_NOT = couldNotByReason();
 
     Judgement {
         findings = List.copyOf(findings);
@@ -53,7 +53,7 @@ record Judgement(List<Finding> findings, Optional<WhyNotJudged> notJudged) {
         return COULD_NOT.get(Objects.requireNonNull(why, "why"));
     }
 
-    private static Map<WhyNotJudged, Judgement> unjudgedByReason() {
+    private static Map<WhyNotJudged, Judgement> couldNotByReason() {
         Map<WhyNotJudged, Judgement> each = new EnumMap<>(WhyNotJudged.class);
         for (WhyNotJudged why : WhyNotJudged.values()) {
             each.put(why, new Judgement(List.of(), Optional.of(why)));

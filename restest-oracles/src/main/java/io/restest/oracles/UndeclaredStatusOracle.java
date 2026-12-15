@@ -28,10 +28,11 @@ import java.util.stream.Collectors;
 
 /**
  * Reports a reply whose status code the document does not declare for its operation, by number,
- * by range such as {@code 4XX}, or by {@code default}. Replies {@link HeldToTheDocument} keeps out
- * are left alone. A code not declared is not judged, for {@link WhyNotJudged#READ_IN_PART} when
- * the operation was read in part, else for {@link WhyNotJudged#NO_REPLY_DECLARED} when it declares
- * no reply.
+ * by range such as {@code 4XX}, or by {@code default}. Such a reply is not judged, and not
+ * reported, on an operation read in part, for {@link WhyNotJudged#READ_IN_PART}, or else on one
+ * that declares no reply, for {@link WhyNotJudged#NO_REPLY_DECLARED}. A server error, a code
+ * outside 100 to 599, a reply to an operation not in the model, and one to a request whose body
+ * went under a media type the operation does not accept are left alone.
  */
 public final class UndeclaredStatusOracle extends SaysWhyNot {
 

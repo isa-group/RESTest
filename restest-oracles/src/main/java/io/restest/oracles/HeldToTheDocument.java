@@ -24,8 +24,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Finds the operation whose declarations {@link UndeclaredStatusOracle} and
- * {@link UndeclaredContentTypeOracle} hold a reply to.
+ * Finds the operation that {@link UndeclaredStatusOracle} and {@link UndeclaredContentTypeOracle}
+ * hold a reply to.
  */
 final class HeldToTheDocument {
 
@@ -33,10 +33,10 @@ final class HeldToTheDocument {
     }
 
     /**
-     * The operation of the attempt, or empty when the reply's status code is a server error or
-     * outside 100 to 599, when the model has no such operation, or when the request carried a body
-     * under a media type the operation does not accept, by name or by range, whatever the case and
-     * parameters. An operation read in part is returned like any other.
+     * The operation of the attempt, or empty when the reply's status code is outside 100 to 599 or
+     * a server error, which other oracles report; when the model has no such operation; or when the
+     * request carried a body under a media type the operation does not accept, by name or by range,
+     * whatever the case and parameters. An operation read in part is returned like any other.
      */
     static Optional<Operation> operationFor(Interaction interaction, HttpResponseRecord response,
             ApiModel api) {
@@ -53,6 +53,8 @@ final class HeldToTheDocument {
         return contentTypes.stream().findFirst().filter(value -> !value.isBlank());
     }
 
+    // RESTest sends a body under a type the operation does not accept to see whether the API
+    // refuses it; a document is not expected to describe that refusal.
     private static boolean bodyTypeNotAccepted(Interaction interaction, Operation operation) {
         return interaction.request().body().isPresent()
                 && operation.requestBody()

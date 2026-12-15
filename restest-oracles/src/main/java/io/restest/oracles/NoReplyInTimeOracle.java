@@ -49,14 +49,14 @@ public final class NoReplyInTimeOracle implements Oracle {
     public List<Finding> judge(Interaction interaction, ApiModel api) {
         if (interaction.timedOutWaitingForAReply()) {
             return List.of(Finding.of(WfcFault.SECURITY_CALL_TIMEOUT, interaction,
-                    "no reply within " + seconds(interaction) + ": a connection to the API was "
+                    "no reply within " + elapsedText(interaction) + ": a connection to the API was "
                             + "open, and RESTest stopped waiting before a reply's status line and "
                             + "headers came back"));
         }
         return List.of();
     }
 
-    private static String seconds(Interaction interaction) {
+    private static String elapsedText(Interaction interaction) {
         return String.format(Locale.ROOT, "%.1fs", interaction.elapsed().toMillis() / 1000.0);
     }
 }

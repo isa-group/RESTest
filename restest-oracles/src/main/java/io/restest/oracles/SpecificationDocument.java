@@ -38,11 +38,11 @@ final class SpecificationDocument {
     /** The URI the document is registered under, so that its references resolve; never fetched. */
     static final String URI = "https://restest.invalid/specification";
 
-    // With ASCII letters and digits, all that step() writes as it is: the checker decodes a step
-    // holding a % with URLDecoder, which reads a + as a space.
-    private static final String SAFE = "-._~";
+    // With ASCII letters and digits, the characters step() writes as they are. A + is escaped: the
+    // checker decodes a step that holds a % with URLDecoder, which reads a + as a space.
+    private static final String WRITTEN_AS_IS = "-._~";
 
-    // So that references that go round in a circle end.
+    // So that a cycle ends: a reply behind this many references or more is out of reach.
     private static final int MAX_REFERENCE_STEPS = 8;
 
     private final String text;
@@ -88,9 +88,9 @@ final class SpecificationDocument {
             /** The document declares the reply and its media type, and gives no schema. */
             NONE_GIVEN,
             /**
-             * The document does not lead to the schema: a reference to another file, to nothing
-             * or round in a circle, or a path, method, status or media type the model has and the
-             * document lacks.
+             * The document does not lead to the schema: a reference to another file or to
+             * nothing, a chain of {@code MAX_REFERENCE_STEPS} references or more, a cycle included,
+             * or a path, method, status or media type the model has and the document lacks.
              */
             OUT_OF_REACH
         }
@@ -106,7 +106,7 @@ final class SpecificationDocument {
         Optional<JsonValue.JsonObject> responses = objectMember(root, "paths")
                 .flatMap(paths -> objectMember(paths, operation.path()))
                 .flatMap(path -> objectMember(path, method))
-                .flatMap(declared -> objectMember(declared, "responses"));
+                .flatMap(operationObject -> objectMember(operationObject, "responses"));
         if (responses.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
@@ -121,7 +121,7 @@ final class SpecificationDocument {
         }
         String trail = "#/paths/" + step(operation.path()) + "/" + step(method)
                 + "/responses/" + step(statusKey.get());
-        Optional<Named> reply = followReferences(declared.get(), trail);
+        Optional<Node> reply = followReferences(declared.get(), trail);
         if (reply.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
@@ -134,22 +134,22 @@ final class SpecificationDocument {
         if (contentKey.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
-        boolean present = objectMember(content.get(), contentKey.get())
+        boolean hasSchema = objectMember(content.get(), contentKey.get())
                 .flatMap(declaredContent -> declaredContent.member("schema"))
                 .isPresent();
-        if (!present) {
+        if (!hasSchema) {
             return Shape.Missing.NONE_GIVEN;
         }
         return new Shape.At(reply.get().trail() + "/content/" + step(contentKey.get())
                 + "/schema");
     }
 
-    private record Named(String trail, JsonValue.JsonObject value) {
+    private record Node(String trail, JsonValue.JsonObject value) {
     }
 
     // Only references within the document: another file would have to be read.
-    private Optional<Named> followReferences(JsonValue.JsonObject declared, String trail) {
-        Named here = new Named(trail, declared);
+    private Optional<Node> followReferences(JsonValue.JsonObject declared, String trail) {
+        Node here = new Node(trail, declared);
         for (int hop = 0; hop < MAX_REFERENCE_STEPS; hop++) {
             Optional<String> reference = stringMember(here.value(), "$ref");
             if (reference.isEmpty()) {
@@ -158,7 +158,7 @@ final class SpecificationDocument {
             if (!reference.get().startsWith("#/")) {
                 return Optional.empty();
             }
-            Optional<Named> target = resolve(reference.get());
+            Optional<Node> target = resolve(reference.get());
             if (target.isEmpty()) {
                 return Optional.empty();
             }
@@ -170,14 +170,14 @@ final class SpecificationDocument {
     // A document may write a name as it is or percent-encoded, and a name may hold a %, so each
     // is tried as written, then with its %XX escapes undone. The trail returned is written afresh
     // with step().
-    private Optional<Named> resolve(String pointer) {
-        Named here = new Named("#", root);
+    private Optional<Node> resolve(String pointer) {
+        Node here = new Node("#", root);
         for (String written : pointer.substring(2).split("/", -1)) {
-            Optional<Named> next = child(here, unescape(written));
+            Optional<Node> next = child(here, undoPointerEscapes(written));
             if (next.isEmpty()) {
                 Optional<String> decoded = withoutPercentEscapes(written);
                 if (decoded.isPresent()) {
-                    next = child(here, unescape(decoded.get()));
+                    next = child(here, undoPointerEscapes(decoded.get()));
                 }
             }
             if (next.isEmpty()) {
@@ -188,13 +188,13 @@ final class SpecificationDocument {
         return Optional.of(here);
     }
 
-    private Optional<Named> child(Named parent, String name) {
+    private Optional<Node> child(Node parent, String name) {
         return objectMember(parent.value(), name)
-                .map(value -> new Named(parent.trail() + "/" + step(name), value));
+                .map(value -> new Node(parent.trail() + "/" + step(name), value));
     }
 
     // RFC 6901, section 4: ~1 is undone before ~0.
-    private static String unescape(String written) {
+    private static String undoPointerEscapes(String written) {
         return written.replace("~1", "/").replace("~0", "~");
     }
 
@@ -258,7 +258,7 @@ final class SpecificationDocument {
         StringBuilder escaped = new StringBuilder(pointer.length());
         for (byte b : pointer.getBytes(StandardCharsets.UTF_8)) {
             char c = (char) (b & 0xFF);
-            if (Character.isLetterOrDigit(c) && c < 128 || SAFE.indexOf(c) >= 0) {
+            if (Character.isLetterOrDigit(c) && c < 128 || WRITTEN_AS_IS.indexOf(c) >= 0) {
                 escaped.append(c);
             } else {
                 escaped.append('%').append(String.format("%02X", b & 0xFF));

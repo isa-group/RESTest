@@ -30,12 +30,13 @@ import java.util.Optional;
 
 /**
  * Reports a reply with a body, to a status code the document declares, whose {@code Content-Type}
- * that code does not declare, or that has none. Types are compared without case or parameters; a
- * declared {@code type/*} covers its subtypes, and a declared <code>*&#47;*</code> every reply.
- * {@code application/problem+json} does not match {@code application/json}. Replies
- * {@link HeldToTheDocument} keeps out are left alone. A type not declared is not judged, for
- * {@link WhyNotJudged#READ_IN_PART} when the operation was read in part, else for
- * {@link WhyNotJudged#NO_CONTENT_TYPE_DECLARED} when the code declares no type.
+ * that code does not declare, or that has none. Such a reply is not judged, and not reported, on
+ * an operation read in part, for {@link WhyNotJudged#READ_IN_PART}, or else when the code declares
+ * no type, for {@link WhyNotJudged#NO_CONTENT_TYPE_DECLARED}. Types are compared without case or
+ * parameters; a declared {@code type/*} covers its subtypes, and a declared <code>*&#47;*</code>
+ * every reply. {@code application/problem+json} does not match {@code application/json}. A server
+ * error, a code outside 100 to 599, a reply to an operation not in the model, and one to a request
+ * whose body went under a media type the operation does not accept are left alone.
  */
 public final class UndeclaredContentTypeOracle extends SaysWhyNot {
 
@@ -98,11 +99,12 @@ public final class UndeclaredContentTypeOracle extends SaysWhyNot {
         if (types.isEmpty()) {
             return Judgement.couldNot(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
         }
-        String came = said.map(value -> " as " + quoted(value) + ", which the document does not "
+        String contentTypeClause = said
+                .map(value -> " as " + quoted(value) + ", which the document does not "
                         + "declare for that status; it declares ")
                 .orElse(" with a body and no Content-Type; the document declares ");
         return Judgement.of(Finding.of(kind(), interaction,
-                "the API answered " + response.statusCode() + came
+                "the API answered " + response.statusCode() + contentTypeClause
                         + String.join(", ", types.keySet())));
     }
 

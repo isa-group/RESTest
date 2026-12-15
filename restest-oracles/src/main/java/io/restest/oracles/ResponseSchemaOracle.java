@@ -47,18 +47,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Reports a reply whose JSON body does not match the schema the document declares for its
- * operation, status code and media type, as {@link WfcFault#SCHEMA_INVALID_RESPONSE}. The body is
- * checked against {@link ApiModel#document()}, not against the model, and {@code format} is not
- * asserted. A reply with no body, or whose status code or media type the document does not
- * declare, is left alone. A reply it cannot judge is passed over with its {@link WhyNotJudged}.
+ * Reports a reply whose body, under a JSON media type, is not JSON or does not match the schema the
+ * document declares for its operation, status code and media type, as
+ * {@link WfcFault#SCHEMA_INVALID_RESPONSE}. The body is checked against
+ * {@link ApiModel#document()}, not against the model, and {@code format} is not asserted. A reply
+ * with no body, or to an operation not in the model, is left alone; one whose status code or media
+ * type the document does not declare, or that has no {@code Content-Type}, is left to
+ * {@link UndeclaredStatusOracle} and {@link UndeclaredContentTypeOracle}. A reply it cannot judge
+ * is reported as not judged, with its {@link WhyNotJudged}.
  */
 public final class ResponseSchemaOracle extends SaysWhyNot {
 
     private static final String JSON_SUFFIX = "+json";
     private static final String JSON_TYPE = "application/json";
 
-    // Both guarded by this object's lock.
+    // Both guarded by this object's lock; reader is null while no usable document is prepared.
     private Reader reader;
     private ApiModel preparedFor;
 
@@ -86,13 +89,13 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
     }
 
     /**
-     * Takes the first of these that applies. Passed over: no reply, an operation outside the
-     * model, no body, a status code not declared. Not judged: a reply declared only in words.
-     * Passed over: a media type not declared. Not judged: the document not kept; no schema for the
-     * media type, or one out of reach; a media type other than JSON; a body cut short; a character
-     * set other than UTF-8; a checker that cannot be built; a body a hidden key made unreadable; a
-     * checker that cannot finish. Otherwise the body is checked, and a body that is not JSON is a
-     * fault.
+     * Takes the first of these that applies. Left alone: no reply, an operation not in the model,
+     * no body, a status code not declared. Not judged: a reply declared only in words. Left alone:
+     * no {@code Content-Type}, or a media type not declared. Not judged: the document not kept, or
+     * not a JSON object; no schema for the media type, or one out of reach; a media type other than
+     * JSON; a body cut short; a character set other than UTF-8; a checker that cannot be built; a
+     * body a hidden key made unreadable; a checker that cannot finish. Otherwise the body is
+     * checked, and a body that is not JSON is a fault.
      */
     @Override
     Judgement judgement(Interaction interaction, ApiModel api) {
@@ -117,12 +120,12 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
         if (contentType.isEmpty()) {
             return Judgement.NOTHING;
         }
-        Optional<Reader> reader = readerFor(api);
-        if (reader.isEmpty()) {
+        Optional<Reader> usableReader = readerFor(api);
+        if (usableReader.isEmpty()) {
             return Judgement.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
         }
-        SpecificationDocument.Shape shape = reader.get().shapeOf(operation.get(), declared.get(),
-                contentType.get());
+        SpecificationDocument.Shape shape = usableReader.get().shapeOf(operation.get(),
+                declared.get(), contentType.get());
         if (!(shape instanceof SpecificationDocument.Shape.At at)) {
             return Judgement.couldNot(shape == SpecificationDocument.Shape.Missing.NONE_GIVEN
                     ? WhyNotJudged.NO_SHAPE_DECLARED
@@ -137,7 +140,7 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
         if (!isUtf8(mediaType.get())) {
             return Judgement.couldNot(WhyNotJudged.NOT_UTF8);
         }
-        Optional<Schema> checker = reader.get().checkerAt(at.trail());
+        Optional<Schema> checker = usableReader.get().checkerAt(at.trail());
         if (checker.isEmpty()) {
             return Judgement.couldNot(WhyNotJudged.SHAPE_UNUSABLE);
         }

@@ -31,10 +31,11 @@ import java.util.function.Predicate;
  */
 final class HidingTolerance {
 
-    // Hiding a key never changes the kind of a value or how many members or items there are, and
-    // a body with a key hidden inside a number never reaches the checker.
-    private static final Set<String> NEVER_THE_HIDING = Set.of("type", "minimum", "maximum",
-            "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems",
+    // The objections about a kind of value, a number or a count. Hiding a key changes none of these
+    // unless the key holds JSON punctuation such as a quote, and a body with a key hidden inside a
+    // number never reaches the checker.
+    private static final Set<String> ABOUT_KIND_NUMBER_OR_COUNT = Set.of("type", "minimum",
+            "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems",
             "minProperties", "maxProperties", "items", "additionalItems");
 
     // The objections about the names of an object's members rather than about their values.
@@ -81,11 +82,11 @@ final class HidingTolerance {
 
     private static boolean hidingMayExplain(Error error) {
         if (anyStep(error.getInstanceLocation(), step -> step.contains(Secrets.MARKER))
-                || throughAChoice(error.getEvaluationPath())) {
+                || dependsOnTheRest(error.getEvaluationPath())) {
             return true;
         }
         String keyword = String.valueOf(error.getKeyword());
-        if (NEVER_THE_HIDING.contains(keyword)) {
+        if (ABOUT_KIND_NUMBER_OR_COUNT.contains(keyword)) {
             return false;
         }
         String instance = String.valueOf(error.getInstanceNode());
@@ -104,26 +105,28 @@ final class HidingTolerance {
         }
     }
 
-    // A member of an object may be called else or dependencies, so a step that names a member is
-    // told apart from a word of the shape by the word before it.
-    private static boolean throughAChoice(NodePath path) {
+    // A null path means the checker gave none, so the hiding may explain the objection. A member
+    // may be called else or dependencies, so a step that names a member is told apart from a word
+    // of the shape by the word before it.
+    private static boolean dependsOnTheRest(NodePath path) {
         if (path == null) {
             return true;
         }
-        boolean aName = false;
+        boolean isName = false;
         for (int step = 0; step < path.getNameCount(); step++) {
             String word = String.valueOf(path.getName(step));
-            if (aName) {
-                aName = false;
+            if (isName) {
+                isName = false;
             } else if (DEPENDS_ON_THE_REST.contains(word)) {
                 return true;
             } else {
-                aName = FOLLOWED_BY_A_NAME.contains(word);
+                isName = FOLLOWED_BY_A_NAME.contains(word);
             }
         }
         return false;
     }
 
+    // A null path means the checker gave none, so the hiding may explain the objection.
     private static boolean anyStep(NodePath path, Predicate<String> test) {
         if (path == null) {
             return true;

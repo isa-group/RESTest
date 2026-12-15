@@ -33,8 +33,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Puts each finished attempt to every oracle in turn, and announces the faults they find and, once
- * per reply, the oracles that could not judge it. An oracle that throws is counted, and the
- * oracles after it still judge the attempt.
+ * per reply, the oracles that could not judge it. An oracle that throws a {@link RuntimeException}
+ * or a {@link LinkageError} is counted, and the oracles after it still judge the attempt; any other
+ * error propagates.
  */
 public final class OracleListener implements RunListener {
 
@@ -64,14 +65,15 @@ public final class OracleListener implements RunListener {
     }
 
     /**
-     * How many times an oracle threw while judging an attempt: one that throws on every reply
-     * counts once per reply. {@link #rulesThatFailed()} counts the oracles.
+     * How many times an oracle threw a {@link RuntimeException} or a {@link LinkageError} while
+     * judging an attempt: one that throws on every reply counts once per reply.
+     * {@link #rulesThatFailed()} counts the oracles.
      */
     public long failures() {
         return failures.get();
     }
 
-    /** How many oracles threw at least once, told apart by class. */
+    /** How many distinct oracles {@link #failures()} counts, told apart by class. */
     public int rulesThatFailed() {
         return failedRules.size();
     }
@@ -81,17 +83,17 @@ public final class OracleListener implements RunListener {
         if (!(event instanceof RunEvent.InteractionCompleted completed)) {
             return;
         }
-        List<CouldNotJudge> notJudged = null;
+        List<CouldNotJudge> couldNot = null;
         for (Oracle oracle : oracles) {
             try {
                 if (oracle instanceof SaysWhyNot saysWhy) {
                     Judgement judgement = saysWhy.judgement(completed.interaction(), api);
                     announce(judgement.findings());
                     if (judgement.notJudged().isPresent()) {
-                        if (notJudged == null) {
-                            notJudged = new ArrayList<>();
+                        if (couldNot == null) {
+                            couldNot = new ArrayList<>();
                         }
-                        notJudged.add(new CouldNotJudge(saysWhy.kind(), saysWhy.what(),
+                        couldNot.add(new CouldNotJudge(saysWhy.kind(), saysWhy.what(),
                                 judgement.notJudged().get()));
                     }
                 } else {
@@ -108,9 +110,9 @@ public final class OracleListener implements RunListener {
         }
         // One announcement per reply, after every oracle. An oracle that threw is not in it: it
         // is counted above, as a failure of RESTest, which changes how the run ends.
-        if (notJudged != null) {
+        if (couldNot != null) {
             events.publish(new RunEvent.ReplyNotJudged(clock.instant(), completed.interaction(),
-                    notJudged));
+                    couldNot));
         }
     }
 

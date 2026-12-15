@@ -52,7 +52,7 @@ public final class InvalidDataAcceptedOracle implements Oracle {
 
     @Override
     public List<Finding> judge(Interaction interaction, ApiModel api) {
-        return brokenOnPurpose(interaction.testCase())
+        return refusalMutation(interaction.testCase())
                 .flatMap(change -> interaction.response()
                         .map(HttpResponseRecord::statusCode)
                         .filter(StatusCodes::isSuccess)
@@ -62,7 +62,7 @@ public final class InvalidDataAcceptedOracle implements Oracle {
                 .orElseGet(List::of);
     }
 
-    private static Optional<Mutation> brokenOnPurpose(TestCase testCase) {
+    private static Optional<Mutation> refusalMutation(TestCase testCase) {
         return testCase.mutation().filter(change -> testCase.intent() == Intent.REFUSAL_EXPECTED);
     }
 }
