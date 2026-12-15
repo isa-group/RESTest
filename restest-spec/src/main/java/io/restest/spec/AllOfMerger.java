@@ -154,22 +154,24 @@ final class AllOfMerger {
 
     private static CanonicalSchema mergeTypedKinds(CanonicalSchema first, CanonicalSchema second,
             SchemaMetadata metadata) {
-        // No default: a kind added to CanonicalSchema does not compile until it has an arm here.
+        // No default, here or in the switch over the second half in mergeDifferentKinds: a kind
+        // added to CanonicalSchema does not compile until both halves have an arm for it.
         return switch (first) {
             case ObjectSchema left -> second instanceof ObjectSchema right
-                    ? mergeObjects(left, right, metadata) : differentKinds(second, metadata);
+                    ? mergeObjects(left, right, metadata) : mergeDifferentKinds(second, metadata);
             case StringSchema left -> second instanceof StringSchema right
-                    ? mergeStrings(left, right, metadata) : differentKinds(second, metadata);
+                    ? mergeStrings(left, right, metadata) : mergeDifferentKinds(second, metadata);
             case NumberSchema left -> second instanceof NumberSchema right
-                    ? mergeNumbers(left, right, metadata) : differentKinds(second, metadata);
+                    ? mergeNumbers(left, right, metadata) : mergeDifferentKinds(second, metadata);
             case ArraySchema left -> second instanceof ArraySchema right
-                    ? mergeArrays(left, right, metadata) : differentKinds(second, metadata);
+                    ? mergeArrays(left, right, metadata) : mergeDifferentKinds(second, metadata);
             case BooleanSchema ignored -> second instanceof BooleanSchema
-                    ? new BooleanSchema(metadata) : differentKinds(second, metadata);
+                    ? new BooleanSchema(metadata) : mergeDifferentKinds(second, metadata);
             case NullSchema ignored -> second instanceof NullSchema
-                    ? new NullSchema(metadata) : differentKinds(second, metadata);
+                    ? new NullSchema(metadata) : mergeDifferentKinds(second, metadata);
             case SchemaReference left -> second instanceof SchemaReference right
-                    ? mergeReferences(left, right, metadata) : namedAndWrittenOut(metadata);
+                    ? mergeReferences(left, right, metadata)
+                    : unsupportedNamedBesideWrittenOut(metadata);
             case AnySchema ignored -> throw answeredBefore(first);
             case NothingSchema ignored -> throw answeredBefore(first);
             case ChoiceSchema ignored -> throw answeredBefore(first);
@@ -177,12 +179,23 @@ final class AllOfMerger {
         };
     }
 
-    private static CanonicalSchema differentKinds(CanonicalSchema second, SchemaMetadata metadata) {
-        if (second instanceof SchemaReference) {
-            return namedAndWrittenOut(metadata);
-        }
-        // Two different types, each understood: a value cannot be a word and a number at once.
-        return NothingSchema.of();
+    // Only for a first half of a concrete kind and a second half of another kind.
+    private static CanonicalSchema mergeDifferentKinds(CanonicalSchema second,
+            SchemaMetadata metadata) {
+        return switch (second) {
+            case SchemaReference ignored -> unsupportedNamedBesideWrittenOut(metadata);
+            // Two different types, each understood: a value cannot be a word and a number at once.
+            case ObjectSchema ignored -> NothingSchema.of();
+            case StringSchema ignored -> NothingSchema.of();
+            case NumberSchema ignored -> NothingSchema.of();
+            case ArraySchema ignored -> NothingSchema.of();
+            case BooleanSchema ignored -> NothingSchema.of();
+            case NullSchema ignored -> NothingSchema.of();
+            case AnySchema ignored -> throw answeredBefore(second);
+            case NothingSchema ignored -> throw answeredBefore(second);
+            case ChoiceSchema ignored -> throw answeredBefore(second);
+            case UnsupportedSchema ignored -> throw answeredBefore(second);
+        };
     }
 
     private static CanonicalSchema mergeReferences(SchemaReference first, SchemaReference second,
@@ -195,7 +208,7 @@ final class AllOfMerger {
                 + "supported yet");
     }
 
-    private static UnsupportedSchema namedAndWrittenOut(SchemaMetadata metadata) {
+    private static UnsupportedSchema unsupportedNamedBesideWrittenOut(SchemaMetadata metadata) {
         return new UnsupportedSchema(metadata, "this has to be both a shape named elsewhere and "
                 + "one written out in place, and combining those is not supported yet");
     }
@@ -284,8 +297,8 @@ final class AllOfMerger {
                     + "not supported yet");
         }
         if (bothStatedDifferent(first.format(), second.format())) {
-            return twoFormats(first.format().orElseThrow(), second.format().orElseThrow(),
-                    metadata);
+            return unsupportedTwoFormats(first.format().orElseThrow(),
+                    second.format().orElseThrow(), metadata);
         }
 
         Optional<Integer> minLength = largest(first.minLength(), second.minLength());
@@ -300,8 +313,8 @@ final class AllOfMerger {
     private static CanonicalSchema mergeNumbers(NumberSchema first, NumberSchema second,
             SchemaMetadata metadata) {
         if (bothStatedDifferent(first.format(), second.format())) {
-            return twoFormats(first.format().orElseThrow(), second.format().orElseThrow(),
-                    metadata);
+            return unsupportedTwoFormats(first.format().orElseThrow(),
+                    second.format().orElseThrow(), metadata);
         }
         if (bothStatedDifferent(first.multipleOf(), second.multipleOf())) {
             return new UnsupportedSchema(metadata, "this has to be a multiple of two different "
@@ -326,7 +339,7 @@ final class AllOfMerger {
                 first.multipleOf().or(second::multipleOf), first.format().or(second::format));
     }
 
-    private static UnsupportedSchema twoFormats(String first, String second,
+    private static UnsupportedSchema unsupportedTwoFormats(String first, String second,
             SchemaMetadata metadata) {
         return new UnsupportedSchema(metadata, "this is written in two different formats at once ('"
                 + first + "' and '" + second + "'), and working out what satisfies both is not "

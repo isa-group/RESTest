@@ -494,16 +494,16 @@ class AllOfMergerTest {
     @MethodSource("everyOrderedPairOfTypedHalves")
     @DisplayName("two typed halves of one kind give that kind, of two kinds nothing, and a name "
             + "beside anything else is unsupported with its reason")
-    void every_ordered_pair_of_typed_halves_has_one_answer(Halves halves) {
-        CanonicalSchema merged = AllOfMerger.merge(halves.first(), halves.second());
+    void every_ordered_pair_of_typed_halves_has_one_answer(Case pair) {
+        CanonicalSchema merged = AllOfMerger.merge(pair.first(), pair.second());
 
-        assertThat(merged).isExactlyInstanceOf(halves.answer().kind());
-        halves.answer().reason().ifPresent(reason -> assertThat(merged)
+        assertThat(merged).isExactlyInstanceOf(pair.answer().kind());
+        pair.answer().reason().ifPresent(reason -> assertThat(merged)
                 .asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).isEqualTo(reason));
     }
 
-    static List<Halves> everyOrderedPairOfTypedHalves() {
+    static List<Case> everyOrderedPairOfTypedHalves() {
         Map<String, CanonicalSchema> kinds = new LinkedHashMap<>();
         kinds.put("object", object(Map.of(), Set.of()));
         kinds.put("string", string());
@@ -534,15 +534,15 @@ class AllOfMergerTest {
                 List.of(mixed, mixed, mixed, mixed, mixed, mixed, named));
 
         List<String> names = List.copyOf(kinds.keySet());
-        List<Halves> pairs = new ArrayList<>();
+        List<Case> pairs = new ArrayList<>();
         for (int row = 0; row < names.size(); row++) {
             for (int column = 0; column < names.size(); column++) {
-                pairs.add(new Halves(names.get(row) + " and " + names.get(column),
+                pairs.add(new Case(names.get(row) + " and " + names.get(column),
                         kinds.get(names.get(row)), kinds.get(names.get(column)),
                         answers.get(row).get(column)));
             }
         }
-        pairs.add(new Halves("Pet and Order", SchemaReference.to("Pet"),
+        pairs.add(new Case("Pet and Order", SchemaReference.to("Pet"),
                 SchemaReference.to("Order"), new Answer(UnsupportedSchema.class,
                         Optional.of("this has to be both 'Pet' and 'Order' at once, and combining "
                                 + "two shapes named elsewhere is not supported yet"))));
@@ -604,7 +604,7 @@ class AllOfMergerTest {
                 .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
     }
 
-    private record Halves(String name, CanonicalSchema first, CanonicalSchema second,
+    private record Case(String name, CanonicalSchema first, CanonicalSchema second,
             Answer answer) {
 
         @Override
