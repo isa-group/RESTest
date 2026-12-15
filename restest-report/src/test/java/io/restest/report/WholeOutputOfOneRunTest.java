@@ -206,7 +206,7 @@ class WholeOutputOfOneRunTest {
                 "the body does not match the shape the document declares for it");
         events.add(completed(answered("i17", plain(LIST, Intent.UNKNOWN), 302, 10)));
 
-        found(events, new AnotherPartysKind(950, ""),
+        found(events, new Runs.AnotherPartysKind(950, ""),
                 malformed("i18", plain(GET, Intent.UNKNOWN), Optional.of(StatusLine.of(200)), 11),
                 "another party's rule found something");
         found(events, WfcFault.HTTP_STATUS_500,
@@ -222,7 +222,7 @@ class WholeOutputOfOneRunTest {
         found(events, RestestFault.UNDECLARED_STATUS_CODE,
                 answered("i22", plain(GET, Intent.UNKNOWN), 999, 15),
                 "the API answered 999, which the document does not declare for this operation");
-        found(events, new AnotherPartysKind(950, "Odd thing"),
+        found(events, new Runs.AnotherPartysKind(950, "Odd thing"),
                 noReply("i23", plain(DELETE, Intent.UNKNOWN), Optional.empty(), 16),
                 "another party's rule found something else");
         found(events, WfcFault.HTTP_STATUS_500,
@@ -242,16 +242,6 @@ class WholeOutputOfOneRunTest {
 
     // Each operation, how it is called and where, so that every request to it reads alike.
     private record Endpoint(String operation, HttpMethod method, String path) {
-    }
-
-    // A kind of fault RESTest does not know, as a rule somebody else wrote may report it: made
-    // afresh for each fault, and told apart from the others only by its number.
-    private record AnotherPartysKind(int code, String descriptiveName) implements FaultCategory {
-
-        @Override
-        public String testCaseLabel() {
-            return "anotherPartysKind";
-        }
     }
 
     private static void found(List<RunEvent> events, FaultCategory kind, Interaction attempt,

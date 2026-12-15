@@ -87,8 +87,9 @@ final class ReplyTally {
     }
 
     /**
-     * How many requests ended in each family of status code, {@code 2xx} first and
-     * {@link StatusClass#NO_REPLY} last; a family no request ended in is absent.
+     * How many requests ended in each family of status code, in the order of the families' names,
+     * which puts every family of codes before {@link StatusClass#NO_REPLY}; a family no request ended
+     * in is absent.
      */
     Map<String, Long> byFamily() {
         return Collections.unmodifiableMap(byFamily);

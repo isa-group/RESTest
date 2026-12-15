@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.Severity;
 import io.restest.core.oracle.WfcFault;
@@ -79,9 +78,9 @@ class FaultTallyTest {
     @DisplayName("a kind RESTest does not know is an error, and is described by the first fault "
             + "that carried its number, however many descriptions of it arrive")
     void a_kind_of_another_party() {
-        FaultTally.KindFound kind = tally.note(Finding.of(new AnotherPartysKind(950, ""),
+        FaultTally.KindFound kind = tally.note(Finding.of(new Runs.AnotherPartysKind(950, ""),
                 Runs.attempt("listPets", "/pets", 200), "another party's rule found something"));
-        tally.note(Finding.of(new AnotherPartysKind(950, "Odd thing"),
+        tally.note(Finding.of(new Runs.AnotherPartysKind(950, "Odd thing"),
                 Runs.attempt("getPet", "/pets/7", 200), "and something else"));
 
         assertThat(kind.reading().severity()).isEqualTo(Severity.ERROR);
@@ -111,13 +110,5 @@ class FaultTallyTest {
         assertThat(kind.category()).isEqualTo(WfcFault.HTTP_STATUS_500);
         assertThat(kind.reading().title()).isEqualTo("Internal server error");
         assertThat(kind.reading().severity()).isEqualTo(Severity.ERROR);
-    }
-
-    private record AnotherPartysKind(int code, String descriptiveName) implements FaultCategory {
-
-        @Override
-        public String testCaseLabel() {
-            return "anotherPartysKind";
-        }
     }
 }

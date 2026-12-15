@@ -28,6 +28,7 @@ import io.restest.core.execution.TestCase;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.oracle.CouldNotJudge;
+import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.RestestFault;
 import io.restest.core.oracle.WfcFault;
@@ -213,6 +214,18 @@ final class Runs {
     static RunEvent.ReplyNotJudged notJudged(String operation, CouldNotJudge... checks) {
         return new RunEvent.ReplyNotJudged(Instant.parse("2026-09-13T10:00:00Z"),
                 attempt(operation, "/x", 200), List.of(checks));
+    }
+
+    /**
+     * A kind of fault RESTest does not know, as a rule somebody else wrote may report it: told
+     * apart from the others only by its number, and described however that rule likes.
+     */
+    record AnotherPartysKind(int code, String descriptiveName) implements FaultCategory {
+
+        @Override
+        public String testCaseLabel() {
+            return "anotherPartysKind";
+        }
     }
 
     static EngineStatistics engine() {
