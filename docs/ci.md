@@ -368,10 +368,10 @@ JAVA_HOME=/path/to/jdk-21 ./mvnw --batch-mode verify
 
 On macOS, `/usr/libexec/java_home -V` lists what is installed and `/usr/libexec/java_home -v 21`
 prints the path. Just the rules — the architecture and documentation tests, after building what
-they read:
+they read, with no coverage check, which would read the data an earlier build left:
 
 ```bash
-./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false
+./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
 ```
 
 The smoke job, given a running container runtime:
