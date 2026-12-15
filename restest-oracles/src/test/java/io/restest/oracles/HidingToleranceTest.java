@@ -133,6 +133,9 @@ class HidingToleranceTest {
         assertThat(hiding.excuses(Error.builder().keyword("type").message("m").build())).isTrue();
         assertThat(hiding.excuses(Error.builder().keyword("type").message("m")
                 .instanceLocation(new NodePath(PathType.JSON_POINTER)).build())).isTrue();
+        assertThat(hiding.excuses(Error.builder().keyword("type").message("m")
+                .evaluationPath(new NodePath(PathType.JSON_POINTER).append("type")).build()))
+                .isTrue();
     }
 
     @Test

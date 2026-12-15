@@ -149,6 +149,14 @@ class KeyFinderTest {
         }
 
         @Test
+        @DisplayName("a text exactly as long as a piece is searched")
+        void a_text_one_piece_long() {
+            assertThat(one.in(KEY.substring(0, 8), false)).containsExactly(new Found(0, 8, MASK));
+            assertThat(new KeyFinder(List.of(new Secret("abcd1234", MASK))).in("abcd1234", false))
+                    .containsExactly(new Found(0, 8, MASK));
+        }
+
+        @Test
         @DisplayName("a piece at the start of a text and one that runs to its end are found")
         void pieces_at_either_end() {
             assertThat(one.in(KEY.substring(2) + " then " + KEY.substring(0, 9), false))
