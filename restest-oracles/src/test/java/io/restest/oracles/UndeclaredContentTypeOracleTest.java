@@ -115,7 +115,7 @@ class UndeclaredContentTypeOracleTest {
 
     /** Why the rule could not judge a reply of this status and type, with a body, if it could not. */
     private Optional<WhyNotJudged> why(Operation operation, int status, String contentType) {
-        return oracle.verdict(replied(operation, status,
+        return oracle.judgement(replied(operation, status,
                         List.of(Header.of("Content-Type", contentType)),
                         Attempts.body("{}", "application/octet-stream")), API)
                 .notJudged();
@@ -284,7 +284,7 @@ class UndeclaredContentTypeOracleTest {
                     .isEmpty();
             assertThat(oracle.judge(Attempts.answeredWithoutBody(ADD_PET.id(), "/pets", 200,
                     "text/html"), API)).isEmpty();
-            assertThat(oracle.verdict(Attempts.answeredWithoutBody(ADD_PET.id(), "/pets", 200,
+            assertThat(oracle.judgement(Attempts.answeredWithoutBody(ADD_PET.id(), "/pets", 200,
                     "text/html"), API).notJudged()).isEmpty();
         }
 
@@ -303,7 +303,7 @@ class UndeclaredContentTypeOracleTest {
             assertThat(judge(ADD_PET, 404, List.of())).isEmpty();
             assertThat(why(ADD_PET, 404, "text/html"))
                     .contains(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
-            assertThat(oracle.verdict(replied(ADD_PET, 404, List.of(),
+            assertThat(oracle.judgement(replied(ADD_PET, 404, List.of(),
                     Attempts.body("{}", "application/octet-stream")), API).notJudged())
                     .describedAs("with no Content-Type at all")
                     .contains(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
@@ -350,7 +350,7 @@ class UndeclaredContentTypeOracleTest {
                     "text/html", "<p>");
 
             assertThat(oracle.judge(unknown, API)).isEmpty();
-            assertThat(oracle.verdict(unknown, API).notJudged()).isEmpty();
+            assertThat(oracle.judgement(unknown, API).notJudged()).isEmpty();
         }
 
         @Test

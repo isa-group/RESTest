@@ -336,10 +336,10 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a rule that can say why it could not judge finds the faults of its verdict when "
+    @DisplayName("a rule that can say why it could not judge finds the faults of its judgement when "
             + "judged, so that a rule judging otherwise fails here: its tests judge, a run asks for "
-            + "the verdict")
-    void no_rule_that_says_why_not_judges_otherwise_than_its_verdict() {
+            + "the judgement")
+    void no_rule_that_says_why_not_judges_otherwise_than_its_judgement() {
         ApiModel api = Specifications.pets();
         // A body off its shape, a status the document leaves out, a type it leaves out, and a body
         // where it declares none.
@@ -359,10 +359,10 @@ class OraclesTest {
             // Two empty lists would agree whatever the rule did.
             assertThat(attempts).describedAs("%s finds a fault in one of the attempts", rule.name())
                     .anySatisfy(attempt ->
-                            assertThat(rule.verdict(attempt, api).findings()).isNotEmpty());
+                            assertThat(rule.judgement(attempt, api).findings()).isNotEmpty());
             attempts.forEach(attempt -> assertThat(rule.judge(attempt, api))
                     .describedAs(rule.name())
-                    .isEqualTo(rule.verdict(attempt, api).findings()));
+                    .isEqualTo(rule.judgement(attempt, api).findings()));
         }
     }
 

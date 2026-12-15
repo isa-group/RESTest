@@ -29,30 +29,29 @@ import java.util.List;
  * the one that compares a body with the shape the document gives has nothing to compare it with
  * when the document gives none. Those rules say so here, and {@link OracleListener} announces it,
  * naming the rule by the kind of fault it reports and what it looks at, which the rule says once
- * here rather than in every verdict.
+ * here rather than in every judgement.
  *
- * <p>This interface is kept inside this module rather than added to {@link Oracle}: the rules
- * RESTest ships are the only ones that say this today, and a rule from elsewhere stays one method to
- * write. The rules that implement it are public, and so are the methods it gives them, but what
- * they return can only be read here. Such a rule judges by {@link #verdict} alone, and its
- * {@link Oracle#judge} is the faults of that verdict, so the two can never disagree.
+ * <p>This class is kept inside this module rather than added to {@link Oracle}: the rules RESTest
+ * ships are the only ones that say this today, and a rule from elsewhere stays one method to write.
+ * A subclass judges in {@link #judgement} alone and does not override {@link #judge}, which
+ * returns the faults of that judgement, so that the two agree.
  */
-interface SaysWhyNot extends Oracle {
+abstract class SaysWhyNot implements Oracle {
 
     /** The kind of fault this rule reports, which tells it apart from the other rules. */
-    FaultCategory kind();
+    public abstract FaultCategory kind();
 
     /**
      * What this rule looks at, as a report writes it before "of 12 replies": {@code the shape},
      * {@code the status code}.
      */
-    String what();
+    public abstract String what();
 
     /** What this rule makes of one attempt: what it found wrong, or why it could not judge it. */
-    Verdict verdict(Interaction interaction, ApiModel api);
+    abstract Judgement judgement(Interaction interaction, ApiModel api);
 
     @Override
-    default List<Finding> judge(Interaction interaction, ApiModel api) {
-        return verdict(interaction, api).findings();
+    public List<Finding> judge(Interaction interaction, ApiModel api) {
+        return judgement(interaction, api).findings();
     }
 }

@@ -53,7 +53,7 @@ import java.util.Optional;
  * among those it read for an operation it could read only in part, since the type may be declared
  * in the part it could not read; a type it did read is held to as on any other operation.
  */
-public final class UndeclaredContentTypeOracle implements SaysWhyNot {
+public final class UndeclaredContentTypeOracle extends SaysWhyNot {
 
     /** What a document declares when any type at all will do. */
     private static final String ANYTHING = "*/*";
@@ -88,16 +88,13 @@ public final class UndeclaredContentTypeOracle implements SaysWhyNot {
         return "the content type";
     }
 
-    // Public because SaysWhyNot declares it. Verdict is package-private: code outside this package
-    // cannot name it, and calls judge instead.
-    @SuppressWarnings("exports")
     @Override
-    public Verdict verdict(Interaction interaction, ApiModel api) {
+    Judgement judgement(Interaction interaction, ApiModel api) {
         return interaction.response()
                 .filter(ResponseSchemaOracle::hasBody)
                 .flatMap(response -> HeldToTheDocument.operationFor(interaction, response, api)
-                        .map(operation -> verdict(interaction, response, operation, api)))
-                .orElse(Verdict.NOTHING);
+                        .map(operation -> judgement(interaction, response, operation, api)))
+                .orElse(Judgement.NOTHING);
     }
 
     /**
@@ -107,32 +104,32 @@ public final class UndeclaredContentTypeOracle implements SaysWhyNot {
      * declared with no type at all, cannot be judged; anything else is a type the document leaves
      * out.
      */
-    private Verdict verdict(Interaction interaction, HttpResponseRecord response,
+    private Judgement judgement(Interaction interaction, HttpResponseRecord response,
             Operation operation, ApiModel api) {
         Optional<ResponseModel> answered = operation.responseFor(response.statusCode());
         if (answered.isEmpty()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         ResponseModel declared = answered.get();
         Map<String, CanonicalSchema> types = declared.content();
         if (types.containsKey(ANYTHING)) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         Optional<String> said = HeldToTheDocument.contentType(
                 response.headerValues("Content-Type"));
         if (said.isPresent() && declared.declaredContentTypeFor(said.get()).isPresent()) {
-            return Verdict.NOTHING;
+            return Judgement.NOTHING;
         }
         if (api.readInPart(operation.id())) {
-            return Verdict.couldNot(WhyNotJudged.READ_IN_PART);
+            return Judgement.couldNot(WhyNotJudged.READ_IN_PART);
         }
         if (types.isEmpty()) {
-            return Verdict.couldNot(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
+            return Judgement.couldNot(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
         }
         String came = said.map(value -> " as " + quoted(value) + ", which the document does not "
                         + "declare for that status; it declares ")
                 .orElse(" with a body and no Content-Type; the document declares ");
-        return Verdict.of(Finding.of(kind(), interaction,
+        return Judgement.of(Finding.of(kind(), interaction,
                 "the API answered " + response.statusCode() + came
                         + String.join(", ", types.keySet())));
     }

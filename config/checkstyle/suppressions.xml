@@ -95,6 +95,7 @@
   <!-- restest-oracles -->
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]HeldToTheDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]InvalidDataAcceptedOracle\.java$" id="privateJavadoc"/>
+  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]Judgement\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]NoReplyInTimeOracle\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]NotImplementedOracle\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]OtherServerErrorOracle\.java$" id="privateJavadoc"/>
@@ -103,7 +104,6 @@
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]SpecificationDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredContentTypeOracle\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredStatusOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]Verdict\.java$" id="privateJavadoc"/>
   <!-- restest-report -->
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ConsoleReport\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ConsoleReport\.java$" id="privateJavadoc"/>
