@@ -102,7 +102,6 @@
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ServerErrors\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]Timeline\.java$" id="privateJavadoc"/>
   <!-- restest-spec -->
-  <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]AllOfMerger\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]AllOfMerger\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]OperationConverter\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]OperationConverter\.java$" checks="ParameterNumber"/>

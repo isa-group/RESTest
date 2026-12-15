@@ -441,10 +441,8 @@ class AllOfMergerTest {
         ChoiceSchema aNumberOrAWord = ChoiceSchema.of(List.of(
                 NumberSchema.of(NumberKind.INTEGER), string()));
 
-        // The merge is a chain of instanceof tests rather than a switch over the sealed interface,
-        // so nothing made the compiler ask about this shape. Without its own arm a choice falls
-        // through to the last one, which answers "no value satisfies this" about a document that
-        // said nothing of the kind - and no document in the corpus would have caught it.
+        // A choice once fell through to the answer "no value satisfies this", about a document that
+        // said nothing of the kind, and no document in the corpus would have caught it.
         assertThat(AllOfMerger.merge(aNumberOrAWord, string()))
                 .asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString().contains("choice between shapes");
