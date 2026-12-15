@@ -116,7 +116,7 @@ import java.util.stream.Stream;
 public final class JsonReport implements RunListener {
 
     /** One kind of fault, and the class of status code the API answered with when it happened. */
-    private record ByStatus(int code, String statusClass) {
+    private record ByStatus(FaultTally.KindFound kind, String statusClass) {
     }
 
     /**
@@ -228,18 +228,14 @@ public final class JsonReport implements RunListener {
      */
     private final Map<Kind, Tally> tallies = new LinkedHashMap<>();
 
+    // Counted as the screen counts them, since the verdict here and the exit code must agree.
+    private final FaultTally faults = new FaultTally();
+
     /** The faults written out whole, in the order they were found. Already JSON. */
     private final List<JsonValue> writeUps = new ArrayList<>();
 
     /** How many faults of each kind happened on a reply of each class of status code. */
     private final Map<ByStatus, Integer> faultsByStatus = new LinkedHashMap<>();
-
-    /**
-     * What describes each catalogue number, taken from the first fault that carried it: the one
-     * place the key and the words that go beside a number come from, wherever faults are counted by
-     * number.
-     */
-    private final Map<Integer, FaultCategory> kinds = new LinkedHashMap<>();
 
     /** How many operations made the API fall over, worked out in one place for every report. */
     private final ServerErrors serverErrors = new ServerErrors();
@@ -297,7 +293,6 @@ public final class JsonReport implements RunListener {
     private String api = "";
     private String baseUrl = "";
     private int attempts;
-    private int faults;
     private Duration elapsed = Duration.ZERO;
     private EngineStatistics engine = EngineStatistics.none();
     private boolean cutShort;
@@ -491,15 +486,13 @@ public final class JsonReport implements RunListener {
      * this one fault gets, and never about whether it happened.
      */
     private void took(Finding finding) {
-        faults++;
+        FaultTally.KindFound kind = faults.note(finding);
         Tally tally = tallies.computeIfAbsent(
                 new Kind(finding.operation(), finding.category().code()),
                 ignored -> new Tally(finding.category()));
         tally.saw(finding.interaction().sentAt());
-        kinds.putIfAbsent(finding.category().code(), finding.category());
-        faultsByStatus.merge(
-                new ByStatus(finding.category().code(), StatusClass.of(finding.interaction())),
-                1, Integer::sum);
+        faultsByStatus.merge(new ByStatus(kind, StatusClass.of(finding.interaction())), 1,
+                Integer::sum);
         if (finding.interactionId().equals(beingJudged)) {
             somethingWrongWithIt = true;
         }
@@ -580,19 +573,16 @@ public final class JsonReport implements RunListener {
 
     /** One row a build server can read, in the order the kinds were first seen. */
     private JsonValue faultsByCategory() {
-        Map<Integer, Integer> byNumber = new LinkedHashMap<>();
-        tallies.forEach((kind, tally) -> byNumber.merge(kind.code(), tally.count, Integer::sum));
-        return JsonValue.array(byNumber.entrySet().stream()
-                .map(entry -> {
-                    FaultCategory kind = kinds.get(entry.getKey());
+        return JsonValue.array(faults.kinds().stream()
+                .map(kind -> {
                     Map<String, JsonValue> counted = new LinkedHashMap<>(((JsonValue.JsonObject)
-                            categoryOf(kind)).members());
+                            categoryOf(kind.category())).members());
                     // Said here, once for each kind, rather than under every fault written out:
                     // a run can write out a thousand faults of one kind, and the advice is the
                     // same for each.
-                    FaultReading.of(kind).advice()
+                    kind.reading().advice()
                             .ifPresent(advice -> counted.put("advice", JsonValue.of(advice)));
-                    counted.put("count", JsonValue.of(entry.getValue()));
+                    counted.put("count", JsonValue.of(kind.count()));
                     return (JsonValue) JsonValue.object(counted);
                 })
                 .toList());
@@ -652,7 +642,7 @@ public final class JsonReport implements RunListener {
      */
     private Verdict verdict() {
         return Verdict.of(Verdict.Stop.of(cutShort, unauthorized.isPresent()), attempts, answered,
-                faultsOf(Severity.ERROR), faultsOf(Severity.WARNING),
+                faults.of(Severity.ERROR), faults.of(Severity.WARNING),
                 configuration.settings().checks().failOnWarnings());
     }
 
@@ -955,7 +945,7 @@ public final class JsonReport implements RunListener {
         return JsonValue.array(faultsByStatus.entrySet().stream()
                 .map(entry -> {
                     Map<String, JsonValue> row = new LinkedHashMap<>();
-                    namedFault(row, kinds.get(entry.getKey().code()));
+                    namedFault(row, entry.getKey().kind().category());
                     row.put("statusClass", JsonValue.of(entry.getKey().statusClass()));
                     row.put("count", JsonValue.of(entry.getValue()));
                     return (JsonValue) JsonValue.object(row);
@@ -990,21 +980,20 @@ public final class JsonReport implements RunListener {
         Map<String, JsonValue> totals = new LinkedHashMap<>();
         totals.put("requests", JsonValue.of(attempts));
         totals.put("operations", JsonValue.of(sentTo.size()));
-        totals.put("faults", JsonValue.of(faults));
+        totals.put("faults", JsonValue.of(faults.total()));
         // The two numbers whose absence made a report of a thousand copies of one fault look like a
         // report of a thousand faults.
-        totals.put("faultKinds", JsonValue.of(
-                tallies.keySet().stream().map(Kind::code).distinct().count()));
+        totals.put("faultKinds", JsonValue.of(faults.kinds().size()));
         totals.put("operationsWithFaults", JsonValue.of(
                 tallies.keySet().stream().map(Kind::operation).distinct().count()));
         // Errors and warnings apart, since a build fails on the first and, unless told otherwise,
         // not on the second. An operation with both is counted under both.
-        totals.put("errors", JsonValue.of(faultsOf(Severity.ERROR)));
-        totals.put("warnings", JsonValue.of(faultsOf(Severity.WARNING)));
-        totals.put("operationsWithErrors", JsonValue.of(operationsWith(Severity.ERROR)));
-        totals.put("operationsWithWarnings", JsonValue.of(operationsWith(Severity.WARNING)));
+        totals.put("errors", JsonValue.of(faults.of(Severity.ERROR)));
+        totals.put("warnings", JsonValue.of(faults.of(Severity.WARNING)));
+        totals.put("operationsWithErrors", JsonValue.of(faults.operationsWith(Severity.ERROR)));
+        totals.put("operationsWithWarnings", JsonValue.of(faults.operationsWith(Severity.WARNING)));
         totals.put("faultsWrittenInFull", JsonValue.of(writeUps.size()));
-        totals.put("faultsCountedOnly", JsonValue.of(faults - writeUps.size()));
+        totals.put("faultsCountedOnly", JsonValue.of(faults.total() - writeUps.size()));
         totals.put("elapsed", JsonValue.of(elapsed.toString()));
         return JsonValue.object(totals);
     }
@@ -1110,22 +1099,6 @@ public final class JsonReport implements RunListener {
         written.put("label", JsonValue.of(category.label()));
         readAs(written, category);
         return JsonValue.object(written);
-    }
-
-    /** Every operation and kind that went wrong, of the kinds of this severity. */
-    private Stream<Map.Entry<Kind, Tally>> talliesOf(Severity severity) {
-        return tallies.entrySet().stream()
-                .filter(entry -> FaultReading.of(entry.getValue().category).severity() == severity);
-    }
-
-    /** How many faults were of kinds of this severity. */
-    private long faultsOf(Severity severity) {
-        return talliesOf(severity).mapToLong(entry -> entry.getValue().count).sum();
-    }
-
-    /** How many operations had at least one fault of a kind of this severity. */
-    private long operationsWith(Severity severity) {
-        return talliesOf(severity).map(entry -> entry.getKey().operation()).distinct().count();
     }
 
     /**

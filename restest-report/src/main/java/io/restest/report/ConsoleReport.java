@@ -193,8 +193,10 @@ public final class ConsoleReport implements RunListener {
     }
 
     /**
-     * How many errors this run found - the API failing at its job - those past the limit on what is
-     * printed included. The command's exit code is decided from this and from {@link #warnings()}.
+     * How many errors this run found - the API failing at its job - including the ones past the
+     * limit that were counted rather than printed: a run that found two thousand and showed fifty
+     * still found two thousand. The command's answer to whoever ran it is decided from this, and
+     * from the next.
      */
     public int errors() {
         return faults.of(Severity.ERROR);
@@ -464,9 +466,11 @@ public final class ConsoleReport implements RunListener {
                 .map(entry -> entry.getValue() + " " + inWords(entry.getKey()))
                 .collect(Collectors.joining(", ")));
         if (replies.pushing() > 0) {
-            // The line does not say those requests should have been refused: an empty word or a
-            // zero is a good value in many APIs. The refusals are cited only when the screen shows
-            // some to account for.
+            // What the line says is what is known: how many requests were pushing rather than
+            // trying to work. It does not say those requests should have been refused, because
+            // nobody knows that - an empty word or a zero is a perfectly good value in a great many
+            // APIs. The refusals are mentioned only where there are refusals on the screen to
+            // account for.
             long refusals = replies.refusals();
             write("  " + replies.pushing() + " of them were pushing at the API with values nobody "
                     + "sensible would send" + (refusals > 0
@@ -527,6 +531,11 @@ public final class ConsoleReport implements RunListener {
         return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
     }
 
+    /**
+     * The faults of one severity, if there were any: how many, on how many operations, and then
+     * each kind in the order it was first found - how many, RESTest's title with the catalogue's
+     * number after it, and, under it, what to look at.
+     */
     private void section(Severity severity, String ending) {
         int count = faults.of(severity);
         if (count == 0) {
