@@ -104,7 +104,6 @@ class UndeclaredStatusOracleTest {
         return oracle.judge(answered(operation, status), API);
     }
 
-    /** Why the rule could not judge a reply of this status, when it could not. */
     private Optional<WhyNotJudged> why(Operation operation, int status) {
         return oracle.judgement(answered(operation, status), API).notJudged();
     }

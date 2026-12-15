@@ -42,10 +42,8 @@ record Judgement(List<Finding> findings, Optional<WhyNotJudged> notJudged) {
     /** Nothing found wrong, or nothing there to judge. */
     static final Judgement NOTHING = new Judgement(List.of(), Optional.empty());
 
-    /**
-     * One judgement for each reason, made once: a rule gives one of these for every reply it
-     * cannot judge, and on some APIs that is nearly every reply of the run.
-     */
+    // One per reason, made once: a rule gives one of these for every reply it cannot judge, and
+    // on some APIs that is nearly every reply of the run.
     private static final Map<WhyNotJudged, Judgement> COULD_NOT = couldNotForEachReason();
 
     Judgement {

@@ -83,11 +83,6 @@ public final class UndeclaredStatusOracle extends SaysWhyNot {
                 .orElse(Judgement.NOTHING);
     }
 
-    /**
-     * In this order: a code the document declares is fine, even on an operation read only in part;
-     * then a code that may be declared in the part RESTest could not read, and an operation that
-     * declares no reply at all, cannot be judged; anything else is a code the document leaves out.
-     */
     private Judgement judgement(Interaction interaction, HttpResponseRecord response,
             Operation operation, ApiModel api) {
         if (operation.responseFor(response.statusCode()).isPresent()) {

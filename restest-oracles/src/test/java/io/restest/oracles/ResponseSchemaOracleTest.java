@@ -265,17 +265,14 @@ class ResponseSchemaOracleTest {
     @DisplayName("what cannot be judged is never reported, and says why when it was the rule's to judge")
     class Silence {
 
-        /** That the reply is not reported, and that the rule says it could not judge it, and why. */
         private void notJudged(Interaction attempt, ApiModel api, WhyNotJudged why) {
             assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.couldNot(why));
         }
 
-        /** That the reply is not reported, and was not this rule's to judge at all. */
         private void nothingToJudge(Interaction attempt, ApiModel api) {
             assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.NOTHING);
         }
 
-        /** Why the rule could not judge the reply, when it could not. */
         private Optional<WhyNotJudged> why(Interaction attempt, ApiModel api) {
             return oracle.judgement(attempt, api).notJudged();
         }

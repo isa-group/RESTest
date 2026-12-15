@@ -97,13 +97,6 @@ public final class UndeclaredContentTypeOracle extends SaysWhyNot {
                 .orElse(Judgement.NOTHING);
     }
 
-    /**
-     * In this order: a status code the document does not declare is another rule's to report; a
-     * type the document declares, or <code>*&#47;*</code>, is fine, even on an operation read only in
-     * part; then a type that may be declared in the part RESTest could not read, and a status code
-     * declared with no type at all, cannot be judged; anything else is a type the document leaves
-     * out.
-     */
     private Judgement judgement(Interaction interaction, HttpResponseRecord response,
             Operation operation, ApiModel api) {
         Optional<ResponseModel> answered = operation.responseFor(response.statusCode());

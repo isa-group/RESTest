@@ -113,7 +113,6 @@ class UndeclaredContentTypeOracleTest {
                 body);
     }
 
-    /** Why the rule could not judge a reply of this status and type, with a body, if it could not. */
     private Optional<WhyNotJudged> why(Operation operation, int status, String contentType) {
         return oracle.judgement(replied(operation, status,
                         List.of(Header.of("Content-Type", contentType)),
