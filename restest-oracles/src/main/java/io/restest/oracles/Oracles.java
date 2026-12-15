@@ -23,18 +23,8 @@ import java.util.List;
 import java.util.ServiceLoader;
 
 /**
- * The rules RESTest applies to what an API sends back.
- *
- * <p>Two ways of getting hold of them. {@link #standard(CheckSettings)} is the list RESTest ships
- * with, in a fixed order, less any rule a run was told not to apply: that is what a run uses.
- * {@link #discovered()} goes looking, and finds anything anybody has added - including rules from
- * somebody else's code sitting beside RESTest's own, with nothing here naming them and nothing
- * needing to be rebuilt.
- *
- * <p>That second one is the point of the arrangement. Writing a new kind of check is meant to be
- * one class, and the only honest way to claim that is to have the tool actually find its own rules
- * that way. A rule RESTest itself ships takes one more step: a switch of its own among the
- * settings, so that a run can do without it, joined to the rule here.
+ * Lists the oracles: those RESTest ships, each behind a switch of {@link CheckSettings}, or every
+ * one a {@link ServiceLoader} finds.
  */
 public final class Oracles {
 
@@ -42,17 +32,8 @@ public final class Oracles {
     }
 
     /**
-     * The rules RESTest ships with that these settings leave switched on, in a fixed order so that
-     * two runs report in the same order: the order of the numbers of what they report, the
-     * catalogue's first and then RESTest's own.
-     *
-     * <p>Each switch belongs to one rule, and that rule reports only the kind of fault the switch
-     * is named for, so that turning one off never silences another kind with it. A rule switched
-     * off is left out rather than applied and then ignored, so that turning off the costly one -
-     * checking every reply against the document - saves what it costs.
-     *
-     * @param switches which checks are switched on
-     * @return the rules to apply
+     * The oracles RESTest ships that {@code switches} leave on, ordered by the code of the fault
+     * each reports. An oracle switched off is not in the list.
      */
     public static List<Oracle> standard(CheckSettings switches) {
         List<Oracle> on = new ArrayList<>();
@@ -83,10 +64,7 @@ public final class Oracles {
         return List.copyOf(on);
     }
 
-    /**
-     * Every rule that can be found, RESTest's own and anybody else's, ordered by name so that the
-     * result does not depend on the order things happen to be found in.
-     */
+    /** Every oracle a {@link ServiceLoader} finds, RESTest's own included, ordered by name. */
     public static List<Oracle> discovered() {
         List<Oracle> found = new ArrayList<>();
         ServiceLoader.load(Oracle.class).forEach(found::add);

@@ -27,27 +27,11 @@ import io.restest.core.oracle.WhyNotJudged;
 import java.util.stream.Collectors;
 
 /**
- * Reports a reply whose status code the API's document does not declare for that operation.
- *
- * <p>A document lists, for each operation, the status codes it answers with: {@code 200} and
- * {@code 404} for looking a pet up, say. A program written against that document handles those and
- * nothing else. An API that answers {@code 201} where the document promises {@code 200}, or
- * {@code 400} where it promises no refusal at all, has drifted from what it tells its users, and
- * this rule says so: the document, or the API, has something to fix.
- *
- * <p>A status code counts as declared when the document names it, names its range such as
- * {@code 4XX}, or gives a {@code default} reply, which covers every code it does not name. Server
- * errors, which other rules report, and every reply {@link HeldToTheDocument} keeps out, are left
- * alone.
- *
- * <p>Two kinds of reply it cannot judge, and says so. One to an operation whose document declares no
- * reply at all, since that document has promised nothing. And one whose status code is not among
- * those it read for an operation it could read only in part, since the code may be declared in the
- * part it could not read; a code it did read is held to as on any other operation.
- *
- * <p>This rule is often noisy, and not because it is wrong: documents frequently leave out the
- * refusals an API makes, and every request that meets one is reported. Its switch turns it off for
- * a run where that is known and not wanted.
+ * Reports a reply whose status code the document does not declare for its operation, by number,
+ * by range such as {@code 4XX}, or by {@code default}. Replies {@link HeldToTheDocument} keeps out
+ * are left alone. A code not declared is not judged, for {@link WhyNotJudged#READ_IN_PART} when
+ * the operation was read in part, else for {@link WhyNotJudged#NO_REPLY_DECLARED} when it declares
+ * no reply.
  */
 public final class UndeclaredStatusOracle extends SaysWhyNot {
 
@@ -99,7 +83,6 @@ public final class UndeclaredStatusOracle extends SaysWhyNot {
                         + "declare for this operation; it declares " + declared(operation)));
     }
 
-    /** The status codes, ranges and {@code default} the operation declares, in the document's order. */
     private static String declared(Operation operation) {
         return operation.responses().stream()
                 .map(ResponseModel::status)

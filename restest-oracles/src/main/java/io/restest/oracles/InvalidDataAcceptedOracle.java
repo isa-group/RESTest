@@ -29,29 +29,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reports an API that accepted a request RESTest broke on purpose, which it should have turned away.
- *
- * <p>One way RESTest tests an API is to take a request the API has just accepted and send it again
- * with exactly one thing wrong: a value the document says is required left out, a word where it
- * says a number goes, a value off the closed list it gives. The document forbids each of those, so a
- * well-behaved API answers with a refusal, a 400 or a 422. An API that answers with a success
- * instead has let through something its own document says it never takes, and what it did with it
- * - stored it, acted on it - is something nobody planned for.
- *
- * <p>Each such request records, when it is built, that a refusal is expected and what one thing
- * was changed; see {@link Mutation}. This rule reads only that record and the status code that came
- * back. Everything else in the request is a copy of one the API accepted, so the success can be put
- * down to the one change, and the fault says which it was.
- *
- * <p>It is not always a bug in the API's own code. The library that reads a request for it may
- * accept more than the document allows - a number where a word is declared, turned into the word,
- * or spaces around a number trimmed away - and the document may be stricter than the API was ever
- * meant to be. Either way the API and its document disagree, which is what the fault says.
- *
- * <p>Some other requests expect a refusal too: one that reads again a thing the API said, a moment
- * before, that it had deleted. A success there is a different kind of fault, about what deleting
- * did, and is left to the rule that judges it. Only a success counts here: a refusal of any kind is
- * what was expected, and a server error is reported by the rules for those.
+ * Reports a success, 2xx, to a request that carries a {@link Mutation} and expects a refusal
+ * ({@link Intent#REFUSAL_EXPECTED}), as {@link WfcFault#SCHEMA_VALIDATION_BYPASS} naming the
+ * change. A request that expects a refusal without a mutation, such as a step of a series, is
+ * left alone.
  */
 public final class InvalidDataAcceptedOracle implements Oracle {
 
@@ -81,10 +62,6 @@ public final class InvalidDataAcceptedOracle implements Oracle {
                 .orElseGet(List::of);
     }
 
-    /**
-     * The one change that broke what the document says, when this request was made that way and
-     * a refusal was expected of it.
-     */
     private static Optional<Mutation> brokenOnPurpose(TestCase testCase) {
         return testCase.mutation().filter(change -> testCase.intent() == Intent.REFUSAL_EXPECTED);
     }

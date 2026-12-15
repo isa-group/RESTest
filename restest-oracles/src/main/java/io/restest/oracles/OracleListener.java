@@ -32,20 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Listens to a run and asks every rule about each attempt, announcing whatever they object to.
- *
- * <p>This is what joins the two halves of testing together. Requests go out and replies come back;
- * each finished attempt is announced; this hears the announcement, puts the attempt to every rule
- * in turn, and announces each fault they find so that the reports can print it. When some rules
- * could not judge the reply - the document gives no shape to compare its body with, say - it
- * announces that too, once for the reply and naming every such rule, so that the reports can say how
- * much of the run could not be checked.
- *
- * <p>Judging happens away from the sending of requests - it is a listener like any other - which is
- * what keeps a slow rule from becoming a slow run. A rule that throws is not allowed to stop the
- * others or the run: it is stopped here, at the one rule that failed, and counted, so that the
- * attempt is still put to every other rule and the run still ends by admitting that something on
- * our side went wrong.
+ * Puts each finished attempt to every oracle in turn, and announces the faults they find and, once
+ * per reply, the oracles that could not judge it. An oracle that throws is counted, and the
+ * oracles after it still judge the attempt.
  */
 public final class OracleListener implements RunListener {
 
@@ -54,9 +43,9 @@ public final class OracleListener implements RunListener {
     private final EventStream events;
     private final Clock clock;
     private final AtomicLong failures = new AtomicLong();
-    private final Set<String> broken = ConcurrentHashMap.newKeySet();
+    private final Set<String> failedRules = ConcurrentHashMap.newKeySet();
 
-    /** Judges with the rules RESTest ships with, less those these settings switch off. */
+    /** A listener judging with {@link Oracles#standard(CheckSettings)}, on the UTC clock. */
     public static OracleListener standard(ApiModel api, CheckSettings switches,
             EventStream events) {
         return new OracleListener(api, Oracles.standard(switches), events, Clock.systemUTC());
@@ -69,31 +58,22 @@ public final class OracleListener implements RunListener {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** The rules this is judging with, in the order it asks them. */
+    /** The oracles, in the order each attempt is put to them. */
     public List<Oracle> oracles() {
         return oracles;
     }
 
     /**
-     * How many times a rule failed while judging an attempt.
-     *
-     * <p>Read at the end of the run, because it changes what the run is allowed to say. Some of what
-     * should have been judged was not, so "nothing was found wrong" would be a stronger claim than
-     * the evidence supports.
-     *
-     * <p>This counts judgements, not rules: one rule that fails on everything fails once per reply,
-     * which against a fast API is thousands of times in a minute. Whoever reports it wants
-     * {@link #rulesThatFailed()} for how bad it is and this for how often, because "four thousand
-     * failures" and "one rule, four thousand times" describe the same run and only the second sends
-     * anybody to the right place.
+     * How many times an oracle threw while judging an attempt: one that throws on every reply
+     * counts once per reply. {@link #rulesThatFailed()} counts the oracles.
      */
     public long failures() {
         return failures.get();
     }
 
-    /** How many distinct rules failed at least once. */
+    /** How many oracles threw at least once, told apart by class. */
     public int rulesThatFailed() {
-        return broken.size();
+        return failedRules.size();
     }
 
     @Override
@@ -101,7 +81,6 @@ public final class OracleListener implements RunListener {
         if (!(event instanceof RunEvent.InteractionCompleted completed)) {
             return;
         }
-        // Made only for a reply some rule could not judge: most replies every rule can.
         List<CouldNotJudge> notJudged = null;
         for (Oracle oracle : oracles) {
             try {
@@ -119,25 +98,16 @@ public final class OracleListener implements RunListener {
                     announce(oracle.judge(completed.interaction(), api));
                 }
             } catch (RuntimeException | LinkageError itFailed) {
-                // Caught around one rule rather than around all of them. Letting it out of here
-                // ended the whole loop, so every rule after the one that failed never saw this
-                // attempt at all - and a reply that went unchecked by most of the rules was
-                // indistinguishable, in the report, from one they had all passed.
-                //
-                // LinkageError is caught alongside for the reason the event stream catches it: a
-                // rule whose own library is missing a class throws one, and a broken rule is a
-                // broken rule however it says so. Errors that mean the machine itself is in
-                // trouble are still left alone.
+                // Caught per oracle, so that the oracles after it still judge the attempt.
+                // LinkageError too, as EventStream catches it: an oracle whose library lacks a
+                // class throws one.
                 failures.incrementAndGet();
-                // By class rather than by the name the rule gives itself: a rule broken enough to
-                // throw may be broken enough to throw again when asked what it is called.
-                broken.add(oracle.getClass().getName());
+                // By class, since an oracle that threw may throw again from name().
+                failedRules.add(oracle.getClass().getName());
             }
         }
-        // After every rule rather than one by one, so that a reply some rules could not judge is
-        // one announcement however many of them it was. A rule that broke is not among them: it
-        // is counted above as RESTest's own failure, which changes how the run ends, and saying
-        // also that it could not judge the reply would count one thing twice.
+        // One announcement per reply, after every oracle. An oracle that threw is not in it: it
+        // is counted above, as a failure of RESTest, which changes how the run ends.
         if (notJudged != null) {
             events.publish(new RunEvent.ReplyNotJudged(clock.instant(), completed.interaction(),
                     notJudged));

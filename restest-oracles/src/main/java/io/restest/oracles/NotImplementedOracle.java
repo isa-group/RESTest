@@ -24,22 +24,13 @@ import io.restest.core.oracle.WfcFault;
 import java.util.List;
 
 /**
- * Reports an API that answered 501, "not implemented", to an operation its document declares.
- *
- * <p>A document that lists an operation promises that the API does it. A 501 says the API does not:
- * the operation was written into the document and never built, or was taken out of the code and
- * left in the document. Either way somebody reading the document is told of something that is not
- * there, and the catalogue gives this a kind of its own.
- *
- * <p>It is reported whatever was sent and whether or not the document lists 501 among the
- * operation's replies: a document that promises an operation and also says it may not be
- * implemented has still promised something the API does not do. A 501 to anything the document
- * does not declare is left alone - that is an API saying, correctly, that it does not do something
- * nobody said it did.
+ * Reports every reply of 501 to an operation the document declares, whatever was sent and
+ * whether or not the document lists 501 among its replies, as
+ * {@link WfcFault#SCHEMA_STATUS_NO_501_IF_IMPLEMENTED}. A 501 to an operation the document does
+ * not declare is left alone.
  */
 public final class NotImplementedOracle implements Oracle {
 
-    /** "Not Implemented". */
     private static final int NOT_IMPLEMENTED = 501;
 
     public NotImplementedOracle() {

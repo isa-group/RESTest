@@ -24,27 +24,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Reports a request the API had on an open connection and never answered before RESTest stopped
- * waiting.
- *
- * <p>RESTest waits a set time for each reply - half a minute unless told otherwise - and then gives
- * up. Most requests that end without a reply say nothing about the API: nothing was listening, or the
- * connection was refused or cut. This one does. The connection was open, the request went out, and
- * not even the status line and headers that begin a reply came back. Usually it means the code
- * handling the request is waiting on something that does not answer - a database, another service,
- * a lock - with no limit of its own; and if what was sent is what made it wait, it may be a way to
- * tie the API up on purpose, which is why the catalogue files it among the security problems.
- *
- * <p>It is weaker evidence than a crash. The API's surroundings can be the slow part rather than its
- * code, the run's own pace can be what it could not keep up with, and a connection kept open between
- * requests can be dropped by something in between without a word, so that a request sent on it
- * reaches nobody. Whoever reads the fault decides which, and a run against an API known to be slow
- * can wait longer, or switch this rule off.
- *
- * <p>A reply whose status line and headers did arrive is not reported, however long the rest of it
- * took: that API answered, and an endpoint that sends a reply bit by bit for as long as it is
- * listened to is doing what it is for. A connection that could not be made in time is not reported
- * either, since the request never reached the API.
+ * Reports an attempt that {@linkplain Interaction#timedOutWaitingForAReply() timed out waiting
+ * for a reply}, as {@link WfcFault#SECURITY_CALL_TIMEOUT}: the request went out on a connection
+ * open to the API, and no status line came back. A reply whose status line arrived, however long
+ * the rest took, and a connection not made in time are left alone.
  */
 public final class NoReplyInTimeOracle implements Oracle {
 
@@ -73,7 +56,6 @@ public final class NoReplyInTimeOracle implements Oracle {
         return List.of();
     }
 
-    /** How long the attempt took, as {@code 30.0s}. */
     private static String seconds(Interaction interaction) {
         return String.format(Locale.ROOT, "%.1fs", interaction.elapsed().toMillis() / 1000.0);
     }

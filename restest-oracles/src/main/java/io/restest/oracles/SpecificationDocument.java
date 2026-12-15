@@ -29,51 +29,20 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
- * The specification document itself, and how to point at one shape inside it.
- *
- * <p>When RESTest checks that a reply looks the way it was promised to look, it checks against the
- * document the user handed in, not against RESTest's own reading of that document. That matters for
- * a reason worth stating plainly: if the tool judged replies by its own understanding of a
- * specification, then anything it misunderstood would turn into complaints about an API that was
- * behaving perfectly. The document is the promise, so the document is what a reply is held to.
- *
- * <p>To do that, two things are needed. The document as text, which is what the checker reads. And
- * a way of saying which shape inside it applies - "the body of the 200 reply, as JSON, of GET
- * /pets" - written the standard way as a trail of names through the document:
- *
- * <pre>
- * #/paths/~1pets/get/responses/200/content/application~1json/schema </pre>
- *
- * <p>Working that trail out is not a matter of pasting the names together, because a document may
- * spell them differently from how RESTest files them: {@code 2xx} against {@code 2XX}, {@code
- * Application/JSON} against {@code application/json}. Which reply and which media type apply is
- * decided once, by the model, so those rules live in one place; this only finds how the document
- * happens to spell the two names, and confirms the shape really is there.
+ * The specification document an API model keeps, as text, and the JSON pointer (RFC 6901) to the
+ * schema of one declared reply, written as a URI fragment:
+ * {@code #/paths/~1pets/get/responses/200/content/application~1json/schema}.
  */
 final class SpecificationDocument {
 
-    /**
-     * The name the document is filed under while it is being read. It is never fetched: it exists
-     * only so that a reference inside the document has something to be relative to.
-     */
+    /** The URI the document is registered under, so that its references resolve; never fetched. */
     static final String URI = "https://restest.invalid/specification";
 
-    /**
-     * Characters a name keeps as they are; everything else is written as {@code %XX}.
-     *
-     * <p>Deliberately the smallest set there is - letters, digits, and these four - rather than
-     * everything a web address happens to permit. The question is not what is legal to write but
-     * what survives being read back, and those are not the same set: a {@code +} is perfectly legal
-     * and is read back as a space, so a media type such as
-     * {@code application/problem+json; charset=utf-8} would be looked for under a name it was never
-     * filed under. Escaping more than is needed costs nothing and cannot be read wrongly.
-     */
+    // With ASCII letters and digits, all that step() writes as it is: the checker decodes a step
+    // holding a % with URLDecoder, which reads a + as a space.
     private static final String SAFE = "-._~";
 
-    /**
-     * How many times a reply written as a reference is followed before giving up. Documents point
-     * at things that point at things, and one pointing at itself would otherwise never finish.
-     */
+    // So that references that go round in a circle end.
     private static final int MAX_REFERENCE_STEPS = 8;
 
     private final String text;
@@ -84,11 +53,7 @@ final class SpecificationDocument {
         this.root = root;
     }
 
-    /**
-     * The document an API model was read from, or nothing if it was not kept or will not be read
-     * back. Nothing means replies go unchecked against their declared shape, which is a gap, not a
-     * fault of the API.
-     */
+    /** The document {@code api} keeps, or empty when it keeps none or it is not a JSON object. */
     static Optional<SpecificationDocument> of(ApiModel api) {
         Objects.requireNonNull(api, "api");
         return api.document().flatMap(text -> {
@@ -102,60 +67,46 @@ final class SpecificationDocument {
         });
     }
 
-    /** The document as text, for whoever checks replies against it. */
     String text() {
         return text;
     }
 
-    /**
-     * Which version of OpenAPI the document says it is written in, such as {@code 3.0.3}.
-     *
-     * <p>It matters because 3.0 and 3.1 say some things differently - most visibly how a value is
-     * allowed to be absent - and whoever checks a reply has to be told which set of rules to read
-     * the document by.
-     */
+    /** The {@code openapi} field of the document, such as {@code 3.0.3}. */
     Optional<String> openApiVersion() {
-        return text(root, "openapi");
+        return stringMember(root, "openapi");
     }
 
-    /**
-     * Where the shape of a reply's body is written in the document, or why there is none to follow.
-     *
-     * <p>Two ways of finding none are told apart, because a run counts them under different reasons.
-     * The document can declare the reply and its media type and give no shape for the body, which
-     * is what the document says. Or the shape cannot be reached at all: the reply points at another
-     * file, at something the document does not define, or round in a circle; or the document lacks
-     * something RESTest's own reading of it found - the path, the method, the status, the body or
-     * the media type.
-     */
+    /** Where the schema of a reply body is in the document, or why there is none to follow. */
     sealed interface Shape {
 
-        /** The shape is written at the end of this trail. */
+        /** The schema is at {@code trail}, a JSON pointer written as a URI fragment. */
         record At(String trail) implements Shape {
         }
 
-        /** There is no shape to follow, and which of the two reasons it is. */
+        /** Why there is no schema to follow. */
         enum Missing implements Shape {
-            /** The document declares the reply and its media type, and gives no shape. */
+            /** The document declares the reply and its media type, and gives no schema. */
             NONE_GIVEN,
-            /** The shape cannot be reached in the document. */
+            /**
+             * The document does not lead to the schema: a reference to another file, to nothing
+             * or round in a circle, or a path, method, status or media type the model has and the
+             * document lacks.
+             */
             OUT_OF_REACH
         }
     }
 
     /**
-     * Where in the document the shape of this reply's body is written, if it is written at all.
-     *
-     * @param operation   the operation that was called
-     * @param response    the reply the document declares for the status that came back
-     * @param contentType which of that reply's declared media types applies
+     * Where the schema of {@code contentType} under {@code response} of {@code operation} is. The
+     * document's keys for the status and the media type are found whatever their case and
+     * surrounding spaces, and the media type's whatever its parameters.
      */
     Shape pointerToSchema(Operation operation, ResponseModel response, String contentType) {
         String method = operation.method().name().toLowerCase(Locale.ROOT);
-        Optional<JsonValue.JsonObject> responses = member(root, "paths")
-                .flatMap(paths -> member(paths, operation.path()))
-                .flatMap(path -> member(path, method))
-                .flatMap(declared -> member(declared, "responses"));
+        Optional<JsonValue.JsonObject> responses = objectMember(root, "paths")
+                .flatMap(paths -> objectMember(paths, operation.path()))
+                .flatMap(path -> objectMember(path, method))
+                .flatMap(declared -> objectMember(declared, "responses"));
         if (responses.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
@@ -164,7 +115,7 @@ final class SpecificationDocument {
         if (statusKey.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
-        Optional<JsonValue.JsonObject> declared = member(responses.get(), statusKey.get());
+        Optional<JsonValue.JsonObject> declared = objectMember(responses.get(), statusKey.get());
         if (declared.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
@@ -174,7 +125,7 @@ final class SpecificationDocument {
         if (reply.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
-        Optional<JsonValue.JsonObject> content = member(reply.get().value(), "content");
+        Optional<JsonValue.JsonObject> content = objectMember(reply.get().value(), "content");
         if (content.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
@@ -183,7 +134,7 @@ final class SpecificationDocument {
         if (contentKey.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
-        boolean present = member(content.get(), contentKey.get())
+        boolean present = objectMember(content.get(), contentKey.get())
                 .flatMap(declaredContent -> declaredContent.member("schema"))
                 .isPresent();
         if (!present) {
@@ -193,33 +144,21 @@ final class SpecificationDocument {
                 + "/schema");
     }
 
-    /** Something found in the document, and the trail of names that leads to it. */
     private record Named(String trail, JsonValue.JsonObject value) {
     }
 
-    /**
-     * Follows a reply that is written as a pointer to one declared elsewhere in the document.
-     *
-     * <p>Documents very often write their replies once, under {@code components}, and point at them
-     * from every operation that sends them - one of the five APIs this tool is measured on does it
-     * three hundred times over. Without following the pointer there is nothing under the reply to
-     * look at, and every one of those replies would go unchecked without anybody being told.
-     *
-     * <p>Only pointers within the same document are followed. One naming another file cannot be
-     * followed without reading that file, and guessing is worse than saying nothing. A chain is
-     * followed a few steps and then given up on, so a document pointing at itself cannot spin.
-     */
+    // Only references within the document: another file would have to be read.
     private Optional<Named> followReferences(JsonValue.JsonObject declared, String trail) {
         Named here = new Named(trail, declared);
         for (int hop = 0; hop < MAX_REFERENCE_STEPS; hop++) {
-            Optional<String> reference = text(here.value(), "$ref");
+            Optional<String> reference = stringMember(here.value(), "$ref");
             if (reference.isEmpty()) {
                 return Optional.of(here);
             }
             if (!reference.get().startsWith("#/")) {
                 return Optional.empty();
             }
-            Optional<Named> target = at(reference.get());
+            Optional<Named> target = resolve(reference.get());
             if (target.isEmpty()) {
                 return Optional.empty();
             }
@@ -228,23 +167,10 @@ final class SpecificationDocument {
         return Optional.empty();
     }
 
-    /**
-     * Whatever a trail of names within this document leads to, and the trail written our own way.
-     *
-     * <p>The rewriting is the point, and it is not tidiness. A document writes these trails however
-     * it likes: some write a brace as a brace, others write it as {@code %7B}, which is what a web
-     * address requires and what several tools that produce documents emit. Whoever reads the trail
-     * afterwards assumes the second, so a trail copied across as it stands is read wrongly - at
-     * best finding nothing, at worst being refused outright over a stray per-cent sign. Each name
-     * is therefore worked out here and written afresh, so that what leaves this class is always
-     * spelled one way.
-     *
-     * <p>A name is tried exactly as the document wrote it and then, failing that, with its
-     * {@code %XX} escapes undone. Trying both is deliberate: the two spellings cannot be told apart
-     * by looking, since a name may perfectly well contain a per-cent sign, and only the document
-     * itself can settle which was meant - by holding a name of that spelling, or not.
-     */
-    private Optional<Named> at(String pointer) {
+    // A document may write a name as it is or percent-encoded, and a name may hold a %, so each
+    // is tried as written, then with its %XX escapes undone. The trail returned is written afresh
+    // with step().
+    private Optional<Named> resolve(String pointer) {
         Named here = new Named("#", root);
         for (String written : pointer.substring(2).split("/", -1)) {
             Optional<Named> next = child(here, unescape(written));
@@ -262,26 +188,19 @@ final class SpecificationDocument {
         return Optional.of(here);
     }
 
-    /** What a parent holds under one name, and the trail that now leads to it. */
     private Optional<Named> child(Named parent, String name) {
-        return member(parent.value(), name)
+        return objectMember(parent.value(), name)
                 .map(value -> new Named(parent.trail() + "/" + step(name), value));
     }
 
-    /** A name as the document means it, with the two escapes a trail of names uses undone. */
+    // RFC 6901, section 4: ~1 is undone before ~0.
     private static String unescape(String written) {
         return written.replace("~1", "/").replace("~0", "~");
     }
 
     /**
-     * The same name with its {@code %XX} escapes undone, or nothing if it carries none, or carries
-     * one that is not a complete escape. Nothing rather than a complaint: a name RESTest cannot
-     * read is a reply it cannot check, which is not the same as evidence about the API.
-     *
-     * <p>Undone by hand rather than with the reader Java offers for web forms, which also turns a
-     * {@code +} into a space. That rule belongs to forms and not to names, and applying it here
-     * would quietly rename anything holding a plus sign. Package-private so it can be checked on
-     * its own: it is small, it is fiddly, and everything downstream of it trusts it.
+     * {@code written} with its {@code %XX} escapes decoded as UTF-8, or empty when it has none, or
+     * one that is incomplete or not hexadecimal. A {@code +} stays a plus.
      */
     static Optional<String> withoutPercentEscapes(String written) {
         if (written.indexOf('%') < 0) {
@@ -310,13 +229,14 @@ final class SpecificationDocument {
         return Optional.of(bytes.toString(StandardCharsets.UTF_8));
     }
 
-    private static Optional<String> text(JsonValue.JsonObject parent, String name) {
+    private static Optional<String> stringMember(JsonValue.JsonObject parent, String name) {
         return parent.member(name)
                 .filter(JsonValue.JsonString.class::isInstance)
                 .map(value -> ((JsonValue.JsonString) value).value());
     }
 
-    private static Optional<JsonValue.JsonObject> member(JsonValue.JsonObject parent, String name) {
+    private static Optional<JsonValue.JsonObject> objectMember(JsonValue.JsonObject parent,
+            String name) {
         return parent.member(name)
                 .filter(JsonValue.JsonObject.class::isInstance)
                 .map(JsonValue.JsonObject.class::cast);
@@ -327,21 +247,12 @@ final class SpecificationDocument {
         return parent.members().keySet().stream().filter(matches).findFirst();
     }
 
-    /** A media type without what follows its first semicolon: {@code text/plain}, not a charset. */
     private static String withoutParameters(String mediaType) {
         int parameters = mediaType.indexOf(';');
         return (parameters < 0 ? mediaType : mediaType.substring(0, parameters)).trim();
     }
 
-    /**
-     * One name on the trail, written so that it survives being part of one.
-     *
-     * <p>Two escapings, in this order and for two different reasons. A name containing {@code /}
-     * would otherwise look like two names, and one containing {@code ~} like the start of that
-     * first escape, so those become {@code ~1} and {@code ~0} - the standard way of writing a trail
-     * of names. Then anything a web address may not carry as it stands, which for a specification
-     * means the braces around a path's variable parts, is written as {@code %} and its number.
-     */
+    // A step of a JSON pointer (RFC 6901), percent-encoded for a URI fragment (RFC 3986).
     private static String step(String name) {
         String pointer = name.replace("~", "~0").replace("/", "~1");
         StringBuilder escaped = new StringBuilder(pointer.length());

@@ -22,13 +22,6 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!--
-          Decides whether a reply matches the shape its specification declares. Confined to this
-          module by an architecture test, as every third-party library in this project is. The
-          optional regular-expression engines it offers - joni, and a GraalVM JavaScript engine -
-          are deliberately not taken: they add tens of megabytes to match patterns exactly as
-          ECMAScript would, and a pattern mismatch is not something this reports on. See ADR-0014.
-        -->
         <dependency>
             <groupId>com.networknt</groupId>
             <artifactId>json-schema-validator</artifactId>

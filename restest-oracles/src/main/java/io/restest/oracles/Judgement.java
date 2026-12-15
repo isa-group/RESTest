@@ -25,26 +25,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What a rule made of one reply: the faults it found in it, or why it could not judge it.
- *
- * <p>Three outcomes, and the difference between the last two is the point of this type. A rule
- * finds something wrong; or it looked and found nothing, or had nothing to look at - a reply with
- * no body has no shape to compare; or it would have looked and could not, because the document
- * gives no shape, say. Only the last is counted, so that a run can say how much of what came back
- * it could not check. Which rule it was, and what it looks at, the rule says once for all its
- * judgements - see {@link SaysWhyNot}.
- *
- * @param findings  what the rule found wrong, usually nothing
- * @param notJudged why the rule could not judge the reply, when it could not
+ * What an oracle made of one reply: the faults it found, why it could not judge the reply, or
+ * neither. The constructor refuses both faults and a reason.
  */
 record Judgement(List<Finding> findings, Optional<WhyNotJudged> notJudged) {
 
-    /** Nothing found wrong, or nothing there to judge. */
+    /** Nothing found wrong, or nothing to judge. */
     static final Judgement NOTHING = new Judgement(List.of(), Optional.empty());
 
-    // One per reason, made once: a rule gives one of these for every reply it cannot judge, and
-    // on some APIs that is nearly every reply of the run.
-    private static final Map<WhyNotJudged, Judgement> COULD_NOT = couldNotForEachReason();
+    // One per reason, made once, since an oracle may give one for every reply of a run.
+    private static final Map<WhyNotJudged, Judgement> COULD_NOT = unjudgedByReason();
 
     Judgement {
         findings = List.copyOf(findings);
@@ -55,17 +45,15 @@ record Judgement(List<Finding> findings, Optional<WhyNotJudged> notJudged) {
         }
     }
 
-    /** One thing found wrong. */
     static Judgement of(Finding finding) {
         return new Judgement(List.of(finding), Optional.empty());
     }
 
-    /** The rule could not judge the reply, for this reason. */
     static Judgement couldNot(WhyNotJudged why) {
         return COULD_NOT.get(Objects.requireNonNull(why, "why"));
     }
 
-    private static Map<WhyNotJudged, Judgement> couldNotForEachReason() {
+    private static Map<WhyNotJudged, Judgement> unjudgedByReason() {
         Map<WhyNotJudged, Judgement> each = new EnumMap<>(WhyNotJudged.class);
         for (WhyNotJudged why : WhyNotJudged.values()) {
             each.put(why, new Judgement(List.of(), Optional.of(why)));
