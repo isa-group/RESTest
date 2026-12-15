@@ -259,7 +259,7 @@ public final class JsonReport implements RunListener {
         return Optional.ofNullable(built);
     }
 
-    /** The report as the text written to the file, once the run has finished; empty before. */
+    /** The report as JSON text once the run finishes, empty before. */
     public Optional<String> asText() {
         return Optional.ofNullable(text);
     }

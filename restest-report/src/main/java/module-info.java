@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/** Writes what a run found: on the console, as {@code report.json} and as {@code report.html}. */
+/** Writes what a run found: on the console, as JSON and as HTML. */
 module io.restest.report {
     requires transitive io.restest.core;
 
