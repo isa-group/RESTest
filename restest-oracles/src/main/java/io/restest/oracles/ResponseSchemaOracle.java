@@ -247,7 +247,7 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
         try {
             JsonText.checkOneValue(body);
         } catch (JsonException notJson) {
-            return hiding.hidesAKey()
+            return hiding.keyWasHidden()
                     ? Judgement.couldNot(WhyNotJudged.KEY_HIDDEN)
                     : Judgement.of(mismatch(interaction, statusCode, contentType,
                             "the body is not JSON at all", List.of(firstLineOf(notJson))));

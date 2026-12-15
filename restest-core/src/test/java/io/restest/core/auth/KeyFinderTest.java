@@ -17,7 +17,7 @@ package io.restest.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.restest.core.auth.KeyFinder.Found;
+import io.restest.core.auth.KeyFinder.Stretch;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,8 +64,8 @@ class KeyFinderTest {
         void every_appearance() {
             String text = "k=" + KEY + "&again=" + KEY;
 
-            assertThat(one.in(text, false)).containsExactly(new Found(2, 14, MASK),
-                    new Found(21, 33, MASK));
+            assertThat(one.in(text, false)).containsExactly(new Stretch(2, 14, MASK),
+                    new Stretch(21, 33, MASK));
         }
 
         @Test
@@ -74,11 +74,11 @@ class KeyFinderTest {
             KeyFinder two = new KeyFinder(List.of(new Secret("abcd1234", "REDACTED-AUTH.short"),
                     new Secret("abcd1234xyz", "REDACTED-AUTH.long")));
 
-            List<Found> found = two.in("abcd1234xyz and abcd1234", false);
+            List<Stretch> stretches = two.in("abcd1234xyz and abcd1234", false);
 
-            assertThat(found).containsExactly(new Found(0, 11, "REDACTED-AUTH.long"),
-                    new Found(16, 24, "REDACTED-AUTH.short"));
-            assertApart(found);
+            assertThat(stretches).containsExactly(new Stretch(0, 11, "REDACTED-AUTH.long"),
+                    new Stretch(16, 24, "REDACTED-AUTH.short"));
+            assertApart(stretches);
         }
 
         @Test
@@ -87,10 +87,10 @@ class KeyFinderTest {
             KeyFinder two = new KeyFinder(List.of(new Secret("ab12", "REDACTED-AUTH.short"),
                     new Secret("ab12cd", "REDACTED-AUTH.long")));
 
-            List<Found> found = two.in("ab12cd ab12 ab1", false);
+            List<Stretch> stretches = two.in("ab12cd ab12 ab1", false);
 
-            assertThat(found).containsExactly(new Found(0, 6, "REDACTED-AUTH.long"),
-                    new Found(7, 11, "REDACTED-AUTH.short"));
+            assertThat(stretches).containsExactly(new Stretch(0, 6, "REDACTED-AUTH.long"),
+                    new Stretch(7, 11, "REDACTED-AUTH.short"));
         }
 
         @Test
@@ -100,7 +100,7 @@ class KeyFinderTest {
                     new Secret("defghi", "REDACTED-AUTH.two")));
 
             assertThat(two.in("[abcdefghi]", false))
-                    .containsExactly(new Found(1, 10, "REDACTED-AUTH.one"));
+                    .containsExactly(new Stretch(1, 10, "REDACTED-AUTH.one"));
         }
 
         @Test
@@ -112,7 +112,7 @@ class KeyFinderTest {
             for (String written : List.of(Encoding.percent(awkward), Encoding.formStyle(awkward),
                     Encoding.json(awkward, true), Encoding.html(awkward, false))) {
                 assertThat(finder.in("<" + written + ">", false)).describedAs(written)
-                        .containsExactly(new Found(1, 1 + written.length(), MASK));
+                        .containsExactly(new Stretch(1, 1 + written.length(), MASK));
             }
         }
 
@@ -121,7 +121,7 @@ class KeyFinderTest {
         void at_the_end_of_a_long_text() {
             String text = "x".repeat(10_000) + KEY;
 
-            assertThat(one.in(text, false)).containsExactly(new Found(10_000, 10_012, MASK));
+            assertThat(one.in(text, false)).containsExactly(new Stretch(10_000, 10_012, MASK));
         }
     }
 
@@ -136,10 +136,10 @@ class KeyFinderTest {
             KeyFinder finder = new KeyFinder(List.of(new Secret(key, MASK)));
             String text = "?key=" + key.substring(0, 12) + "\n  > " + key.substring(12) + " |";
 
-            List<Found> found = finder.in(text, false);
+            List<Stretch> stretches = finder.in(text, false);
 
-            assertThat(found).containsExactly(new Found(5, 17, MASK), new Found(22, 34, MASK));
-            assertApart(found);
+            assertThat(stretches).containsExactly(new Stretch(5, 17, MASK), new Stretch(22, 34, MASK));
+            assertApart(stretches);
         }
 
         @Test
@@ -151,16 +151,16 @@ class KeyFinderTest {
         @Test
         @DisplayName("a text exactly as long as a piece is searched")
         void a_text_one_piece_long() {
-            assertThat(one.in(KEY.substring(0, 8), false)).containsExactly(new Found(0, 8, MASK));
+            assertThat(one.in(KEY.substring(0, 8), false)).containsExactly(new Stretch(0, 8, MASK));
             assertThat(new KeyFinder(List.of(new Secret("abcd1234", MASK))).in("abcd1234", false))
-                    .containsExactly(new Found(0, 8, MASK));
+                    .containsExactly(new Stretch(0, 8, MASK));
         }
 
         @Test
         @DisplayName("a piece at the start of a text and one that runs to its end are found")
         void pieces_at_either_end() {
             assertThat(one.in(KEY.substring(2) + " then " + KEY.substring(0, 9), false))
-                    .containsExactly(new Found(0, 10, MASK), new Found(16, 25, MASK));
+                    .containsExactly(new Stretch(0, 10, MASK), new Stretch(16, 25, MASK));
         }
     }
 
@@ -173,7 +173,7 @@ class KeyFinderTest {
         void only_when_it_may_end_halfway() {
             String text = "reply ends " + KEY.substring(0, 4);
 
-            assertThat(one.in(text, true)).containsExactly(new Found(11, 15, MASK));
+            assertThat(one.in(text, true)).containsExactly(new Stretch(11, 15, MASK));
             assertThat(one.in(text, false)).isEmpty();
         }
 
@@ -187,9 +187,9 @@ class KeyFinderTest {
         @DisplayName("after a whole key, what is left of the next is a stretch of its own")
         void after_a_whole_key() {
             assertThat(one.in(KEY + KEY.substring(0, 5), true))
-                    .containsExactly(new Found(0, 12, MASK), new Found(12, 17, MASK));
+                    .containsExactly(new Stretch(0, 12, MASK), new Stretch(12, 17, MASK));
             assertThat(one.in(KEY + "xx" + KEY.substring(0, 3), true))
-                    .containsExactly(new Found(0, 12, MASK));
+                    .containsExactly(new Stretch(0, 12, MASK));
         }
 
         @Test
@@ -201,13 +201,14 @@ class KeyFinderTest {
                     new Secret("bcdeZZZ", "REDACTED-AUTH.four")));
 
             assertThat(three.in("reply 12abcde", true))
-                    .containsExactly(new Found(6, 13, "REDACTED-AUTH.seven"));
+                    .containsExactly(new Stretch(6, 13, "REDACTED-AUTH.seven"));
         }
     }
 
-    private static void assertApart(List<Found> found) {
-        for (int next = 1; next < found.size(); next++) {
-            assertThat(found.get(next).start()).isGreaterThanOrEqualTo(found.get(next - 1).end());
+    private static void assertApart(List<Stretch> stretches) {
+        for (int next = 1; next < stretches.size(); next++) {
+            assertThat(stretches.get(next).start())
+                    .isGreaterThanOrEqualTo(stretches.get(next - 1).end());
         }
     }
 }

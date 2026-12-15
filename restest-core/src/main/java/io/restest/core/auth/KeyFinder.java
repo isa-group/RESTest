@@ -37,13 +37,14 @@ import java.util.Optional;
  */
 final class KeyFinder {
 
-    // The fewest characters of a key cut off at the end of a text that are taken for it. A fact
-    // about how much of a key is worth anything to somebody, not a setting (ADR-0025).
+    // The fewest characters of a key cut off at the end of a text that are taken for it, and the
+    // shortest key a run accepts (Secrets.SHORTEST_KEY). A fact about how much of a key is worth
+    // anything to somebody, not something a run might want to choose (ADR-0025).
     static final int SHORTEST_HALF_KEY = 4;
 
     // Long enough that a piece of a key turning up in ordinary text by chance is next to
-    // impossible, and short enough that a key broken in two leaves little of itself behind. A
-    // fact, not a setting (ADR-0025).
+    // impossible, and short enough that a key broken in two leaves little of itself behind: a
+    // safeguard of the same kind as the one above.
     private static final int SHORTEST_PIECE = 8;
 
     // The number each character of a piece is weighed by, for the hashes of the pieces.
@@ -64,7 +65,7 @@ final class KeyFinder {
     private final long[] mightBeAPiece = new long[FOLDED_BITS / Long.SIZE];
 
     /** A stretch of a text to replace, from {@code start} to just before {@code end}. */
-    record Found(int start, int end, String mask) {
+    record Stretch(int start, int end, String mask) {
     }
 
     // One way of writing a key, with the mask that replaces it.
@@ -125,10 +126,11 @@ final class KeyFinder {
     /**
      * The stretches of the text to replace, in order and without overlap, each with the mask of
      * the key it holds. Stretches found overlapping are one, under the mask of the one that starts
-     * first or, from the same place, reaches furthest. When the text may end halfway, the
-     * beginning of a key it ends with is one too, from {@link #SHORTEST_HALF_KEY} characters.
+     * first or, from the same place, reaches furthest, a whole key before a piece of one. When the
+     * text may end halfway, the beginning of a key it ends with is one too, from
+     * {@link #SHORTEST_HALF_KEY} characters.
      */
-    List<Found> in(String text, boolean mayEndHalfway) {
+    List<Stretch> in(String text, boolean mayEndHalfway) {
         if (text.isEmpty() || spellings.isEmpty()) {
             return List.of();
         }
@@ -156,7 +158,7 @@ final class KeyFinder {
         spans.sort(Comparator.comparingInt(Span::start)
                 .thenComparing(Comparator.comparingInt(Span::end).reversed())
                 .thenComparing(span -> !span.whole()));
-        List<Found> stretches = new ArrayList<>();
+        List<Stretch> stretches = new ArrayList<>();
         int next = 0;
         while (next < spans.size()) {
             Span first = spans.get(next);
@@ -166,7 +168,7 @@ final class KeyFinder {
                 end = Math.max(end, spans.get(next).end());
                 next++;
             }
-            stretches.add(new Found(first.start(), end, first.mask()));
+            stretches.add(new Stretch(first.start(), end, first.mask()));
         }
         return stretches;
     }

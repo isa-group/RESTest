@@ -42,10 +42,10 @@ class HidingToleranceTest {
         String hiding = "{\"short\": \"REDACTED-AUTH.api_key\"}";
         Error tooLong = objection(SHORT, hiding);
 
-        assertThat(HidingTolerance.of(hiding).hidesAKey()).isTrue();
+        assertThat(HidingTolerance.of(hiding).keyWasHidden()).isTrue();
         assertThat(HidingTolerance.of(hiding).excuses(tooLong)).isTrue();
         HidingTolerance none = HidingTolerance.of("{\"short\": \"abcdef\"}");
-        assertThat(none.hidesAKey()).isFalse();
+        assertThat(none.keyWasHidden()).isFalse();
         assertThat(none.excuses(tooLong)).isFalse();
         assertThat(none.excuses(objection(SHORT, "{\"short\": \"abcdef\"}"))).isFalse();
         assertThat(none.excuses(Error.builder().keyword("maxLength").message("m").build()))

@@ -57,19 +57,19 @@ final class HidingTolerance {
     private static final Set<String> FOLLOWED_BY_A_NAME = Set.of("properties",
             "patternProperties", "dependentSchemas");
 
-    private final boolean hidesAKey;
+    private final boolean keyWasHidden;
 
-    private HidingTolerance(boolean hidesAKey) {
-        this.hidesAKey = hidesAKey;
+    private HidingTolerance(boolean keyWasHidden) {
+        this.keyWasHidden = keyWasHidden;
     }
 
-    /** The tolerance for one reply body: it hides a key when it holds {@link Secrets#MARKER}. */
     static HidingTolerance of(String body) {
         return new HidingTolerance(body.contains(Secrets.MARKER));
     }
 
-    boolean hidesAKey() {
-        return hidesAKey;
+    /** Whether the body holds {@link Secrets#MARKER}. */
+    boolean keyWasHidden() {
+        return keyWasHidden;
     }
 
     /**
@@ -81,7 +81,7 @@ final class HidingTolerance {
      * object's members none of which holds the marker.
      */
     boolean excuses(Error error) {
-        return hidesAKey && mayBeTheHidingsDoing(error);
+        return keyWasHidden && mayBeTheHidingsDoing(error);
     }
 
     private static boolean mayBeTheHidingsDoing(Error error) {

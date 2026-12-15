@@ -143,13 +143,13 @@ public final class Secrets {
     }
 
     private String hidden(String text, boolean mayEndHalfway) {
-        List<KeyFinder.Found> stretches = keys.in(text, mayEndHalfway);
+        List<KeyFinder.Stretch> stretches = keys.in(text, mayEndHalfway);
         if (stretches.isEmpty()) {
             return text;
         }
         StringBuilder written = new StringBuilder(text.length());
         int cursor = 0;
-        for (KeyFinder.Found stretch : stretches) {
+        for (KeyFinder.Stretch stretch : stretches) {
             written.append(text, cursor, stretch.start()).append(stretch.mask());
             cursor = stretch.end();
         }
