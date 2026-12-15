@@ -20,7 +20,6 @@ import io.restest.core.event.Waited;
 import io.restest.core.event.RunListener;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionOutcome;
-import io.restest.core.model.OperationId;
 import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.FaultReading;
 import io.restest.core.oracle.Finding;
@@ -33,7 +32,6 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -82,13 +80,6 @@ public final class ConsoleReport implements RunListener {
 
     private final Appendable out;
 
-    /** Each kind of fault found, by its number, in the order the kinds were first found. */
-    private final Map<Integer, Found> found = new LinkedHashMap<>();
-
-    /** The operations that had at least one error, and at least one warning. */
-    private final Set<OperationId> operationsWithErrors = new LinkedHashSet<>();
-    private final Set<OperationId> operationsWithWarnings = new LinkedHashSet<>();
-
     /** How many operations made the API fall over, worked out in one place for every report. */
     private final ServerErrors serverErrors = new ServerErrors();
 
@@ -98,8 +89,7 @@ public final class ConsoleReport implements RunListener {
     /** How many replies could not be checked, and why, worked out in one place for every report. */
     private final NotChecked notChecked = new NotChecked();
     private final ReplyTally replies = new ReplyTally();
-    private int errors;
-    private int warnings;
+    private final FaultTally faults = new FaultTally();
 
     /** How many faults were printed in full, and how many of those were warnings. */
     private int printed;
@@ -203,13 +193,11 @@ public final class ConsoleReport implements RunListener {
     }
 
     /**
-     * How many errors this run found - the API failing at its job - including the ones past the
-     * limit that were counted rather than printed: a run that found two thousand and showed fifty
-     * still found two thousand. The command's answer to whoever ran it is decided from this, and
-     * from the next.
+     * How many errors this run found - the API failing at its job - those past the limit on what is
+     * printed included. The command's exit code is decided from this and from {@link #warnings()}.
      */
     public int errors() {
-        return errors;
+        return faults.of(Severity.ERROR);
     }
 
     /**
@@ -217,7 +205,7 @@ public final class ConsoleReport implements RunListener {
      * describe.
      */
     public int warnings() {
-        return warnings;
+        return faults.of(Severity.WARNING);
     }
 
     @Override
@@ -293,18 +281,9 @@ public final class ConsoleReport implements RunListener {
     }
 
     private void print(Finding finding) {
-        Found kind = found.computeIfAbsent(finding.category().code(),
-                ignored -> new Found(finding.category()));
-        kind.count++;
-        FaultReading reading = kind.reading;
+        FaultTally.KindFound kind = faults.note(finding);
+        FaultReading reading = kind.reading();
         boolean warning = reading.severity() == Severity.WARNING;
-        if (warning) {
-            warnings++;
-            operationsWithWarnings.add(finding.operation());
-        } else {
-            errors++;
-            operationsWithErrors.add(finding.operation());
-        }
         // Two limits, each said once, the first time it stops a fault: how many faults the screen
         // has room for, and how many of those may be warnings. Without the second, a document that
         // leaves out the ways its API refuses a request fills the screen with warnings from the first
@@ -321,8 +300,8 @@ public final class ConsoleReport implements RunListener {
         if (warning) {
             warningsPrinted++;
         }
-        write(severityColumn(reading.severity()) + reading.title() + "  (" + label(kind.kind)
-                + ")");
+        write(severityColumn(reading.severity()) + reading.title() + "  ("
+                + label(kind.category()) + ")");
         write(UNDER + finding.operation() + " - " + finding.interaction().request().method()
                 + " " + finding.interaction().request().url()
                 + "  ->  " + answerTo(finding.interaction()));
@@ -506,18 +485,19 @@ public final class ConsoleReport implements RunListener {
             write("  " + serverErrors.operationsAnswering500() + " operation(s) answered 500, "
                     + serverErrors.operationsAnsweringAny5xx() + " answered some 5xx");
         }
-        if (found.isEmpty()) {
+        if (faults.none()) {
             write("no faults found");
             return;
         }
         // Errors first, because they are what ended the run with 1, and then warnings, saying
         // whether they did too: a run that found only warnings and ended as if it found nothing
         // wrong says why, and names the setting that would make it end otherwise.
-        section(Severity.ERROR, errors, operationsWithErrors, ":");
-        String verb = warnings == 1 ? "fails" : "fail";
-        section(Severity.WARNING, warnings, operationsWithWarnings, warningsFail
-                ? ", which " + verb + " the run, as checks.failOnWarnings asks:"
-                : ", which " + (warnings == 1 ? "does" : "do") + " not fail the run "
+        section(Severity.ERROR, ":");
+        boolean oneWarning = faults.of(Severity.WARNING) == 1;
+        section(Severity.WARNING, warningsFail
+                ? ", which " + (oneWarning ? "fails" : "fail") + " the run, as "
+                        + "checks.failOnWarnings asks:"
+                : ", which " + (oneWarning ? "does" : "do") + " not fail the run "
                         + "(checks.failOnWarnings):");
     }
 
@@ -547,40 +527,20 @@ public final class ConsoleReport implements RunListener {
         return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
     }
 
-    /**
-     * The faults of one severity, if there were any: how many, on how many operations, and then
-     * each kind in the order it was first found - how many, RESTest's title with the catalogue's
-     * number after it, and, under it, what to look at.
-     */
-    private void section(Severity severity, int count, Set<OperationId> on, String ending) {
+    private void section(Severity severity, String ending) {
+        int count = faults.of(severity);
         if (count == 0) {
             return;
         }
         write(counted(count, severity.word(), severity.word() + "s") + ", on "
-                + counted(on.size(), "operation", "operations") + ending);
-        found.values().stream()
-                .filter(kind -> kind.reading.severity() == severity)
+                + counted(faults.operationsWith(severity), "operation", "operations") + ending);
+        faults.kinds().stream()
+                .filter(kind -> kind.reading().severity() == severity)
                 .forEach(kind -> {
-                    write("  " + kind.count + " x " + kind.reading.title() + "  ("
-                            + label(kind.kind) + ")");
-                    kind.reading.advice().ifPresent(advice -> write("        " + advice));
+                    write("  " + kind.count() + " x " + kind.reading().title() + "  ("
+                            + label(kind.category()) + ")");
+                    kind.reading().advice().ifPresent(advice -> write("        " + advice));
                 });
-    }
-
-    /**
-     * One kind of fault the run found: the first description of it heard, how RESTest reads it,
-     * worked out once for the kind rather than once for each fault, and how many there were.
-     */
-    private static final class Found {
-
-        private final FaultCategory kind;
-        private final FaultReading reading;
-        private int count;
-
-        Found(FaultCategory kind) {
-            this.kind = kind;
-            this.reading = FaultReading.of(kind);
-        }
     }
 
     private static String label(FaultCategory category) {
