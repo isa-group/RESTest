@@ -1,0 +1,1515 @@
+{
+  "tool": {
+    "name": "RESTest",
+    "version": "unknown"
+  },
+  "faultCatalogue": {
+    "name": "Web Fuzzing Commons",
+    "version": "0.9.0"
+  },
+  "createdAt": "2026-12-10T10:00:00Z",
+  "api": {
+    "title": "Pets",
+    "baseUrl": "https://api.example"
+  },
+  "run": {
+    "plan": null,
+    "settingsFile": null,
+    "stored": false
+  },
+  "cutShort": false,
+  "verdict": "errorsFound",
+  "unauthorized": null,
+  "toldToWait": {
+    "idle": "PT2.5S",
+    "wholeApi": {
+      "times": 2,
+      "waited": "PT3S"
+    },
+    "operations": [
+      {
+        "operation": "listPets",
+        "times": 3,
+        "stated": 3,
+        "waited": "PT1.5S",
+        "turnsSkipped": 2
+      },
+      {
+        "operation": "addPet",
+        "times": 1,
+        "stated": 1,
+        "waited": "PT0.5S",
+        "turnsSkipped": 0
+      },
+      {
+        "operation": "getPet",
+        "times": 2,
+        "stated": 2,
+        "waited": "PT1S",
+        "turnsSkipped": 1
+      },
+      {
+        "operation": "deletePet",
+        "times": 1,
+        "stated": 1,
+        "waited": "PT0.5S",
+        "turnsSkipped": 1
+      }
+    ]
+  },
+  "totals": {
+    "requests": 25,
+    "operations": 4,
+    "faults": 14,
+    "faultKinds": 8,
+    "operationsWithFaults": 4,
+    "errors": 9,
+    "warnings": 5,
+    "operationsWithErrors": 4,
+    "operationsWithWarnings": 3,
+    "faultsWrittenInFull": 6,
+    "faultsCountedOnly": 8,
+    "elapsed": "PT20S"
+  },
+  "operations": [
+    {
+      "operation": "uploadPhoto",
+      "state": "couldNotBeTested",
+      "reason": "its body can only be sent as multipart/form-data",
+      "requests": 0,
+      "replies": {
+        "byClass": {}
+      }
+    },
+    {
+      "operation": "updatePet",
+      "state": "couldNotBeTested",
+      "reason": "its body could not be read",
+      "requests": 0,
+      "replies": {
+        "byClass": {}
+      }
+    },
+    {
+      "operation": "listPets",
+      "state": "tested",
+      "requests": 7,
+      "replies": {
+        "byClass": {
+          "2xx": 3,
+          "3xx": 1,
+          "4xx": 1,
+          "5xx": 1,
+          "noReply": 1
+        }
+      }
+    },
+    {
+      "operation": "addPet",
+      "state": "tested",
+      "requests": 7,
+      "replies": {
+        "byClass": {
+          "2xx": 4,
+          "4xx": 1,
+          "5xx": 2
+        }
+      }
+    },
+    {
+      "operation": "getPet",
+      "state": "tested",
+      "requests": 7,
+      "replies": {
+        "byClass": {
+          "2xx": 1,
+          "4xx": 3,
+          "5xx": 1,
+          "9xx": 1,
+          "noReply": 1
+        }
+      }
+    },
+    {
+      "operation": "deletePet",
+      "state": "tested",
+      "requests": 4,
+      "replies": {
+        "byClass": {
+          "2xx": 2,
+          "5xx": 1,
+          "noReply": 1
+        }
+      }
+    }
+  ],
+  "skippedOperations": [
+    {
+      "operation": "uploadPhoto",
+      "reason": "its body can only be sent as multipart/form-data"
+    },
+    {
+      "operation": "updatePet",
+      "reason": "its body could not be read"
+    }
+  ],
+  "documentIssues": [],
+  "keysNotGiven": [],
+  "notChecked": [
+    {
+      "code": 921,
+      "id": "RESTEST_UNDECLARED_CONTENT_TYPE",
+      "label": "F921:A Content Type The Document Does Not Declare",
+      "what": "the content type",
+      "reason": "noContentTypeDeclared",
+      "why": "the document declares the status code with no content type",
+      "replies": 2,
+      "operations": [
+        {
+          "operation": "listPets",
+          "replies": 2
+        }
+      ]
+    },
+    {
+      "code": 200,
+      "id": "SCHEMA_INVALID_RESPONSE",
+      "label": "F200:Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+      "what": "the shape",
+      "reason": "noShapeDeclared",
+      "why": "the document gives no shape",
+      "replies": 1,
+      "operations": [
+        {
+          "operation": "listPets",
+          "replies": 1
+        }
+      ]
+    }
+  ],
+  "dictionaries": {
+    "read": [
+      {
+        "name": "fuzzing",
+        "from": "built in"
+      }
+    ],
+    "refused": [
+      {
+        "from": "ids.yaml",
+        "reason": "ids.yaml could not be read: while parsing\n in 'reader', line 1\n        ^"
+      }
+    ]
+  },
+  "limits": {
+    "writeUpsPerOperationAndKind": 1,
+    "writeUpsInTotal": 6,
+    "mostBodyBytesKept": 16
+  },
+  "settings": [
+    {
+      "key": "engine.connectTimeout",
+      "value": "10s",
+      "source": "default"
+    },
+    {
+      "key": "engine.readTimeout",
+      "value": "30s",
+      "source": "default"
+    },
+    {
+      "key": "engine.writeTimeout",
+      "value": "10s",
+      "source": "default"
+    },
+    {
+      "key": "engine.callTimeout",
+      "value": "1m",
+      "source": "default"
+    },
+    {
+      "key": "engine.minConcurrency",
+      "value": "1",
+      "source": "default"
+    },
+    {
+      "key": "engine.initialConcurrency",
+      "value": "4",
+      "source": "default"
+    },
+    {
+      "key": "engine.maxConcurrency",
+      "value": "16",
+      "source": "default"
+    },
+    {
+      "key": "engine.limitTheRate",
+      "value": "false",
+      "source": "default"
+    },
+    {
+      "key": "engine.mostRequestsPerMinute",
+      "value": "600",
+      "source": "default"
+    },
+    {
+      "key": "engine.slowdownFactor",
+      "value": "2",
+      "source": "default"
+    },
+    {
+      "key": "engine.maxRetainedResponseBytes",
+      "value": "1048576",
+      "source": "default"
+    },
+    {
+      "key": "engine.followRedirects",
+      "value": "false",
+      "source": "default"
+    },
+    {
+      "key": "engine.userAgent",
+      "value": "RESTest/2.0",
+      "source": "default"
+    },
+    {
+      "key": "schedule.workAheadFactor",
+      "value": "2",
+      "source": "default"
+    },
+    {
+      "key": "schedule.announcementsAllowedToPileUp",
+      "value": "1000",
+      "source": "default"
+    },
+    {
+      "key": "schedule.stragglerGrace",
+      "value": "10s",
+      "source": "default"
+    },
+    {
+      "key": "schedule.interruptGrace",
+      "value": "2s",
+      "source": "default"
+    },
+    {
+      "key": "schedule.openingLap",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "schedule.openingLapPatience",
+      "value": "2s",
+      "source": "default"
+    },
+    {
+      "key": "schedule.stopWhenTheOpeningLapIsRefused",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "schedule.waitWhenToldTo",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "schedule.firstGuessedWait",
+      "value": "1s",
+      "source": "default"
+    },
+    {
+      "key": "schedule.longestGuessedWait",
+      "value": "1m",
+      "source": "default"
+    },
+    {
+      "key": "schedule.stopAfterRequests",
+      "value": "false",
+      "source": "default"
+    },
+    {
+      "key": "schedule.requestsBeforeStopping",
+      "value": "1000",
+      "source": "default"
+    },
+    {
+      "key": "schedule.interruptWritingGrace",
+      "value": "5s",
+      "source": "default"
+    },
+    {
+      "key": "schedule.interruptLookingGrace",
+      "value": "1s",
+      "source": "default"
+    },
+    {
+      "key": "generation.optionalNestingDepth",
+      "value": "4",
+      "source": "default"
+    },
+    {
+      "key": "generation.hardNestingDepth",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "generation.usualLongestString",
+      "value": "64",
+      "source": "default"
+    },
+    {
+      "key": "generation.longestString",
+      "value": "10000",
+      "source": "default"
+    },
+    {
+      "key": "generation.lowestNumber",
+      "value": "0",
+      "source": "default"
+    },
+    {
+      "key": "generation.roomAboveIt",
+      "value": "1000",
+      "source": "default"
+    },
+    {
+      "key": "generation.decimalPlaces",
+      "value": "2",
+      "source": "default"
+    },
+    {
+      "key": "generation.usualMostItems",
+      "value": "4",
+      "source": "default"
+    },
+    {
+      "key": "generation.mostItems",
+      "value": "100",
+      "source": "default"
+    },
+    {
+      "key": "generation.optionalPropertyChance",
+      "value": "0.8",
+      "source": "default"
+    },
+    {
+      "key": "generation.optionalBodyChance",
+      "value": "0.9",
+      "source": "default"
+    },
+    {
+      "key": "generation.optionalParameterContinueChance",
+      "value": "0.5",
+      "source": "default"
+    },
+    {
+      "key": "generation.optionalParametersBySize",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "generation.nullInOneIn",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "generation.uniqueAttempts",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "generation.sendableAttempts",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "generation.writableBodyAttempts",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "generation.impliedFormats",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "generation.impliedFormatChance",
+      "value": "0.5",
+      "source": "default"
+    },
+    {
+      "key": "generation.omitHalProperties",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "generation.freshWhereMade",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "generation.freshWhereMadeChance",
+      "value": "0.3",
+      "source": "default"
+    },
+    {
+      "key": "generation.changedValueAttempts",
+      "value": "4",
+      "source": "default"
+    },
+    {
+      "key": "generation.usualRepetitions",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "mutation.violations",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.dropRequired",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.wrongLocation",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.wrongType",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.outsideABound",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.breakAnEnumeration",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.breakAPattern",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.breakAFormat",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.sendNull",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.sendEmpty",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.oversize",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.wrongRoot",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.emptyBody",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.notJson",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.wrongContentType",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.beyondItsWidth",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "mutation.acceptedKept",
+      "value": "16",
+      "source": "default"
+    },
+    {
+      "key": "mutation.oversizedLength",
+      "value": "10000",
+      "source": "default"
+    },
+    {
+      "key": "mutation.oversizedItems",
+      "value": "1000",
+      "source": "default"
+    },
+    {
+      "key": "sequences.readAfterDelete",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "sequences.deleteTwice",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "sequences.writeUnderDeleted",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "sequences.putTwice",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "sequences.safeGet",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "sequences.createTwice",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "memory.mostValuesUnderOneName",
+      "value": "20",
+      "source": "default"
+    },
+    {
+      "key": "memory.mostNames",
+      "value": "2000",
+      "source": "default"
+    },
+    {
+      "key": "memory.longestValueKept",
+      "value": "10000",
+      "source": "default"
+    },
+    {
+      "key": "memory.longestReplyRead",
+      "value": "524288",
+      "source": "default"
+    },
+    {
+      "key": "memory.asDeepAsAReplyIsRead",
+      "value": "6",
+      "source": "default"
+    },
+    {
+      "key": "memory.identifiersByResource",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "memory.identifiersByResourceFirst",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "memory.rememberAcceptedRequests",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "memory.pluralIdentifiers",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "memory.namesByResource",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "document.fetchTimeout",
+      "value": "10s",
+      "source": "default"
+    },
+    {
+      "key": "document.mostBytesRead",
+      "value": "67108864",
+      "source": "default"
+    },
+    {
+      "key": "checks.internalServerError",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.otherServerError",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.replyOffSchema",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.notImplemented",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.invalidDataAccepted",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.noReplyInTime",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.undeclaredStatusCode",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.undeclaredContentType",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "checks.failOnWarnings",
+      "value": "false",
+      "source": "default"
+    },
+    {
+      "key": "report.writeUpsPerOperationAndKind",
+      "value": "1",
+      "source": "default"
+    },
+    {
+      "key": "report.writeUpsInTotal",
+      "value": "6",
+      "source": "default"
+    },
+    {
+      "key": "report.mostBodyBytesKept",
+      "value": "16",
+      "source": "default"
+    },
+    {
+      "key": "report.faultsShownOnTheConsole",
+      "value": "8",
+      "source": "default"
+    },
+    {
+      "key": "report.warningsShownOnTheConsole",
+      "value": "2",
+      "source": "default"
+    },
+    {
+      "key": "report.skippedOperationsShownOnTheConsole",
+      "value": "1",
+      "source": "default"
+    },
+    {
+      "key": "report.detailsShownPerFault",
+      "value": "1",
+      "source": "default"
+    },
+    {
+      "key": "report.commonestStatusCodesListed",
+      "value": "3",
+      "source": "default"
+    },
+    {
+      "key": "report.timelineIntervals",
+      "value": "4",
+      "source": "default"
+    },
+    {
+      "key": "report.html",
+      "value": "true",
+      "source": "default"
+    }
+  ],
+  "engine": {
+    "requestsSent": 25,
+    "wallClock": "PT20S",
+    "idle": "PT6S",
+    "idleFraction": 0.3,
+    "idleKeepingToTheRate": "PT2S",
+    "meanResponseTime": "PT0.04S",
+    "peakConcurrency": 4,
+    "concurrencyLimit": 8
+  },
+  "phases": [
+    {
+      "name": "opening lap",
+      "startedAt": "2026-12-10T10:00:00Z",
+      "finishedAt": "2026-12-10T10:00:01Z",
+      "elapsed": "PT1S",
+      "cutShort": false,
+      "requests": 4,
+      "operations": 4,
+      "operationsAnswering2xx": 3,
+      "replies": {
+        "byClass": {
+          "2xx": 3,
+          "4xx": 1
+        }
+      }
+    }
+  ],
+  "timeline": {
+    "startedAt": "2026-12-10T10:00:00Z",
+    "budget": "PT20S",
+    "interval": "PT5S",
+    "intervals": [
+      {
+        "byClass": {
+          "2xx": 4,
+          "4xx": 2,
+          "5xx": 1
+        }
+      },
+      {
+        "byClass": {
+          "2xx": 4,
+          "4xx": 3,
+          "5xx": 1
+        }
+      },
+      {
+        "byClass": {
+          "2xx": 2,
+          "3xx": 1,
+          "5xx": 1,
+          "noReply": 2
+        }
+      },
+      {
+        "byClass": {
+          "5xx": 2,
+          "9xx": 1,
+          "noReply": 1
+        }
+      }
+    ]
+  },
+  "replies": {
+    "total": 25,
+    "withNothingWrong": 11,
+    "byClass": {
+      "2xx": 10,
+      "3xx": 1,
+      "4xx": 5,
+      "5xx": 5,
+      "9xx": 1,
+      "noReply": 3
+    },
+    "commonest": [
+      {
+        "status": 200,
+        "count": 4
+      },
+      {
+        "status": 201,
+        "count": 4
+      },
+      {
+        "status": 400,
+        "count": 3
+      }
+    ]
+  },
+  "serverErrors": {
+    "operationsAnswering500": 3,
+    "operationsAnsweringAny5xx": 4,
+    "countedOver": "replies",
+    "distinctBy": "operation"
+  },
+  "faultsByCategory": [
+    {
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "descriptiveName": "HTTP Status 500",
+      "testCaseLabel": "causes500_internalServerError",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "advice": "look in the API's log for what failed while it handled the request; the document is not what to fix",
+      "count": 4
+    },
+    {
+      "code": 206,
+      "id": "SCHEMA_VALIDATION_BYPASS",
+      "descriptiveName": "Received Success Response When Sending Wrong Data",
+      "testCaseLabel": "successOnInvalidInputs",
+      "label": "F206:Received Success Response When Sending Wrong Data",
+      "severity": "error",
+      "title": "Invalid data accepted",
+      "advice": "make the API refuse what its document forbids; where the document forbids more than the API should, loosen the document instead",
+      "count": 1
+    },
+    {
+      "code": 920,
+      "id": "RESTEST_UNDECLARED_STATUS_CODE",
+      "descriptiveName": "A Status Code The Document Does Not Declare",
+      "testCaseLabel": "returnsUndeclaredStatusCode",
+      "label": "F920:A Status Code The Document Does Not Declare",
+      "severity": "warning",
+      "title": "Undeclared status code",
+      "advice": "declare the status code for the operation in the document, or stop the API answering it",
+      "count": 2
+    },
+    {
+      "code": 121,
+      "id": "HTTP_OTHER_STATUS_5XX",
+      "descriptiveName": "HTTP Status 5xx Other Than 500 And 501",
+      "testCaseLabel": "causes5xx_serverError",
+      "label": "F121:HTTP Status 5xx Other Than 500 And 501",
+      "severity": "error",
+      "title": "Other server error",
+      "advice": "look at what the API sits behind or calls - a gateway, a database, another service - as well as at its code; the document is not what to fix",
+      "count": 1
+    },
+    {
+      "code": 200,
+      "id": "SCHEMA_INVALID_RESPONSE",
+      "descriptiveName": "Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+      "testCaseLabel": "returnsMismatchResponseWithSchema",
+      "label": "F200:Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+      "severity": "warning",
+      "title": "Reply off schema",
+      "advice": "the API and its document disagree about the reply's body: compare the places listed with the document, and fix whichever is wrong",
+      "count": 2
+    },
+    {
+      "code": 950,
+      "id": "RESTEST_950",
+      "descriptiveName": "",
+      "testCaseLabel": "anotherPartysKind",
+      "label": "F950:",
+      "severity": "error",
+      "title": "F950",
+      "count": 2
+    },
+    {
+      "code": 312,
+      "id": "SECURITY_CALL_TIMEOUT",
+      "descriptiveName": "Call Timeout",
+      "testCaseLabel": "callTimeout",
+      "label": "F312:Call Timeout",
+      "severity": "error",
+      "title": "No reply in time",
+      "advice": "look at what the operation waits on - a database, another service, a lock; an API known to be slow gets longer with engine.readTimeout",
+      "count": 1
+    },
+    {
+      "code": 205,
+      "id": "SCHEMA_STATUS_NO_501_IF_IMPLEMENTED",
+      "descriptiveName": "Schema Violation: no-501-if-implemented",
+      "testCaseLabel": "501OnDeclaredEndpoint",
+      "label": "F205:Schema Violation: no-501-if-implemented",
+      "severity": "warning",
+      "title": "Not implemented",
+      "advice": "implement the operation, or take it out of the document",
+      "count": 1
+    }
+  ],
+  "faultsByStatus": [
+    {
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "statusClass": "5xx",
+      "count": 3
+    },
+    {
+      "code": 206,
+      "id": "SCHEMA_VALIDATION_BYPASS",
+      "label": "F206:Received Success Response When Sending Wrong Data",
+      "severity": "error",
+      "title": "Invalid data accepted",
+      "statusClass": "2xx",
+      "count": 1
+    },
+    {
+      "code": 920,
+      "id": "RESTEST_UNDECLARED_STATUS_CODE",
+      "label": "F920:A Status Code The Document Does Not Declare",
+      "severity": "warning",
+      "title": "Undeclared status code",
+      "statusClass": "4xx",
+      "count": 1
+    },
+    {
+      "code": 121,
+      "id": "HTTP_OTHER_STATUS_5XX",
+      "label": "F121:HTTP Status 5xx Other Than 500 And 501",
+      "severity": "error",
+      "title": "Other server error",
+      "statusClass": "5xx",
+      "count": 1
+    },
+    {
+      "code": 200,
+      "id": "SCHEMA_INVALID_RESPONSE",
+      "label": "F200:Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+      "severity": "warning",
+      "title": "Reply off schema",
+      "statusClass": "2xx",
+      "count": 2
+    },
+    {
+      "code": 950,
+      "id": "RESTEST_950",
+      "label": "F950:",
+      "severity": "error",
+      "title": "F950",
+      "statusClass": "2xx",
+      "count": 1
+    },
+    {
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "statusClass": "noReply",
+      "count": 1
+    },
+    {
+      "code": 312,
+      "id": "SECURITY_CALL_TIMEOUT",
+      "label": "F312:Call Timeout",
+      "severity": "error",
+      "title": "No reply in time",
+      "statusClass": "noReply",
+      "count": 1
+    },
+    {
+      "code": 205,
+      "id": "SCHEMA_STATUS_NO_501_IF_IMPLEMENTED",
+      "label": "F205:Schema Violation: no-501-if-implemented",
+      "severity": "warning",
+      "title": "Not implemented",
+      "statusClass": "5xx",
+      "count": 1
+    },
+    {
+      "code": 920,
+      "id": "RESTEST_UNDECLARED_STATUS_CODE",
+      "label": "F920:A Status Code The Document Does Not Declare",
+      "severity": "warning",
+      "title": "Undeclared status code",
+      "statusClass": "9xx",
+      "count": 1
+    },
+    {
+      "code": 950,
+      "id": "RESTEST_950",
+      "label": "F950:",
+      "severity": "error",
+      "title": "F950",
+      "statusClass": "noReply",
+      "count": 1
+    }
+  ],
+  "faultsByOperation": [
+    {
+      "operation": "addPet",
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "count": 1,
+      "writtenInFull": 1,
+      "countedOnly": 0,
+      "firstSeenAt": "2026-12-10T10:00:03Z",
+      "lastSeenAt": "2026-12-10T10:00:03Z"
+    },
+    {
+      "operation": "addPet",
+      "code": 206,
+      "id": "SCHEMA_VALIDATION_BYPASS",
+      "label": "F206:Received Success Response When Sending Wrong Data",
+      "severity": "error",
+      "title": "Invalid data accepted",
+      "count": 1,
+      "writtenInFull": 1,
+      "countedOnly": 0,
+      "firstSeenAt": "2026-12-10T10:00:04Z",
+      "lastSeenAt": "2026-12-10T10:00:04Z"
+    },
+    {
+      "operation": "getPet",
+      "code": 920,
+      "id": "RESTEST_UNDECLARED_STATUS_CODE",
+      "label": "F920:A Status Code The Document Does Not Declare",
+      "severity": "warning",
+      "title": "Undeclared status code",
+      "count": 2,
+      "writtenInFull": 1,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:05Z",
+      "lastSeenAt": "2026-12-10T10:00:15Z"
+    },
+    {
+      "operation": "addPet",
+      "code": 121,
+      "id": "HTTP_OTHER_STATUS_5XX",
+      "label": "F121:HTTP Status 5xx Other Than 500 And 501",
+      "severity": "error",
+      "title": "Other server error",
+      "count": 1,
+      "writtenInFull": 1,
+      "countedOnly": 0,
+      "firstSeenAt": "2026-12-10T10:00:06Z",
+      "lastSeenAt": "2026-12-10T10:00:06Z"
+    },
+    {
+      "operation": "listPets",
+      "code": 200,
+      "id": "SCHEMA_INVALID_RESPONSE",
+      "label": "F200:Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+      "severity": "warning",
+      "title": "Reply off schema",
+      "count": 2,
+      "writtenInFull": 1,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:09Z",
+      "lastSeenAt": "2026-12-10T10:00:10Z"
+    },
+    {
+      "operation": "getPet",
+      "code": 950,
+      "id": "RESTEST_950",
+      "label": "F950:",
+      "severity": "error",
+      "title": "F950",
+      "count": 1,
+      "writtenInFull": 1,
+      "countedOnly": 0,
+      "firstSeenAt": "2026-12-10T10:00:11Z",
+      "lastSeenAt": "2026-12-10T10:00:11Z"
+    },
+    {
+      "operation": "getPet",
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "count": 2,
+      "writtenInFull": 0,
+      "countedOnly": 2,
+      "firstSeenAt": "2026-12-10T10:00:12Z",
+      "lastSeenAt": "2026-12-10T10:00:17Z"
+    },
+    {
+      "operation": "listPets",
+      "code": 312,
+      "id": "SECURITY_CALL_TIMEOUT",
+      "label": "F312:Call Timeout",
+      "severity": "error",
+      "title": "No reply in time",
+      "count": 1,
+      "writtenInFull": 0,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:13Z",
+      "lastSeenAt": "2026-12-10T10:00:13Z"
+    },
+    {
+      "operation": "deletePet",
+      "code": 205,
+      "id": "SCHEMA_STATUS_NO_501_IF_IMPLEMENTED",
+      "label": "F205:Schema Violation: no-501-if-implemented",
+      "severity": "warning",
+      "title": "Not implemented",
+      "count": 1,
+      "writtenInFull": 0,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:14Z",
+      "lastSeenAt": "2026-12-10T10:00:14Z"
+    },
+    {
+      "operation": "deletePet",
+      "code": 950,
+      "id": "RESTEST_950",
+      "label": "F950:Odd thing",
+      "severity": "error",
+      "title": "Odd thing",
+      "count": 1,
+      "writtenInFull": 0,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:16Z",
+      "lastSeenAt": "2026-12-10T10:00:16Z"
+    },
+    {
+      "operation": "listPets",
+      "code": 100,
+      "id": "HTTP_STATUS_500",
+      "label": "F100:HTTP Status 500",
+      "severity": "error",
+      "title": "Internal server error",
+      "count": 1,
+      "writtenInFull": 0,
+      "countedOnly": 1,
+      "firstSeenAt": "2026-12-10T10:00:18Z",
+      "lastSeenAt": "2026-12-10T10:00:18Z"
+    }
+  ],
+  "findings": [
+    {
+      "category": {
+        "code": 100,
+        "id": "HTTP_STATUS_500",
+        "descriptiveName": "HTTP Status 500",
+        "testCaseLabel": "causes500_internalServerError",
+        "label": "F100:HTTP Status 500",
+        "severity": "error",
+        "title": "Internal server error"
+      },
+      "operation": "addPet",
+      "summary": "the API answered 500",
+      "details": [],
+      "curl": "curl -i -X POST 'https://api.example/pets?attempt=i06' -H 'Accept: application/json'",
+      "status": 500,
+      "statusClass": "5xx",
+      "interaction": {
+        "id": "i06",
+        "sentAt": "2026-12-10T10:00:03Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i06",
+          "operation": "addPet",
+          "parameters": [],
+          "intent": "pushing"
+        },
+        "request": {
+          "method": "POST",
+          "url": "https://api.example/pets?attempt=i06",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "answered",
+          "status": 500,
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mediaType": "application/json",
+            "text": "{\"id\": 7, \"name\"",
+            "wireLength": 38
+          }
+        }
+      }
+    },
+    {
+      "category": {
+        "code": 206,
+        "id": "SCHEMA_VALIDATION_BYPASS",
+        "descriptiveName": "Received Success Response When Sending Wrong Data",
+        "testCaseLabel": "successOnInvalidInputs",
+        "label": "F206:Received Success Response When Sending Wrong Data",
+        "severity": "error",
+        "title": "Invalid data accepted"
+      },
+      "operation": "addPet",
+      "summary": "the API accepted a request it should have refused: left out the required body.name",
+      "details": [],
+      "curl": "curl -i -X POST 'https://api.example/pets?attempt=i07' -H 'Accept: application/json'",
+      "status": 201,
+      "statusClass": "2xx",
+      "interaction": {
+        "id": "i07",
+        "sentAt": "2026-12-10T10:00:04Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i07",
+          "operation": "addPet",
+          "parameters": [],
+          "intent": "refusalExpected",
+          "mutation": {
+            "of": "i02",
+            "operator": "dropRequired",
+            "in": "BODY",
+            "path": "body.name",
+            "description": "left out the required body.name"
+          }
+        },
+        "request": {
+          "method": "POST",
+          "url": "https://api.example/pets?attempt=i07",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "answered",
+          "status": 201,
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mediaType": "application/json",
+            "text": "{\"id\": 7, \"name\"",
+            "wireLength": 38
+          }
+        }
+      }
+    },
+    {
+      "category": {
+        "code": 920,
+        "id": "RESTEST_UNDECLARED_STATUS_CODE",
+        "descriptiveName": "A Status Code The Document Does Not Declare",
+        "testCaseLabel": "returnsUndeclaredStatusCode",
+        "label": "F920:A Status Code The Document Does Not Declare",
+        "severity": "warning",
+        "title": "Undeclared status code"
+      },
+      "operation": "getPet",
+      "summary": "the API answered 400, which the document does not declare for this operation",
+      "details": [],
+      "curl": "curl -i -X GET 'https://api.example/pets/7?attempt=i08' -H 'Accept: application/json'",
+      "status": 400,
+      "statusClass": "4xx",
+      "interaction": {
+        "id": "i08",
+        "sentAt": "2026-12-10T10:00:05Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i08",
+          "operation": "getPet",
+          "parameters": [],
+          "intent": "unknown",
+          "mutation": {
+            "of": "i03",
+            "operator": "dropRequired",
+            "in": "BODY",
+            "path": "body.name",
+            "description": "left out the required body.name"
+          }
+        },
+        "request": {
+          "method": "GET",
+          "url": "https://api.example/pets/7?attempt=i08",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "answered",
+          "status": 400,
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mediaType": "application/json",
+            "text": "{\"id\": 7, \"name\"",
+            "wireLength": 38
+          }
+        }
+      }
+    },
+    {
+      "category": {
+        "code": 121,
+        "id": "HTTP_OTHER_STATUS_5XX",
+        "descriptiveName": "HTTP Status 5xx Other Than 500 And 501",
+        "testCaseLabel": "causes5xx_serverError",
+        "label": "F121:HTTP Status 5xx Other Than 500 And 501",
+        "severity": "error",
+        "title": "Other server error"
+      },
+      "operation": "addPet",
+      "summary": "the API answered 503",
+      "details": [],
+      "curl": "curl -i -X POST 'https://api.example/pets?attempt=i10' -H 'Accept: application/json'",
+      "status": 503,
+      "statusClass": "5xx",
+      "interaction": {
+        "id": "i10",
+        "sentAt": "2026-12-10T10:00:06Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i10",
+          "operation": "addPet",
+          "parameters": [],
+          "intent": "unknown",
+          "sequence": {
+            "shape": "createTwice",
+            "step": 2,
+            "follows": [
+              "i09"
+            ],
+            "description": "send the same creation again"
+          }
+        },
+        "request": {
+          "method": "POST",
+          "url": "https://api.example/pets?attempt=i10",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "answered",
+          "status": 503,
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mediaType": "application/json",
+            "text": "{\"id\": 7, \"name\"",
+            "wireLength": 38
+          }
+        }
+      }
+    },
+    {
+      "category": {
+        "code": 200,
+        "id": "SCHEMA_INVALID_RESPONSE",
+        "descriptiveName": "Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+        "testCaseLabel": "returnsMismatchResponseWithSchema",
+        "label": "F200:Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema",
+        "severity": "warning",
+        "title": "Reply off schema"
+      },
+      "context": "response body",
+      "operation": "listPets",
+      "summary": "the body does not match the shape the document declares for it",
+      "details": [
+        "/id: string found, integer expected",
+        "/name: required, missing",
+        "/tag: null found, string expected"
+      ],
+      "curl": "curl -i -X GET 'https://api.example/pets?attempt=i15' -H 'Accept: application/json'",
+      "status": 200,
+      "statusClass": "2xx",
+      "interaction": {
+        "id": "i15",
+        "sentAt": "2026-12-10T10:00:09Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i15",
+          "operation": "listPets",
+          "parameters": [],
+          "intent": "unknown"
+        },
+        "request": {
+          "method": "GET",
+          "url": "https://api.example/pets?attempt=i15",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "answered",
+          "status": 200,
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mediaType": "application/json",
+            "text": "{\"id\": 7, \"name\"",
+            "wireLength": 38
+          }
+        }
+      }
+    },
+    {
+      "category": {
+        "code": 950,
+        "id": "RESTEST_950",
+        "descriptiveName": "",
+        "testCaseLabel": "anotherPartysKind",
+        "label": "F950:",
+        "severity": "error",
+        "title": "F950"
+      },
+      "operation": "getPet",
+      "summary": "another party's rule found something",
+      "details": [],
+      "curl": "curl -i -X GET 'https://api.example/pets/7?attempt=i18' -H 'Accept: application/json'",
+      "status": 200,
+      "statusClass": "2xx",
+      "interaction": {
+        "id": "i18",
+        "sentAt": "2026-12-10T10:00:11Z",
+        "elapsed": "PT0.04S",
+        "testCase": {
+          "id": "case i18",
+          "operation": "getPet",
+          "parameters": [],
+          "intent": "unknown"
+        },
+        "request": {
+          "method": "GET",
+          "url": "https://api.example/pets/7?attempt=i18",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "outcome": {
+          "kind": "malformed",
+          "reason": "the reply ended halfway through",
+          "status": 200,
+          "headers": []
+        }
+      }
+    }
+  ]
+}
