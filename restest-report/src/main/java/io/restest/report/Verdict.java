@@ -72,7 +72,8 @@ public enum Verdict {
         UNAUTHORIZED;
 
         /**
-         * What stopped a run; {@link #FROM_OUTSIDE} when the API stopped it too.
+         * What stopped a run: {@link #FROM_OUTSIDE} when it was stopped from outside, even if the
+         * API stopped it too.
          *
          * @param cutShort whether it was stopped from outside
          * @param unauthorized whether it stopped sending because the API refused its opening lap
