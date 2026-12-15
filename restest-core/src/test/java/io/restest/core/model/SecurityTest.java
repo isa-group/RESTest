@@ -196,17 +196,15 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("the constructor a document with nothing to say about security uses says nothing")
-        void the_older_constructors_say_nothing() {
+        @DisplayName("a model built without security, and an operation from Operation.of, say "
+                + "nothing about it")
+        void a_model_and_an_operation_built_without_security_say_nothing() {
             ApiModel api = new ApiModel("Petstore", "1.0", List.of(), List.of(silent), Map.of(),
                     List.of(), Optional.empty());
-            Operation operation = new Operation(OperationId.of("listPets"), HttpMethod.GET,
-                    "/pets", List.of(), List.of(), Optional.empty(), List.of(), List.of(),
-                    Optional.empty(), Optional.empty(), false, Optional.empty());
 
             assertThat(api.securitySchemes()).isEmpty();
             assertThat(api.security()).isEmpty();
-            assertThat(operation.security()).isEmpty();
+            assertThat(Operation.of(HttpMethod.GET, "/pets", List.of()).security()).isEmpty();
             assertThatNullPointerException().isThrownBy(() -> silent.withSecurity(null));
         }
     }

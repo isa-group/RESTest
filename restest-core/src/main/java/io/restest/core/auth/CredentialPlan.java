@@ -829,6 +829,7 @@ public final class CredentialPlan {
         return missing;
     }
 
+    // False for an empty alternative, which asks for no key at all.
     private static boolean satisfiedBy(Set<String> alternative, Map<String, Key> forScheme) {
         return !alternative.isEmpty() && alternative.stream().allMatch(forScheme::containsKey);
     }
@@ -837,6 +838,7 @@ public final class CredentialPlan {
         return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
     }
 
+    // Only for the name of an API-key scheme, as every name forScheme holds is.
     private static Place placeOfScheme(ApiModel model, String scheme) {
         return placeOf((SecurityScheme.ApiKey) model.securitySchemes().get(scheme));
     }
