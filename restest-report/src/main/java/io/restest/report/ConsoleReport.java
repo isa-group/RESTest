@@ -18,12 +18,8 @@ package io.restest.report;
 import io.restest.core.event.RunEvent;
 import io.restest.core.event.Waited;
 import io.restest.core.event.RunListener;
-import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionOutcome;
-import io.restest.core.execution.StatusCodes;
-import io.restest.core.execution.TestCase;
-import io.restest.core.model.OperationId;
 import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.FaultReading;
 import io.restest.core.oracle.Finding;
@@ -36,12 +32,12 @@ import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Prints what a run found, in the terminal, as it finds it.
@@ -84,17 +80,6 @@ public final class ConsoleReport implements RunListener {
 
     private final Appendable out;
 
-    /** Each kind of fault found, by its number, in the order the kinds were first found. */
-    private final Map<Integer, Found> found = new LinkedHashMap<>();
-
-    /** The operations that had at least one error, and at least one warning. */
-    private final Set<OperationId> operationsWithErrors = new LinkedHashSet<>();
-    private final Set<OperationId> operationsWithWarnings = new LinkedHashSet<>();
-
-    /** How every attempt ended, faulty or not, by family of status code. */
-    private final Map<String, Integer> repliesByClass = new LinkedHashMap<>();
-    private final Set<OperationId> operations = new LinkedHashSet<>();
-
     /** How many operations made the API fall over, worked out in one place for every report. */
     private final ServerErrors serverErrors = new ServerErrors();
 
@@ -103,9 +88,8 @@ public final class ConsoleReport implements RunListener {
 
     /** How many replies could not be checked, and why, worked out in one place for every report. */
     private final NotChecked notChecked = new NotChecked();
-    private int attempts;
-    private int errors;
-    private int warnings;
+    private final ReplyTally replies = new ReplyTally();
+    private final FaultTally faults = new FaultTally();
 
     /** How many faults were printed in full, and how many of those were warnings. */
     private int printed;
@@ -113,25 +97,6 @@ public final class ConsoleReport implements RunListener {
 
     /** What the screen has said it stopped printing - faults, warnings - so that it says it once. */
     private final Set<String> stoppedPrinting = new LinkedHashSet<>();
-
-    /** How many requests were built to push at the API with awkward values throughout. */
-    private long awkward;
-
-    /** How many were made by changing one thing in a request the API had accepted. */
-    private long changed;
-
-    /**
-     * How many steps of series about a thing the run created were sent, by the kind of series, in
-     * the order the kinds were first heard of: every creation the API accepted, and every step
-     * after one.
-     */
-    private final Map<String, Long> stepsByKindOfSeries = new LinkedHashMap<>();
-
-    /** How many series began: how many creations meant to begin one the API accepted. */
-    private long seriesBegun;
-
-    /** How many creations meant to begin a series the API did not accept, so that none began. */
-    private long seriesNotBegun;
 
     /** How many faults to print in full before the screen stops being the right place for them. */
     private final int faultsShown;
@@ -228,21 +193,19 @@ public final class ConsoleReport implements RunListener {
     }
 
     /**
-     * How many errors this run found - the API failing at its job - including the ones past the
-     * limit that were counted rather than printed: a run that found two thousand and showed fifty
-     * still found two thousand. The command's answer to whoever ran it is decided from this, and
-     * from the next.
+     * How many errors this run found - the API failing at its job - those past the limit on what is
+     * printed included. The command's exit code is decided from this and from {@link #warnings()}.
      */
     public int errors() {
-        return errors;
+        return faults.count(Severity.ERROR);
     }
 
     /**
-     * How many warnings it found, printed or not: the API answering something its document does not
-     * describe.
+     * How many warnings this run found, printed or not: the API answering something its document
+     * does not describe.
      */
     public int warnings() {
-        return warnings;
+        return faults.count(Severity.WARNING);
     }
 
     @Override
@@ -274,32 +237,13 @@ public final class ConsoleReport implements RunListener {
                 refusedDictionaries.add(refused);
             }
             case RunEvent.InteractionCompleted completed -> {
-                attempts++;
-                TestCase sent = completed.interaction().testCase();
-                if (sent.intent() == Intent.PUSHING) {
-                    awkward++;
-                }
-                if (sent.mutation().isPresent()) {
-                    changed++;
-                }
-                sent.sequence().ifPresent(step -> {
-                    // A creation refused made nothing for a series to be about, so it is no step
-                    // of one: it is an ordinary request that did not work.
-                    if (step.step() == 1 && !theApiAccepted(completed.interaction())) {
-                        seriesNotBegun++;
-                        return;
-                    }
-                    stepsByKindOfSeries.merge(step.shape(), 1L, Long::sum);
-                    if (step.step() == 1) {
-                        seriesBegun++;
-                    }
-                });
-                operations.add(completed.interaction().testCase().operation());
-                repliesByClass.merge(classOf(completed.interaction()), 1, Integer::sum);
+                replies.note(completed.interaction());
                 serverErrors.note(completed.interaction());
             }
             case RunEvent.FaultFound found -> {
-                print(found.finding());
+                // Counted whether or not the screen still has room to print it.
+                FaultTally.KindFound kind = faults.note(found.finding());
+                print(found.finding(), kind);
                 sendOnItsWay();
             }
             case RunEvent.ReplyNotJudged notJudged -> {
@@ -338,23 +282,12 @@ public final class ConsoleReport implements RunListener {
         }
     }
 
-    private void print(Finding finding) {
-        Found kind = found.computeIfAbsent(finding.category().code(),
-                ignored -> new Found(finding.category()));
-        kind.count++;
-        FaultReading reading = kind.reading;
+    private void print(Finding finding, FaultTally.KindFound kind) {
+        FaultReading reading = kind.reading();
         boolean warning = reading.severity() == Severity.WARNING;
-        if (warning) {
-            warnings++;
-            operationsWithWarnings.add(finding.operation());
-        } else {
-            errors++;
-            operationsWithErrors.add(finding.operation());
-        }
-        // Two limits, each said once, the first time it stops a fault: how many faults the screen
-        // has room for, and how many of those may be warnings. Without the second, a document that
-        // leaves out the ways its API refuses a request fills the screen with warnings from the first
-        // requests on, and an API falling over later never reaches it.
+        // Two limits, each said once when it first stops a fault: the faults the screen has room
+        // for, and how many of those may be warnings, so that warnings found from the first
+        // requests on leave room for an API falling over later.
         if (printed >= faultsShown) {
             stopPrinting("faults");
             return;
@@ -367,8 +300,8 @@ public final class ConsoleReport implements RunListener {
         if (warning) {
             warningsPrinted++;
         }
-        write(severityColumn(reading.severity()) + reading.title() + "  (" + label(kind.kind)
-                + ")");
+        write(severityColumn(reading.severity()) + reading.title() + "  ("
+                + label(kind.category()) + ")");
         write(UNDER + finding.operation() + " - " + finding.interaction().request().method()
                 + " " + finding.interaction().request().url()
                 + "  ->  " + answerTo(finding.interaction()));
@@ -407,11 +340,6 @@ public final class ConsoleReport implements RunListener {
         return word + " ".repeat(Math.max(2, SEVERITY_COLUMN - word.length()));
     }
 
-    /** Whether the API answered with a success. */
-    private static boolean theApiAccepted(Interaction interaction) {
-        return interaction.statusCode().filter(StatusCodes::isSuccess).isPresent();
-    }
-
     /**
      * What the API answered, in the words a developer already works in.
      *
@@ -428,11 +356,6 @@ public final class ConsoleReport implements RunListener {
                     .orElse("a reply that could not be read");
             case InteractionOutcome.TransportFailure ignored -> "no reply";
         };
-    }
-
-    /** Which family that answer belongs to, or that there was none. */
-    private static String classOf(Interaction interaction) {
-        return interaction.statusCode().map(StatusClass::of).orElse("no reply");
     }
 
 
@@ -516,7 +439,7 @@ public final class ConsoleReport implements RunListener {
         // Said on the first line, the way a first round cut short is said on its own: everything
         // under it is then what the run found until it was stopped, not what its budget would have.
         // A run the API stopped says so in the same place, for the same reason.
-        write(attempts + " requests to " + operations.size() + " operations in "
+        write(replies.requests() + " requests to " + replies.operations() + " operations in "
                 + readable(finished.elapsed()) + ", "
                 + Math.round(finished.engine().idleFraction() * 100) + "% of it idle"
                 + idleThatWasNotTheTools(finished)
@@ -524,7 +447,7 @@ public final class ConsoleReport implements RunListener {
                 + (finished.unauthorized().isPresent()
                         ? ", stopped: the API answered 401 to every request of the opening lap"
                         : ""));
-        if (attempts == 0) {
+        if (replies.requests() == 0) {
             // Not the same sentence as "no faults found", and the difference matters: a run that
             // asked the API nothing has no evidence that anything is right.
             write("nothing was tested");
@@ -537,40 +460,24 @@ public final class ConsoleReport implements RunListener {
                 + phase.requests() + (phase.requests() == 1 ? " request" : " requests") + " in "
                 + readable(phase.elapsed()) + ", " + phase.operationsAnsweredWithASuccess() + " of "
                 + phase.operations() + " operations answered 2xx"));
-        write("  " + repliesByClass.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> entry.getValue() + " " + entry.getKey())
-                .collect(java.util.stream.Collectors.joining(", ")));
-        if (awkward > 0) {
-            // What the line says is what is known: how many requests were pushing rather than
-            // trying to work. It does not say those requests should have been refused, because
-            // nobody knows that - an empty word or a zero is a perfectly good value in a great many
-            // APIs. The refusals are mentioned only where there are refusals on the screen to
-            // account for.
-            long refusals = repliesByClass.getOrDefault("4xx", 0);
-            write("  " + awkward + " of them were pushing at the API with values nobody sensible "
-                    + "would send" + (refusals > 0
+        write("  " + replies.byFamily().entrySet().stream()
+                .map(entry -> entry.getValue() + " " + inWords(entry.getKey()))
+                .collect(Collectors.joining(", ")));
+        if (replies.pushing() > 0) {
+            // A count of what was sent, not a claim that those requests should have been refused:
+            // an empty word or a zero is a good value in many APIs. Refusals are mentioned only
+            // where some are on the screen.
+            long refusals = replies.refusals();
+            write("  " + replies.pushing() + " of them were pushing at the API with values nobody "
+                    + "sensible would send" + (refusals > 0
                             ? ", which accounts for some of the " + refusals + " refusals above"
                             : ""));
         }
-        if (changed > 0) {
-            write("  " + changed + " of them changed one thing in a request the API had accepted");
+        if (replies.changed() > 0) {
+            write("  " + replies.changed() + " of them changed one thing in a request the API had "
+                    + "accepted");
         }
-        if (seriesBegun > 0) {
-            // By the kind of series rather than by what each step expected, which is the report's
-            // to count and not to interpret: what each step of each kind is for is the tool's
-            // business, and the stored run says it step by step.
-            long steps = stepsByKindOfSeries.values().stream().mapToLong(Long::longValue).sum();
-            write("  " + steps + " of them were steps of " + seriesBegun + " series about a thing "
-                    + "the run created: " + stepsByKindOfSeries.entrySet().stream()
-                            .map(kind -> kind.getKey() + " " + kind.getValue())
-                            .collect(java.util.stream.Collectors.joining(", "))
-                    + (seriesNotBegun > 0 ? "; " + seriesNotBegun + " creation(s) meant to begin "
-                            + "one were not accepted" : ""));
-        } else if (seriesNotBegun > 0) {
-            write("  " + seriesNotBegun + " creation(s) meant to begin a series about a thing the "
-                    + "run created were not accepted, so no series began");
-        }
+        summariseTheSeries();
         // After every line that counts "of them", which are the requests sent, and before the
         // server errors: who the API asked to be left alone qualifies what was sent.
         finished.waited().ifPresent(this::sayWhoWasToldToWait);
@@ -578,55 +485,62 @@ public final class ConsoleReport implements RunListener {
             write("  " + serverErrors.operationsAnswering500() + " operation(s) answered 500, "
                     + serverErrors.operationsAnsweringAny5xx() + " answered some 5xx");
         }
-        if (found.isEmpty()) {
+        if (faults.isEmpty()) {
             write("no faults found");
             return;
         }
         // Errors first, because they are what ended the run with 1, and then warnings, saying
         // whether they did too: a run that found only warnings and ended as if it found nothing
         // wrong says why, and names the setting that would make it end otherwise.
-        section(Severity.ERROR, errors, operationsWithErrors, ":");
-        String verb = warnings == 1 ? "fails" : "fail";
-        section(Severity.WARNING, warnings, operationsWithWarnings, warningsFail
-                ? ", which " + verb + " the run, as checks.failOnWarnings asks:"
-                : ", which " + (warnings == 1 ? "does" : "do") + " not fail the run "
+        section(Severity.ERROR, ":");
+        boolean oneWarning = faults.count(Severity.WARNING) == 1;
+        section(Severity.WARNING, warningsFail
+                ? ", which " + (oneWarning ? "fails" : "fail") + " the run, as "
+                        + "checks.failOnWarnings asks:"
+                : ", which " + (oneWarning ? "does" : "do") + " not fail the run "
                         + "(checks.failOnWarnings):");
     }
 
-    /**
-     * The faults of one severity, if there were any: how many, on how many operations, and then
-     * each kind in the order it was first found - how many, RESTest's title with the catalogue's
-     * number after it, and, under it, what to look at.
-     */
-    private void section(Severity severity, int count, Set<OperationId> on, String ending) {
+    private void summariseTheSeries() {
+        long begun = replies.seriesBegun();
+        long notBegun = replies.seriesNotBegun();
+        if (begun > 0) {
+            // By the kind of series rather than by what each step expected, which is the report's
+            // to count and not to interpret: what each step of each kind is for is the tool's
+            // business, and the stored run says it step by step.
+            Map<String, Long> steps = replies.stepsByShape();
+            write("  " + steps.values().stream().mapToLong(Long::longValue).sum() + " of them were "
+                    + "steps of " + begun + " series about a thing the run created: "
+                    + steps.entrySet().stream()
+                            .map(kind -> kind.getKey() + " " + kind.getValue())
+                            .collect(Collectors.joining(", "))
+                    + (notBegun > 0 ? "; " + notBegun + " creation(s) meant to begin one were not "
+                            + "accepted" : ""));
+        } else if (notBegun > 0) {
+            write("  " + notBegun + " creation(s) meant to begin a series about a thing the run "
+                    + "created were not accepted, so no series began");
+        }
+    }
+
+    // The screen names the families as report.json does, but says the absence of a reply in words.
+    private static String inWords(String family) {
+        return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
+    }
+
+    private void section(Severity severity, String ending) {
+        int count = faults.count(severity);
         if (count == 0) {
             return;
         }
         write(counted(count, severity.word(), severity.word() + "s") + ", on "
-                + counted(on.size(), "operation", "operations") + ending);
-        found.values().stream()
-                .filter(kind -> kind.reading.severity() == severity)
+                + counted(faults.operationsWith(severity), "operation", "operations") + ending);
+        faults.kinds().stream()
+                .filter(kind -> kind.reading().severity() == severity)
                 .forEach(kind -> {
-                    write("  " + kind.count + " x " + kind.reading.title() + "  ("
-                            + label(kind.kind) + ")");
-                    kind.reading.advice().ifPresent(advice -> write("        " + advice));
+                    write("  " + kind.count() + " x " + kind.reading().title() + "  ("
+                            + label(kind.category()) + ")");
+                    kind.reading().advice().ifPresent(advice -> write("        " + advice));
                 });
-    }
-
-    /**
-     * One kind of fault the run found: the first description of it heard, how RESTest reads it,
-     * worked out once for the kind rather than once for each fault, and how many there were.
-     */
-    private static final class Found {
-
-        private final FaultCategory kind;
-        private final FaultReading reading;
-        private int count;
-
-        Found(FaultCategory kind) {
-            this.kind = kind;
-            this.reading = FaultReading.of(kind);
-        }
     }
 
     private static String label(FaultCategory category) {

@@ -30,7 +30,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlan\.java$" checks="MethodLength"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]ModelToFillIn\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Placing\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Secrets\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Secrets\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]event[/\\]EventStream\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]exec[/\\]EngineSettings\.java$" id="privateJavadoc"/>
@@ -104,7 +103,6 @@
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredContentTypeOracle\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredStatusOracle\.java$" id="privateJavadoc"/>
   <!-- restest-report -->
-  <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ConsoleReport\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ConsoleReport\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]CurlCommand\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]CurlCommand\.java$" checks="UnusedImports"/>
