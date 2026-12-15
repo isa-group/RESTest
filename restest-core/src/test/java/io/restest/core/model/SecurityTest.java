@@ -202,7 +202,7 @@ class SecurityTest {
                     List.of(), Optional.empty());
             Operation operation = new Operation(OperationId.of("listPets"), HttpMethod.GET,
                     "/pets", List.of(), List.of(), Optional.empty(), List.of(), List.of(),
-                    Optional.empty(), Optional.empty(), false);
+                    Optional.empty(), Optional.empty(), false, Optional.empty());
 
             assertThat(api.securitySchemes()).isEmpty();
             assertThat(api.security()).isEmpty();
