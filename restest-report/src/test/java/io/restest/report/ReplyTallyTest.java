@@ -44,7 +44,7 @@ class ReplyTallyTest {
         assertThat(tally.refusals()).isZero();
         assertThat(tally.pushing()).isZero();
         assertThat(tally.changed()).isZero();
-        assertThat(tally.stepsByKindOfSeries()).isEmpty();
+        assertThat(tally.stepsByShape()).isEmpty();
         assertThat(tally.seriesBegun()).isZero();
         assertThat(tally.seriesNotBegun()).isZero();
     }
@@ -82,7 +82,7 @@ class ReplyTallyTest {
 
         assertThatThrownBy(() -> tally.byFamily().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> tally.stepsByKindOfSeries().clear())
+        assertThatThrownBy(() -> tally.stepsByShape().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
@@ -113,7 +113,7 @@ class ReplyTallyTest {
         tally.note(Runs.neverAnswering(step(later("readAfterDelete", 3))));
         tally.note(Runs.answering(step(SequenceStep.first("createTwice", "create a thing")), 200));
 
-        assertThat(tally.stepsByKindOfSeries()).containsExactly(Map.entry("readAfterDelete", 4L),
+        assertThat(tally.stepsByShape()).containsExactly(Map.entry("readAfterDelete", 4L),
                 Map.entry("createTwice", 1L));
         assertThat(tally.seriesBegun()).isEqualTo(2);
         assertThat(tally.seriesNotBegun()).isZero();
@@ -126,7 +126,7 @@ class ReplyTallyTest {
         tally.note(Runs.answering(step(SequenceStep.first("deleteTwice", "create a thing")), 400));
         tally.note(Runs.neverAnswering(step(SequenceStep.first("deleteTwice", "create a thing"))));
 
-        assertThat(tally.stepsByKindOfSeries()).isEmpty();
+        assertThat(tally.stepsByShape()).isEmpty();
         assertThat(tally.seriesBegun()).isZero();
         assertThat(tally.seriesNotBegun()).isEqualTo(2);
         assertThat(tally.requests())

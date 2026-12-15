@@ -481,7 +481,7 @@ public final class ConsoleReport implements RunListener {
             write("  " + replies.changed() + " of them changed one thing in a request the API had "
                     + "accepted");
         }
-        sayWhatWasSentInSeries();
+        summariseTheSeries();
         // After every line that counts "of them", which are the requests sent, and before the
         // server errors: who the API asked to be left alone qualifies what was sent.
         finished.waited().ifPresent(this::sayWhoWasToldToWait);
@@ -505,14 +505,14 @@ public final class ConsoleReport implements RunListener {
                         + "(checks.failOnWarnings):");
     }
 
-    private void sayWhatWasSentInSeries() {
+    private void summariseTheSeries() {
         long begun = replies.seriesBegun();
         long notBegun = replies.seriesNotBegun();
         if (begun > 0) {
             // By the kind of series rather than by what each step expected, which is the report's
             // to count and not to interpret: what each step of each kind is for is the tool's
             // business, and the stored run says it step by step.
-            Map<String, Long> steps = replies.stepsByKindOfSeries();
+            Map<String, Long> steps = replies.stepsByShape();
             write("  " + steps.values().stream().mapToLong(Long::longValue).sum() + " of them were "
                     + "steps of " + begun + " series about a thing the run created: "
                     + steps.entrySet().stream()

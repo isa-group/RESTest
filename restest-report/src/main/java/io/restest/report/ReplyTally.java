@@ -38,7 +38,7 @@ final class ReplyTally {
 
     private final Set<OperationId> operations = new HashSet<>();
     private final Map<String, Long> byFamily = new TreeMap<>();
-    private final Map<String, Long> stepsByKindOfSeries = new LinkedHashMap<>();
+    private final Map<String, Long> stepsByShape = new LinkedHashMap<>();
     private long requests;
     private long pushing;
     private long changed;
@@ -67,7 +67,7 @@ final class ReplyTally {
             seriesNotBegun++;
             return;
         }
-        stepsByKindOfSeries.merge(step.shape(), 1L, Long::sum);
+        stepsByShape.merge(step.shape(), 1L, Long::sum);
         if (step.step() == 1) {
             seriesBegun++;
         }
@@ -110,11 +110,12 @@ final class ReplyTally {
     }
 
     /**
-     * How many steps of series were sent, by kind of series, in the order the kinds were first
-     * heard of: every creation the API accepted, and every step after one.
+     * How many steps of series were sent, by kind of series ({@link SequenceStep#shape()}), in the
+     * order the kinds were first heard of: every creation the API accepted, and every step after
+     * one.
      */
-    Map<String, Long> stepsByKindOfSeries() {
-        return Collections.unmodifiableMap(stepsByKindOfSeries);
+    Map<String, Long> stepsByShape() {
+        return Collections.unmodifiableMap(stepsByShape);
     }
 
     /** How many series began: the creations meant to begin one that the API accepted. */
