@@ -85,7 +85,7 @@ public final class JsonReport implements RunListener {
             this.category = category;
         }
 
-        void saw(Instant when) {
+        void note(Instant when) {
             count++;
             if (firstSeenAt == null || when.isBefore(firstSeenAt)) {
                 firstSeenAt = when;
@@ -180,7 +180,7 @@ public final class JsonReport implements RunListener {
     private boolean cutShort;
     private Optional<Unauthorized> unauthorized = Optional.empty();
     private Optional<Waited> waited = Optional.empty();
-    private JsonValue written;
+    private JsonValue built;
     private String text;
     private final Phases phases = new Phases();
     private final Timeline timeline;
@@ -224,7 +224,7 @@ public final class JsonReport implements RunListener {
     /**
      * The temporary name of a report file, this report's or the page of {@link HtmlReport}, before
      * it is renamed to {@code file}. A process ended while writing leaves it behind, so whoever
-     * clears a directory for a new run clears it too.
+     * clears a directory for a new run has to clear it too.
      */
     public static Path whileBeingWritten(Path file) {
         return WholeFile.whileBeingWritten(file);
@@ -255,7 +255,7 @@ public final class JsonReport implements RunListener {
 
     /** The report, once the run has finished; empty before. */
     public Optional<JsonValue> document() {
-        return Optional.ofNullable(written);
+        return Optional.ofNullable(built);
     }
 
     /** The report as the text written to the file, once the run has finished; empty before. */
@@ -294,12 +294,13 @@ public final class JsonReport implements RunListener {
                 writeReport();
             }
             case RunEvent.TestCasePlanned ignored -> {
+                // Counted by phases, above.
             }
             case RunEvent.PhaseStarted ignored -> {
                 // Counted by phases, above.
             }
             case RunEvent.PhaseFinished ignored -> {
-                // The same.
+                // Counted by phases, above.
             }
         }
     }
@@ -330,7 +331,7 @@ public final class JsonReport implements RunListener {
         KindTally tally = tallies.computeIfAbsent(
                 new KindOnOperation(finding.operation(), finding.category().code()),
                 ignored -> new KindTally(finding.category()));
-        tally.saw(finding.interaction().sentAt());
+        tally.note(finding.interaction().sentAt());
         faultsByStatus.merge(
                 new KindAndStatusClass(finding.category().code(),
                         StatusClass.of(finding.interaction())),
@@ -352,8 +353,8 @@ public final class JsonReport implements RunListener {
     }
 
     private void writeReport() {
-        written = build();
-        text = JsonText.write(written);
+        built = build();
+        text = JsonText.write(built);
         file.ifPresent(path -> WholeFile.write(path, "the report", out -> out.write(text)));
     }
 
@@ -592,12 +593,12 @@ public final class JsonReport implements RunListener {
     }
 
     private JsonValue limits() {
-        Map<String, JsonValue> written = new LinkedHashMap<>();
-        written.put("writeUpsPerOperationAndKind",
+        Map<String, JsonValue> members = new LinkedHashMap<>();
+        members.put("writeUpsPerOperationAndKind",
                 JsonValue.of(limits.writeUpsPerOperationAndKind()));
-        written.put("writeUpsInTotal", JsonValue.of(limits.writeUpsInTotal()));
-        written.put("mostBodyBytesKept", JsonValue.of(limits.mostBodyBytesKept()));
-        return JsonValue.object(written);
+        members.put("writeUpsInTotal", JsonValue.of(limits.writeUpsInTotal()));
+        members.put("mostBodyBytesKept", JsonValue.of(limits.mostBodyBytesKept()));
+        return JsonValue.object(members);
     }
 
     private JsonValue settings() {
@@ -618,7 +619,8 @@ public final class JsonReport implements RunListener {
         replies.put("withNothingWrong", JsonValue.of(attemptsWithNothingWrong));
         Map<String, Integer> everyReply = new LinkedHashMap<>();
         sentTo.values().forEach(operation ->
-                operation.forEach((family, count) -> everyReply.merge(family, count, Integer::sum)));
+                operation.forEach((statusClass, count) ->
+                        everyReply.merge(statusClass, count, Integer::sum)));
         replies.put("byClass", byClass(everyReply));
         replies.put("commonest", JsonValue.array(repliesByStatus.entrySet().stream()
                 .sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed())
@@ -703,7 +705,7 @@ public final class JsonReport implements RunListener {
                     row.put("requests", JsonValue.of(phase.requests()));
                     row.put("operations", JsonValue.of(phase.operations()));
                     row.put("operationsAnswering2xx",
-                            JsonValue.of(phase.operationsSucceeded()));
+                            JsonValue.of(phase.operationsAnswering2xx()));
                     row.put("replies", JsonValue.object(Map.of("byClass",
                             byClass(phase.repliesByClass()))));
                     return (JsonValue) JsonValue.object(row);
@@ -712,19 +714,20 @@ public final class JsonReport implements RunListener {
     }
 
     private JsonValue timeline() {
-        Map<String, JsonValue> written = new LinkedHashMap<>();
-        written.put("startedAt", JsonValue.of(timeline.startedAt().toString()));
-        written.put("budget", JsonValue.of(timeline.budget().toString()));
-        written.put("interval", JsonValue.of(timeline.interval().toString()));
-        written.put("intervals", JsonValue.array(timeline.intervals().stream()
+        Map<String, JsonValue> members = new LinkedHashMap<>();
+        members.put("startedAt", JsonValue.of(timeline.startedAt().toString()));
+        members.put("budget", JsonValue.of(timeline.budget().toString()));
+        members.put("interval", JsonValue.of(timeline.interval().toString()));
+        members.put("intervals", JsonValue.array(timeline.intervals().stream()
                 .map(slice -> (JsonValue) JsonValue.object(Map.of("byClass", byClass(slice))))
                 .toList()));
-        return JsonValue.object(written);
+        return JsonValue.object(members);
     }
 
     private static JsonValue byClass(Map<String, Integer> counted) {
         Map<String, JsonValue> byClass = new LinkedHashMap<>();
-        new TreeMap<>(counted).forEach((family, count) -> byClass.put(family, JsonValue.of(count)));
+        new TreeMap<>(counted).forEach((statusClass, count) ->
+                byClass.put(statusClass, JsonValue.of(count)));
         return JsonValue.object(byClass);
     }
 
@@ -761,14 +764,14 @@ public final class JsonReport implements RunListener {
     }
 
     private static JsonValue categoryOf(FaultCategory category) {
-        Map<String, JsonValue> written = new LinkedHashMap<>();
-        written.put("code", JsonValue.of(category.code()));
-        written.put("id", JsonValue.of(category.id()));
-        written.put("descriptiveName", JsonValue.of(category.descriptiveName()));
-        written.put("testCaseLabel", JsonValue.of(category.testCaseLabel()));
-        written.put("label", JsonValue.of(category.label()));
-        putReading(written, category);
-        return JsonValue.object(written);
+        Map<String, JsonValue> members = new LinkedHashMap<>();
+        members.put("code", JsonValue.of(category.code()));
+        members.put("id", JsonValue.of(category.id()));
+        members.put("descriptiveName", JsonValue.of(category.descriptiveName()));
+        members.put("testCaseLabel", JsonValue.of(category.testCaseLabel()));
+        members.put("label", JsonValue.of(category.label()));
+        putReading(members, category);
+        return JsonValue.object(members);
     }
 
     private static String toolVersion() {

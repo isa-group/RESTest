@@ -52,7 +52,7 @@ class PhasesTest {
         assertThat(lap.name()).isEqualTo("opening lap");
         assertThat(lap.requests()).isEqualTo(3);
         assertThat(lap.operations()).isEqualTo(3);
-        assertThat(lap.operationsSucceeded()).isEqualTo(2);
+        assertThat(lap.operationsAnswering2xx()).isEqualTo(2);
         assertThat(lap.repliesByClass()).containsExactly(Map.entry("2xx", 2), Map.entry("4xx", 1));
         assertThat(lap.elapsed()).isEqualTo(Duration.ofMillis(900));
         assertThat(lap.cutShort()).isFalse();
@@ -75,7 +75,7 @@ class PhasesTest {
         assertThat(lap.requests())
                 .describedAs("the request sent after the stretch ended is not one of its own")
                 .isEqualTo(1);
-        assertThat(lap.operationsSucceeded())
+        assertThat(lap.operationsAnswering2xx())
                 .describedAs("the slow answer arrived late and still belongs to the stretch")
                 .isEqualTo(1);
     }
@@ -91,7 +91,7 @@ class PhasesTest {
         Phases.Phase lap = phases.all().get(0);
         assertThat(lap.cutShort()).isTrue();
         assertThat(lap.elapsed()).isEqualTo(Duration.ofSeconds(5));
-        assertThat(lap.operationsSucceeded()).isZero();
+        assertThat(lap.operationsAnswering2xx()).isZero();
     }
 
     @Test

@@ -32,7 +32,8 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
- * What each phase of a run achieved, counted for every report that shows it.
+ * What each phase of a run achieved. The console and {@code report.json} both use it, so their
+ * numbers agree.
  *
  * <p>A request counts in the phase it was sent in, even when it is answered after the next phase
  * began. Only requests still waiting for an answer are kept, until the run finishes.
@@ -117,7 +118,7 @@ final class Phases {
         private boolean cutShort;
         private int requests;
         private final Set<OperationId> operations = new LinkedHashSet<>();
-        private final Set<OperationId> succeeded = new LinkedHashSet<>();
+        private final Set<OperationId> answering2xx = new LinkedHashSet<>();
         private final SortedMap<String, Integer> repliesByClass = new TreeMap<>();
 
         private Phase(String name, Instant startedAt) {
@@ -133,7 +134,7 @@ final class Phases {
         private void countReply(Interaction interaction) {
             repliesByClass.merge(StatusClass.of(interaction), 1, Integer::sum);
             interaction.statusCode().filter(StatusCodes::isSuccess).ifPresent(status ->
-                    succeeded.add(interaction.testCase().operation()));
+                    answering2xx.add(interaction.testCase().operation()));
         }
 
         private void finish(Instant at, boolean wasCutShort) {
@@ -177,8 +178,8 @@ final class Phases {
         }
 
         /** How many operations answered at least one of those requests with a 2xx. */
-        int operationsSucceeded() {
-            return succeeded.size();
+        int operationsAnswering2xx() {
+            return answering2xx.size();
         }
 
         /**

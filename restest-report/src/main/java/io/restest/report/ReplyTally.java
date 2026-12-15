@@ -29,13 +29,14 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The requests of a run as the console's summary counts them: in all, by operation, by
- * {@link StatusClass}, by intent and mutation, and the steps of series.
+ * The requests of a run as the console's summary counts them: in all, to how many operations, by
+ * {@link StatusClass}, how many pushed and how many changed an accepted request, and the steps of
+ * series.
  */
 final class ReplyTally {
 
     private final Set<OperationId> operations = new HashSet<>();
-    private final Map<String, Long> byFamily = new TreeMap<>();
+    private final Map<String, Long> byStatusClass = new TreeMap<>();
     private final Map<String, Long> stepsByShape = new LinkedHashMap<>();
     private long requests;
     private long pushing;
@@ -47,7 +48,7 @@ final class ReplyTally {
         TestCase sent = interaction.testCase();
         requests++;
         operations.add(sent.operation());
-        byFamily.merge(StatusClass.of(interaction), 1L, Long::sum);
+        byStatusClass.merge(StatusClass.of(interaction), 1L, Long::sum);
         if (sent.intent() == Intent.PUSHING) {
             pushing++;
         }
@@ -86,13 +87,13 @@ final class ReplyTally {
      * How many requests ended in each class of status code, ordered by name, which puts
      * {@link StatusClass#NO_REPLY} last; a class no request ended in is absent.
      */
-    Map<String, Long> byFamily() {
-        return Collections.unmodifiableMap(byFamily);
+    Map<String, Long> byStatusClass() {
+        return Collections.unmodifiableMap(byStatusClass);
     }
 
     /** How many requests the API answered with a status from 400 to 499. */
     long refusals() {
-        return byFamily.getOrDefault("4xx", 0L);
+        return byStatusClass.getOrDefault("4xx", 0L);
     }
 
     /** How many requests were sent with {@link Intent#PUSHING}. */

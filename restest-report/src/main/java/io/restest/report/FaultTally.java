@@ -31,9 +31,9 @@ import java.util.Set;
  * How many faults a run found: of each kind, in the order the kinds were first found, of each
  * severity, and on how many operations.
  *
- * <p>The console's counts decide the exit code and those of {@code report.json} its verdict, so
- * both count here. Kinds are told apart by their code, and the first fault of a code describes its
- * kind.
+ * <p>The console and {@code report.json} both use it, so their numbers agree: the console's decide
+ * the exit code, and those of {@code report.json} its verdict. Kinds are told apart by their code,
+ * and the first fault of a code describes its kind.
  */
 final class FaultTally {
 

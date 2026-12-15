@@ -22,8 +22,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * How many operations answered 500, and how many any status from 500 to 599, at least once: counted
- * over replies, whatever the oracles judged, for every report that shows it.
+ * How many distinct operations answered 500, and how many any status from 500 to 599, over every
+ * reply whatever the oracles judged. The console and {@code report.json} both use it, so their
+ * numbers agree.
  */
 final class ServerErrors {
 

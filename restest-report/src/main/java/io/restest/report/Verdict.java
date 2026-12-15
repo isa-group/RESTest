@@ -19,8 +19,8 @@ package io.restest.report;
  * What a finished run amounts to, in one word: whether it found errors in the API, found none, or
  * could not say because nothing was tested or the run was stopped.
  *
- * <p>A report writes it, and the exit code is worked out from the same verdict; only the exit code
- * says whether RESTest itself failed.
+ * <p>A report writes it, and the exit code is worked out by the same rule, {@link #of}; only the
+ * exit code says whether RESTest itself failed.
  */
 public enum Verdict {
 
@@ -86,7 +86,9 @@ public enum Verdict {
     }
 
     /**
-     * The first verdict, in the order they are declared, that applies to a run.
+     * The first verdict that applies: stopped from outside, stopped by the API, nothing sent,
+     * nothing answered, errors found, then warnings when they fail the run; otherwise no errors
+     * found.
      *
      * @param sent how many requests went out
      * @param answered how many of them came back with a reply

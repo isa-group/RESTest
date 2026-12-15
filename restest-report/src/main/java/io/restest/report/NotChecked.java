@@ -25,8 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * How many replies each check could not judge, for each reason and on each operation, counted for
- * every report that shows it.
+ * How many replies each check could not judge, for each reason and on each operation. The console
+ * and {@code report.json} both use it, so their numbers agree.
  */
 final class NotChecked {
 

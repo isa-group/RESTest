@@ -25,13 +25,14 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
- * What came back in each equal slice of the time a run was given, by class of status code.
+ * What came back in each equal slice, or interval, of the time a run was given, by class of status
+ * code.
  *
  * <p>A slice is the time given over {@code mostIntervals}, rounded up to a whole millisecond. A
  * reply counts in the slice its request was sent in, or in the nearest slice when it was sent
- * outside them; one heard before the run's start is in none. {@link #intervals()} gives every
- * slice that began before the run ended, and at least up to the last a reply counts in. The fields
- * are plain: one thread delivers every event.
+ * outside them; a reply heard before the run's start is announced is in none. {@link #intervals()}
+ * gives every slice that began before the run ended, and at least up to the last a reply counts
+ * in. The fields are plain: one thread delivers every event.
  */
 final class Timeline {
 
@@ -93,7 +94,8 @@ final class Timeline {
     }
 
     private void begin(Instant at, Duration given) {
-        // In milliseconds: Duration.toNanos() overflows for a time given of 292 years or more.
+        // In milliseconds: Duration.toNanos() overflows for a time given of more than about 292
+        // years.
         long millis = Math.max(1, given.toMillis());
         long length = Math.ceilDiv(millis, mostIntervals);
         long intervals = Math.ceilDiv(millis, length);
@@ -107,6 +109,7 @@ final class Timeline {
 
     private void count(Interaction interaction) {
         if (startedAt == null) {
+            // No slice exists until the run's start is announced.
             return;
         }
         long since = Duration.between(startedAt, interaction.sentAt()).toMillis();

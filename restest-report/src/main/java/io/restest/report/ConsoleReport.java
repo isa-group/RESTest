@@ -137,7 +137,7 @@ public final class ConsoleReport implements RunListener {
                 flushOutput();
             }
             case RunEvent.OperationSkipped skip -> {
-                // Named in the summary, after the verdict it qualifies.
+                // Named in the summary, after the faults found, which it qualifies.
                 skipped.add(skip);
             }
             case RunEvent.DictionaryRead ignored -> {
@@ -171,12 +171,13 @@ public final class ConsoleReport implements RunListener {
                 flushOutput();
             }
             case RunEvent.TestCasePlanned ignored -> {
+                // Counted by phases, above, for the summary.
             }
             case RunEvent.PhaseStarted ignored -> {
                 // Counted by phases, above, for the summary.
             }
             case RunEvent.PhaseFinished ignored -> {
-                // The same.
+                // Counted by phases, above, for the summary.
             }
         }
     }
@@ -259,10 +260,10 @@ public final class ConsoleReport implements RunListener {
         };
     }
 
-
     private void summarise(RunEvent.RunFinished finished) {
-        printCounts(finished);
-        // After the verdict, which they qualify, whether or not anything was sent.
+        printRequestsAndFaults(finished);
+        // After the requests and the faults found, which they qualify, whether or not anything
+        // was sent.
         printNotChecked();
         printSkipped();
         printRefusedDictionaries();
@@ -311,7 +312,7 @@ public final class ConsoleReport implements RunListener {
         }
     }
 
-    private void printCounts(RunEvent.RunFinished finished) {
+    private void printRequestsAndFaults(RunEvent.RunFinished finished) {
         // A run cut short or stopped by the API says so on the first line: every count under it
         // ends there.
         write(replies.requests() + " requests to " + replies.operations() + " operations in "
@@ -330,9 +331,9 @@ public final class ConsoleReport implements RunListener {
         phases.all().forEach(phase -> write("  " + phase.name()
                 + (phase.cutShort() ? ", cut short" : "") + ": "
                 + phase.requests() + (phase.requests() == 1 ? " request" : " requests") + " in "
-                + readable(phase.elapsed()) + ", " + phase.operationsSucceeded() + " of "
+                + readable(phase.elapsed()) + ", " + phase.operationsAnswering2xx() + " of "
                 + phase.operations() + " operations answered 2xx"));
-        write("  " + replies.byFamily().entrySet().stream()
+        write("  " + replies.byStatusClass().entrySet().stream()
                 .map(entry -> entry.getValue() + " " + inWords(entry.getKey()))
                 .collect(Collectors.joining(", ")));
         if (replies.pushing() > 0) {
@@ -385,8 +386,8 @@ public final class ConsoleReport implements RunListener {
         }
     }
 
-    private static String inWords(String family) {
-        return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
+    private static String inWords(String statusClass) {
+        return StatusClass.NO_REPLY.equals(statusClass) ? "no reply" : statusClass;
     }
 
     private void printSection(Severity severity, String ending) {

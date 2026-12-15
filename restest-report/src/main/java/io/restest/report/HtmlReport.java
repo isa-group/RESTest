@@ -78,8 +78,9 @@ public final class HtmlReport implements RunListener {
     /**
      * Writes JSON text for a {@code <script>} element to hold unchanged as JSON. Each {@code <},
      * which JSON allows only inside strings, is written as its JSON escape, so that no
-     * {@code </script} or {@code <!--} quoted from a reply ends the element; so are the line and
-     * paragraph separators, which some JavaScript parsers take for line ends.
+     * {@code </script} quoted from a reply ends the element and no {@code <!--} changes where it
+     * ends; so are the line and paragraph separators, which some JavaScript parsers take for line
+     * ends.
      */
     static void writeForAScript(String text, Writer out) throws IOException {
         int from = 0;

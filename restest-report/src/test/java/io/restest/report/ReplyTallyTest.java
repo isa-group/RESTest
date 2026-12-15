@@ -40,7 +40,7 @@ class ReplyTallyTest {
     void nothing_heard_nothing_counted() {
         assertThat(tally.requests()).isZero();
         assertThat(tally.operations()).isZero();
-        assertThat(tally.byFamily()).isEmpty();
+        assertThat(tally.byStatusClass()).isEmpty();
         assertThat(tally.refusals()).isZero();
         assertThat(tally.pushing()).isZero();
         assertThat(tally.changed()).isZero();
@@ -70,7 +70,7 @@ class ReplyTallyTest {
         tally.note(Runs.attempt("listPets", "/pets", 200));
         tally.note(Runs.attempt("listPets", "/pets", 400));
 
-        assertThat(tally.byFamily()).containsExactly(Map.entry("2xx", 1L), Map.entry("4xx", 2L),
+        assertThat(tally.byStatusClass()).containsExactly(Map.entry("2xx", 1L), Map.entry("4xx", 2L),
                 Map.entry("5xx", 1L), Map.entry(StatusClass.NO_REPLY, 1L));
         assertThat(tally.refusals()).isEqualTo(2);
     }
@@ -80,7 +80,7 @@ class ReplyTallyTest {
     void what_is_read_back_is_read_only() {
         tally.note(Runs.attempt("listPets", "/pets", 200));
 
-        assertThatThrownBy(() -> tally.byFamily().clear())
+        assertThatThrownBy(() -> tally.byStatusClass().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> tally.stepsByShape().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
