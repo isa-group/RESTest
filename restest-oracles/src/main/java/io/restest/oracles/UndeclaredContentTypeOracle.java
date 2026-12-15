@@ -29,39 +29,19 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Reports a reply whose content type the API's document does not declare for its status code.
- *
- * <p>A document says, for each status code an operation answers with, what kind of body comes with
- * it: {@code application/json}, say. A program reading the reply relies on that. An API that sends
- * its errors as {@code application/problem+json}, or an HTML error page, where the document promises
- * JSON, has drifted from what it tells its users, and so has one that sends a body without saying
- * what it is. This rule says so.
- *
- * <p>The comparison is the one HTTP makes: case and parameters such as {@code charset} do not count,
- * and a range the document declares, {@code application/*}, covers every type it names. A type
- * that only resembles a declared one does not: {@code application/problem+json} is not
- * {@code application/json}, though both are JSON, because a program asking for the one has not been
- * told to expect the other.
- *
- * <p>Only a reply with a body, whose status code the document declares, is looked at: a code the
- * document leaves out is another rule's to report. A document declaring <code>*&#47;*</code> has
- * promised no type in particular, so nothing a reply calls itself contradicts it. Server errors, and
- * every reply {@link HeldToTheDocument} keeps out, are left alone too.
- *
- * <p>Two kinds of reply it cannot judge, and says so. One whose status code the document declares
- * with no content type at all, having described that reply only in words. And one whose type is not
- * among those it read for an operation it could read only in part, since the type may be declared
- * in the part it could not read; a type it did read is held to as on any other operation.
+ * Reports a reply with a body, to a status code the document declares, whose {@code Content-Type}
+ * that code does not declare, or that has none. Such a reply is not judged, and not reported, on
+ * an operation read in part, for {@link WhyNotJudged#READ_IN_PART}, or else when the code declares
+ * no type, for {@link WhyNotJudged#NO_CONTENT_TYPE_DECLARED}. Types are compared without case or
+ * parameters; a declared {@code type/*} covers its subtypes, and a declared <code>*&#47;*</code>
+ * every reply. {@code application/problem+json} does not match {@code application/json}. A server
+ * error, a code outside 100 to 599, a reply to an operation not in the model, and one to a request
+ * whose body went under a media type the operation does not accept are left alone.
  */
 public final class UndeclaredContentTypeOracle extends SaysWhyNot {
 
-    /** What a document declares when any type at all will do. */
     private static final String ANYTHING = "*/*";
 
-    /**
-     * How much of what the API called its body is quoted. The API writes it, so it is cut short
-     * rather than copied whole into every fault.
-     */
     private static final int LONGEST_QUOTED = 100;
 
     public UndeclaredContentTypeOracle() {
@@ -119,25 +99,24 @@ public final class UndeclaredContentTypeOracle extends SaysWhyNot {
         if (types.isEmpty()) {
             return Judgement.couldNot(WhyNotJudged.NO_CONTENT_TYPE_DECLARED);
         }
-        String came = said.map(value -> " as " + quoted(value) + ", which the document does not "
+        String contentTypeClause = said
+                .map(value -> " as " + quoted(value) + ", which the document does not "
                         + "declare for that status; it declares ")
                 .orElse(" with a body and no Content-Type; the document declares ");
         return Judgement.of(Finding.of(kind(), interaction,
-                "the API answered " + response.statusCode() + came
+                "the API answered " + response.statusCode() + contentTypeClause
                         + String.join(", ", types.keySet())));
     }
 
     /**
-     * What the API called its body, as it can safely be written on a screen and in a report:
-     * characters that would move a terminal's cursor or change its colours, and invisible ones that
-     * would change the order or the look of what is shown around them, are replaced, and a value
-     * longer than anybody needs to recognise it is cut short.
+     * {@code value} with each control and format character replaced by {@code ?}. A value over
+     * {@code LONGEST_QUOTED} code points is cut there and followed by {@code ...}.
      */
     static String quoted(String value) {
         StringBuilder written = new StringBuilder();
-        value.codePoints().limit(LONGEST_QUOTED).forEach(letter ->
-                written.appendCodePoint(Character.isISOControl(letter)
-                        || Character.getType(letter) == Character.FORMAT ? '?' : letter));
+        value.codePoints().limit(LONGEST_QUOTED).forEach(codePoint ->
+                written.appendCodePoint(Character.isISOControl(codePoint)
+                        || Character.getType(codePoint) == Character.FORMAT ? '?' : codePoint));
         if (value.codePointCount(0, value.length()) > LONGEST_QUOTED) {
             written.append("...");
         }

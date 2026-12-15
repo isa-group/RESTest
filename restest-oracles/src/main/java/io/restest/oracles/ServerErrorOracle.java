@@ -23,29 +23,12 @@ import io.restest.core.oracle.WfcFault;
 import java.util.List;
 
 /**
- * Reports an API that answered 500, which means it fell over while handling the request.
- *
- * <p>500 is the status code a server sends when something went wrong inside it that it did not
- * expect - most often an unhandled error in the code. It is the oldest and plainest evidence a
- * black-box tester can get that there is a bug in there somewhere, because no well-behaved API
- * answers a request with "I crashed".
- *
- * <p>It is not proof. An API can answer 500 because its database is down or because another service
- * it depends on is not answering, neither of which is a bug in the API itself. The catalogue this
- * fault is named from says as much, and so does every report RESTest writes: a 500 is worth a
- * person's attention, not an automatic verdict.
- *
- * <p>Only 500 is reported here, not the other codes in the 500s. 502, 503 and 504 are often what a
- * gateway or a load balancer says when something in front of the API is unwell, which is weaker
- * evidence of a bug in the API's code, so they are a kind of fault of their own, reported by {@link
- * OtherServerErrorOracle} and switched off apart from this one. 501, "not implemented", is about
- * what the document promises rather than about a crash, and {@link NotImplementedOracle} reports it.
- * Keeping each kind to the number the catalogue gives it is also
- * what makes a RESTest fault count comparable with other tools'.
+ * Reports every reply of 500, whatever was sent, as {@link WfcFault#HTTP_STATUS_500}. Other
+ * server errors are left to {@link OtherServerErrorOracle}, and 501 to
+ * {@link NotImplementedOracle}.
  */
 public final class ServerErrorOracle implements Oracle {
 
-    /** The one status code this reports on. */
     private static final int INTERNAL_SERVER_ERROR = 500;
 
     public ServerErrorOracle() {

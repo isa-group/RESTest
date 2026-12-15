@@ -91,17 +91,6 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]ValuesByKind\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]WhereAValueCanGo\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]WhereAValueCanGo\.java$" checks="ParameterNumber"/>
-  <!-- restest-oracles -->
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]HeldToTheDocument\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]InvalidDataAcceptedOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]NoReplyInTimeOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]NotImplementedOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]OtherServerErrorOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]ResponseSchemaOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]ServerErrorOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]SpecificationDocument\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredContentTypeOracle\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-oracles[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]UndeclaredStatusOracle\.java$" id="privateJavadoc"/>
   <!-- restest-report -->
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]ConsoleReport\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-report[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]report[/\\]CurlCommand\.java$" id="privateJavadoc"/>

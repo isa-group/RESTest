@@ -24,28 +24,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Decides whether a reply can fairly be held to what the document declares about its operation,
- * before {@link UndeclaredStatusOracle} and {@link UndeclaredContentTypeOracle} say the document
- * left something out.
- *
- * <p>Saying "the document does not declare this" is only fair when the request was one the
- * document has something to say about. So a reply is left alone, whatever it is, in three cases:
- *
- * <ul>
- *   <li>Its status code is a server error, which other rules report, so that a reply is never
- *       counted twice over one status code; or a code HTTP gives no meaning to.</li>
- *   <li>Its operation is not one RESTest read from the document.</li>
- *   <li>RESTest sent its body under a media type the operation does not accept, to see whether the
- *       API turns it away. A document is not expected to describe how an API refuses a body it never
- *       promised to take.</li>
- * </ul>
- *
- * <p>None of these is a reply a rule could not judge: there was nothing for it to judge. An
- * operation one of whose replies RESTest could not read - one given as a reference to a reply the
- * document never defines, say - is different, and each rule deals with it itself: what the replies
- * it read declare can still be held to, while what looks undeclared may be declared in the reply it
- * could not read. An operation RESTest only had to give another name, because the document gives
- * its name to another operation too, was read whole and is held to it like any other.
+ * Finds the operation that {@link UndeclaredStatusOracle} and {@link UndeclaredContentTypeOracle}
+ * hold a reply to.
  */
 final class HeldToTheDocument {
 
@@ -53,13 +33,10 @@ final class HeldToTheDocument {
     }
 
     /**
-     * The operation the reply in this attempt can be held to, or nothing when there is nothing to
-     * hold it to.
-     *
-     * @param interaction the attempt
-     * @param response the well-formed reply it got
-     * @param api what the document declares
-     * @return the operation the reply answered, when the reply can be held to it
+     * The operation of the attempt, or empty when the reply's status code is outside 100 to 599 or
+     * a server error, which other oracles report; when the model has no such operation; or when the
+     * request carried a body under a media type the operation does not accept, by name or by range,
+     * whatever the case and parameters. An operation read in part is returned like any other.
      */
     static Optional<Operation> operationFor(Interaction interaction, HttpResponseRecord response,
             ApiModel api) {
@@ -68,22 +45,17 @@ final class HeldToTheDocument {
             return Optional.empty();
         }
         return api.operation(interaction.testCase().operation())
-                .filter(operation -> !bodyWentAsSomethingNotAccepted(interaction, operation));
+                .filter(operation -> !bodyTypeNotAccepted(interaction, operation));
     }
 
-    /** The first {@code Content-Type} of a request or a reply, unless there is none or it is blank. */
+    /** The first of {@code contentTypes}, or empty when there is none or it is blank. */
     static Optional<String> contentType(List<String> contentTypes) {
         return contentTypes.stream().findFirst().filter(value -> !value.isBlank());
     }
 
-    /**
-     * Whether the request carried a body under a media type the operation does not accept - the
-     * exact type, a range such as {@code application/*}, or <code>*&#47;*</code> - whatever case and
-     * parameters either was written with. A request with no body, no media type, or to an operation
-     * that declares no body, is not one of these.
-     */
-    private static boolean bodyWentAsSomethingNotAccepted(Interaction interaction,
-            Operation operation) {
+    // RESTest sends a body under a type the operation does not accept to see whether the API
+    // refuses it; a document is not expected to describe that refusal.
+    private static boolean bodyTypeNotAccepted(Interaction interaction, Operation operation) {
         return interaction.request().body().isPresent()
                 && operation.requestBody()
                         .flatMap(accepted -> contentType(

@@ -25,21 +25,17 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Decides which of the checker's objections to a reply body the hiding of a key may have caused,
- * so that the body is judged on the rest.
- *
- * <p>A key the API repeated back is hidden before anything sees the reply, so the body holds text
- * that begins with {@link Secrets#MARKER} where the key was. That text can be longer than a length
- * the document allows, or not one of the values it allows, and can make the reply fail the shape
- * it really has so that another shape of a choice objects instead. A key hidden inside a number
- * stops the body being JSON at all.
+ * Decides which objections of the schema checker to a reply body the hiding of a key may have
+ * caused, so that the body is judged on the others. A hidden key leaves text starting with
+ * {@link Secrets#MARKER} where the key was.
  */
 final class HidingTolerance {
 
-    // Hiding a key never changes the kind of a value or how many members or items there are, and
-    // a body with a key hidden inside a number never reaches the checker.
-    private static final Set<String> NEVER_THE_HIDING = Set.of("type", "minimum", "maximum",
-            "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems",
+    // The objections about a kind of value, a number or a count. Hiding a key changes none of these
+    // unless the key holds JSON punctuation such as a quote, and a body with a key hidden inside a
+    // number never reaches the checker.
+    private static final Set<String> ABOUT_KIND_NUMBER_OR_COUNT = Set.of("type", "minimum",
+            "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems",
             "minProperties", "maxProperties", "items", "additionalItems");
 
     // The objections about the names of an object's members rather than about their values.
@@ -53,9 +49,9 @@ final class HidingTolerance {
             "then", "else", "contains", "minContains", "maxContains", "dependentSchemas",
             "dependencies", "unevaluatedProperties", "unevaluatedItems", "discriminator");
 
-    // The words of a shape followed, on the way to an objection, by a name the document chose.
-    private static final Set<String> FOLLOWED_BY_A_NAME = Set.of("properties",
-            "patternProperties", "dependentSchemas");
+    // The words of a shape followed by a name the document chose. dependentSchemas is one too,
+    // and DEPENDS_ON_THE_REST, tested first, holds it.
+    private static final Set<String> FOLLOWED_BY_A_NAME = Set.of("properties", "patternProperties");
 
     private final boolean keyWasHidden;
 
@@ -73,24 +69,24 @@ final class HidingTolerance {
     }
 
     /**
-     * Whether an objection may be the doing of the hidden key rather than of the API; never when
-     * the body hides no key. It may when the way to it, in the reply or in the shape, goes through
-     * a member whose name holds the marker or through a choice between shapes or a condition, or
-     * when the checker gave no way. Otherwise it may when the value objected to holds the marker,
-     * unless the objection is about a kind of value, a number or a count, or about the names of an
-     * object's members none of which holds the marker.
+     * Whether the hidden key, rather than the API, may explain an objection; never when no key was
+     * hidden. It may when the way to the objection goes through a member of the reply whose name
+     * holds the marker, or through a keyword of the shape that depends on the rest of the reply,
+     * such as a choice between shapes, or when the checker gave no way. Otherwise it may when the
+     * value objected to holds the marker, unless the objection is about a kind of value, a number
+     * or a count, or about the names of an object's members none of which holds the marker.
      */
     boolean excuses(Error error) {
-        return keyWasHidden && mayBeTheHidingsDoing(error);
+        return keyWasHidden && hidingMayExplain(error);
     }
 
-    private static boolean mayBeTheHidingsDoing(Error error) {
+    private static boolean hidingMayExplain(Error error) {
         if (anyStep(error.getInstanceLocation(), step -> step.contains(Secrets.MARKER))
-                || throughAChoice(error.getEvaluationPath())) {
+                || dependsOnTheRest(error.getEvaluationPath())) {
             return true;
         }
         String keyword = String.valueOf(error.getKeyword());
-        if (NEVER_THE_HIDING.contains(keyword)) {
+        if (ABOUT_KIND_NUMBER_OR_COUNT.contains(keyword)) {
             return false;
         }
         String instance = String.valueOf(error.getInstanceNode());
@@ -109,26 +105,28 @@ final class HidingTolerance {
         }
     }
 
-    // A member of an object may be called else or dependencies, so a step that names a member is
-    // told apart from a word of the shape by the word before it.
-    private static boolean throughAChoice(NodePath path) {
+    // A null path means the checker gave none, so the hiding may explain the objection. A member
+    // may be called else or dependencies, so a step that names a member is told apart from a word
+    // of the shape by the word before it.
+    private static boolean dependsOnTheRest(NodePath path) {
         if (path == null) {
             return true;
         }
-        boolean aName = false;
+        boolean isName = false;
         for (int step = 0; step < path.getNameCount(); step++) {
             String word = String.valueOf(path.getName(step));
-            if (aName) {
-                aName = false;
+            if (isName) {
+                isName = false;
             } else if (DEPENDS_ON_THE_REST.contains(word)) {
                 return true;
             } else {
-                aName = FOLLOWED_BY_A_NAME.contains(word);
+                isName = FOLLOWED_BY_A_NAME.contains(word);
             }
         }
         return false;
     }
 
+    // A null path means the checker gave none, so the hiding may explain the objection.
     private static boolean anyStep(NodePath path, Predicate<String> test) {
         if (path == null) {
             return true;
