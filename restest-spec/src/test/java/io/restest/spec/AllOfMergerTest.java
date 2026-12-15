@@ -567,6 +567,43 @@ class AllOfMergerTest {
                         + "3), and working out what satisfies both is not supported yet");
     }
 
+    @Test
+    @DisplayName("a pattern one half states and a format the other states both come out, whichever "
+            + "half states which")
+    void a_pattern_and_a_format_from_either_half_are_kept() {
+        StringSchema lowercase = patterned("^[a-z]+$");
+        StringSchema email = formatted("email");
+
+        assertThat(AllOfMerger.merge(lowercase, email)).asInstanceOf(type(StringSchema.class))
+                .satisfies(merged -> {
+                    assertThat(merged.pattern()).contains("^[a-z]+$");
+                    assertThat(merged.format()).contains("email");
+                });
+        assertThat(AllOfMerger.merge(email, lowercase)).asInstanceOf(type(StringSchema.class))
+                .satisfies(merged -> {
+                    assertThat(merged.pattern()).contains("^[a-z]+$");
+                    assertThat(merged.format()).contains("email");
+                });
+        assertThat(AllOfMerger.merge(lowercase, lowercase)).asInstanceOf(type(StringSchema.class))
+                .extracting(StringSchema::pattern).isEqualTo(Optional.of("^[a-z]+$"));
+        assertThat(AllOfMerger.merge(email, email)).asInstanceOf(type(StringSchema.class))
+                .extracting(StringSchema::format).isEqualTo(Optional.of("email"));
+    }
+
+    @Test
+    @DisplayName("a format one half of a number states comes out, whichever half states it")
+    void a_number_format_from_either_half_is_kept() {
+        NumberSchema large = numberFormatted("int64");
+        NumberSchema whole = NumberSchema.of(NumberKind.INTEGER);
+
+        assertThat(AllOfMerger.merge(large, whole)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+        assertThat(AllOfMerger.merge(whole, large)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+        assertThat(AllOfMerger.merge(large, large)).asInstanceOf(type(NumberSchema.class))
+                .extracting(NumberSchema::format).isEqualTo(Optional.of("int64"));
+    }
+
     private record Halves(String name, CanonicalSchema first, CanonicalSchema second,
             Answer answer) {
 
