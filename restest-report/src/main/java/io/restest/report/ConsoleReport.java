@@ -18,11 +18,8 @@ package io.restest.report;
 import io.restest.core.event.RunEvent;
 import io.restest.core.event.Waited;
 import io.restest.core.event.RunListener;
-import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionOutcome;
-import io.restest.core.execution.StatusCodes;
-import io.restest.core.execution.TestCase;
 import io.restest.core.model.OperationId;
 import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.FaultReading;
@@ -42,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Prints what a run found, in the terminal, as it finds it.
@@ -91,10 +89,6 @@ public final class ConsoleReport implements RunListener {
     private final Set<OperationId> operationsWithErrors = new LinkedHashSet<>();
     private final Set<OperationId> operationsWithWarnings = new LinkedHashSet<>();
 
-    /** How every attempt ended, faulty or not, by family of status code. */
-    private final Map<String, Integer> repliesByClass = new LinkedHashMap<>();
-    private final Set<OperationId> operations = new LinkedHashSet<>();
-
     /** How many operations made the API fall over, worked out in one place for every report. */
     private final ServerErrors serverErrors = new ServerErrors();
 
@@ -103,7 +97,7 @@ public final class ConsoleReport implements RunListener {
 
     /** How many replies could not be checked, and why, worked out in one place for every report. */
     private final NotChecked notChecked = new NotChecked();
-    private int attempts;
+    private final ReplyTally replies = new ReplyTally();
     private int errors;
     private int warnings;
 
@@ -113,25 +107,6 @@ public final class ConsoleReport implements RunListener {
 
     /** What the screen has said it stopped printing - faults, warnings - so that it says it once. */
     private final Set<String> stoppedPrinting = new LinkedHashSet<>();
-
-    /** How many requests were built to push at the API with awkward values throughout. */
-    private long awkward;
-
-    /** How many were made by changing one thing in a request the API had accepted. */
-    private long changed;
-
-    /**
-     * How many steps of series about a thing the run created were sent, by the kind of series, in
-     * the order the kinds were first heard of: every creation the API accepted, and every step
-     * after one.
-     */
-    private final Map<String, Long> stepsByKindOfSeries = new LinkedHashMap<>();
-
-    /** How many series began: how many creations meant to begin one the API accepted. */
-    private long seriesBegun;
-
-    /** How many creations meant to begin a series the API did not accept, so that none began. */
-    private long seriesNotBegun;
 
     /** How many faults to print in full before the screen stops being the right place for them. */
     private final int faultsShown;
@@ -274,28 +249,7 @@ public final class ConsoleReport implements RunListener {
                 refusedDictionaries.add(refused);
             }
             case RunEvent.InteractionCompleted completed -> {
-                attempts++;
-                TestCase sent = completed.interaction().testCase();
-                if (sent.intent() == Intent.PUSHING) {
-                    awkward++;
-                }
-                if (sent.mutation().isPresent()) {
-                    changed++;
-                }
-                sent.sequence().ifPresent(step -> {
-                    // A creation refused made nothing for a series to be about, so it is no step
-                    // of one: it is an ordinary request that did not work.
-                    if (step.step() == 1 && !theApiAccepted(completed.interaction())) {
-                        seriesNotBegun++;
-                        return;
-                    }
-                    stepsByKindOfSeries.merge(step.shape(), 1L, Long::sum);
-                    if (step.step() == 1) {
-                        seriesBegun++;
-                    }
-                });
-                operations.add(completed.interaction().testCase().operation());
-                repliesByClass.merge(classOf(completed.interaction()), 1, Integer::sum);
+                replies.note(completed.interaction());
                 serverErrors.note(completed.interaction());
             }
             case RunEvent.FaultFound found -> {
@@ -407,11 +361,6 @@ public final class ConsoleReport implements RunListener {
         return word + " ".repeat(Math.max(2, SEVERITY_COLUMN - word.length()));
     }
 
-    /** Whether the API answered with a success. */
-    private static boolean theApiAccepted(Interaction interaction) {
-        return interaction.statusCode().filter(StatusCodes::isSuccess).isPresent();
-    }
-
     /**
      * What the API answered, in the words a developer already works in.
      *
@@ -428,11 +377,6 @@ public final class ConsoleReport implements RunListener {
                     .orElse("a reply that could not be read");
             case InteractionOutcome.TransportFailure ignored -> "no reply";
         };
-    }
-
-    /** Which family that answer belongs to, or that there was none. */
-    private static String classOf(Interaction interaction) {
-        return interaction.statusCode().map(StatusClass::of).orElse("no reply");
     }
 
 
@@ -516,7 +460,7 @@ public final class ConsoleReport implements RunListener {
         // Said on the first line, the way a first round cut short is said on its own: everything
         // under it is then what the run found until it was stopped, not what its budget would have.
         // A run the API stopped says so in the same place, for the same reason.
-        write(attempts + " requests to " + operations.size() + " operations in "
+        write(replies.requests() + " requests to " + replies.operations() + " operations in "
                 + readable(finished.elapsed()) + ", "
                 + Math.round(finished.engine().idleFraction() * 100) + "% of it idle"
                 + idleThatWasNotTheTools(finished)
@@ -524,7 +468,7 @@ public final class ConsoleReport implements RunListener {
                 + (finished.unauthorized().isPresent()
                         ? ", stopped: the API answered 401 to every request of the opening lap"
                         : ""));
-        if (attempts == 0) {
+        if (replies.requests() == 0) {
             // Not the same sentence as "no faults found", and the difference matters: a run that
             // asked the API nothing has no evidence that anything is right.
             write("nothing was tested");
@@ -537,40 +481,24 @@ public final class ConsoleReport implements RunListener {
                 + phase.requests() + (phase.requests() == 1 ? " request" : " requests") + " in "
                 + readable(phase.elapsed()) + ", " + phase.operationsAnsweredWithASuccess() + " of "
                 + phase.operations() + " operations answered 2xx"));
-        write("  " + repliesByClass.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(entry -> entry.getValue() + " " + entry.getKey())
-                .collect(java.util.stream.Collectors.joining(", ")));
-        if (awkward > 0) {
-            // What the line says is what is known: how many requests were pushing rather than
-            // trying to work. It does not say those requests should have been refused, because
-            // nobody knows that - an empty word or a zero is a perfectly good value in a great many
-            // APIs. The refusals are mentioned only where there are refusals on the screen to
-            // account for.
-            long refusals = repliesByClass.getOrDefault("4xx", 0);
-            write("  " + awkward + " of them were pushing at the API with values nobody sensible "
-                    + "would send" + (refusals > 0
+        write("  " + replies.byFamily().entrySet().stream()
+                .map(entry -> entry.getValue() + " " + inWords(entry.getKey()))
+                .collect(Collectors.joining(", ")));
+        if (replies.pushing() > 0) {
+            // The line does not say those requests should have been refused: an empty word or a
+            // zero is a good value in many APIs. The refusals are cited only when the screen shows
+            // some to account for.
+            long refusals = replies.refusals();
+            write("  " + replies.pushing() + " of them were pushing at the API with values nobody "
+                    + "sensible would send" + (refusals > 0
                             ? ", which accounts for some of the " + refusals + " refusals above"
                             : ""));
         }
-        if (changed > 0) {
-            write("  " + changed + " of them changed one thing in a request the API had accepted");
+        if (replies.changed() > 0) {
+            write("  " + replies.changed() + " of them changed one thing in a request the API had "
+                    + "accepted");
         }
-        if (seriesBegun > 0) {
-            // By the kind of series rather than by what each step expected, which is the report's
-            // to count and not to interpret: what each step of each kind is for is the tool's
-            // business, and the stored run says it step by step.
-            long steps = stepsByKindOfSeries.values().stream().mapToLong(Long::longValue).sum();
-            write("  " + steps + " of them were steps of " + seriesBegun + " series about a thing "
-                    + "the run created: " + stepsByKindOfSeries.entrySet().stream()
-                            .map(kind -> kind.getKey() + " " + kind.getValue())
-                            .collect(java.util.stream.Collectors.joining(", "))
-                    + (seriesNotBegun > 0 ? "; " + seriesNotBegun + " creation(s) meant to begin "
-                            + "one were not accepted" : ""));
-        } else if (seriesNotBegun > 0) {
-            write("  " + seriesNotBegun + " creation(s) meant to begin a series about a thing the "
-                    + "run created were not accepted, so no series began");
-        }
+        sayWhatWasSentInSeries();
         // After every line that counts "of them", which are the requests sent, and before the
         // server errors: who the API asked to be left alone qualifies what was sent.
         finished.waited().ifPresent(this::sayWhoWasToldToWait);
@@ -591,6 +519,32 @@ public final class ConsoleReport implements RunListener {
                 ? ", which " + verb + " the run, as checks.failOnWarnings asks:"
                 : ", which " + (warnings == 1 ? "does" : "do") + " not fail the run "
                         + "(checks.failOnWarnings):");
+    }
+
+    private void sayWhatWasSentInSeries() {
+        long begun = replies.seriesBegun();
+        long notBegun = replies.seriesNotBegun();
+        if (begun > 0) {
+            // By the kind of series rather than by what each step expected, which is the report's
+            // to count and not to interpret: what each step of each kind is for is the tool's
+            // business, and the stored run says it step by step.
+            Map<String, Long> steps = replies.stepsByKindOfSeries();
+            write("  " + steps.values().stream().mapToLong(Long::longValue).sum() + " of them were "
+                    + "steps of " + begun + " series about a thing the run created: "
+                    + steps.entrySet().stream()
+                            .map(kind -> kind.getKey() + " " + kind.getValue())
+                            .collect(Collectors.joining(", "))
+                    + (notBegun > 0 ? "; " + notBegun + " creation(s) meant to begin one were not "
+                            + "accepted" : ""));
+        } else if (notBegun > 0) {
+            write("  " + notBegun + " creation(s) meant to begin a series about a thing the run "
+                    + "created were not accepted, so no series began");
+        }
+    }
+
+    // The screen names the families as report.json does, but says the absence of a reply in words.
+    private static String inWords(String family) {
+        return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
     }
 
     /**
