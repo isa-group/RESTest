@@ -116,7 +116,7 @@ import java.util.stream.Stream;
 public final class JsonReport implements RunListener {
 
     /** One kind of fault, and the class of status code the API answered with when it happened. */
-    private record ByStatus(FaultTally.KindFound kind, String statusClass) {
+    private record ByStatus(int code, String statusClass) {
     }
 
     /**
@@ -479,20 +479,17 @@ public final class JsonReport implements RunListener {
         beingJudged = null;
     }
 
-    /**
-     * Counts one fault, then writes it out whole if its kind still has room.
-     *
-     * <p>The counting happens first and always. Everything after it is about how much of the file
-     * this one fault gets, and never about whether it happened.
-     */
+    // Counts first and always; everything after is about how much of the file this fault gets,
+    // never about whether it happened.
     private void took(Finding finding) {
-        FaultTally.KindFound kind = faults.note(finding);
+        faults.note(finding);
         Tally tally = tallies.computeIfAbsent(
                 new Kind(finding.operation(), finding.category().code()),
                 ignored -> new Tally(finding.category()));
         tally.saw(finding.interaction().sentAt());
-        faultsByStatus.merge(new ByStatus(kind, StatusClass.of(finding.interaction())), 1,
-                Integer::sum);
+        faultsByStatus.merge(
+                new ByStatus(finding.category().code(), StatusClass.of(finding.interaction())),
+                1, Integer::sum);
         if (finding.interactionId().equals(beingJudged)) {
             somethingWrongWithIt = true;
         }
@@ -571,7 +568,6 @@ public final class JsonReport implements RunListener {
         return JsonValue.object(report);
     }
 
-    /** One row a build server can read, in the order the kinds were first seen. */
     private JsonValue faultsByCategory() {
         return JsonValue.array(faults.kinds().stream()
                 .map(kind -> {
@@ -631,18 +627,12 @@ public final class JsonReport implements RunListener {
         return text.<JsonValue>map(JsonValue::of).orElse(JsonValue.NULL);
     }
 
-    /**
-     * What the run amounts to, by the rule the number the command ends with follows, so that the
-     * two never disagree.
-     *
-     * <p>Counted over the attempts this report heard of, sent and either answered or not. A request
-     * still owed an answer when the run gave up waiting is never heard of here, so a run in which
-     * every request was still owed reads as having sent nothing; it ends with the same number as one
-     * whose requests were all left unanswered.
-     */
+    // By the rule the exit code follows, so the two never disagree. A request still owed an answer
+    // when the run gave up waiting is never heard of here: a run owed every answer reads as having
+    // sent nothing, and ends with the number of one whose requests all went unanswered.
     private Verdict verdict() {
         return Verdict.of(Verdict.Stop.of(cutShort, unauthorized.isPresent()), attempts, answered,
-                faults.of(Severity.ERROR), faults.of(Severity.WARNING),
+                faults.count(Severity.ERROR), faults.count(Severity.WARNING),
                 configuration.settings().checks().failOnWarnings());
     }
 
@@ -931,21 +921,13 @@ public final class JsonReport implements RunListener {
         return JsonValue.object(counted);
     }
 
-    /**
-     * Faults crossed with the kind of answer that carried them.
-     *
-     * <p>The table a developer reads first, because a status code is what they already work in. It
-     * makes one thing visible at a glance that a list of fault kinds cannot: how many of the faults
-     * came back with a perfectly ordinary {@code 200}. Somebody watching their own logs for 500s is
-     * not seeing those at all.
-     *
-     * <p>This counts faults, not attempts - see {@code replies} for the other one.
-     */
+    // Faults, not attempts (see replies), by the family of the reply that carried them: it shows
+    // how many faults came back with an ordinary 200, which logs watched for 500s never show.
     private JsonValue faultsByStatus() {
         return JsonValue.array(faultsByStatus.entrySet().stream()
                 .map(entry -> {
                     Map<String, JsonValue> row = new LinkedHashMap<>();
-                    namedFault(row, entry.getKey().kind().category());
+                    namedFault(row, faults.kind(entry.getKey().code()).category());
                     row.put("statusClass", JsonValue.of(entry.getKey().statusClass()));
                     row.put("count", JsonValue.of(entry.getValue()));
                     return (JsonValue) JsonValue.object(row);
@@ -988,8 +970,8 @@ public final class JsonReport implements RunListener {
                 tallies.keySet().stream().map(Kind::operation).distinct().count()));
         // Errors and warnings apart, since a build fails on the first and, unless told otherwise,
         // not on the second. An operation with both is counted under both.
-        totals.put("errors", JsonValue.of(faults.of(Severity.ERROR)));
-        totals.put("warnings", JsonValue.of(faults.of(Severity.WARNING)));
+        totals.put("errors", JsonValue.of(faults.count(Severity.ERROR)));
+        totals.put("warnings", JsonValue.of(faults.count(Severity.WARNING)));
         totals.put("operationsWithErrors", JsonValue.of(faults.operationsWith(Severity.ERROR)));
         totals.put("operationsWithWarnings", JsonValue.of(faults.operationsWith(Severity.WARNING)));
         totals.put("faultsWrittenInFull", JsonValue.of(writeUps.size()));

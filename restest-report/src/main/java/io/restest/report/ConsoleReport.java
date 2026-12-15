@@ -193,21 +193,19 @@ public final class ConsoleReport implements RunListener {
     }
 
     /**
-     * How many errors this run found - the API failing at its job - including the ones past the
-     * limit that were counted rather than printed: a run that found two thousand and showed fifty
-     * still found two thousand. The command's answer to whoever ran it is decided from this, and
-     * from the next.
+     * How many errors this run found - the API failing at its job - those past the limit on what is
+     * printed included. The command's exit code is decided from this and from {@link #warnings()}.
      */
     public int errors() {
-        return faults.of(Severity.ERROR);
+        return faults.count(Severity.ERROR);
     }
 
     /**
-     * How many warnings it found, printed or not: the API answering something its document does not
-     * describe.
+     * How many warnings this run found, printed or not: the API answering something its document
+     * does not describe.
      */
     public int warnings() {
-        return faults.of(Severity.WARNING);
+        return faults.count(Severity.WARNING);
     }
 
     @Override
@@ -243,7 +241,9 @@ public final class ConsoleReport implements RunListener {
                 serverErrors.note(completed.interaction());
             }
             case RunEvent.FaultFound found -> {
-                print(found.finding());
+                // Counted whether or not the screen still has room to print it.
+                FaultTally.KindFound kind = faults.note(found.finding());
+                print(found.finding(), kind);
                 sendOnItsWay();
             }
             case RunEvent.ReplyNotJudged notJudged -> {
@@ -282,14 +282,12 @@ public final class ConsoleReport implements RunListener {
         }
     }
 
-    private void print(Finding finding) {
-        FaultTally.KindFound kind = faults.note(finding);
+    private void print(Finding finding, FaultTally.KindFound kind) {
         FaultReading reading = kind.reading();
         boolean warning = reading.severity() == Severity.WARNING;
-        // Two limits, each said once, the first time it stops a fault: how many faults the screen
-        // has room for, and how many of those may be warnings. Without the second, a document that
-        // leaves out the ways its API refuses a request fills the screen with warnings from the first
-        // requests on, and an API falling over later never reaches it.
+        // Two limits, each said once when it first stops a fault: the faults the screen has room
+        // for, and how many of those may be warnings, so that warnings found from the first
+        // requests on leave room for an API falling over later.
         if (printed >= faultsShown) {
             stopPrinting("faults");
             return;
@@ -466,11 +464,9 @@ public final class ConsoleReport implements RunListener {
                 .map(entry -> entry.getValue() + " " + inWords(entry.getKey()))
                 .collect(Collectors.joining(", ")));
         if (replies.pushing() > 0) {
-            // What the line says is what is known: how many requests were pushing rather than
-            // trying to work. It does not say those requests should have been refused, because
-            // nobody knows that - an empty word or a zero is a perfectly good value in a great many
-            // APIs. The refusals are mentioned only where there are refusals on the screen to
-            // account for.
+            // A count of what was sent, not a claim that those requests should have been refused:
+            // an empty word or a zero is a good value in many APIs. Refusals are mentioned only
+            // where some are on the screen.
             long refusals = replies.refusals();
             write("  " + replies.pushing() + " of them were pushing at the API with values nobody "
                     + "sensible would send" + (refusals > 0
@@ -489,7 +485,7 @@ public final class ConsoleReport implements RunListener {
             write("  " + serverErrors.operationsAnswering500() + " operation(s) answered 500, "
                     + serverErrors.operationsAnsweringAny5xx() + " answered some 5xx");
         }
-        if (faults.none()) {
+        if (faults.isEmpty()) {
             write("no faults found");
             return;
         }
@@ -497,7 +493,7 @@ public final class ConsoleReport implements RunListener {
         // whether they did too: a run that found only warnings and ended as if it found nothing
         // wrong says why, and names the setting that would make it end otherwise.
         section(Severity.ERROR, ":");
-        boolean oneWarning = faults.of(Severity.WARNING) == 1;
+        boolean oneWarning = faults.count(Severity.WARNING) == 1;
         section(Severity.WARNING, warningsFail
                 ? ", which " + (oneWarning ? "fails" : "fail") + " the run, as "
                         + "checks.failOnWarnings asks:"
@@ -531,13 +527,8 @@ public final class ConsoleReport implements RunListener {
         return StatusClass.NO_REPLY.equals(family) ? "no reply" : family;
     }
 
-    /**
-     * The faults of one severity, if there were any: how many, on how many operations, and then
-     * each kind in the order it was first found - how many, RESTest's title with the catalogue's
-     * number after it, and, under it, what to look at.
-     */
     private void section(Severity severity, String ending) {
-        int count = faults.of(severity);
+        int count = faults.count(severity);
         if (count == 0) {
             return;
         }

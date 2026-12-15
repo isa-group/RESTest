@@ -43,6 +43,11 @@ final class FaultTally {
     private final Map<Integer, KindFound> kinds = new LinkedHashMap<>();
     private final Map<Severity, Set<OperationId>> operations = new EnumMap<>(Severity.class);
 
+    // Counted as each fault is noted, so that reading them never walks the kinds: the command reads
+    // the errors and warnings from its own thread, and a fault may still be arriving then.
+    private final Map<Severity, Integer> bySeverity = new EnumMap<>(Severity.class);
+    private int total;
+
     /**
      * One kind of fault a run found: the first description of it heard, how RESTest reads it,
      * worked out once for the kind, and how many faults of it there were.
@@ -80,14 +85,29 @@ final class FaultTally {
         KindFound kind = kinds.computeIfAbsent(finding.category().code(),
                 ignored -> new KindFound(finding.category()));
         kind.count++;
-        operations.computeIfAbsent(kind.reading().severity(), ignored -> new HashSet<>())
-                .add(finding.operation());
+        total++;
+        Severity severity = kind.reading().severity();
+        bySeverity.merge(severity, 1, Integer::sum);
+        operations.computeIfAbsent(severity, ignored -> new HashSet<>()).add(finding.operation());
         return kind;
     }
 
     /** Whether no fault was found. */
-    boolean none() {
+    boolean isEmpty() {
         return kinds.isEmpty();
+    }
+
+    /**
+     * The kind with this number, described by the first fault that carried it.
+     *
+     * @throws IllegalArgumentException when no fault of this number was noted
+     */
+    KindFound kind(int code) {
+        KindFound kind = kinds.get(code);
+        if (kind == null) {
+            throw new IllegalArgumentException("no fault numbered " + code + " was noted");
+        }
+        return kind;
     }
 
     /** Every kind found, in the order each was first found. */
@@ -97,15 +117,12 @@ final class FaultTally {
 
     /** How many faults were found, of every kind. */
     int total() {
-        return kinds.values().stream().mapToInt(KindFound::count).sum();
+        return total;
     }
 
     /** How many faults were of kinds of this severity. */
-    int of(Severity severity) {
-        return kinds.values().stream()
-                .filter(kind -> kind.reading().severity() == severity)
-                .mapToInt(KindFound::count)
-                .sum();
+    int count(Severity severity) {
+        return bySeverity.getOrDefault(severity, 0);
     }
 
     /** On how many operations at least one fault of this severity was found. */

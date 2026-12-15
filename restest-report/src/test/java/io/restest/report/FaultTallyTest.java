@@ -32,11 +32,11 @@ class FaultTallyTest {
     @Test
     @DisplayName("a tally that heard of no fault counts nothing, of either severity, on no operation")
     void nothing_heard_nothing_counted() {
-        assertThat(tally.none()).isTrue();
+        assertThat(tally.isEmpty()).isTrue();
         assertThat(tally.kinds()).isEmpty();
         assertThat(tally.total()).isZero();
-        assertThat(tally.of(Severity.ERROR)).isZero();
-        assertThat(tally.of(Severity.WARNING)).isZero();
+        assertThat(tally.count(Severity.ERROR)).isZero();
+        assertThat(tally.count(Severity.WARNING)).isZero();
         assertThat(tally.operationsWith(Severity.ERROR)).isZero();
         assertThat(tally.operationsWith(Severity.WARNING)).isZero();
     }
@@ -50,7 +50,7 @@ class FaultTallyTest {
         FaultTally.KindFound again = tally.note(Runs.wrongShape("getPet"));
 
         assertThat(again).isSameAs(first);
-        assertThat(tally.none()).isFalse();
+        assertThat(tally.isEmpty()).isFalse();
         assertThat(tally.kinds())
                 .extracting(kind -> kind.category().code(), FaultTally.KindFound::count)
                 .containsExactly(tuple(200, 2), tuple(100, 1));
@@ -67,8 +67,8 @@ class FaultTallyTest {
         tally.note(Runs.wrongShape("listPets"));
         tally.note(Runs.undeclaredStatus(Runs.attempt("getPet", "/pets/7", 418)));
 
-        assertThat(tally.of(Severity.ERROR)).isEqualTo(3);
-        assertThat(tally.of(Severity.WARNING)).isEqualTo(2);
+        assertThat(tally.count(Severity.ERROR)).isEqualTo(3);
+        assertThat(tally.count(Severity.WARNING)).isEqualTo(2);
         assertThat(tally.operationsWith(Severity.ERROR)).isEqualTo(2);
         assertThat(tally.operationsWith(Severity.WARNING)).isEqualTo(2);
         assertThat(tally.total()).isEqualTo(5);
@@ -88,8 +88,31 @@ class FaultTallyTest {
         assertThat(kind.category().descriptiveName()).isEmpty();
         assertThat(kind.count()).isEqualTo(2);
         assertThat(tally.kinds()).containsExactly(kind);
-        assertThat(tally.of(Severity.ERROR)).isEqualTo(2);
+        assertThat(tally.count(Severity.ERROR)).isEqualTo(2);
         assertThat(tally.operationsWith(Severity.ERROR)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a number gives the kind found with it, as the first fault of that number "
+            + "described it")
+    void the_kind_of_a_number() {
+        FaultTally.KindFound first = tally.note(Finding.of(new Runs.AnotherPartysKind(950, ""),
+                Runs.attempt("listPets", "/pets", 200), "another party's rule found something"));
+        tally.note(Finding.of(new Runs.AnotherPartysKind(950, "Odd thing"),
+                Runs.attempt("getPet", "/pets/7", 200), "and something else"));
+
+        assertThat(tally.kind(950)).isSameAs(first);
+        assertThat(tally.kind(950).category().descriptiveName()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a number no fault carried has no kind, and asking for it is refused")
+    void no_kind_for_a_number_never_found() {
+        tally.note(Runs.fellOver("listPets"));
+
+        assertThatThrownBy(() -> tally.kind(200))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("200");
     }
 
     @Test
