@@ -19,13 +19,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.DisplayName;
@@ -39,9 +39,13 @@ import org.w3c.dom.NodeList;
 
 class ThresholdRulesTest {
 
-    // Each is a number in the parent POM; a module POM may only set it lower.
+    // Each is a whole percentage in the parent POM; a module POM may only set it lower, down to 1.
     private static final List<String> THRESHOLDS =
             List.of("mutation.threshold", "coverage.line.threshold", "coverage.branch.threshold");
+
+    // From 1 to 100, as the rule of the two points gives them: the parent POM adds a percent sign
+    // to a coverage threshold, so 0.88 would require 0.88% of lines.
+    private static final Pattern WHOLE_PERCENTAGE = Pattern.compile("[1-9][0-9]?|100");
 
     // The parent POM configures both; a module POM changes them only through THRESHOLDS.
     private static final List<String> PLUGINS_ONLY_IN_THE_PARENT =
@@ -74,10 +78,10 @@ class ThresholdRulesTest {
     @DisplayName("every POM keeps to the threshold policy (ADR-0050)")
     void every_pom_keeps_to_the_threshold_policy() {
         assertThat(violations(RepositoryRoot.locate()))
-                .describedAs("PIT and JaCoCo are configured in the parent POM; a module may only"
-                        + " lower a threshold, in its top-level properties, set no jacoco.*"
-                        + " property, and skip PIT only when it is excluded for cost in this test,"
-                        + " with its reason in its POM")
+                .describedAs("PIT and JaCoCo are configured in the parent POM; a module POM may"
+                        + " lower a threshold, as a whole number, in its top-level properties, may"
+                        + " not set a jacoco.* property, and may skip PIT only when"
+                        + " EXCLUDED_FOR_COST names it, with its reason in its POM")
                 .isEmpty();
     }
 
@@ -182,7 +186,7 @@ class ThresholdRulesTest {
                 violation -> assertThat(violation).contains("restest-core", "85", "under the 85"),
                 violation -> assertThat(violation).contains("restest-oracles", "90"),
                 violation -> assertThat(violation).contains("restest-arch-tests", "'high'",
-                        "not a number"));
+                        "not a whole number"));
     }
 
     @Test
@@ -202,7 +206,7 @@ class ThresholdRulesTest {
                 violation -> assertThat(violation).contains("restest-oracles",
                         "coverage.branch.threshold 86", "under the 85"),
                 violation -> assertThat(violation).contains("restest-arch-tests",
-                        "coverage.line.threshold '88%'", "not a number"));
+                        "coverage.line.threshold '88%'", "not a whole number"));
     }
 
     @Test
@@ -216,6 +220,51 @@ class ThresholdRulesTest {
 
         assertThat(violations(root)).singleElement(STRING)
                 .contains("pom.xml", "coverage.branch.threshold", "missing");
+    }
+
+    @ParameterizedTest(name = "a threshold written as [{0}] in a module POM is reported")
+    @ValueSource(strings = {"0.88", "-5", "0", "88.5", "high"})
+    void a_threshold_that_is_not_a_whole_percentage_is_reported(String value)
+            throws IOException {
+        repository();
+        module("restest-spec", true, properties("""
+                <mutation.threshold>77</mutation.threshold>
+                <coverage.line.threshold>%s</coverage.line.threshold>
+                <coverage.branch.threshold>77</coverage.branch.threshold>
+                """.formatted(value)));
+
+        assertThat(violations(root)).singleElement(STRING)
+                .contains("restest-spec", "coverage.line.threshold '" + value + "'",
+                        "not a whole number from 1 to 100");
+    }
+
+    @ParameterizedTest(name = "a global written as [{0}] in the parent POM is reported")
+    @ValueSource(strings = {"0.90", "0", "101"})
+    void a_global_that_is_not_a_whole_percentage_is_reported(String value) throws IOException {
+        repository();
+        parent("""
+                <mutation.threshold>85</mutation.threshold>
+                <coverage.line.threshold>%s</coverage.line.threshold>
+                <coverage.branch.threshold>85</coverage.branch.threshold>
+                """.formatted(value));
+
+        assertThat(violations(root)).singleElement(STRING)
+                .contains("pom.xml", "coverage.line.threshold", "not a whole number from 1 to 100");
+    }
+
+    @Test
+    @DisplayName("a plugin element without an artifactId, such as one in the configuration of"
+            + " another plugin, is not reported")
+    void a_plugin_element_without_an_artifact_id_is_not_reported() throws IOException {
+        repository();
+        module("restest-oracles", true, """
+                <build><plugins><plugin>
+                  <artifactId>maven-surefire-plugin</artifactId>
+                  <configuration><plugin>quiet</plugin></configuration>
+                </plugin></plugins></build>
+                """);
+
+        assertThat(violations(root)).isEmpty();
     }
 
     @Test
@@ -338,11 +387,12 @@ class ThresholdRulesTest {
     static List<String> violations(Path root) {
         List<String> violations = new ArrayList<>();
         Element parent = project(root.resolve("pom.xml"));
-        Map<String, BigDecimal> globals = new HashMap<>();
+        Map<String, Integer> globals = new HashMap<>();
         for (String name : THRESHOLDS) {
-            BigDecimal global = number(property(parent, name));
+            Integer global = percentage(property(parent, name));
             if (global == null) {
-                violations.add("pom.xml: " + name + " is missing or not a number");
+                violations.add("pom.xml: " + name + " is missing or not a whole number from 1 to"
+                        + " 100");
             } else {
                 globals.put(name, global);
             }
@@ -384,7 +434,7 @@ class ThresholdRulesTest {
         for (int i = 0; i < plugins.getLength(); i++) {
             Element plugin = (Element) plugins.item(i);
             String artifact = text(child(plugin, "artifactId"));
-            if (!PLUGINS_ONLY_IN_THE_PARENT.contains(artifact)) {
+            if (artifact == null || !PLUGINS_ONLY_IN_THE_PARENT.contains(artifact)) {
                 continue;
             }
             List<String> settings = settings(plugin);
@@ -410,19 +460,19 @@ class ThresholdRulesTest {
         return settings;
     }
 
-    private static void threshold(String module, Element project, String name,
-            BigDecimal global, List<String> violations) {
+    private static void threshold(String module, Element project, String name, Integer global,
+            List<String> violations) {
         String value = property(project, name);
         if (value == null) {
             return;
         }
-        BigDecimal threshold = number(value);
+        Integer threshold = percentage(value);
         if (threshold == null) {
-            violations.add(module + ": " + name + " '" + value + "' is not a number");
-        } else if (global != null && threshold.compareTo(global) >= 0) {
-            violations.add(module + ": " + name + " " + value + " is not under the "
-                    + global.toPlainString() + " of the parent POM, which it would only repeat or"
-                    + " raise");
+            violations.add(module + ": " + name + " '" + value + "' is not a whole number from 1"
+                    + " to 100");
+        } else if (global != null && threshold >= global) {
+            violations.add(module + ": " + name + " " + value + " is not under the " + global
+                    + " of the parent POM, which it would only repeat or raise");
         }
     }
 
@@ -475,15 +525,10 @@ class ThresholdRulesTest {
         return text(child(child(project, "properties"), name));
     }
 
-    private static BigDecimal number(String value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return new BigDecimal(value);
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private static Integer percentage(String value) {
+        return value != null && WHOLE_PERCENTAGE.matcher(value).matches()
+                ? Integer.valueOf(value)
+                : null;
     }
 
     private static Element project(Path pom) {

@@ -139,8 +139,8 @@
              sets its own in its POM: its exact score minus two, rounded down, never lowered. -->
         <mutation.threshold>85</mutation.threshold>
         <!-- The percentage of lines and of branches the tests of each module must cover. A module
-             under either plus two points sets its own in its POM: its exact measure minus two,
-             rounded down, never lowered. -->
+             whose measure of one is under its threshold plus two points sets that one in its POM:
+             its exact measure minus two, rounded down, never lowered. -->
         <coverage.line.threshold>90</coverage.line.threshold>
         <coverage.branch.threshold>85</coverage.branch.threshold>
         <!-- The 4 vCPU, on 2 physical cores, of a GitHub-hosted Linux runner, where the mutation
@@ -645,8 +645,8 @@
                             <groups>smoke</groups>
                             <excludedGroups>none</excludedGroups>
                             <failIfNoTests>false</failIfNoTests>
-                            <!-- Asking for this profile is asking for the containers: with no
-                                 container runtime, the build fails rather than skipping the run. -->
+                            <!-- Asking for this profile is asking for the containers: with none
+                                 available, the build fails rather than skipping the run. -->
                             <systemPropertyVariables>
                                 <restest.smoke.required>true</restest.smoke.required>
                             </systemPropertyVariables>

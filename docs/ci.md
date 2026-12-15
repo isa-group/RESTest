@@ -106,7 +106,7 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | The rules themselves | `ArchitectureRulesSelfTest`, and for the rules that read files the self-tests in `SourceTreeRulesTest` and `ThresholdRulesTest` | a rule that no longer reports the violation it exists to report, or that reports something it should permit |
 | The harness's reach | `HarnessCoverageTest` | a module whose compiled classes the rules cannot see, so no rule constrains them |
 | Source-tree invariants | `SourceTreeRulesTest` | a module without `module-info.java`; a benchmark-platform reference in any file of this repository, or in the name of one, outside the documents the rule names; one of those no longer needing to be named there; an action pinned to a tag, a SHA with no version comment, or no pins found at all |
-| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` or `jacoco-maven-plugin` block in a module POM; a `mutation.threshold`, `coverage.line.threshold` or `coverage.branch.threshold` in a module POM that is not a number, or not under the parent POM's, or one of the three missing from the parent POM; a property whose name starts with `jacoco.` in a module POM, such as `jacoco.skip`; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or a threshold set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
+| Threshold policy | `ThresholdRulesTest`, under [ADR-0050](adr/0050-coverage-and-mutation-thresholds.md) | a `pitest-maven` or `jacoco-maven-plugin` block in a module POM; a `mutation.threshold`, `coverage.line.threshold` or `coverage.branch.threshold` in a module POM that is not a whole number from 1 up to the parent POM's, that one excluded, such as `0.88`; one of the three missing from the parent POM, or not a whole number from 1 to 100 there; a property whose name starts with `jacoco.` in a module POM, such as `jacoco.skip`; a module with production code setting `skipPitest` outside the modules excluded for cost, or one of those no longer setting it; `skipPitest` written otherwise than exactly `<skipPitest>true</skipPitest>`, the one form the mutation job matches; `skipPitest` or a threshold set in a profile. Not a property PIT reads by its own name, such as `excludedClasses` or `mutators`, in a module POM: review holds it |
 | Coverage | JaCoCo, configured in the root `pom.xml` | a module with production code covering less than its threshold of lines or of branches: 90% and 85%, or the exception its POM sets, as [Coverage](#coverage) lists |
 | Mutation score | PIT, in the required job "Mutation score" | `restest-core`, `restest-spec`, `restest-store`, `restest-report` or `restest-oracles` scoring below its threshold, in CI and whenever it is run with `-Pmutation`; a gated module PIT wrote no report for |
 | What Maven Central gets | `dist/central.sh`, on the `ubuntu-latest` / Java 25 row and in `release.yml`; its refusal of control characters, in `CentralLayoutTest` | a module's Javadoc or sources that do not build, a broken `{@link}` or bad HTML in a Javadoc comment among them, though a missing comment is not reported; a file Central asks for missing, or a POM without a name; a list of the libraries Maven resolved for a module holding a control character, such as the colour codes Maven writes into it when it runs in a terminal without `--batch-mode`; a module whose POM would name a library at another version than `restest-cli` runs with; a program depending on `restest-cli` getting any jar but those the release archive carries |
@@ -154,9 +154,8 @@ gives the measures behind each:
 - **A module under a global plus two points** sets the same property in its POM: its exact measure
   minus two, rounded down. Spec measured 90.61% of lines and 79.67% of branches, store 86.81% of
   lines.
-- **The two points** make it less likely that the few lines or branches a measure moves between
-  rows of the matrix fail the build. They do not rule it out. No threshold is lowered to make a
-  build pass.
+- **The two points** absorb a difference of a few lines or branches between rows of the matrix.
+  They do not rule out a failure. No threshold is lowered to make a build pass.
 - **JaCoCo compares** the exact covered ratio with its minimum. Its message names the module and the
   counter that failed.
 - **JaCoCo skips** a module with no classes, such as `restest-arch-tests`, and a module whose tests
@@ -166,6 +165,10 @@ gives the measures behind each:
 The gate is off when tests are: `-DskipTests` and `-Dmaven.test.skip` each activate a profile that
 turns coverage off, because "nothing was covered" is not news when nothing was run. Continuous
 integration never skips tests.
+
+A `verify` that runs only some tests, with `-Dtest`, can fail the check: JaCoCo measures each
+module by those tests alone, or by the data an earlier build left. For such a run, use
+`./mvnw test -Dtest=...`, or add `-Djacoco.haltOnFailure=false`.
 
 ### Mutation score
 

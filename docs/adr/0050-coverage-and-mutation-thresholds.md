@@ -196,14 +196,19 @@ In a module POM:
 
 - a `pitest-maven` or a `jacoco-maven-plugin` block, anywhere, a profile or `pluginManagement`
   included;
-- a `coverage.line.threshold` or a `coverage.branch.threshold` that is not a number, or not under
-  the global;
-- either one set in a profile;
+- a `coverage.line.threshold`, a `coverage.branch.threshold` or a `mutation.threshold` that is not
+  a whole number from 1 up to the global, the global excluded;
+- a coverage threshold set in a profile;
 - a property whose name starts with `jacoco.`, such as `jacoco.skip` or `jacoco.haltOnFailure`, at
   the top or in a profile.
 
-It also refuses a parent POM without one of the three globals. A module POM sets nothing of PIT any
-longer, so the `coverageThreshold` that Consequences lets oracles set is refused too.
+It also refuses a parent POM without one of the three globals, or with one that is not a whole
+number from 1 to 100.
+
+- **Whole numbers only**, since the rule of the two points gives no other. The parent POM adds a
+  percent sign to a coverage threshold, so a ratio such as `0.88` would require 0.88% of lines.
+- **Nothing of PIT** is set in a module POM any longer, so the `coverageThreshold` that
+  Consequences lets oracles set is refused too.
 
 ### Consequences of the amendment
 
