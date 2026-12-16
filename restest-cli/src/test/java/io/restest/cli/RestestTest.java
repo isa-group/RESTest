@@ -807,8 +807,8 @@ class RestestTest {
     void a_run_that_breaks_while_sending_answers_four_and_leaves_nothing_open(
             @TempDir Path directory) throws Exception {
         // A real error: the stand-in only notes what is open when the engine closes. The run sends
-        // listPets and keeps the reply. Then it builds a body for createNode, a million levels deep,
-        // and the stack overflows while the engine, the store and the stream of events are open.
+        // listPets and keeps the reply. Then it builds a body for createNode, a million deep, and
+        // the stack overflows while the engine, the store and the stream of events are open.
         Path document = Files.writeString(directory.resolve("nested.yaml"), """
                 openapi: 3.0.3
                 info: {title: Nested, version: '1'}
