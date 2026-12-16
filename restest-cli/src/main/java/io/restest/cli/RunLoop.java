@@ -160,8 +160,8 @@ final class RunLoop {
     }
 
     /**
-     * Sends what the scheduler decides until it says the time is up, then waits for the answers
-     * still owed. The scheduler is asked what to do from this thread only.
+     * Sends what the scheduler decides until the time is up or the run has a reason to stop before,
+     * then waits for the answers still owed. Only this thread asks the scheduler what to do.
      *
      * @param workAhead how many requests may wait for an answer at once
      * @param announcementsAllowedToPileUp how many announcements may wait for the reports before

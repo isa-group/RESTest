@@ -1336,8 +1336,8 @@ class RunLoopTest {
     @Test
     @DisplayName("after a quiet of the whole API, the request it held up is the next one sent")
     void the_request_a_quiet_held_up_goes_next() {
-        // A second operation told to wait while the first still waits makes the whole API wait. Each
-        // answers 429 once, so that neither is still waiting when the quiet ends.
+        // A second operation told to wait while the first still waits makes the whole API wait.
+        // Each answers 429 once, so that neither is still waiting when the quiet ends.
         Predicate<TestCase> refused = testCase -> {
             String operation = testCase.operation().value();
             return List.of("addPet", "getPet").contains(operation)
