@@ -190,6 +190,38 @@ class CampaignCommandTest {
     }
 
     @Test
+    @DisplayName("a plan whose strategy finds no value for a parameter the API requires skips those "
+            + "test cases, and the run says how many")
+    void test_cases_that_could_not_be_built_are_counted(@TempDir Path directory) throws Exception {
+        // The document gives no example, so the second strategy has no value for petId.
+        Path plan = directory.resolve("plan.yaml");
+        Files.writeString(plan, """
+                version: 2
+                strategies:
+                  - name: invented
+                    share: 50
+                    kind: nominal
+                    sources:
+                      - source: random
+                  - name: from the document
+                    share: 50
+                    kind: nominal
+                    sources:
+                      - source: example
+                """);
+
+        assertThat(run("run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
+                "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS, "--seed", "7",
+                "--campaign", plan.toString(), "--out", directory.resolve("out").toString()))
+                .isBetween(0, 1);
+
+        assertThat(screen.toString())
+                .containsPattern("(?m)^\\d+ test case\\(s\\) could not be built and were "
+                        + "skipped$")
+                .contains("report written to");
+    }
+
+    @Test
     @DisplayName("a plan that cannot be read ends the run: following a different one would "
             + "answer 'only read' by writing to the API")
     void a_plan_that_cannot_be_read_ends_the_run(@TempDir Path directory) throws Exception {

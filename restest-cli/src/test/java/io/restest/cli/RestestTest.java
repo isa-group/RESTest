@@ -21,6 +21,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.moreThanOrExactly;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.restest.cli.ARun.SIXTY_REQUESTS;
@@ -31,18 +32,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.restest.core.auth.AuthGiven;
+import io.restest.core.exec.EngineSettings;
+import io.restest.core.exec.HttpEngine;
+import io.restest.core.execution.HttpRequestRecord;
+import io.restest.core.execution.Interaction;
+import io.restest.core.execution.TestCase;
 import io.restest.core.json.JsonText;
 import io.restest.core.json.JsonValue;
+import io.restest.exec.OkHttpEngine;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
@@ -793,11 +806,9 @@ class RestestTest {
             + "and leaves the program able to run another")
     void a_run_that_breaks_while_sending_answers_four_and_leaves_nothing_open(
             @TempDir Path directory) throws Exception {
-        // A real error, with no stand-in. The body createNode takes is one it merely accepts, so
-        // whether the operation can be tested is decided without building one. The run opens by
-        // sending listPets and keeping what comes back; then it builds a body for createNode, which
-        // must hold another of itself, a million deep - and runs out of room for the stack while
-        // the engine, the store and the thread delivering its events are all open.
+        // A real error: the stand-in only notes what is open when the engine closes. The run sends
+        // listPets and keeps the reply. Then it builds a body for createNode, a million levels deep,
+        // and the stack overflows while the engine, the store and the stream of events are open.
         Path document = Files.writeString(directory.resolve("nested.yaml"), """
                 openapi: 3.0.3
                 info: {title: Nested, version: '1'}
@@ -824,8 +835,20 @@ class RestestTest {
                 """);
         Path out = directory.resolve("out");
         List<Thread> deliveringBefore = threadsNamed("restest-events");
+        List<List<Object>> openWhenTheEngineClosed = new ArrayList<>();
 
-        int answer = run("run", document.toString(), "--url", api.baseUrl(), "--budget", "10s",
+        int answer = run(settings -> new EngineAround(settings) {
+            @Override
+            public void close() {
+                List<Object> open = new ArrayList<>(threadsNamed("restest-events"));
+                open.removeAll(deliveringBefore);
+                if (Files.exists(out.resolve("run.sqlite-wal"))) {
+                    open.add("run.sqlite-wal");
+                }
+                openWhenTheEngineClosed.add(open);
+                super.close();
+            }
+        }, "run", document.toString(), "--url", api.baseUrl(), "--budget", "10s",
                 "--seed", "20260930", "--store", "--out", out.toString(),
                 "--set", "generation.optionalNestingDepth=1000000",
                 "--set", "generation.hardNestingDepth=1000000",
@@ -847,11 +870,93 @@ class RestestTest {
         assertThat(threadsNamed("restest-events"))
                 .describedAs("the thread that delivered the run's events ended with it")
                 .isSubsetOf(deliveringBefore);
+        assertThat(openWhenTheEngineClosed)
+                .describedAs("the engine was closed once, with the store and that thread already "
+                        + "closed")
+                .containsExactly(List.of());
+        assertThat(out.resolve("report.json"))
+                .describedAs("the report of what was found until then was still written")
+                .exists();
         assertThat(run("run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
                 "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS,
                 "--seed", "20260914", "--out", directory.resolve("again").toString()))
                 .describedAs("and the same program runs another, which finds what it always finds")
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a run whose report cannot be written answers 4, says a listener failed, and names "
+            + "no file")
+    void a_report_that_cannot_be_written_answers_four(@TempDir Path directory) {
+        int answer = run(settings -> new EngineAround(settings) {
+            @Override
+            public CompletableFuture<Interaction> sendAsync(TestCase testCase,
+                    HttpRequestRecord request) {
+                // A directory that is not empty cannot be replaced by a file of the same name.
+                putADirectoryInPlaceOf(directory.resolve("report.json"));
+                return super.sendAsync(testCase, request);
+            }
+        }, "run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
+                "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS,
+                "--seed", "20260914", "--out", directory.toString());
+
+        assertThat(answer).describedAs("%s%n%s", screen, problems).isEqualTo(4);
+        assertThat(problems.toString())
+                .contains("restest: 1 listener(s) failed and 0 event(s) never arrived, so what is "
+                        + "printed above may be incomplete and the files may not have been written");
+        assertThat(screen.toString())
+                .describedAs("the summary was printed, and no line about files follows it")
+                .contains("requests to 4 operations")
+                .doesNotContain("written to")
+                .doesNotContain("the run itself was not kept");
+    }
+
+    @Test
+    @DisplayName("a run that stops waiting for answers the API still owes says how many never came")
+    void answers_still_owed_at_the_end_are_said(@TempDir Path directory) {
+        int answer = run(settings -> new EngineAround(settings) {
+            @Override
+            public CompletableFuture<Interaction> sendAsync(TestCase testCase,
+                    HttpRequestRecord request) {
+                return testCase.operation().value().equals("getPet")
+                        ? new CompletableFuture<>() : super.sendAsync(testCase, request);
+            }
+        }, "run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
+                "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS,
+                "--set", "schedule.openingLap=false", "--set", "engine.callTimeout=1s",
+                "--set", "schedule.stragglerGrace=0s",
+                "--seed", "20260914", "--out", directory.toString());
+
+        assertThat(problems.toString())
+                .containsPattern("restest: \\d+ request\\(s\\) were never answered and the run "
+                        + "stopped waiting for them, so they are missing from what is reported "
+                        + "above");
+        assertThat(answer)
+                .describedAs("listPets answers 500, which is what the run ends with: %s%n%s", screen,
+                        problems)
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("the engine, which measures the idle time of the run, is built before the document "
+            + "is read")
+    void the_engine_is_built_before_the_document_is_read(@TempDir Path directory) {
+        api.stubFor(get(urlEqualTo("/openapi.yaml")).willReturn(aResponse().withBody("""
+                openapi: 3.0.3
+                info: {title: Nothing, version: '1'}
+                paths: {}
+                """)));
+        AtomicInteger timesReadWhenBuilt = new AtomicInteger(-1);
+
+        run(settings -> {
+            timesReadWhenBuilt.set(timesTheDocumentWasRead());
+            return new OkHttpEngine(settings);
+        }, "run", api.baseUrl() + "/openapi.yaml", "--out", directory.resolve("out").toString());
+
+        assertThat(timesReadWhenBuilt).hasValue(0);
+        assertThat(timesTheDocumentWasRead())
+                .describedAs("the premise: the run read the document from this address")
+                .isPositive();
     }
 
     @Test
@@ -986,6 +1091,31 @@ class RestestTest {
             out.flush();
             err.flush();
         }
+    }
+
+    private int run(Function<EngineSettings, HttpEngine> engines, String... arguments) {
+        PrintWriter out = new PrintWriter(screen);
+        PrintWriter err = new PrintWriter(problems);
+        try {
+            return Restest.run(arguments, out, err, Map.of(), engines);
+        } finally {
+            out.flush();
+            err.flush();
+        }
+    }
+
+    private static void putADirectoryInPlaceOf(Path file) {
+        try {
+            Files.createDirectories(file);
+            Files.writeString(file.resolve("in-the-way"), "");
+        } catch (IOException cannotWrite) {
+            throw new UncheckedIOException(cannotWrite);
+        }
+    }
+
+    private static int timesTheDocumentWasRead() {
+        return api.countRequestsMatching(getRequestedFor(urlEqualTo("/openapi.yaml")).build())
+                .getCount();
     }
 
     private int run(Map<String, String> environment, String... arguments) {
