@@ -33,8 +33,11 @@ import io.restest.core.execution.Payload;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.ValueOrigin;
+import io.restest.core.gen.ValueRequest;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
+import io.restest.core.model.HttpMethod;
+import io.restest.core.model.Operation;
 import io.restest.core.model.ParameterLocation;
 import io.restest.core.settings.ScheduleSettings;
 import io.restest.core.settings.SequenceSettings;
@@ -42,6 +45,7 @@ import io.restest.core.settings.Settings;
 import io.restest.gen.Campaign;
 import io.restest.gen.Campaigns;
 import io.restest.gen.Dictionaries;
+import io.restest.gen.Dictionary;
 import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.gen.Scheduler;
 import io.restest.gen.WhichOperations;
@@ -62,24 +66,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-/**
- * The loop on its own, against an API this test decides the speed of.
- *
- * <p>Nothing here touches the network. What is being checked is how the loop spends the time it is
- * given: that it keeps going round rather than stopping after one pass, that one slow operation does
- * not bring the rest of the run to a halt, that it never has more requests outstanding than it was
- * allowed, that it slows down rather than piling up work when the reports cannot keep up, and that
- * it stops when there is demonstrably nothing to be gained by carrying on. And, at the start of a
- * run, that the first round goes in steps, each waiting for the answers to the one before, and that
- * a request the API never answers holds that round up for one wait and no longer.
- */
+// A loop gone wrong waits for a slot nobody gives back, or turns without end: on a thread of its
+// own, a test fails even when the loop does not hear that it is interrupted.
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class RunLoopTest {
 
     private static final int WORK_AHEAD = 8;
@@ -270,6 +270,9 @@ class RunLoopTest {
         assertThat(engine.lastSent.get())
                 .describedAs("nothing went once the time was up: %s", outcome)
                 .isBefore(deadline);
+        assertThat(sinceTheDeadline())
+                .describedAs("and it waited for no answer it was not owed: %s", outcome)
+                .isLessThan(PATIENT.minusSeconds(1));
     }
 
     @Test
@@ -434,6 +437,9 @@ class RunLoopTest {
                 .describedAs("and the run can say which of the several ways of testing nothing "
                         + "this was")
                 .isTrue();
+        assertThat(Duration.between(engine.stoppedSendingAt.get(), Instant.now()))
+                .describedAs("nothing was sent, so there was no answer to wait for")
+                .isLessThan(PATIENT.minusSeconds(1));
     }
 
     @Test
@@ -490,6 +496,26 @@ class RunLoopTest {
                 .describedAs("and creating one waits for the lists")
                 .isGreaterThanOrEqualTo(engine.firstAnswered.get("listPets"))
                 .isGreaterThanOrEqualTo(engine.firstAnswered.get("listShelters"));
+    }
+
+    @Test
+    @DisplayName("an answer left over from one step of the first round does not count for the next")
+    void a_step_of_the_first_round_waits_for_its_own_answers_only() {
+        // The list of shelters is answered after its step has given up on it, so the answer to the
+        // list of pets, the other request of that step, is left over.
+        engine.takes(request -> request.url().endsWith("/shelters") ? Duration.ofSeconds(3)
+                : request.method() == HttpMethod.POST ? Duration.ofMillis(300)
+                        : Duration.ofMillis(1));
+
+        run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
+                withPatience(Duration.ofSeconds(2)), new StopFromOutside(), listening -> { });
+
+        assertThat(engine.firstSent.get("addPet"))
+                .describedAs("the premise: the first step gave up on the list of shelters")
+                .isLessThan(engine.firstAnswered.get("listShelters"));
+        assertThat(engine.firstSent.get("getPet"))
+                .describedAs("reading one pet waited for the pet being created to be answered")
+                .isGreaterThanOrEqualTo(engine.firstAnswered.get("addPet"));
     }
 
     @Test
@@ -693,6 +719,45 @@ class RunLoopTest {
                 .describedAs("every slot was held by a request that never came back: %s", outcome)
                 .isEqualTo(WORK_AHEAD);
         assertThat(outcome.answered() + outcome.stillOwed()).isEqualTo(outcome.sent());
+    }
+
+    @Test
+    @DisplayName("a run stopped from outside while it waits for the reports sends nothing more, and "
+            + "waits for no answer it is not owed")
+    void a_stop_while_waiting_for_the_reports_sends_nothing_more() {
+        StopFromOutside stop = new StopFromOutside();
+        AtomicLong behindAtTheStop = new AtomicLong();
+        AtomicInteger askedAtTheStop = new AtomicInteger();
+        RunLoop.Outcome outcome;
+        Duration afterTheStop;
+        try (EventStream events = new EventStream()) {
+            // Holds the first announcement until the loop has long been waiting for the reports,
+            // then stops the run.
+            events.subscribe(event -> {
+                if (!stop.asked()) {
+                    sleep(Duration.ofMillis(500));
+                    behindAtTheStop.set(events.undelivered());
+                    askedAtTheStop.set(engine.asked());
+                    stop.ask();
+                }
+            });
+            Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
+                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+            // A grace as long as the wait for late answers: the usual one is too short to tell a
+            // slot never given back from a slow machine.
+            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, 1, NO_CAP, PATIENT,
+                    PATIENT, stop, RefusedOpeningLap.watching(true), obeying(scheduler), engine,
+                    events);
+            afterTheStop = Duration.between(stop.askedAt().orElseThrow(), Instant.now());
+        }
+
+        assertThat(behindAtTheStop.get())
+                .describedAs("the premise: more announcements were waiting than the one allowed")
+                .isGreaterThan(1);
+        assertThat(outcome.sent()).describedAs("%s", outcome).isPositive();
+        assertThat(engine.asked()).describedAs("nothing was sent after the stop: %s", outcome)
+                .isEqualTo(askedAtTheStop.get());
+        assertThat(afterTheStop).describedAs("%s", outcome).isLessThan(PATIENT.minusSeconds(1));
     }
 
     @Test
@@ -992,6 +1057,51 @@ class RunLoopTest {
     }
 
     @Test
+    @DisplayName("when the 401 that completes a refused opening lap is the answer that makes room, "
+            + "nothing is sent into that room")
+    void a_401_that_makes_room_lets_nothing_more_out() {
+        // The lap is over long before its list of shelters is answered, and what is sent after the
+        // lap is answered a second later than that, so every slot is taken when the 401 comes.
+        int lap = model.operations().size();
+        engine.answersWith(testCase -> Optional.of(401));
+        engine.takes(request -> engine.asked() > lap ? Duration.ofSeconds(3)
+                : request.url().endsWith("/shelters") ? Duration.ofSeconds(2)
+                        : Duration.ofMillis(1));
+
+        RunLoop.Outcome outcome = run(Duration.ofSeconds(30), withPatience(Duration.ofMillis(200)),
+                listening -> { });
+
+        long refusedAt = engine.firstAnswered.get("listShelters");
+        assertThat(engine.everySend.stream().filter(send -> send.getValue() < refusedAt))
+                .describedAs("the premise: the lap was over and every other slot was taken")
+                .hasSize(lap + WORK_AHEAD - 1);
+        assertThat(engine.asked()).describedAs("nothing was sent after the 401: %s", outcome)
+                .isEqualTo(lap + WORK_AHEAD - 1);
+        assertThat(outcome.refusedLap()).describedAs("%s", outcome).isPresent();
+    }
+
+    @Test
+    @DisplayName("a run whose last request brings the 401 that completes its refused opening lap "
+            + "says it was refused, not only that it reached its size")
+    void a_run_refused_as_it_reaches_its_size_says_so() {
+        int lap = model.operations().size();
+        RefusingInsideTheCall refusing = new RefusingInsideTheCall(lap + 1);
+
+        RunLoop.Outcome outcome;
+        try (EventStream events = new EventStream()) {
+            Scheduler scheduler = new Scheduler(generator(), withPatience(Duration.ZERO),
+                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
+                    ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE, new StopFromOutside(),
+                    RefusedOpeningLap.watching(true), obeying(scheduler), refusing, events);
+        }
+
+        assertThat(outcome.sent()).describedAs("the premise: it reached its size: %s", outcome)
+                .isEqualTo(lap + 1);
+        assertThat(outcome.refusedLap()).describedAs("%s", outcome).isPresent();
+    }
+
+    @Test
     @DisplayName("a run the API stopped, then stopped from outside while it waited for its last "
             + "answers, says both")
     void a_refused_run_stopped_from_outside_while_it_waits_says_both() {
@@ -1118,6 +1228,137 @@ class RunLoopTest {
     }
 
     @Test
+    @DisplayName("a round with one operation waiting and the others impossible to build is gone "
+            + "round again soon, long before that wait is over")
+    void a_round_with_a_request_not_built_looks_again_soon() {
+        RunLoop.Outcome outcome;
+        try (EventStream events = new EventStream()) {
+            Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
+                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+            ToldToWait waits = obeying(scheduler);
+            TestCase read = TestCase.of(model.operations().stream().map(Operation::id)
+                    .filter(id -> id.value().equals("getPet")).findFirst().orElseThrow(), List.of());
+            waits.settled(read.operation(), answered(read,
+                    HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets/7"), 429,
+                    List.of(Header.of("Retry-After", "3600")), "[]"));
+            // No request can be built on an address that carries a query.
+            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, new StopFromOutside(),
+                    RefusedOpeningLap.watching(true), waits, engine, events);
+        }
+
+        assertThat(outcome.waited().orElseThrow().operations()).singleElement()
+                .satisfies(getPet -> assertThat(getPet.turnsSkipped()).isPositive());
+        assertThat(outcome.notAssembled()).isPositive();
+        assertThat(outcome.passes())
+                .describedAs("a request that could not be built may be built the next time: %s",
+                        outcome)
+                .isGreaterThan(5);
+    }
+
+    @Test
+    @DisplayName("a round in which every operation waits is sat out whole, although an earlier one "
+            + "had a request that could not be built")
+    void a_round_is_sat_out_whatever_an_earlier_one_could_not_build() {
+        model = ApiModel.of("One operation", "1.0.0", model.operations().stream()
+                .filter(operation -> operation.id().value().equals("getPet")).toList());
+        engine.answersWith(testCase -> Optional.of(engine.asked() > 1 ? 429 : 200));
+        engine.answersWithHeaders(testCase -> List.of(Header.of("Retry-After", "3600")));
+        // The only source of values: it has none once, for the turn after the first request.
+        AtomicBoolean hadNone = new AtomicBoolean();
+        Dictionary identifiers = new Dictionary() {
+            @Override
+            public List<JsonValue> valuesFor(ValueRequest request) {
+                return engine.asked() == 1 && hadNone.compareAndSet(false, true)
+                        ? List.of() : List.of(JsonValue.of(7));
+            }
+
+            @Override
+            public String name() {
+                return "identifiers";
+            }
+        };
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260914L,
+                List.of(identifiers), new Campaign(List.of(new Campaign.PlannedStrategy("listed",
+                        100, List.of(new Campaign.Entry.Single(
+                                new Campaign.Source.OneList("identifiers"))))),
+                        WhichOperations.everything()));
+
+        RunLoop.Outcome outcome;
+        try (EventStream events = new EventStream()) {
+            Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
+                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+            outcome = RunLoop.run(scheduler, "https://api.example", 1, ANNOUNCEMENTS_ALLOWED,
+                    NO_CAP, PATIENT, GRACE, new StopFromOutside(),
+                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+        }
+
+        assertThat(outcome.notGenerated()).describedAs("the premise: %s", outcome).isEqualTo(1);
+        assertThat(outcome.waited().orElseThrow().operations()).singleElement()
+                .satisfies(getPet -> assertThat(getPet.turnsSkipped())
+                        .describedAs("one round skipped, then sat out to the end: %s", outcome)
+                        .isEqualTo(1));
+    }
+
+    @Test
+    @DisplayName("a quiet the whole API asked for counts as idle time the API asked for")
+    void a_quiet_is_idle_time_the_api_asked_for() {
+        engine.idleGrows = true;
+        askForQuiet("1", "getPet", "listShelters");
+
+        RunLoop.Outcome outcome = run(BUDGET, WITHOUT_A_FIRST_ROUND, listening -> { });
+
+        Waited waited = outcome.waited().orElseThrow();
+        assertThat(waited.wholeApi().times())
+                .describedAs("the premise: the whole API waited, and no round was sat out, since two "
+                        + "operations were never told to wait: %s", outcome)
+                .isPositive();
+        assertThat(waited.idle()).isPositive();
+    }
+
+    @Test
+    @DisplayName("a round sat out counts as idle time the API asked for")
+    void a_round_sat_out_is_idle_time_the_api_asked_for() {
+        model = new SwaggerSpecificationParser().parse("a-single-operation.yaml");
+        engine.idleGrows = true;
+        askForQuiet("1", "listPets");
+
+        RunLoop.Outcome outcome = run(BUDGET, WITHOUT_A_FIRST_ROUND, listening -> { });
+
+        Waited waited = outcome.waited().orElseThrow();
+        assertThat(waited.wholeApi().times())
+                .describedAs("the premise: one operation waiting alone is no quiet of the whole "
+                        + "API: %s", outcome)
+                .isZero();
+        assertThat(waited.idle()).isPositive();
+    }
+
+    @Test
+    @DisplayName("after a quiet of the whole API, the request it held up is the next one sent")
+    void the_request_a_quiet_held_up_goes_next() {
+        // Each answers 429 once, so that no turn is rightly skipped after the quiet.
+        Predicate<TestCase> refused = testCase -> {
+            String operation = testCase.operation().value();
+            return List.of("addPet", "getPet").contains(operation)
+                    && engine.askedFor(operation) == 1;
+        };
+        engine.answersWith(testCase -> Optional.of(refused.test(testCase) ? 429 : 200));
+        engine.answersWithHeaders(testCase -> refused.test(testCase)
+                ? List.of(Header.of("Retry-After", "1")) : List.of());
+
+        RunLoop.Outcome outcome = run(Duration.ofSeconds(30), 1, ANNOUNCEMENTS_ALLOWED, 6,
+                WITHOUT_A_FIRST_ROUND, new StopFromOutside(), listening -> { });
+
+        assertThat(outcome.waited().orElseThrow().wholeApi().times())
+                .describedAs("the premise: the whole API waited once: %s", outcome)
+                .isEqualTo(1);
+        assertThat(engine.everySend).extracting(Map.Entry::getKey)
+                .describedAs("the list of shelters had its turn when the quiet began")
+                .containsExactly("listPets", "addPet", "getPet", "listShelters", "listPets",
+                        "addPet");
+    }
+
+    @Test
     @DisplayName("a wait of the whole API during the opening lap delays its next step, and the lap "
             + "is still judged")
     void a_whole_api_wait_delays_the_opening_lap() {
@@ -1185,6 +1426,35 @@ class RunLoopTest {
         assertThat(outcome.waited().orElseThrow().idle())
                 .describedAs("quiet the rate made is not quiet the API asked for")
                 .isZero();
+        assertThat(sinceTheDeadline())
+                .describedAs("a turn waited for holds no room, so the run ended with its time: %s",
+                        outcome)
+                .isLessThan(PATIENT.minusSeconds(1));
+    }
+
+    @Test
+    @DisplayName("after the wait for its turn, the request the rate held up is the next one sent")
+    void the_request_the_rate_held_up_goes_next() {
+        engine.keepsTo(Duration.ofMillis(50));
+
+        run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, 5, WITHOUT_A_FIRST_ROUND,
+                new StopFromOutside(), listening -> { });
+
+        assertThat(engine.everySend).extracting(Map.Entry::getKey)
+                .containsExactly("listPets", "addPet", "getPet", "listShelters", "listPets");
+    }
+
+    @Test
+    @DisplayName("a turn that comes after the deadline is not waited for: the run ends with its time")
+    void a_turn_after_the_deadline_is_not_waited_for() {
+        engine.keepsTo(Duration.ofSeconds(30));
+
+        RunLoop.Outcome outcome = run(Duration.ofSeconds(1), WITHOUT_A_FIRST_ROUND,
+                listening -> { });
+
+        assertThat(outcome.sent()).describedAs("the premise: the next turn never came: %s", outcome)
+                .isEqualTo(1);
+        assertThat(sinceTheDeadline()).isLessThan(PATIENT.minusSeconds(1));
     }
 
     @Test
@@ -1220,6 +1490,45 @@ class RunLoopTest {
                 .describedAs("a series read its pet again with the list it belongs to left out: %s",
                         stepsBySeries.values())
                 .anySatisfy(steps -> assertThat(steps).contains(4).doesNotContain(3));
+    }
+
+    @Test
+    @DisplayName("a series goes on past a step that was built and could not be put on the wire")
+    void a_series_goes_on_past_a_step_not_put_on_the_wire() {
+        Campaign onlySeries = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
+                List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
+                        Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
+        // Create a pet, read it, read the list it belongs to, read it again.
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260914L,
+                List.of(), onlySeries, Settings.defaults().withSequences(
+                        new SequenceSettings(false, false, false, false, true, false)));
+
+        RunLoop.Outcome outcome;
+        try (EventStream events = new EventStream()) {
+            Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
+                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+            // The first two steps are answered here, since the loop is given an address that
+            // carries a query, and no request can be built on one.
+            int stepsAnswered = 0;
+            while (stepsAnswered < 2) {
+                Scheduler.Step.Send turn = (Scheduler.Step.Send) scheduler.next();
+                TestCase testCase = scheduler.testCaseFor(turn).orElseThrow();
+                if (testCase.sequence().isPresent()) {
+                    scheduler.heard(testCase, Optional.of(answered(testCase,
+                            HttpRequestRecord.of(turn.operation().method(), "https://api.example"),
+                            200, List.of(), "{\"id\": 7}")));
+                    stepsAnswered++;
+                }
+            }
+            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, new StopFromOutside(),
+                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+        }
+
+        assertThat(outcome.notAssembled())
+                .describedAs("the list, the last read of the series, and the turns of the two "
+                        + "operations the round had left: %s", outcome)
+                .isEqualTo(4);
     }
 
     /** The given operations answer 429 with this {@code Retry-After}; every other one, 200. */
@@ -1281,6 +1590,26 @@ class RunLoopTest {
                     mostRequests, PATIENT, GRACE, stop,
                     RefusedOpeningLap.watching(watchTheLap), obeying(scheduler), engine, events);
         }
+    }
+
+    private Duration sinceTheDeadline() {
+        return Duration.between(deadline, Instant.now());
+    }
+
+    private static void sleep(Duration length) {
+        try {
+            Thread.sleep(length);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static Interaction answered(TestCase testCase, HttpRequestRecord request, int status,
+            List<Header> headers, String body) {
+        return Interaction.answered(testCase, request,
+                new HttpResponseRecord(StatusLine.of(status), headers, Optional.of(Payload.of(
+                        body.getBytes(StandardCharsets.UTF_8), "application/json"))),
+                Instant.now(), Duration.ofMillis(1));
     }
 
     /** A stop from outside, set off this long from now on a thread of its own. */
@@ -1402,6 +1731,9 @@ class RunLoopTest {
 
         /** How many times the loop had what is held dropped. */
         private final AtomicInteger dropped = new AtomicInteger();
+
+        // The loop has what is held dropped as soon as it stops sending.
+        private final AtomicReference<Instant> stoppedSendingAt = new AtomicReference<>();
 
         /** Whether being asked to hold breaks the engine, as a part of the tool that went wrong. */
         private volatile boolean holdingBreaks = false;
@@ -1571,6 +1903,7 @@ class RunLoopTest {
         @Override
         public void dropWhatIsHeld() {
             dropped.incrementAndGet();
+            stoppedSendingAt.set(Instant.now());
         }
 
         @Override
@@ -1596,6 +1929,53 @@ class RunLoopTest {
         @Override
         public void close() {
             later.shutdownNow();
+        }
+    }
+
+    // Answers every request 401 before the call that sends it returns, except the first list of
+    // shelters, whose 401 comes inside the call that sends the last request.
+    private static final class RefusingInsideTheCall implements HttpEngine {
+
+        private final int last;
+        private final CompletableFuture<Interaction> shelters = new CompletableFuture<>();
+        private Interaction toTheShelters;
+        private int sent;
+
+        private RefusingInsideTheCall(int last) {
+            this.last = last;
+        }
+
+        @Override
+        public CompletableFuture<Interaction> sendAsync(TestCase testCase,
+                HttpRequestRecord request) {
+            sent++;
+            Interaction refusal = answered(testCase, request, 401, List.of(), "[]");
+            if (toTheShelters == null && testCase.operation().value().equals("listShelters")) {
+                toTheShelters = refusal;
+                return shelters;
+            }
+            if (sent == last) {
+                shelters.complete(toTheShelters);
+            }
+            return CompletableFuture.completedFuture(refusal);
+        }
+
+        @Override
+        public EngineStatistics statistics() {
+            return new EngineStatistics(sent, Duration.ofSeconds(1), Duration.ZERO, Duration.ZERO,
+                    1, WORK_AHEAD);
+        }
+
+        @Override
+        public void holdFor(Duration howLong) {
+        }
+
+        @Override
+        public void dropWhatIsHeld() {
+        }
+
+        @Override
+        public void close() {
         }
     }
 }
