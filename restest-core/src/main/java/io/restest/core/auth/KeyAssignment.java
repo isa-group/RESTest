@@ -1,0 +1,267 @@
+/*
+ * Copyright 2026 ISA Research Group, Universidad de Sevilla.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.restest.core.auth;
+
+import io.restest.core.auth.KeyReading.Key;
+import io.restest.core.model.ApiModel;
+import io.restest.core.model.Operation;
+import io.restest.core.model.OperationId;
+import io.restest.core.model.Parameter;
+import io.restest.core.model.ParameterLocation;
+import io.restest.core.model.SecurityRequirement;
+import io.restest.core.model.SecurityScheme;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Assigns each key to the operations it goes with, and to its places in their requests.
+ *
+ * <ul>
+ *   <li>A key given with its place goes with every operation.
+ *   <li>A key for a scheme goes with an operation that asks for that scheme, in the first of the
+ *       ways it offers for which every key was given.
+ *   <li>A key for a scheme the document never asks for goes with every operation but those that
+ *       say they ask for nothing.
+ *   <li>A key also fills the inputs declared under its name in the same part of the request, and
+ *       those of a web form when it goes in the query.
+ * </ul>
+ */
+final class KeyAssignment {
+
+    private final List<Key> keys;
+    private final ApiModel model;
+    private final Map<String, SecurityScheme.ApiKey> keySchemes;
+    private final Map<String, Key> keyForScheme;
+    private final Set<String> referencedSchemes;
+    private final Map<OperationId, List<Credential>> credentials = new LinkedHashMap<>();
+    private final Map<OperationId, CredentialPlan.Trim> trims = new LinkedHashMap<>();
+    private final Map<Key, Set<OperationId>> operationsOf = new LinkedHashMap<>();
+    private final Map<Key, Set<Place>> placesOf = new LinkedHashMap<>();
+    private final List<String> refusals = new ArrayList<>();
+
+    private KeyAssignment(List<Key> keys, ApiModel model) {
+        this.keys = keys;
+        this.model = model;
+        this.keySchemes = KeyReading.keySchemes(model);
+        this.keyForScheme = keyForScheme(keys, keySchemes);
+        this.referencedSchemes = referencedSchemes(model);
+        keys.forEach(key -> {
+            operationsOf.put(key, new LinkedHashSet<>());
+            placesOf.put(key, new LinkedHashSet<>());
+        });
+    }
+
+    /** Assigns the keys, of which no two go in the same place. */
+    static KeyAssignment of(List<Key> keys, ApiModel model) {
+        KeyAssignment assignment = new KeyAssignment(keys, model);
+        model.operations().forEach(assignment::assignTo);
+        return assignment;
+    }
+
+    private static Map<String, Key> keyForScheme(List<Key> keys,
+            Map<String, SecurityScheme.ApiKey> keySchemes) {
+        Map<String, Key> keyForScheme = new LinkedHashMap<>();
+        keys.forEach(key -> key.scheme().ifPresent(scheme -> keyForScheme.put(scheme, key)));
+        // A key given with the place a scheme's key goes is that scheme's key.
+        keySchemes.forEach((name, scheme) -> {
+            if (!keyForScheme.containsKey(name)) {
+                Place place = Place.of(scheme);
+                keys.stream().filter(key -> key.scheme().isEmpty() && key.place().sameAs(place))
+                        .findFirst().ifPresent(key -> keyForScheme.put(name, key));
+            }
+        });
+        return keyForScheme;
+    }
+
+    private static Set<String> referencedSchemes(ApiModel model) {
+        Set<String> referenced = new HashSet<>();
+        model.security().ifPresent(root -> referenced.addAll(root.schemesNamed()));
+        model.operations().forEach(operation -> operation.security()
+                .ifPresent(own -> referenced.addAll(own.schemesNamed())));
+        return referenced;
+    }
+
+    // The order of the steps is the order in which the keys are added to a request.
+    private void assignTo(Operation operation) {
+        OperationKeys here = new OperationKeys(operation);
+        assignKeysWithPlace(here);
+        if (!asksForNothing(operation)) {
+            assignKeysAskedFor(here);
+            assignUnreferencedKeys(here);
+        }
+        fillMatchingInputs(here);
+        credentials.put(operation.id(), List.copyOf(here.credentials));
+    }
+
+    private void assignKeysWithPlace(OperationKeys here) {
+        for (Key key : keys) {
+            if (key.scheme().isEmpty()) {
+                here.put(key, key.place());
+            }
+        }
+    }
+
+    private void assignKeysAskedFor(OperationKeys here) {
+        model.securityFor(here.operation)
+                .flatMap(requirement -> requirement.alternatives().stream()
+                        .filter(this::isSatisfied)
+                        .findFirst())
+                .ifPresent(alternative -> alternative.forEach(scheme ->
+                        here.put(keyForScheme.get(scheme), Place.of(keySchemes.get(scheme)))));
+    }
+
+    private void assignUnreferencedKeys(OperationKeys here) {
+        keyForScheme.forEach((scheme, key) -> {
+            if (!isReferenced(scheme)) {
+                here.put(key, Place.of(keySchemes.get(scheme)));
+            }
+        });
+    }
+
+    private void fillMatchingInputs(OperationKeys here) {
+        Operation operation = here.operation;
+        Set<String> parametersFilled = new HashSet<>();
+        Set<String> fieldsFilled = new HashSet<>();
+        for (Key key : keys) {
+            for (Parameter parameter : matchingKeyParameters(operation, key.place())) {
+                here.put(key, new Place(Place.Where.of(parameter.location()), parameter.name()));
+                parametersFilled.add(parameter.location() + " " + parameter.name());
+            }
+            String name = key.place().name();
+            if (key.place().where() == Place.Where.QUERY
+                    && ModelToFillIn.formFields(operation, model).contains(name)) {
+                here.put(key, new Place(Place.Where.FORM_FIELD, name));
+                fieldsFilled.add(name);
+            }
+        }
+        if (!parametersFilled.isEmpty() || !fieldsFilled.isEmpty()) {
+            trims.put(operation.id(), new CredentialPlan.Trim(Set.copyOf(parametersFilled),
+                    Set.copyOf(fieldsFilled)));
+        }
+    }
+
+    // Never a part of the path, which names what is asked for rather than who asks.
+    private static List<Parameter> matchingKeyParameters(Operation operation, Place place) {
+        return switch (place.where()) {
+            case HEADER -> operation.parameters(ParameterLocation.HEADER).stream()
+                    .filter(parameter -> parameter.name().equalsIgnoreCase(place.name()))
+                    .toList();
+            case QUERY -> operation.parameters(ParameterLocation.QUERY).stream()
+                    .filter(parameter -> parameter.name().equals(place.name()))
+                    .toList();
+            case COOKIE -> operation.parameters(ParameterLocation.COOKIE).stream()
+                    .filter(parameter -> parameter.name().equals(place.name()))
+                    .toList();
+            case FORM_FIELD -> List.of();
+        };
+    }
+
+    Map<OperationId, List<Credential>> credentials() {
+        return Map.copyOf(credentials);
+    }
+
+    /** The inputs a key fills, only for the operations that have one. */
+    Map<OperationId, CredentialPlan.Trim> trims() {
+        return Map.copyOf(trims);
+    }
+
+    /** Where each key goes, in the order of the keys. */
+    List<CredentialPlan.Placed> placed() {
+        List<CredentialPlan.Placed> placed = new ArrayList<>();
+        for (Key key : keys) {
+            Set<OperationId> operations = operationsOf.get(key);
+            placed.add(new CredentialPlan.Placed(key.given().named(), key.secret().mask(),
+                    new ArrayList<>(placesOf.get(key)), operations,
+                    operations.isEmpty() ? Optional.of(whyWithNone(key)) : Optional.empty()));
+        }
+        return placed;
+    }
+
+    private String whyWithNone(Key key) {
+        if (model.operations().isEmpty()) {
+            return "the document describes no operation";
+        }
+        return key.scheme()
+                .map(scheme -> "every operation that asks for " + scheme + " asks for something "
+                        + "else with it that is not a key RESTest was given, or says it asks for "
+                        + "nothing")
+                .orElse("every operation says it asks for nothing");
+    }
+
+    /** Why two keys cannot go in the same place of one operation; empty when every key can go. */
+    List<String> refusals() {
+        return List.copyOf(refusals);
+    }
+
+    /** Whether a key was given for the scheme, by its name or by its place. */
+    boolean hasKeyFor(String scheme) {
+        return keyForScheme.containsKey(scheme);
+    }
+
+    /**
+     * Whether every scheme of one way of authenticating has a key. False for a way that names no
+     * scheme, which asks for no key at all.
+     */
+    boolean isSatisfied(Set<String> alternative) {
+        return !alternative.isEmpty() && alternative.stream().allMatch(this::hasKeyFor);
+    }
+
+    /** Whether the document, or any operation, asks for the scheme. */
+    boolean isReferenced(String scheme) {
+        return referencedSchemes.contains(scheme);
+    }
+
+    /** Whether the document says the operation asks for nothing. False when it says nothing. */
+    boolean asksForNothing(Operation operation) {
+        return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
+    }
+
+    // What one operation gets.
+    private final class OperationKeys {
+
+        private final Operation operation;
+        private final List<Credential> credentials = new ArrayList<>();
+        private final Map<String, Key> keyByPlace = new HashMap<>();
+
+        private OperationKeys(Operation operation) {
+            this.operation = operation;
+        }
+
+        private void put(Key key, Place place) {
+            Key already = keyByPlace.putIfAbsent(place.identity(), key);
+            if (already == null) {
+                credentials.add(new Credential(place, key.secret()));
+                operationsOf.get(key).add(operation.id());
+                placesOf.get(key).add(place);
+            } else if (!already.secret().equals(key.secret())) {
+                // A guard: no two of the keys assigned go in one place.
+                String problem = key.given().named() + " and " + already.given().named()
+                        + " would both go in " + place.described() + " of " + operation.id().value()
+                        + ": one key for each place";
+                if (!refusals.contains(problem)) {
+                    refusals.add(problem);
+                }
+            }
+        }
+    }
+}

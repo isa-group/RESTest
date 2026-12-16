@@ -15,6 +15,8 @@
  */
 package io.restest.core.auth;
 
+import io.restest.core.model.ParameterLocation;
+import io.restest.core.model.SecurityScheme;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -58,6 +60,17 @@ public record Place(Where where, String name) {
         public String reportWord() {
             return reportWord;
         }
+
+        /** Where a parameter travels. It throws for the path, which no key goes in. */
+        static Where of(ParameterLocation location) {
+            return switch (location) {
+                case HEADER -> HEADER;
+                case QUERY -> QUERY;
+                case COOKIE -> COOKIE;
+                default -> throw new IllegalStateException("a key never fills the "
+                        + location.written());
+            };
+        }
     }
 
     public Place {
@@ -66,6 +79,11 @@ public record Place(Where where, String name) {
         if (name.isEmpty()) {
             throw new IllegalArgumentException("a place in a request has a name");
         }
+    }
+
+    /** Where the document says the key of this scheme goes. */
+    static Place of(SecurityScheme.ApiKey scheme) {
+        return new Place(Where.of(scheme.location()), scheme.name());
     }
 
     /** Whether a request could not tell this place from the other one. */
