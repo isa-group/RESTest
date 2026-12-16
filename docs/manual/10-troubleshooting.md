@@ -96,7 +96,8 @@ nothing it can send. The lines after it say why; an upload that the API insists 
 one kind of request it does not build.
 
 **No address.** A document whose `servers` gives no address RESTest can reach — none at all, or only
-a path such as `/api/v3` — needs one: give it with `--url`.
+a path such as `/api/v3` — needs one: give it with `--url`, such as `--url http://localhost:8080`.
+RESTest adds the path the OAS document declares, so there is no need to repeat it.
 
 **`the address given with --url carries …`.** RESTest refuses an address with a query string, or
 with a user name or a password before its host, and does not repeat it, since it may hold a key:

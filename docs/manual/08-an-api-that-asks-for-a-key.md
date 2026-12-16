@@ -15,7 +15,7 @@ Run against the pet shop without a key, and the run says so before its first req
 
 ```bash
 restest run https://petstore3.swagger.io/api/v3/openapi.json \
-    --url https://petstore3.swagger.io/api/v3 --budget 10s
+    --url https://petstore3.swagger.io --budget 10s
 ```
 
 ```
@@ -33,7 +33,7 @@ pet shop's operations ask for it.
 
 ```bash
 restest run https://petstore3.swagger.io/api/v3/openapi.json \
-    --url https://petstore3.swagger.io/api/v3 --budget 10s --auth special-key
+    --url https://petstore3.swagger.io --budget 10s --auth special-key
 ```
 
 ```
@@ -86,7 +86,7 @@ A key typed on the command line stays in the shell's history. `RESTEST_AUTH` hol
 
 ```bash
 RESTEST_AUTH=special-key restest run https://petstore3.swagger.io/api/v3/openapi.json \
-    --url https://petstore3.swagger.io/api/v3 --budget 10s
+    --url https://petstore3.swagger.io --budget 10s
 ```
 
 Set it this way, for one command, rather than once for the whole session: while it is set, it goes
