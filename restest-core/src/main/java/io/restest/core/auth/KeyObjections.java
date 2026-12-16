@@ -22,12 +22,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Says why a key cannot be sent: the API would not get it as it was given, another machine could
- * get it, or RESTest could not hide it in what it writes.
+ * Says why a key cannot be sent: the API might not get it as it was given, a redirection could take
+ * it to another machine, or hiding it in what RESTest writes would miss it or hide other text.
  */
 final class KeyObjections {
 
-    // The HTTP client writes these headers itself, so a key cannot take them over.
+    // Headers a key cannot go in: they say where the request goes, what its body is, and how it and
+    // its reply travel; and Cookie holds the cookies. The HTTP client writes some of them itself.
     private static final Set<String> WRITTEN_BY_THE_CLIENT = Set.of("host", "content-length",
             "content-type", "transfer-encoding", "connection", "keep-alive", "te", "trailer",
             "upgrade", "expect", "proxy-connection", "accept-encoding", "cookie");
@@ -36,14 +37,14 @@ final class KeyObjections {
     }
 
     /**
-     * The first objection to a key, or nothing when it can be sent. The text never holds the key.
+     * The first objection to a key, or nothing when it can be sent. The text says where the key was
+     * given and can name its place. It is not written from the key itself.
      *
-     * @param keys every key of the run, this one included; a key held in the mask of any of them
+     * @param keys the keys of the run, this one included: one held in the mask of any of them
      *     cannot be hidden
      */
     static Optional<String> against(Key key, List<Key> keys, boolean followRedirects) {
-        // Each check runs only when the ones before it found nothing. checkOuterSpaces relies on
-        // it: it reads the first and last characters of a key checkLength has passed.
+        // Each check runs only when the ones before it found nothing, so the first is the one said.
         return checkLength(key)
                 .or(() -> checkCharacters(key))
                 .or(() -> checkOuterSpaces(key))
@@ -96,8 +97,7 @@ final class KeyObjections {
         if (!goesInAHeader(place) || isAToken(place.name())) {
             return Optional.empty();
         }
-        // The name is not repeated: a name that is no name is as likely as not the key itself,
-        // typed where the name should have been.
+        // The name is not repeated: it may be the key itself, typed where the name should be.
         String what = place.where() == Place.Where.HEADER ? "header" : "cookie";
         return Optional.of(key.given().named() + " goes in a " + what + " whose name is not one a "
                 + what + " can have; " + (key.scheme().isPresent()
@@ -143,7 +143,8 @@ final class KeyObjections {
         return place.where() == Place.Where.HEADER || place.where() == Place.Where.COOKIE;
     }
 
-    // The characters RFC 6265 allows in the value of a cookie.
+    // The characters RFC 6265 calls cookie-octet. The quotation marks it allows around a value are
+    // refused.
     private static boolean fitsACookie(String value) {
         for (char character : value.toCharArray()) {
             boolean allowed = character == 0x21

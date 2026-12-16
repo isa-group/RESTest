@@ -364,7 +364,7 @@ class CredentialPlanTest {
             String place = "say where it goes instead: --auth header:<name>=<key>, "
                     + "query:<name>=<key> or cookie:<name>=<key>";
 
-            // A key on its own, or one that names no scheme.
+            // No key, a key on its own, or one after a name that is no scheme's.
             assertThat(refusal(pet, "")).isEqualTo("the key given with --auth is empty, and a key "
                     + "is needed after --auth");
             assertThat(refusal(none, KEY)).isEqualTo("the key given with --auth is a key on its "

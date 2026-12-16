@@ -29,15 +29,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The plan for the keys of a run: where each one given with {@code --auth}, or left in
- * {@code RESTEST_AUTH}, goes, and which ones the document asks for and nobody gave.
+ * The plan for the keys of a run: where those given with {@code --auth}, or left in
+ * {@code RESTEST_AUTH}, go, and which ones are missing.
  *
- * <p>{@link #gather} reads the keys, keeps one for each place, checks that each can be sent, and
- * assigns them to operations.
+ * <p>{@link #gather} reads the keys, keeps one for each place and checks that each can be sent. If
+ * none is refused, it assigns those that can be sent to operations.
  *
- * <p>No test case holds a key. {@link #modelToFillIn(ApiModel)} leaves out the inputs a key fills,
- * so that no value is invented for them, and {@link CredentialedEngine} adds the keys to each
- * request as it leaves.
+ * <p>{@link CredentialedEngine} adds the keys to each request as it leaves, and not to a test case.
+ * {@link #modelToFillIn(ApiModel)} leaves out the inputs a key fills, except in a form whose shape
+ * leads back to itself.
  */
 public final class CredentialPlan {
 

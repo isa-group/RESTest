@@ -51,12 +51,17 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Reads the paths of one {@code swagger-parser} document into {@link Operation}s.
+ * Reads the paths of one {@code swagger-parser} document into {@link Operation}s. A
+ * {@link SpecificationIssue} says each of these:
  *
- * <p>An operation that cannot be represented is skipped, and a parameter, body, response or header
- * that cannot be read is left out. A {@link SpecificationIssue} says so, and the rest of the
- * document is still read. A second operation under one {@code operationId} is renamed, and an issue
- * says that too.
+ * <ul>
+ *   <li>One element is left out: a parameter, body, response or header that refers to nothing, a
+ *       parameter with no name or no place in its path, or a response the model refuses.
+ *   <li>The operation is skipped when it cannot be built: for example, when nothing fills a place
+ *       in its path, or a schema converted with it contradicts itself. An element left out can be
+ *       the cause.
+ *   <li>A second operation under one {@code operationId} is renamed.
+ * </ul>
  */
 final class OperationConverter {
 
@@ -71,7 +76,7 @@ final class OperationConverter {
         this.schemas = schemas;
     }
 
-    // What a path gives to all its operations. Its parameters may be null, or references.
+    // What a path declares for all its operations. Its parameters may be null, or references.
     private record PathLevel(String path,
             List<io.swagger.v3.oas.models.parameters.Parameter> parameters, List<Server> servers) {
     }
@@ -210,9 +215,8 @@ final class OperationConverter {
             issues.add(SpecificationIssue.skipped(location, id,
                     "the operation could not be represented: " + message(cannotBeRepresented)));
         } catch (RuntimeException wentWrongUnexpectedly) {
-            // The model refuses a shape with IllegalArgumentException, so this is most likely a
-            // defect of RESTest, and the message says so. Uncaught, it would cost the document
-            // every other operation.
+            // The model refuses a shape with IllegalArgumentException, so any other exception is
+            // reported as a fault of RESTest. Uncaught, it would cost the document every operation.
             issues.add(SpecificationIssue.skipped(location, id,
                     "RESTest failed to read this operation, which is a fault of the tool "
                             + "rather than of the document: " + message(wentWrongUnexpectedly)));
@@ -338,8 +342,7 @@ final class OperationConverter {
     }
 
     // A sample that cannot be read is no issue of the document: it costs a suggestion, and the
-    // parameter is still tested. One given as an address is not fetched, so that reading a document
-    // never depends on the network.
+    // parameter is still read. One given only as an address is not fetched.
     private List<JsonValue> examplesOf(io.swagger.v3.oas.models.parameters.Parameter parameter) {
         return samplesWritten(parameter.getExample(), parameter.getExamples());
     }
@@ -363,8 +366,9 @@ final class OperationConverter {
         return List.copyOf(new LinkedHashSet<>(stated));
     }
 
-    // swagger-parser turns the body and formData of OpenAPI 2.0 into a request body. Any other
-    // text, or none, reads as the query, so that the parameter is still tested.
+    // The default reads as the query the body and formData parameters that a Swagger 2.0 path
+    // declares for all its operations. swagger-parser turns into a request body only those of an
+    // operation, and drops a parameter with any other place, or none.
     private static ParameterLocation parameterLocation(String in) {
         return switch (in) {
             case "path" -> ParameterLocation.PATH;
@@ -444,8 +448,8 @@ final class OperationConverter {
                 converted.add(new ResponseModel(status, content, headers,
                         Optional.ofNullable(resolved.getDescription())));
             } catch (IllegalArgumentException e) {
-                // A malformed response - most often an unusable status key - costs only itself: the
-                // operation is still testable against whatever it does answer correctly.
+                // A response the model refuses, such as one with an unusable status, costs only
+                // itself: the operation is still read.
                 reportDegraded(reply, "the response '" + status + "' could not be represented: "
                         + message(e));
             }
@@ -486,7 +490,8 @@ final class OperationConverter {
         return resolveChain(header, Header::get$ref, pool);
     }
 
-    // Null for a reference to nothing the document declares, or a chain that comes back on itself.
+    // Null for null, for a name the document does not declare, and for a chain that comes back on
+    // itself.
     private static <T> T resolveChain(T value, Function<T, String> ref, Map<String, T> pool) {
         Set<String> visited = new HashSet<>();
         T current = value;

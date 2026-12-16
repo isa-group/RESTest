@@ -34,16 +34,16 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Assigns each key to operations and to places in their requests, and says which keys are missing.
+ * Works out where each key goes in the requests of each operation, and which keys are missing.
  *
  * <ul>
  *   <li>A key given with its place goes with every operation.
- *   <li>A key for a scheme goes with an operation that asks for that scheme, in the first of the
- *       ways it offers for which every key was given.
- *   <li>A key for a scheme the document never asks for goes with every operation but those that
- *       say they ask for nothing.
- *   <li>A key also fills the inputs declared under its name in the same part of the request, and
- *       those of a web form when it goes in the query.
+ *   <li>An operation gets the keys of the first way it offers, if any, that names a scheme and only
+ *       schemes whose key was given.
+ *   <li>A key for a scheme the document never asks for goes with every operation but those said to
+ *       ask for nothing.
+ *   <li>A key also fills the inputs declared under its name in the same part of the request, and in
+ *       a web form when it goes in the query.
  * </ul>
  */
 final class KeyAssignment {
@@ -160,7 +160,7 @@ final class KeyAssignment {
         }
     }
 
-    // Never a part of the path, which names what is asked for rather than who asks.
+    // Never a part of the path, where no key can be given or declared.
     private static List<Parameter> matchingKeyParameters(Operation operation, Place place) {
         return switch (place.where()) {
             case HEADER -> operation.parameters(ParameterLocation.HEADER).stream()
@@ -209,22 +209,22 @@ final class KeyAssignment {
     }
 
     /**
-     * The keys the document asks for and nobody gave, in the order it declares them. Only the ways
-     * made of keys alone count: no key would satisfy the others. A key the document never asks for
-     * is missing only when no other such key was given.
+     * The keys nobody gave that count as missing, in the order the document declares them: those an
+     * operation asks for in a way made of keys alone, unless anybody may call it or the keys given
+     * satisfy it; and those the document never asks for, unless one of these was given.
      */
     List<CredentialPlan.Missing> missing() {
         Map<String, Set<OperationId>> asking = new LinkedHashMap<>();
         for (Operation operation : model.operations()) {
             Optional<SecurityRequirement> requirement = model.securityFor(operation);
-            // Unlike asksForNothing, this also skips an operation with no requirement: it asks for
-            // no key, and only gets, or misses, one that the document never asks for.
+            // Unlike asksForNothing, this also skips an operation with no requirement: it can miss
+            // only a key that the document never asks for, which is added below.
             if (requirement.isEmpty() || requirement.get().asksForNothing()) {
                 continue;
             }
             List<Set<String>> alternatives = requirement.get().alternatives();
-            // A way that names no scheme lets anybody call, so no key is missing. isSatisfied is
-            // false for it, because a key given still goes with the operation through another way.
+            // A way that names no scheme lets anybody call, so none of the keys the operation asks
+            // for is missing. isSatisfied is false for that way, so it is looked for apart.
             boolean anybody = alternatives.stream().anyMatch(Set::isEmpty);
             boolean satisfied = alternatives.stream().anyMatch(this::isSatisfied);
             if (anybody || satisfied) {
@@ -275,7 +275,8 @@ final class KeyAssignment {
         return keyForScheme.containsKey(scheme);
     }
 
-    // False for a way that names no scheme, which asks for no key at all.
+    // False for a way that names no scheme. Were it true, assignKeysAskedFor would take that way,
+    // and the keys of a later one would not go.
     private boolean isSatisfied(Set<String> alternative) {
         return !alternative.isEmpty() && alternative.stream().allMatch(this::hasKeyFor);
     }
@@ -284,7 +285,7 @@ final class KeyAssignment {
         return referencedSchemes.contains(scheme);
     }
 
-    // False for an operation the document says nothing of.
+    // False for an operation with no requirement, its own or the document's.
     private boolean asksForNothing(Operation operation) {
         return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
     }
@@ -308,7 +309,8 @@ final class KeyAssignment {
                 operationsOf.get(key).add(operation.id());
                 placesOf.get(key).add(place);
             } else if (!already.secret().equals(key.secret())) {
-                // A guard: no two of the keys assigned go in one place.
+                // Not reached from gather: oneForEachPlace and checkName leave no two keys that
+                // meet in one place.
                 String problem = key.given().named() + " and " + already.given().named()
                         + " would both go in " + place.described() + " of " + operation.id().value()
                         + ": one key for each place";

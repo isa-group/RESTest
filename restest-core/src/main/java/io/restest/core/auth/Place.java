@@ -61,7 +61,7 @@ public record Place(Where where, String name) {
             return reportWord;
         }
 
-        /** Where a parameter travels. It throws for the path, which no key goes in. */
+        /** Where a parameter in a header, the query or a cookie travels. Any other throws. */
         static Where of(ParameterLocation location) {
             return switch (location) {
                 case HEADER -> HEADER;
