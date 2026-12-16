@@ -30,7 +30,7 @@ import java.util.function.UnaryOperator;
 /**
  * How a run ended, and the lines that say so under its summary.
  *
- * @param exitCode what {@code ExitCode.of} answered for {@code outcome} and {@code ours}; only with
+ * @param exitCode the exit code of the run, as {@code ExitCode.of} answered it; only with
  *     {@link ExitCode#NOTHING_TO_TEST} do the lines say why nothing was tested
  * @param runKept whether {@code --store} kept the run in its directory
  * @param repliesRepeatingAKey how many replies held a key the run was handed
