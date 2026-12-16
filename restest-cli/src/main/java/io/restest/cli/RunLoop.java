@@ -224,8 +224,9 @@ final class RunLoop {
     private record Watchers(StopFromOutside stop, RefusedOpeningLap lap, ToldToWait waits) {
     }
 
-    // Does what the scheduler says, and keeps what that depends on. Used by the thread of the run
-    // only: the threads that bring answers are given its semaphores and its Answers, no more.
+    // Does what the scheduler says. Its counts, flags and refusal belong to the thread of the run.
+    // The threads of the answers share its semaphores and its Answers, and call the scheduler, the
+    // engine, the events, the lap and the waits: those calls must be safe from any thread.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -276,22 +277,25 @@ final class RunLoop {
         void decideUntilItStops() {
             boolean goesOn = true;
             while (goesOn && !watchers.stop().asked()) {
+                // finishPass and sendOrSkip answer whether the run goes on.
                 goesOn = switch (scheduler.next()) {
                     case Scheduler.Step.TimeIsUp ignored -> false;
-                    case Scheduler.Step.WaitForTheAnswers waiting -> finishLapStep(waiting);
+                    case Scheduler.Step.WaitForTheAnswers waiting -> {
+                        finishLapStep(waiting);
+                        yield true;
+                    }
                     case Scheduler.Step.EndOfAPass end -> finishPass(end);
-                    case Scheduler.Step.Send turn -> takeTurn(turn);
+                    case Scheduler.Step.Send turn -> sendOrSkip(turn);
                 };
             }
         }
 
-        private boolean finishLapStep(Scheduler.Step.WaitForTheAnswers waiting) {
+        private void finishLapStep(Scheduler.Step.WaitForTheAnswers waiting) {
             waitForTheStep(stepAnswered, sentInThisStep, waiting.atMost(), events,
                     watchers.stop());
             // A new one, so that an answer too late for its step does not count for the next.
             stepAnswered = new Semaphore(0);
             sentInThisStep = 0;
-            return true;
         }
 
         private boolean finishPass(Scheduler.Step.EndOfAPass end) {
@@ -307,7 +311,7 @@ final class RunLoop {
             }
             if (end.ofTheOpeningLap()) {
                 watchers.lap().lapIsOver();
-                if (lapWasRefused()) {
+                if (recordRefusal()) {
                     return false;
                 }
             }
@@ -332,12 +336,12 @@ final class RunLoop {
             }
         }
 
-        private boolean takeTurn(Scheduler.Step.Send turn) {
+        private boolean sendOrSkip(Scheduler.Step.Send turn) {
             if (!turn.inTheOpeningLap()) {
                 watchers.lap().lapIsOver();
             }
             // The refusal first, so that a refused run says so whatever else would have ended it.
-            if (lapWasRefused() || sent >= limits.mostRequests()) {
+            if (recordRefusal() || sent >= limits.mostRequests()) {
                 return false;
             }
             if (!waitToSend()) {
@@ -352,12 +356,13 @@ final class RunLoop {
             return true;
         }
 
-        // Whether a request may go, once there is room for it and nothing holds it up. Everything
-        // is asked again after each wait, room included: that is what ends this at the deadline.
+        // Whether a request may go, once there is room for it and nothing holds it up. After a
+        // quiet or the wait for the rate, everything is asked again: asking for room is what ends
+        // this at the deadline.
         private boolean waitToSend() {
             while (waitForRoom(slots, deadline, watchers.stop())) {
                 // The answer that made room may be the last one of the opening lap.
-                if (lapWasRefused()) {
+                if (recordRefusal()) {
                     return false;
                 }
                 pauseWhileTheReportsCatchUp(events, deadline,
@@ -370,8 +375,8 @@ final class RunLoop {
                     sitOut(quiet.get(), deadline, watchers.stop(), engine, watchers.waits());
                     continue;
                 }
-                // Waited for here rather than inside the engine, so that a request is built from
-                // what is known when it goes. The engine counts this idle time itself.
+                // The rate is waited for here, not inside the engine, so that a request is built
+                // from what is known when it goes. The engine counts this idle time itself.
                 Duration untilItsTurn = engine.untilItsTurn();
                 if (!untilItsTurn.isPositive()) {
                     // The deadline may have passed during the waits above.
@@ -428,7 +433,8 @@ final class RunLoop {
             }
         }
 
-        private boolean lapWasRefused() {
+        // Keeps the refusal as the reason the run ends, so whoever gets true stops the run.
+        private boolean recordRefusal() {
             refused = watchers.lap().refused();
             return refused.isPresent();
         }

@@ -77,8 +77,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-// A loop gone wrong waits for a slot nobody gives back, or turns without end: on a thread of its
-// own, a test fails even when the loop does not hear that it is interrupted.
+// A loop gone wrong waits for a slot nobody gives back, or never ends: on a thread of its own, a
+// test fails even when the loop does not hear that it is interrupted.
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class RunLoopTest {
 
@@ -247,7 +247,7 @@ class RunLoopTest {
     void a_request_that_waited_past_the_deadline_is_not_sent() {
         // The reports fall behind with the first announcement and catch up only once the time is
         // up, so the loop, allowed one announcement waiting, is pausing for them - a request's
-        // turn decided and a slot in hand - when the deadline passes.
+        // turn decided - when the deadline passes.
         AtomicReference<Instant> caughtUp = new AtomicReference<>();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(1), WORK_AHEAD, 1, WITHOUT_A_FIRST_ROUND,
                 events -> events.subscribe(event -> {
@@ -1310,8 +1310,8 @@ class RunLoopTest {
 
         Waited waited = outcome.waited().orElseThrow();
         assertThat(waited.wholeApi().times())
-                .describedAs("the premise: the whole API waited, and no round was sat out, since two "
-                        + "operations were never told to wait: %s", outcome)
+                .describedAs("the premise: the whole API waited, and no round was sat out, since the "
+                        + "other two operations were never told to wait: %s", outcome)
                 .isPositive();
         assertThat(waited.idle()).isPositive();
     }
@@ -1336,7 +1336,8 @@ class RunLoopTest {
     @Test
     @DisplayName("after a quiet of the whole API, the request it held up is the next one sent")
     void the_request_a_quiet_held_up_goes_next() {
-        // Each answers 429 once, so that no turn is rightly skipped after the quiet.
+        // A second operation told to wait while the first still waits makes the whole API wait. Each
+        // answers 429 once, so that neither is still waiting when the quiet ends.
         Predicate<TestCase> refused = testCase -> {
             String operation = testCase.operation().value();
             return List.of("addPet", "getPet").contains(operation)
@@ -1427,13 +1428,13 @@ class RunLoopTest {
                 .describedAs("quiet the rate made is not quiet the API asked for")
                 .isZero();
         assertThat(sinceTheDeadline())
-                .describedAs("a turn waited for holds no room, so the run ended with its time: %s",
-                        outcome)
+                .describedAs("the wait for the rate holds no room, so the run ended with its time: "
+                        + "%s", outcome)
                 .isLessThan(PATIENT.minusSeconds(1));
     }
 
     @Test
-    @DisplayName("after the wait for its turn, the request the rate held up is the next one sent")
+    @DisplayName("after the wait for the rate, the request it held up is the next one sent")
     void the_request_the_rate_held_up_goes_next() {
         engine.keepsTo(Duration.ofMillis(50));
 
@@ -1445,14 +1446,16 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a turn that comes after the deadline is not waited for: the run ends with its time")
-    void a_turn_after_the_deadline_is_not_waited_for() {
+    @DisplayName("a run whose rate lets nothing more out before the deadline ends with its time, "
+            + "rather than waiting for the next request the rate allows")
+    void the_rate_does_not_hold_the_run_past_its_deadline() {
         engine.keepsTo(Duration.ofSeconds(30));
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(1), WITHOUT_A_FIRST_ROUND,
                 listening -> { });
 
-        assertThat(outcome.sent()).describedAs("the premise: the next turn never came: %s", outcome)
+        assertThat(outcome.sent())
+                .describedAs("the premise: the rate let only one request out: %s", outcome)
                 .isEqualTo(1);
         assertThat(sinceTheDeadline()).isLessThan(PATIENT.minusSeconds(1));
     }
