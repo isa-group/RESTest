@@ -33,7 +33,6 @@ import io.restest.core.schema.CanonicalSchema;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.PathItem;
-import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.media.Content;
@@ -52,36 +51,33 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Turns the paths and operations of a {@code swagger-parser} document into {@link Operation}s.
+ * Reads the paths of one {@code swagger-parser} document into {@link Operation}s.
  *
- * <p>An operation that cannot be represented at all - an unfillable path template, a parameter
- * declared twice in the same location, a body the document marks required but describes no shape
- * for - is skipped, never allowed to stop the rest of the document from being read: {@link Operation}
- * and {@link RequestBodyModel} already refuse to construct those shapes by throwing, which this class
- * catches and turns into a {@link SpecificationIssue}. Two operations that declare the same
- * {@code operationId} are not skipped - both stay testable, with the second renamed and the renaming
- * reported, because {@link io.restest.core.model.ApiModel} requires every identifier to be unique.
- * The name is settled before the operation is read, and the first operation read keeps it whether
- * or not it can be read, so that anything said about an operation names the operation it is about.
- * A path parameter that names no place in its operation's path is neither skipped nor renamed: the
- * operation is tested,
- * the parameter, which no request could ever carry, is left out, and that is said.
- *
- * <p>A parameter, request body, response or header may itself be a {@code $ref} to a reusable
- * definition under {@code components}, and that definition may in turn be a {@code $ref} to another
- * one - common for a shared "not found" response or a pagination parameter, and confirmed, the hard
- * way, against real corpus documents that reliably crashed an earlier version of this class.
- * {@link #resolveChain} follows the whole chain, one lookup into {@code components} at a time; a
- * chain that does not resolve, or that loops back on a name already seen, is dropped with a
- * {@link SpecificationIssue#degraded degraded} issue rather than a {@code NullPointerException} or an
- * infinite loop. A document construct this class does not otherwise guard against - a name missing
- * where the format requires one, a server with no URL or an unusable variable - is degraded or
- * skipped the same way, never left to throw past the one operation, server entry or named schema it
- * belongs to.
+ * <p>An operation that cannot be represented is skipped, and a parameter, body, response or header
+ * that cannot be read is left out. A {@link SpecificationIssue} says so, and the rest of the
+ * document is still read. A second operation under one {@code operationId} is renamed, and an issue
+ * says that too.
  */
 final class OperationConverter {
 
-    private OperationConverter() {
+    private final Components components;
+    private final Map<String, CanonicalSchema> schemas;
+    private final List<Operation> operations = new ArrayList<>();
+    private final Set<OperationId> taken = new HashSet<>();
+    private final List<SpecificationIssue> issues = new ArrayList<>();
+
+    private OperationConverter(Components components, Map<String, CanonicalSchema> schemas) {
+        this.components = components;
+        this.schemas = schemas;
+    }
+
+    // What a path gives to all its operations. Its parameters may be null, or references.
+    private record PathLevel(String path,
+            List<io.swagger.v3.oas.models.parameters.Parameter> parameters, List<Server> servers) {
+    }
+
+    // What an issue is said of: an operation, and where in the document.
+    private record IssueSubject(OperationId id, String location) {
     }
 
     /**
@@ -92,16 +88,11 @@ final class OperationConverter {
      *     resolving each reference a second time
      */
     static Result convert(OpenAPI api, Map<String, CanonicalSchema> schemas) {
-        List<Operation> operations = new ArrayList<>();
-        Set<OperationId> taken = new HashSet<>();
-        List<SpecificationIssue> issues = new ArrayList<>();
-        Paths paths = api.getPaths();
-        Components components = api.getComponents();
-        if (paths != null) {
-            paths.forEach((path, pathItem) -> convertPathItem(path, pathItem, components, schemas,
-                    operations, taken, issues));
+        OperationConverter converter = new OperationConverter(api.getComponents(), schemas);
+        if (api.getPaths() != null) {
+            api.getPaths().forEach(converter::convertPathItem);
         }
-        return new Result(operations, issues);
+        return new Result(converter.operations, converter.issues);
     }
 
     /**
@@ -173,9 +164,7 @@ final class OperationConverter {
         return converted;
     }
 
-    private static void convertPathItem(String path, PathItem pathItem, Components components,
-            Map<String, CanonicalSchema> schemas, List<Operation> operations,
-            Set<OperationId> taken, List<SpecificationIssue> issues) {
+    private void convertPathItem(String path, PathItem pathItem) {
         if (pathItem == null) {
             return;
         }
@@ -184,100 +173,86 @@ final class OperationConverter {
                     "a path item that is itself a reference to another document is not supported yet"));
             return;
         }
-        List<io.swagger.v3.oas.models.parameters.Parameter> pathParameters = pathItem.getParameters();
-        List<Server> pathServers = convertServers(pathItem.getServers(),
-                "paths." + path + ".servers", issues);
-        pathItem.readOperationsMap().forEach((method, swaggerOperation) -> {
-            String location = "paths." + path + "." + method.name().toLowerCase(Locale.ROOT);
-            Optional<HttpMethod> httpMethod = HttpMethod.named(method.name());
-            if (httpMethod.isEmpty()) {
-                issues.add(SpecificationIssue.skipped(location,
-                        OperationId.of(method.name() + " " + path),
-                        "an HTTP method RESTest does not recognise: '" + method.name() + "'"));
-                return;
-            }
-            OperationId declared = declaredOrSynthesised(swaggerOperation, httpMethod.get(), path);
-            OperationId id = claimName(declared, httpMethod.get(), path, taken);
-            try {
-                Operation built = buildOperation(httpMethod.get(), path, id, pathParameters,
-                        pathServers, swaggerOperation, components, location, issues);
-                Operation operation = withoutWhatNoRequestCarries(built, location, issues);
-                operations.add(operation);
-                if (!id.equals(declared)) {
-                    issues.add(SpecificationIssue.renamed(location, id, "another operation is "
-                            + "already called '" + declared + "'; renamed '" + id
-                            + "' to stay unique"));
-                }
-                if (hasUnsupportedConstruct(operation, schemas)) {
-                    issues.add(SpecificationIssue.degraded(location, id, "this operation's data "
-                            + "includes a shape RESTest does not fully understand yet"));
-                }
-            } catch (IllegalArgumentException cannotBeRepresented) {
-                issues.add(SpecificationIssue.skipped(location, id,
-                        "the operation could not be represented: "
-                                + message(cannotBeRepresented)));
-            } catch (RuntimeException wentWrongUnexpectedly) {
-                // Everything above this line is a shape the model deliberately refuses. This is the
-                // other case: something went wrong that nobody here foresaw. It is caught at all
-                // because of what happens otherwise - the exception reaches the parser's
-                // last-resort handler, which answers with a model holding no operations, so one
-                // operation's accident costs every other operation in the document as well. Losing
-                // the offending operation is what design principle 2 asks for; losing the rest of
-                // them with it is what it forbids.
-                //
-                // It is worded differently on purpose. A broad catch earns its keep only if it
-                // cannot be mistaken for the ordinary case, because the likeliest thing it will
-                // ever catch is a defect of ours rather than a fault of the document's - and a
-                // report that blamed the document for our bug would send somebody looking in the
-                // wrong file. Nothing in the corpus, and none of eight hand-built malformed
-                // documents, reaches this line today.
-                issues.add(SpecificationIssue.skipped(location, id,
-                        "RESTest failed to read this operation, which is a fault of the tool "
-                                + "rather than of the document: " + message(wentWrongUnexpectedly)));
-            }
-        });
+        PathLevel level = new PathLevel(path, pathItem.getParameters(),
+                convertServers(pathItem.getServers(), "paths." + path + ".servers", issues));
+        pathItem.readOperationsMap().forEach((method, swaggerOperation) ->
+                convertOperation(level, method, swaggerOperation));
     }
 
-    private static Operation buildOperation(HttpMethod method, String path, OperationId id,
-            List<io.swagger.v3.oas.models.parameters.Parameter> pathParameters,
-            List<Server> pathServers, io.swagger.v3.oas.models.Operation swaggerOperation,
-            Components components, String location, List<SpecificationIssue> issues) {
-        List<Parameter> parameters = mergeParameters(pathParameters, swaggerOperation.getParameters(),
-                components).stream()
-                .flatMap(resolved -> convertParameter(resolved, components, id, location, issues)
-                        .stream())
+    private void convertOperation(PathLevel level, PathItem.HttpMethod method,
+            io.swagger.v3.oas.models.Operation swaggerOperation) {
+        String path = level.path();
+        String location = "paths." + path + "." + method.name().toLowerCase(Locale.ROOT);
+        Optional<HttpMethod> httpMethod = HttpMethod.named(method.name());
+        if (httpMethod.isEmpty()) {
+            issues.add(SpecificationIssue.skipped(location,
+                    OperationId.of(method.name() + " " + path),
+                    "an HTTP method RESTest does not recognise: '" + method.name() + "'"));
+            return;
+        }
+        OperationId declared = declaredOrSynthesised(swaggerOperation, httpMethod.get(), path);
+        OperationId id = claimName(declared, httpMethod.get(), path);
+        IssueSubject subject = new IssueSubject(id, location);
+        try {
+            Operation operation = dropUnboundPathParameters(
+                    buildOperation(httpMethod.get(), level, subject, swaggerOperation), subject);
+            operations.add(operation);
+            if (!id.equals(declared)) {
+                issues.add(SpecificationIssue.renamed(location, id, "another operation is "
+                        + "already called '" + declared + "'; renamed '" + id
+                        + "' to stay unique"));
+            }
+            if (hasUnsupportedConstruct(operation)) {
+                reportDegraded(subject, "this operation's data includes a shape RESTest does not "
+                        + "fully understand yet");
+            }
+        } catch (IllegalArgumentException cannotBeRepresented) {
+            issues.add(SpecificationIssue.skipped(location, id,
+                    "the operation could not be represented: " + message(cannotBeRepresented)));
+        } catch (RuntimeException wentWrongUnexpectedly) {
+            // The model refuses a shape with IllegalArgumentException, so this is most likely a
+            // defect of RESTest, and the message says so. Uncaught, it would cost the document
+            // every other operation.
+            issues.add(SpecificationIssue.skipped(location, id,
+                    "RESTest failed to read this operation, which is a fault of the tool "
+                            + "rather than of the document: " + message(wentWrongUnexpectedly)));
+        }
+    }
+
+    private void reportDegraded(IssueSubject subject, String message) {
+        issues.add(SpecificationIssue.degraded(subject.location(), subject.id(), message));
+    }
+
+    private Operation buildOperation(HttpMethod method, PathLevel level, IssueSubject subject,
+            io.swagger.v3.oas.models.Operation swaggerOperation) {
+        List<Parameter> parameters = mergeParameters(level.parameters(),
+                swaggerOperation.getParameters()).stream()
+                .flatMap(resolved -> convertParameter(resolved, subject).stream())
                 .toList();
         List<Server> operationServers = convertServers(swaggerOperation.getServers(),
-                location + ".servers", issues);
-        List<Server> servers = operationServers.isEmpty() ? pathServers : operationServers;
-        Optional<RequestBodyModel> requestBody = convertRequestBody(swaggerOperation.getRequestBody(),
-                components, id, location, issues);
-        List<ResponseModel> responses = convertResponses(swaggerOperation.getResponses(), components,
-                id, location, issues);
+                subject.location() + ".servers", issues);
+        List<Server> servers = operationServers.isEmpty() ? level.servers() : operationServers;
+        Optional<RequestBodyModel> requestBody =
+                convertRequestBody(swaggerOperation.getRequestBody(), subject);
+        List<ResponseModel> responses = convertResponses(swaggerOperation.getResponses(), subject);
         List<String> tags = swaggerOperation.getTags() == null
                 ? List.of() : List.copyOf(swaggerOperation.getTags());
         Optional<String> summary = Optional.ofNullable(swaggerOperation.getSummary());
         Optional<String> description = Optional.ofNullable(swaggerOperation.getDescription());
         boolean deprecated = Boolean.TRUE.equals(swaggerOperation.getDeprecated());
-        return new Operation(id, method, path, servers, parameters, requestBody, responses, tags,
-                summary, description, deprecated,
+        return new Operation(subject.id(), method, level.path(), servers, parameters, requestBody,
+                responses, tags, summary, description, deprecated,
                 SecurityConverter.requirement(swaggerOperation.getSecurity()));
     }
 
-    /**
-     * The operation without the parameters no request to it could carry, each one said. Kept, such
-     * a parameter would be given values and broken on purpose, and the API accepting a request that
-     * never changed would be reported as the API accepting something wrong.
-     *
-     * <p>Done once the operation has been built, so that whatever makes an operation impossible to
-     * build costs it exactly what it did before.
-     */
-    private static Operation withoutWhatNoRequestCarries(Operation operation, String location,
-            List<SpecificationIssue> issues) {
+    // Kept, such a parameter would be given values and broken on purpose, and the API blamed for
+    // accepting a request that never changed. Dropped after the operation is built, so that it
+    // still counts in what makes an operation impossible to represent.
+    private Operation dropUnboundPathParameters(Operation operation, IssueSubject subject) {
         operation.parameters().stream()
                 .filter(parameter -> !operation.carries(parameter))
-                .forEach(parameter -> issues.add(SpecificationIssue.leftOut(location,
-                        operation.id(), "the path parameter '" + parameter.name() + "' has no '"
+                .forEach(parameter -> issues.add(SpecificationIssue.leftOut(subject.location(),
+                        subject.id(), "the path parameter '" + parameter.name() + "' has no '"
                                 + Operation.placeOf(parameter.name()) + "' in the path '"
                                 + operation.path() + "', so no request can carry it; it is left "
                                 + "out")));
@@ -285,28 +260,16 @@ final class OperationConverter {
                 operation.parameters().stream().filter(operation::carries).toList());
     }
 
-    /**
-     * Path-level parameters with the operation's own layered on top, operation winning when both
-     * declare the same name in the same location - the precedence OpenAPI itself defines, regardless
-     * of whether either side is itself a {@code $ref} to a shared parameter (a path-level pagination
-     * parameter overridden by one operation's own is an ordinary document, not an edge case).
-     *
-     * <p>Only a path-level parameter can be shadowed this way. Two operation-level parameters
-     * resolving to the same name and location are not merged into one here - that is a genuine mistake
-     * in the document, not an override, and {@link Operation}'s own constructor is what must see it
-     * and refuse to build, so this method has to let both through rather than quietly picking one.
-     *
-     * <p>Every parameter is resolved here, once, so the override check compares what a parameter
-     * actually is rather than how it was spelled.
-     */
-    private static List<io.swagger.v3.oas.models.parameters.Parameter> mergeParameters(
+    // A parameter of the operation wins over one of the path with the same name and location. Two
+    // of the operation itself both stay: that is a mistake, which Operation refuses. References
+    // are resolved first, to compare what each parameter is rather than how it is written.
+    private List<io.swagger.v3.oas.models.parameters.Parameter> mergeParameters(
             List<io.swagger.v3.oas.models.parameters.Parameter> pathParameters,
-            List<io.swagger.v3.oas.models.parameters.Parameter> operationParameters,
-            Components components) {
+            List<io.swagger.v3.oas.models.parameters.Parameter> operationParameters) {
         List<io.swagger.v3.oas.models.parameters.Parameter> ownResolved =
                 (operationParameters == null ? List.<io.swagger.v3.oas.models.parameters.Parameter>of()
                         : operationParameters).stream()
-                        .map(parameter -> resolveParameter(parameter, components))
+                        .map(this::resolveParameter)
                         .toList();
 
         Set<String> overriddenByOperation = new HashSet<>();
@@ -319,8 +282,7 @@ final class OperationConverter {
         List<io.swagger.v3.oas.models.parameters.Parameter> merged = new ArrayList<>();
         if (pathParameters != null) {
             for (io.swagger.v3.oas.models.parameters.Parameter raw : pathParameters) {
-                io.swagger.v3.oas.models.parameters.Parameter resolved =
-                        resolveParameter(raw, components);
+                io.swagger.v3.oas.models.parameters.Parameter resolved = resolveParameter(raw);
                 if (resolved != null && overriddenByOperation.contains(parameterKey(resolved))) {
                     continue;
                 }
@@ -335,40 +297,29 @@ final class OperationConverter {
         return parameter.getIn() + " " + parameter.getName();
     }
 
-    /**
-     * The parameter itself, or - if it is a {@code $ref}, however many hops deep - the definition the
-     * chain ends at.
-     */
-    private static io.swagger.v3.oas.models.parameters.Parameter resolveParameter(
-            io.swagger.v3.oas.models.parameters.Parameter parameter, Components components) {
+    private io.swagger.v3.oas.models.parameters.Parameter resolveParameter(
+            io.swagger.v3.oas.models.parameters.Parameter parameter) {
         Map<String, io.swagger.v3.oas.models.parameters.Parameter> pool =
                 components == null ? null : components.getParameters();
         return resolveChain(parameter, io.swagger.v3.oas.models.parameters.Parameter::get$ref,
                 pool);
     }
 
-    /**
-     * The converted parameter, or empty if it was a reference that never resolved, or declared no
-     * name to convert it under - reported once, here, rather than letting either reach field access,
-     * or {@link Parameter}'s own constructor, further down.
-     */
-    private static Optional<Parameter> convertParameter(
-            io.swagger.v3.oas.models.parameters.Parameter parameter, Components components,
-            OperationId operationId, String location, List<SpecificationIssue> issues) {
+    private Optional<Parameter> convertParameter(
+            io.swagger.v3.oas.models.parameters.Parameter parameter, IssueSubject subject) {
         if (parameter == null) {
-            issues.add(SpecificationIssue.degraded(location, operationId,
-                    "a parameter reference does not resolve to anything the document declares"));
+            reportDegraded(subject,
+                    "a parameter reference does not resolve to anything the document declares");
             return Optional.empty();
         }
         if (parameter.getName() == null || parameter.getName().isBlank()) {
-            issues.add(SpecificationIssue.degraded(location, operationId,
-                    "a parameter declares no name to send it under"));
+            reportDegraded(subject, "a parameter declares no name to send it under");
             return Optional.empty();
         }
         ParameterLocation parameterLocation = parameterLocation(parameter.getIn());
         boolean required = Boolean.TRUE.equals(parameter.getRequired());
         Optional<String> description = Optional.ofNullable(parameter.getDescription());
-        List<JsonValue> examples = examplesOf(parameter, components);
+        List<JsonValue> examples = examplesOf(parameter);
         if (parameter.getContent() != null && !parameter.getContent().isEmpty()) {
             Map.Entry<String, io.swagger.v3.oas.models.media.MediaType> entry =
                     parameter.getContent().entrySet().iterator().next();
@@ -386,45 +337,16 @@ final class OperationConverter {
                 style, explode, Optional.empty(), description, examples));
     }
 
-    /**
-     * The sample values a parameter offers for itself, in the order the document wrote them and
-     * with repeats removed.
-     *
-     * <p>A parameter may write one value under {@code example} or several named ones under
-     * {@code examples}, and both spellings are read. A document writing both gives us only the
-     * named ones: the library that reads the document drops the single value when named ones are
-     * present, saying so as it goes, and that is its decision rather than one made here. Both are
-     * still read, because the branch costs one line and the day that library keeps both, so will
-     * this.
-     *
-     * <p>A named sample may point at one kept among the document's reusable pieces, which is
-     * followed; one that only gives a web address for its value is left out, because reading it
-     * would mean fetching something over the network while a document is being read, and nothing
-     * about parsing a document is allowed to depend on the network being there.
-     *
-     * <p>Nothing here is reported as a problem with the document. A sample value that could not be
-     * read costs a suggestion, not an operation: the parameter is still tested, with a value
-     * invented for it exactly as it would have been. Reporting each one would bury the issues that
-     * do cost an operation - one real document in the corpus alone would add hundreds of lines.
-     */
-    private static List<JsonValue> examplesOf(
-            io.swagger.v3.oas.models.parameters.Parameter parameter, Components components) {
-        return samplesWritten(parameter.getExample(), parameter.getExamples(), components);
+    // A sample that cannot be read is no issue of the document: it costs a suggestion, and the
+    // parameter is still tested. One given as an address is not fetched, so that reading a document
+    // never depends on the network.
+    private List<JsonValue> examplesOf(io.swagger.v3.oas.models.parameters.Parameter parameter) {
+        return samplesWritten(parameter.getExample(), parameter.getExamples());
     }
 
-    /**
-     * The sample values written in one place of a document - beside a parameter, or beside one media
-     * type of a request body - in the order they were written and with repeats removed.
-     *
-     * <p>Absent rather than empty: unlike a shape, neither a parameter nor a media type carries a
-     * flag saying whether its author wrote a sample at all, so nothing here can tell "no sample"
-     * from the sample being the word null - and reading the first as the second would put nothing in
-     * the request where a value belongs. An author who really did write {@code example: null} loses
-     * that sample; no document in the corpus writes one, and a value that is nothing is the one
-     * sample that teaches nothing anyway.
-     */
-    private static List<JsonValue> samplesWritten(Object single, Map<String, Example> named,
-            Components components) {
+    // swagger-parser gives null both for no sample and for one written as null, so the second is
+    // lost.
+    private List<JsonValue> samplesWritten(Object single, Map<String, Example> named) {
         List<JsonValue> stated = new ArrayList<>();
         if (single != null) {
             SchemaConverter.toJsonValue(single).ifPresent(stated::add);
@@ -442,14 +364,8 @@ final class OperationConverter {
         return List.copyOf(new LinkedHashSet<>(stated));
     }
 
-    /**
-     * OpenAPI 2.0's {@code in: body} and {@code in: formData} - neither of which is a place this
-     * model lets a parameter be declared in - never reach here: {@code swagger-parser}
-     * converts a 2.0 document to a 3.0 one, request body and all, before this class ever sees it
-     * (confirmed empirically against the corpus). A location string outside the four this format
-     * actually defines, or absent entirely, should not occur; defaulting to {@code QUERY} keeps the
-     * parameter testable rather than losing it, on the rare chance it does.
-     */
+    // swagger-parser turns the body and formData of OpenAPI 2.0 into a request body. Any other
+    // text, or none, reads as the query, so that the parameter is still tested.
     private static ParameterLocation parameterLocation(String in) {
         return switch (in) {
             case "path" -> ParameterLocation.PATH;
@@ -476,38 +392,32 @@ final class OperationConverter {
         };
     }
 
-    private static Optional<RequestBodyModel> convertRequestBody(RequestBody requestBody,
-            Components components, OperationId operationId, String location,
-            List<SpecificationIssue> issues) {
+    private Optional<RequestBodyModel> convertRequestBody(RequestBody requestBody,
+            IssueSubject subject) {
         if (requestBody == null) {
             return Optional.empty();
         }
         boolean wasReference = requestBody.get$ref() != null;
-        RequestBody resolved = resolveRequestBody(requestBody, components);
+        RequestBody resolved = resolveRequestBody(requestBody);
         if (resolved == null) {
             if (wasReference) {
-                issues.add(SpecificationIssue.degraded(location, operationId,
-                        "a request body reference does not resolve to anything the document declares"));
+                reportDegraded(subject, "a request body reference does not resolve to anything the "
+                        + "document declares");
             }
             return Optional.empty();
         }
         boolean required = Boolean.TRUE.equals(resolved.getRequired());
         return Optional.of(new RequestBodyModel(required,
-                convertBodyContent(resolved.getContent(), components),
+                convertBodyContent(resolved.getContent()),
                 Optional.ofNullable(resolved.getDescription())));
     }
 
-    /**
-     * The request body itself, or - if it is a {@code $ref}, however many hops deep - the definition
-     * the chain ends at.
-     */
-    private static RequestBody resolveRequestBody(RequestBody requestBody, Components components) {
+    private RequestBody resolveRequestBody(RequestBody requestBody) {
         Map<String, RequestBody> pool = components == null ? null : components.getRequestBodies();
         return resolveChain(requestBody, RequestBody::get$ref, pool);
     }
 
-    private static List<ResponseModel> convertResponses(ApiResponses responses, Components components,
-            OperationId operationId, String location, List<SpecificationIssue> issues) {
+    private List<ResponseModel> convertResponses(ApiResponses responses, IssueSubject subject) {
         if (responses == null) {
             return List.of();
         }
@@ -516,59 +426,52 @@ final class OperationConverter {
             // A reply that cannot be read is said of the reply itself, not of the operation: that
             // is how the model tells it from anything else set aside, which leaves every reply the
             // operation declares where the checks of a status code and a content type can see it.
-            String reply = location + ".responses." + status;
+            IssueSubject reply = new IssueSubject(subject.id(),
+                    subject.location() + ".responses." + status);
             boolean wasReference = response != null && response.get$ref() != null;
-            ApiResponse resolved = resolveResponse(response, components);
+            ApiResponse resolved = resolveResponse(response);
             if (resolved == null) {
                 if (wasReference) {
-                    issues.add(SpecificationIssue.degraded(reply, operationId, "the response '"
-                            + status + "' is a reference that does not resolve to anything the "
-                            + "document declares"));
+                    reportDegraded(reply, "the response '" + status + "' is a reference that does "
+                            + "not resolve to anything the document declares");
                 }
                 return;
             }
-            Map<String, CanonicalSchema> content = convertContent(resolved.getContent(), components);
+            Map<String, CanonicalSchema> content = convertContent(resolved.getContent());
             // A header that cannot be read leaves the reply's status code and content types where
             // the checks can see them, so it is not said of the reply as a whole.
-            Map<String, HeaderModel> headers = convertHeaders(resolved.getHeaders(), components,
-                    operationId, location, issues);
+            Map<String, HeaderModel> headers = convertHeaders(resolved.getHeaders(), subject);
             try {
                 converted.add(new ResponseModel(status, content, headers,
                         Optional.ofNullable(resolved.getDescription())));
             } catch (IllegalArgumentException e) {
                 // A malformed response - most often an unusable status key - costs only itself: the
                 // operation is still testable against whatever it does answer correctly.
-                issues.add(SpecificationIssue.degraded(reply, operationId,
-                        "the response '" + status + "' could not be represented: " + message(e)));
+                reportDegraded(reply, "the response '" + status + "' could not be represented: "
+                        + message(e));
             }
         });
         return converted;
     }
 
-    /**
-     * The response itself, or - if it is a {@code $ref}, however many hops deep - the definition the
-     * chain ends at.
-     */
-    private static ApiResponse resolveResponse(ApiResponse response, Components components) {
+    private ApiResponse resolveResponse(ApiResponse response) {
         Map<String, ApiResponse> pool = components == null ? null : components.getResponses();
         return resolveChain(response, ApiResponse::get$ref, pool);
     }
 
-    private static Map<String, HeaderModel> convertHeaders(Map<String, Header> headers,
-            Components components, OperationId operationId, String location,
-            List<SpecificationIssue> issues) {
+    private Map<String, HeaderModel> convertHeaders(Map<String, Header> headers,
+            IssueSubject subject) {
         if (headers == null) {
             return Map.of();
         }
         Map<String, HeaderModel> converted = new LinkedHashMap<>();
         headers.forEach((name, header) -> {
             boolean wasReference = header != null && header.get$ref() != null;
-            Header resolved = resolveHeader(header, components);
+            Header resolved = resolveHeader(header);
             if (resolved == null) {
                 if (wasReference) {
-                    issues.add(SpecificationIssue.degraded(location, operationId, "the header '" + name
-                            + "' is a reference that does not resolve to anything the document "
-                            + "declares"));
+                    reportDegraded(subject, "the header '" + name + "' is a reference that does "
+                            + "not resolve to anything the document declares");
                 }
                 return;
             }
@@ -579,21 +482,12 @@ final class OperationConverter {
         return converted;
     }
 
-    /**
-     * The header itself, or - if it is a {@code $ref}, however many hops deep - the definition the
-     * chain ends at.
-     */
-    private static Header resolveHeader(Header header, Components components) {
+    private Header resolveHeader(Header header) {
         Map<String, Header> pool = components == null ? null : components.getHeaders();
         return resolveChain(header, Header::get$ref, pool);
     }
 
-    /**
-     * Follows a {@code $ref} chain to whatever it ultimately names, one lookup at a time: the given
-     * value if it is not a reference at all, {@code null} if any link is missing from {@code pool} or
-     * the chain revisits a name already seen (a cycle, which a well-formed document should never
-     * contain, but nothing here assumes it does not).
-     */
+    // Null for a reference to nothing the document declares, or a chain that comes back on itself.
     private static <T> T resolveChain(T value, Function<T, String> ref, Map<String, T> pool) {
         Set<String> visited = new HashSet<>();
         T current = value;
@@ -610,27 +504,18 @@ final class OperationConverter {
         return null;
     }
 
-    /**
-     * What a request body accepts for each media type: the shape, and the samples written beside it.
-     *
-     * <p>A sample written against the media type is the author showing a whole body that works.
-     * Kept apart from the ones inside the shape, because a shape may be used by a dozen operations
-     * while this one belongs to this body.
-     */
-    private static Map<String, BodyContent> convertBodyContent(Content content,
-            Components components) {
+    private Map<String, BodyContent> convertBodyContent(Content content) {
         if (content == null) {
             return Map.of();
         }
         Map<String, BodyContent> converted = new LinkedHashMap<>();
         content.forEach((mediaType, value) -> converted.put(mediaType, new BodyContent(
                 SchemaConverter.convert(value.getSchema(), components),
-                samplesWritten(value.getExample(), value.getExamples(), components))));
+                samplesWritten(value.getExample(), value.getExamples()))));
         return converted;
     }
 
-    private static Map<String, CanonicalSchema> convertContent(Content content,
-            Components components) {
+    private Map<String, CanonicalSchema> convertContent(Content content) {
         if (content == null) {
             return Map.of();
         }
@@ -640,7 +525,7 @@ final class OperationConverter {
         return converted;
     }
 
-    /** The name a {@code $ref} points at: {@code Pet} for {@code #/components/parameters/Pet}. */
+    // "Pet" for "#/components/parameters/Pet".
     private static String refName(String ref) {
         int lastSlash = ref.lastIndexOf('/');
         return lastSlash < 0 ? ref : ref.substring(lastSlash + 1);
@@ -653,22 +538,10 @@ final class OperationConverter {
                 ? OperationId.of(declared) : OperationId.synthesised(method, path);
     }
 
-    /**
-     * The name an operation is read and tested under, kept from every operation after it: the one
-     * the document gives it, unless an operation read before it has that name already. Paths are
-     * read in the document's order, and the methods of one path as GET, PUT, POST, DELETE, PATCH,
-     * HEAD, OPTIONS and TRACE, whatever order they are written in.
-     *
-     * <p>Two operations under one name is a contradiction {@link io.restest.core.model.ApiModel}
-     * refuses to hold, so a later one is given its method and path instead, {@code GET /bats},
-     * which no other operation can have, and a number after it only when another operation
-     * declares that very text as its name. The first keeps its name whether or not it can be read,
-     * so that what could not be read about it is never said of another.
-     *
-     * @param taken the names given to the operations before this one, which this one's joins
-     */
-    private static OperationId claimName(OperationId declared, HttpMethod method, String path,
-            Set<OperationId> taken) {
+    // The first operation keeps its name even when it cannot be read, so that what is said of it is
+    // never said of another. A number is needed only when another operation declares that very
+    // method and path as its name.
+    private OperationId claimName(OperationId declared, HttpMethod method, String path) {
         if (taken.add(declared)) {
             return declared;
         }
@@ -682,8 +555,7 @@ final class OperationConverter {
         return name;
     }
 
-    private static boolean hasUnsupportedConstruct(Operation operation,
-            Map<String, CanonicalSchema> schemas) {
+    private boolean hasUnsupportedConstruct(Operation operation) {
         for (Parameter parameter : operation.parameters()) {
             if (SchemaConverter.hasUnsupportedConstruct(parameter.schema(), schemas)) {
                 return true;
@@ -708,7 +580,6 @@ final class OperationConverter {
         return false;
     }
 
-    /** An exception's own message, or its class name when it declined to leave one. */
     private static String message(Exception e) {
         return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
     }
