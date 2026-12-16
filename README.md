@@ -80,11 +80,12 @@ is ready. Then test it for ten seconds:
 ```bash
 # Test it for ten seconds, from its OpenAPI document
 restest run http://localhost:8080/api/v3/openapi.json \
-    --url http://localhost:8080/api/v3 --budget 10s
+    --url http://localhost:8080 --budget 10s
 ```
 
-The shop's document gives its address as a path alone, `/api/v3`, which is why `--url` says where it
-is running. With RESTest's own image, the container has to reach the shop on your machine, which
+The shop's OAS document gives its address as a path alone, `/api/v3`, so `--url` says which machine
+it runs on and RESTest adds that path: the requests go to `http://localhost:8080/api/v3`. With
+RESTest's own image, the container has to reach the shop on your machine, which
 [chapter 2](docs/manual/02-installing.md#with-docker) says how to do. RESTest prints each fault as it
 finds it and a summary at the end, and leaves its report in `restest-out/`. Open
 `restest-out/report.html` in a browser:
@@ -104,7 +105,7 @@ and [chapter 4](docs/manual/04-reading-what-a-run-says.md) through the report an
 | Option | What it is for |
 |---|---|
 | `--budget 5m` | How long to test; a minute by default. |
-| `--url http://localhost:8080/api` | Where the API runs, when its document gives no address or only a path. |
+| `--url http://localhost:8080` | Which machine the API runs on; needed when its OAS document gives no address or only a path. RESTest keeps the base path the OAS document declares, such as `/api/v3`, unless the address given has a path of its own. |
 | `--auth <key>` | The key or token the API asks for. RESTest sends it where the document says, and hides it in everything it writes. |
 | `--set engine.mostRequestsPerMinute=300` | Keeps to a rate, here five requests a second, for a server somebody else runs. |
 | `--set engine.maxConcurrency=1` | One request at a time, for an API that falls over when asked two things at once. |
