@@ -152,6 +152,24 @@ class CredentialPlanTest {
         }
 
         @Test
+        @DisplayName("a key too short, left in the environment and replaced by one typed, is never mentioned")
+        void a_replaced_key_is_never_objected_to() {
+            for (String typed : List.of("api_key=" + KEY, "header:api_key=" + KEY)) {
+                CredentialPlan.Found found = gather(petstore(),
+                        AuthGiven.fromTheEnvironment("abc"), AuthGiven.typed(typed, 1));
+
+                assertThat(found.refusals()).describedAs(typed).isEmpty();
+                assertThat(found.warnings()).describedAs(typed).isEmpty();
+                assertThat(credentials(found, "getInventory")).describedAs(typed)
+                        .extracting(Credential::secret).extracting(Secret::value)
+                        .containsExactly(KEY);
+                assertThat(found.plan().placed()).describedAs(typed)
+                        .extracting(CredentialPlan.Placed::named)
+                        .containsExactly("the key given with --auth");
+            }
+        }
+
+        @Test
         @DisplayName("a line break at the end of the variable, as a file read into it leaves, is not part of the key")
         void a_line_break_ending_the_variable_is_left_off() {
             for (String end : List.of("\n", "\r\n", "\n\n")) {
@@ -325,6 +343,155 @@ class CredentialPlanTest {
         }
 
         @Test
+        @DisplayName("every refusal, and the warning for a key in the environment, keeps its words")
+        void every_refusal_keeps_its_words() {
+            ApiModel pet = petstore();
+            ApiModel two = twoSchemes();
+            ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
+            ApiModel aBearer = model(Map.of("bearerAuth",
+                            new SecurityScheme.Http("bearer", Optional.empty())),
+                    Optional.empty(), get("listPets", "/pets"));
+            ApiModel otherKinds = model(Map.of(
+                            "bearer", new SecurityScheme.Http("bearer", Optional.empty()),
+                            "basic", new SecurityScheme.Http("Basic", Optional.empty()),
+                            "digest", new SecurityScheme.Http("digest", Optional.empty()),
+                            "oauth", new SecurityScheme.Other("oauth2"),
+                            "broken", new SecurityScheme.Unreadable("it names no header"),
+                            "badName", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X Key"),
+                            "owned", new SecurityScheme.ApiKey(ParameterLocation.HEADER,
+                                    "Content-Type")),
+                    Optional.empty(), get("listPets", "/pets"));
+            String place = "say where it goes instead: --auth header:<name>=<key>, "
+                    + "query:<name>=<key> or cookie:<name>=<key>";
+
+            // A key on its own, or one that names no scheme.
+            assertThat(refusal(pet, "")).isEqualTo("the key given with --auth is empty, and a key "
+                    + "is needed after --auth");
+            assertThat(refusal(none, KEY)).isEqualTo("the key given with --auth is a key on its "
+                    + "own, and the document declares no API key for it to answer; " + place);
+            assertThat(refusal(aBearer, KEY)).isEqualTo("the key given with --auth is a key on its "
+                    + "own, and the document declares no API key for it to answer; " + place
+                    + ". The document's bearerAuth is an HTTP bearer scheme, and one already held "
+                    + "goes with every request as --auth 'header:Authorization=Bearer <token>'");
+            assertThat(refusal(two, KEY)).isEqualTo("the key given with --auth is a key on its "
+                    + "own, and the document declares 2 API keys: key, other. Name the one it is "
+                    + "for: --auth key=<key>");
+            assertThat(refusal(none, "apikey=" + KEY)).isEqualTo("the key given with --auth reads "
+                    + "as <name>=<key>, and the document declares no scheme of that name, nor any "
+                    + "API key at all; " + place);
+            assertThat(refusal(pet, "apikey=" + KEY)).isEqualTo("the key given with --auth reads "
+                    + "as <name>=<key>, and the document declares no scheme of that name: its one "
+                    + "API key is api_key. Name it: --auth api_key=<key>, which also sends a key "
+                    + "holding an '=' of its own as it is");
+            assertThat(refusal(two, "apikey=" + KEY)).isEqualTo("the key given with --auth reads "
+                    + "as <name>=<key>, and the document declares no scheme of that name: it "
+                    + "declares 2 API keys: key, other. Name the one it is for: --auth key=<key>");
+
+            // A key given with its place.
+            assertThat(refusal(none, "header:Zk9-leakprobe-4f")).isEqualTo("the key given with "
+                    + "--auth says which part of the request a key goes in, and not the name it "
+                    + "goes under and the key: write it as header:<name>=<key>");
+            assertThat(refusal(none, "query:=" + KEY)).isEqualTo("the key given with --auth does "
+                    + "not say under which name the key goes");
+            assertThat(refusal(none, "cookie:sid=")).isEqualTo("the key given with --auth gives "
+                    + "no key after the '='");
+            assertThat(refusal(none, "query:Zk9leakprobe4fqRw==")).isEqualTo("the key given with "
+                    + "--auth gives nothing but '=' after the name it goes under, which is how a "
+                    + "key written in Base64 ends: write the name first, as query:<name>=<key>");
+
+            // A key for a scheme.
+            assertThat(refusal(pet, "api_key=")).isEqualTo("the key given with --auth names the "
+                    + "scheme 'api_key' and gives no key after the '='");
+            assertThat(refusal(otherKinds, "bearer=" + KEY)).isEqualTo("the key given with --auth "
+                    + "is for 'bearer', which is an HTTP bearer scheme; RESTest 2.0 sends only API "
+                    + "keys, so it cannot send this one; one you already hold goes with every "
+                    + "request as --auth 'header:Authorization=Bearer <token>'");
+            assertThat(refusal(otherKinds, "basic=" + KEY)).isEqualTo("the key given with --auth "
+                    + "is for 'basic', which is an HTTP basic scheme; RESTest 2.0 sends only API "
+                    + "keys, so it cannot send this one; one you already hold goes with every "
+                    + "request as --auth 'header:Authorization=Basic <user:password in Base64>'");
+            assertThat(refusal(otherKinds, "digest=" + KEY)).isEqualTo("the key given with --auth "
+                    + "is for 'digest', which is an HTTP digest scheme; RESTest 2.0 sends only API "
+                    + "keys, so it cannot send this one");
+            assertThat(refusal(otherKinds, "oauth=" + KEY)).isEqualTo("the key given with --auth "
+                    + "is for 'oauth', which is a scheme of type oauth2; RESTest 2.0 sends only "
+                    + "API keys, so it cannot send this one");
+            assertThat(refusal(otherKinds, "broken=" + KEY)).isEqualTo("the key given with --auth "
+                    + "is for 'broken', which the document declares in a way RESTest cannot use: "
+                    + "it names no header; " + place);
+
+            // Two keys for one place.
+            assertThat(gather(pet, AuthGiven.typed(KEY, 1), AuthGiven.typed("api_key=" + KEY, 2))
+                    .refusals()).containsExactly("the key given with the second --auth goes in the "
+                    + "header api_key, and so does the key given with --auth: one key for each "
+                    + "place");
+
+            // A key that cannot reach the API as it is, or not safely.
+            assertThat(refusal(pet, "abc")).isEqualTo("the key given with --auth is shorter than 4 "
+                    + "characters: a key is hidden wherever it appears in what the run writes, and "
+                    + "one this short would be hidden inside ordinary words and numbers too");
+            assertThat(refusal(pet, "api_key=" + KEY + "\t")).isEqualTo("the key given with --auth "
+                    + "holds a character that cannot be sent as it is: a line break, a tab or a "
+                    + "character outside plain ASCII");
+            assertThat(refusal(pet, "api_key=" + KEY + " ")).isEqualTo("the key given with --auth "
+                    + "begins or ends with a space, which would not reach the API as it was given");
+            assertThat(refusal(none, "cookie:sid=" + KEY + ";x")).isEqualTo("the key given with "
+                    + "--auth goes in a cookie, and holds a character a cookie cannot carry: a "
+                    + "space, a quotation mark, a comma, a semicolon or a backslash");
+            assertThat(refusal(none, "header:X Key=" + KEY)).isEqualTo("the key given with --auth "
+                    + "goes in a header whose name is not one a header can have; write it as "
+                    + "header:<name>=<key>");
+            assertThat(refusal(none, "cookie:s id=" + KEY)).isEqualTo("the key given with --auth "
+                    + "goes in a cookie whose name is not one a cookie can have; write it as "
+                    + "cookie:<name>=<key>");
+            assertThat(refusal(otherKinds, "badName=" + KEY)).isEqualTo("the key given with --auth "
+                    + "goes in a header whose name is not one a header can have; " + place);
+            assertThat(refusal(otherKinds, "owned=" + KEY)).isEqualTo("the key given with --auth "
+                    + "goes in the header Content-Type, which RESTest's HTTP client writes itself");
+            assertThat(refusal(none, "header:Cookie=" + KEY)).isEqualTo("the key given with --auth "
+                    + "goes in the header Cookie, which RESTest's HTTP client writes itself; for a "
+                    + "cookie, write --auth cookie:<name>=<key>");
+            assertThat(CredentialPlan.gather(List.of(AuthGiven.typed(KEY, 1)), pet, true)
+                    .refusals()).containsExactly("the key given with --auth goes in the header "
+                    + "api_key, and engine.followRedirects is on: a redirection to another machine "
+                    + "would carry the key there. Leave redirections off, or give the key in the "
+                    + "query");
+            assertThat(refusal(pet, "AUTH")).isEqualTo("the key given with --auth is part of the "
+                    + "text RESTest writes in the place of a key, so it could not be hidden");
+
+            // A key in the environment gets the same words, and what the run does next.
+            assertThat(gather(pet, AuthGiven.fromTheEnvironment("api_key=")).warnings())
+                    .containsExactly("the key in RESTEST_AUTH names the scheme 'api_key' and gives "
+                            + "no key after the '='; the run goes on without it");
+            assertThat(gather(pet, AuthGiven.fromTheEnvironment("api_key=" + KEY + " "))
+                    .warnings()).containsExactly("the key in RESTEST_AUTH begins or ends with a "
+                            + "space, which would not reach the API as it was given; the run goes "
+                            + "on without it");
+        }
+
+        @Test
+        @DisplayName("a key with two things wrong is told the first, in one order")
+        void of_two_objections_the_first_is_said() {
+            ApiModel pet = petstore();
+            ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
+
+            assertThat(refusal(none, "query:==")).contains("not say under which name");
+            assertThat(refusal(pet, "a\tb")).contains("shorter than 4 characters");
+            assertThat(refusal(pet, " leakprobe\t4f")).contains("a line break, a tab");
+            assertThat(refusal(none, "cookie:sid= leakprobe"))
+                    .contains("begins or ends with a space");
+            assertThat(refusal(none, "header:Host=leakprobe "))
+                    .contains("begins or ends with a space");
+            assertThat(refusal(none, "cookie:s id=leak;probe"))
+                    .contains("a semicolon or a backslash");
+            assertThat(refusalFollowingRedirects(none, "header:X Key=leakprobe"))
+                    .contains("whose name is not one a header can have");
+            assertThat(refusalFollowingRedirects(none, "header:Host=leakprobe"))
+                    .contains("client writes itself");
+            assertThat(refusalFollowingRedirects(pet, "AUTH")).contains("engine.followRedirects");
+        }
+
+        @Test
         @DisplayName("two keys typed for one header, in two capitalisations, are one too many")
         void one_header_in_two_capitalisations_is_one_place() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER),
@@ -338,6 +505,20 @@ class CredentialPlanTest {
                     .isEqualTo("the key given with the third --auth goes in the header X-OTHER, "
                             + "and so does the key given with the second --auth: one key for "
                             + "each place");
+        }
+
+        private static String refusal(ApiModel model, String typed) {
+            return onlyRefusal(gather(model, AuthGiven.typed(typed, 1)));
+        }
+
+        private static String refusalFollowingRedirects(ApiModel model, String typed) {
+            return onlyRefusal(
+                    CredentialPlan.gather(List.of(AuthGiven.typed(typed, 1)), model, true));
+        }
+
+        private static String onlyRefusal(CredentialPlan.Found found) {
+            assertThat(found.refusals()).hasSize(1);
+            return found.refusals().get(0);
         }
     }
 
@@ -387,6 +568,21 @@ class CredentialPlanTest {
         }
 
         @Test
+        @DisplayName("of two ways an operation offers, both made of keys given, only the first is taken")
+        void only_the_first_of_two_such_ways_is_taken() {
+            ApiModel model = model(orderedSchemes("key", IN_THE_HEADER,
+                            "other", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "token")),
+                    Optional.of(new SecurityRequirement(List.of(Set.of("other"), Set.of("key")))),
+                    get("listPets", "/pets"));
+
+            CredentialPlan.Found found = gather(model, AuthGiven.typed("key=" + KEY, 1),
+                    AuthGiven.typed("other=Qm7-leakprobe-8x", 2));
+
+            assertThat(credentials(found, "listPets")).extracting(Credential::place)
+                    .containsExactly(new Place(Place.Where.QUERY, "token"));
+        }
+
+        @Test
         @DisplayName("the document's own requirement applies unless an operation says otherwise")
         void the_document_wide_requirement_is_inherited() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER),
@@ -433,6 +629,31 @@ class CredentialPlanTest {
         }
 
         @Test
+        @DisplayName("the keys of one operation go in one order, whatever order they are typed in")
+        void keys_go_in_the_order_they_are_decided() {
+            Map<String, SecurityScheme> schemes = orderedSchemes(
+                    "neverAsked", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Spare"),
+                    "asked", IN_THE_HEADER);
+            ApiModel model = model(schemes, Optional.of(requiring("asked")),
+                    post("addWord", "/words", ObjectSchema.of(fields("word", "apiKey"), Set.of())));
+
+            CredentialPlan.Found found = gather(model,
+                    AuthGiven.typed("neverAsked=Qm7-leakprobe-8x", 1),
+                    AuthGiven.typed("asked=Wt3-leakprobe-6y", 2),
+                    AuthGiven.typed("query:apiKey=" + KEY, 3));
+
+            assertThat(credentials(found, "addWord")).containsExactly(
+                    new Credential(new Place(Place.Where.QUERY, "apiKey"),
+                            new Secret(KEY, "REDACTED-AUTH.query.apiKey")),
+                    new Credential(new Place(Place.Where.HEADER, "api_key"),
+                            new Secret("Wt3-leakprobe-6y", "REDACTED-AUTH.asked")),
+                    new Credential(new Place(Place.Where.HEADER, "X-Spare"),
+                            new Secret("Qm7-leakprobe-8x", "REDACTED-AUTH.neverAsked")),
+                    new Credential(new Place(Place.Where.FORM_FIELD, "apiKey"),
+                            new Secret(KEY, "REDACTED-AUTH.query.apiKey")));
+        }
+
+        @Test
         @DisplayName("an input is filled only in the part of the request the key goes in")
         void an_input_is_filled_only_in_its_own_part() {
             ApiModel model = model(Map.of(), Optional.empty(),
@@ -471,6 +692,28 @@ class CredentialPlanTest {
         }
 
         @Test
+        @DisplayName("a key fills the input of its name in its part of the request, and no other")
+        void only_the_input_of_its_name_is_filled() {
+            for (ParameterLocation location : List.of(ParameterLocation.HEADER,
+                    ParameterLocation.QUERY, ParameterLocation.COOKIE)) {
+                ApiModel model = model(Map.of(), Optional.empty(), get("listPets", "/pets",
+                        Parameter.of("sid", location, false, StringSchema.of()),
+                        Parameter.of("trace", location, false, StringSchema.of())));
+
+                CredentialPlan plan = gather(model,
+                        AuthGiven.typed(location.written() + ":sid=" + KEY, 1)).plan();
+
+                assertThat(plan.forOperation(OperationId.of("listPets")))
+                        .describedAs(location.written())
+                        .extracting(credential -> credential.place().name())
+                        .containsExactly("sid");
+                assertThat(plan.modelToFillIn(model).operation(OperationId.of("listPets"))
+                        .orElseThrow().parameters()).describedAs(location.written())
+                        .extracting(Parameter::name).containsExactly("trace");
+            }
+        }
+
+        @Test
         @DisplayName("a key given with the place a scheme's key goes counts as that scheme's key")
         void a_place_that_is_a_schemes_place_is_that_scheme() {
             CredentialPlan plan = gather(petstore(),
@@ -498,6 +741,31 @@ class CredentialPlanTest {
                 assertThat(placed.whyWithNone()).hasValueSatisfying(why ->
                         assertThat(why).startsWith("every operation that asks for api_key"));
             });
+        }
+
+        @Test
+        @DisplayName("the reasons a key goes with no operation keep their words")
+        void the_reasons_a_key_goes_nowhere_keep_their_words() {
+            ApiModel keyAndOauth = model(Map.of("api_key", IN_THE_HEADER,
+                            "oauth", new SecurityScheme.Other("oauth2")),
+                    Optional.of(new SecurityRequirement(List.of(Set.of("api_key", "oauth")))),
+                    get("listPets", "/pets"));
+            ApiModel noOperations = model(Map.of("api_key", IN_THE_HEADER), Optional.empty());
+
+            assertThat(whyWithNone(keyAndOauth, KEY)).isEqualTo("every operation that asks for "
+                    + "api_key asks for something else with it that is not a key RESTest was "
+                    + "given, or says it asks for nothing");
+            assertThat(whyWithNone(noOperations, KEY))
+                    .isEqualTo("the document describes no operation");
+            assertThat(whyWithNone(noOperations, "query:apiKey=" + KEY))
+                    .isEqualTo("the document describes no operation");
+        }
+
+        private static String whyWithNone(ApiModel model, String typed) {
+            List<CredentialPlan.Placed> placed =
+                    gather(model, AuthGiven.typed(typed, 1)).plan().placed();
+            assertThat(placed).hasSize(1);
+            return placed.get(0).whyWithNone().orElseThrow();
         }
     }
 
