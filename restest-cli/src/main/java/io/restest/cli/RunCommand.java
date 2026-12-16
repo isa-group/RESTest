@@ -46,14 +46,12 @@ import io.restest.store.SqliteInteractionStore;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -526,7 +524,7 @@ final class RunCommand implements Callable<Integer> {
             missing = "";
         }
         err.println("restest: the run was stopped from outside and had not finished writing what "
-                + "it found " + human(atMost) + " later, so it ends here" + missing);
+                + "it found " + DurationText.human(atMost) + " later, so it ends here" + missing);
         err.flush();
     }
 
@@ -675,13 +673,13 @@ final class RunCommand implements Callable<Integer> {
                     + "their details, because RESTest could not pick the key out of them; this is "
                     + "a fault of RESTest rather than of the API");
         }
-        OurOwnFailures ours = new OurOwnFailures(events.listenerFailures(),
+        RunEnding.OurOwnFailures ours = new RunEnding.OurOwnFailures(events.listenerFailures(),
                 rules == null ? 0 : rules.failures(),
                 rules == null ? 0 : rules.rulesThatFailed(),
                 events.undelivered());
-        int answer = ExitCode.of(outcome, new ExitCode.OurSide(ours.reports() + ours.judgements(),
-                ours.eventsNeverHeard(), keptWithoutTheirDetails), new ExitCode.Faults(
-                console.errors(), console.warnings()), settings.checks().failOnWarnings());
+        int answer = ExitCode.of(outcome, ours.forTheExitCode(keptWithoutTheirDetails),
+                new ExitCode.Faults(console.errors(), console.warnings()),
+                settings.checks().failOnWarnings());
         long repeated = sending instanceof CredentialedEngine door
                 ? door.repliesThatRepeatedAKey() : 0;
         UnaryOperator<String> hidden = sending instanceof CredentialedEngine door
@@ -692,8 +690,9 @@ final class RunCommand implements Callable<Integer> {
         Optional<String> refused = Optional.ofNullable(outcome)
                 .flatMap(RunLoop.Outcome::refusedLap)
                 .map(lap -> refusedLap(lap, startedAt, model, credentials, testable));
-        explain(out, err, answer, outcome, address, directory, reports, ours, repeated, hidden,
-                stoppedAfter, refused, settings.schedule().interruptGrace());
+        new RunEnding(answer, outcome, address, directory, reports, budget,
+                settings.schedule().interruptGrace(), keepTheRun, ours, repeated, hidden,
+                stoppedAfter, refused).print(new Terminal(out, err));
         return answer;
     }
 
@@ -703,185 +702,10 @@ final class RunCommand implements Callable<Integer> {
                 + (lap.lapRequests() == 1 ? "the one request" : "each of the " + lap.lapRequests()
                         + " requests")
                 + " of the opening lap, so the run stopped sending after "
-                + seconds(Duration.between(startedAt, lap.at())) + " of its " + human(budget)
+                + DurationText.seconds(Duration.between(startedAt, lap.at())) + " of its "
+                + DurationText.human(budget)
                 + " budget (schedule.stopWhenTheOpeningLapIsRefused)."
                 + KeyUsage.afterARefusedLap(model, credentials, testable);
-    }
-
-    /**
-     * What went wrong on RESTest's own side, as opposed to in the API being tested.
-     *
-     * <p>Kept apart rather than added up, because the two mean different things to whoever reads the
-     * run. A report that failed may have written nothing, so nothing can be promised about the
-     * files. A rule that failed leaves the files exactly as complete as they always were; what is
-     * missing is some of the judging. Added together they produced a sentence that was wrong twice
-     * over: it called a single broken rule thousands of failed listeners, and it withheld the line
-     * saying where the perfectly good report had been written.
-     *
-     * @param reports          how many listeners threw while being told something
-     * @param judgements       how many times a rule failed, which is once per reply it failed on
-     * @param rules            how many distinct rules that was
-     * @param eventsNeverHeard how many announcements never reached the listeners
-     */
-    private record OurOwnFailures(long reports, long judgements, long rules,
-            long eventsNeverHeard) {
-
-        /** Whether what was written down can still be promised to be complete. */
-        boolean theFilesAreSound() {
-            return reports == 0 && eventsNeverHeard == 0;
-        }
-    }
-
-    private void explain(PrintWriter out, PrintWriter err, int answer, RunLoop.Outcome outcome,
-            String address, RunDirectory directory, List<RunDirectory.ReportFile> reports,
-            OurOwnFailures ours,
-            long repliesThatRepeatedAKey, UnaryOperator<String> hidden,
-            Optional<Duration> stoppedAfter, Optional<String> refused, Duration interruptGrace) {
-        // First, because it says how to read everything else: a run stopped half-way reports half
-        // a run, and nothing below is about the budget it was given.
-        stoppedAfter.ifPresent(after -> err.println("restest: the run was stopped from outside "
-                + "after " + seconds(after) + " of its " + human(budget) + " budget; what is "
-                + "reported above, and in report.json, is what it found until then"));
-        // Next, for the same reason: a run the API stopped found what it found in a fraction of its
-        // budget, and the one thing to do about it is the key. Said whatever the run ends with,
-        // since a run stopped from outside while it waited for the last answers was both.
-        refused.ifPresent(err::println);
-        if (outcome != null) {
-            long notBuilt = outcome.notGenerated() + outcome.notAssembled();
-            if (notBuilt > 0) {
-                out.println(notBuilt + " test case(s) could not be built and were skipped");
-            }
-            if (outcome.stillOwed() > 0 && stoppedAfter.isPresent()) {
-                err.println("restest: " + outcome.stillOwed() + " request(s) were still unanswered "
-                        + "when the run stopped waiting for them, at most " + human(interruptGrace)
-                        + " after it was stopped (schedule.interruptGrace), so they are missing "
-                        + "from what is reported above");
-            } else if (outcome.stillOwed() > 0) {
-                err.println("restest: " + outcome.stillOwed() + " request(s) were never answered "
-                        + "and the run stopped waiting for them, so they are missing from what is "
-                        + "reported above");
-            }
-            // Said with what went wrong, because somebody has to be able to report it; and never as
-            // a problem with the address, which is what a run where nothing came back would
-            // otherwise be told, and what would send whoever reads it looking in the wrong place.
-            if (outcome.lost() > 0) {
-                // The requests that were neither answered, nor lost, nor still owed ended without
-                // an answer from the API - refused, reset, timed out - and when nothing at all was
-                // answered those say something about the address, which is worth saying beside
-                // what RESTest did wrong rather than instead of it.
-                long unansweredByTheApi = outcome.sent() - outcome.answered() - outcome.lost()
-                        - outcome.stillOwed();
-                err.println("restest: " + outcome.lost() + " request(s) were lost by RESTest "
-                        + "itself, on their way to the API or back, and are missing from what is "
-                        + "reported above; this is a fault of RESTest rather than of the API"
-                        + (outcome.nothingAnswered() ? ". Not one request was answered, and a run "
-                                + "stops sending, at the end of the round it is in, once as many "
-                                + "as can be in flight have gone unanswered" : "")
-                        + (outcome.nothingAnswered() && unansweredByTheApi > 0
-                                ? "; the other " + unansweredByTheApi + " ended without an answer "
-                                        + "- refused, reset, timed out, or never sent at all - so "
-                                        + "check " + address + " as well"
-                                : "")
-                        + (outcome.firstLoss().isPresent() ? ". The first went wrong like this:"
-                                : ""));
-                outcome.firstLoss().ifPresent(failure -> printed(failure, err, hidden));
-            }
-        }
-        // A reply with a key hidden in it is not quite what the API sent, and the check of replies
-        // against the document lets pass whatever the hiding may have changed - so how many there
-        // were is part of what "nothing wrong" means. An API handing a key back is worth knowing
-        // about in itself.
-        if (repliesThatRepeatedAKey > 0) {
-            out.println(repliesThatRepeatedAKey
-                    + (repliesThatRepeatedAKey == 1 ? " reply" : " replies")
-                    + " repeated a key back; it is hidden there too, and the check of replies "
-                    + "against the document passes over whatever the hiding changed");
-        }
-        // Said first, and said whatever else went wrong. A run can break in both ways at once,
-        // and an earlier version of this reported only the listeners - so a run where one report
-        // threw once and one rule threw four thousand times mentioned the once and never the four
-        // thousand, which is the larger of the two problems by three orders of magnitude.
-        if (ours.rules() > 0) {
-            err.println("restest: " + ours.rules() + " rule(s) failed, " + ours.judgements()
-                    + " time(s) in all, so some replies were judged by fewer rules than the rest "
-                    + "and finding nothing wrong with them means less than it should");
-        }
-        // Whatever the answer: a run stopped from outside answers with Java's number, and a report
-        // that broke before it was stopped still may not have written anything.
-        if (!ours.theFilesAreSound()) {
-            err.println("restest: " + ours.reports() + " listener(s) failed and "
-                    + ours.eventsNeverHeard() + " event(s) never arrived, so what is printed above "
-                    + "may be incomplete and the files may not have been written");
-            return;
-        }
-
-        for (RunDirectory.ReportFile report : reports) {
-            Path file = directory.fileOf(report);
-            out.println(report.word() + " written to " + file + sizeOf(file));
-        }
-        if (keepTheRun) {
-            out.println("run stored in " + directory.runFile() + sizeOf(directory.runFile()));
-        } else {
-            out.println("the run itself was not kept; pass --store to keep every request and reply");
-        }
-        if (directory.replacedAKeptRun()) {
-            // Whoever kept a run there has just lost it, and learns it now rather than later.
-            out.println("a run kept in " + outputDirectory + " by an earlier command was replaced");
-        }
-
-        if (answer != ExitCode.NOTHING_TO_TEST || outcome == null) {
-            return;
-        }
-        // Three different ways to end up with no evidence about the API, and telling somebody the
-        // wrong one wastes their afternoon.
-        if (outcome.nothingCouldBeBuilt()) {
-            err.println("restest: none of the " + outcome.notGenerated() + " + "
-                    + outcome.notAssembled() + " test case(s) this document produced could be "
-                    + "turned into a request that could be sent, so nothing was tested");
-        } else if (outcome.sent() == 0) {
-            err.println("restest: the budget of " + human(budget) + " ran out before a single "
-                    + "request could be sent - reading the document and starting up takes a moment, "
-                    + "and it is paid out of the budget. Give the run more time.");
-        } else {
-            // Requests sent on a connection that was open and never got a reply are what an API that
-            // waits on something that does not answer does, and exactly what something listening
-            // there that does not speak HTTP would do too, so they are said beside the address rather
-            // than instead of it - and said whether or not the check that reports them was made.
-            long satOn = outcome.noReplyInTime();
-            err.println("restest: nothing at " + address + " answered any of the " + outcome.sent()
-                    + " requests, so the API was never actually tested"
-                    + (satOn == 0 ? ". Check the address, and that it is running."
-                            : "; " + satOn + " of them were sent on an open connection that never "
-                                    + "got a reply, which is what an API does that waits on "
-                                    + "something that does not answer, and also what something "
-                                    + "listening there that does not speak HTTP does. Check what "
-                                    + "is listening at the address; an API that is only slow can "
-                                    + "be given longer with --set engine.readTimeout=2m."));
-        }
-    }
-
-    /**
-     * What went wrong, with its stack trace, the way the run writes everything else: with every key
-     * it was handed hidden. Saying so can fail in its turn - a program that has run out of memory
-     * may not have enough left to write it out - and the run goes on to say what it wrote, which it
-     * did write.
-     */
-    private static void printed(Throwable failure, PrintWriter err, UnaryOperator<String> hidden) {
-        try {
-            StringWriter trace = new StringWriter();
-            failure.printStackTrace(new PrintWriter(trace));
-            err.print(hidden.apply(trace.toString()));
-            err.flush();
-        } catch (Throwable whileSayingSo) {
-            // Its kind at least, which holds no key, so that the line above it is not left
-            // introducing nothing. If even that cannot be written, the count above has been said.
-            try {
-                err.println(failure.getClass().getName() + " (the rest of it could not be "
-                        + "written out)");
-            } catch (Throwable stillNot) {
-                // Nothing is left to say it with.
-            }
-        }
     }
 
     /**
@@ -930,7 +754,7 @@ final class RunCommand implements Callable<Integer> {
                 + (testable.size() + generator.untestableOperations().size()
                         + model.unreadableOperations().size() + setAside)
                 + " operations can be tested, seed " + generator.seed()
-                + ", budget " + human(budget));
+                + ", budget " + DurationText.human(budget));
         // Straight under the count, so that "of them" is read against it.
         KeyUsage.describe(out, model, credentials, testable);
         // Said as its own line rather than folded into the count, because the two are different
@@ -1012,42 +836,5 @@ final class RunCommand implements Callable<Integer> {
         if (issues.size() > ISSUES_SHOWN) {
             where.println("  ... and " + (issues.size() - ISSUES_SHOWN) + " more");
         }
-    }
-
-    /**
-     * How big a file this run wrote, in the units a person reads.
-     *
-     * <p>Beside the name rather than left to be discovered later: a tool that writes hundreds of
-     * megabytes owes whoever ran it that number at the moment it writes them.
-     */
-    private static String sizeOf(Path file) {
-        long bytes;
-        try {
-            bytes = Files.size(file);
-        } catch (IOException cannotTell) {
-            // The file was written; not being able to measure it is no reason to say nothing at all.
-            return "";
-        }
-        if (bytes < 1024) {
-            return " (" + bytes + " bytes)";
-        }
-        String[] units = {"KiB", "MiB", "GiB", "TiB"};
-        double size = bytes / 1024.0;
-        int unit = 0;
-        while (size >= 1024 && unit < units.length - 1) {
-            size /= 1024;
-            unit++;
-        }
-        return String.format(Locale.ROOT, " (%.1f %s)", size, units[unit]);
-    }
-
-    /** The budget the way it was asked for, rather than the way a machine writes it. */
-    private static String human(Duration budget) {
-        return budget.toMillis() % 1000 == 0 ? budget.toSeconds() + "s" : budget.toMillis() + "ms";
-    }
-
-    /** A length of time the way a person reads one on a clock: {@code 12.3s}, whatever the machine. */
-    private static String seconds(Duration length) {
-        return String.format(Locale.ROOT, "%.1fs", length.toMillis() / 1000.0);
     }
 }
