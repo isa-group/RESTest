@@ -25,7 +25,6 @@ import io.restest.core.execution.Interaction;
 import io.restest.core.execution.TestCase;
 import io.restest.core.json.JsonException;
 import io.restest.core.model.Operation;
-import io.restest.core.model.OperationId;
 import io.restest.gen.RequestBuilder;
 import io.restest.gen.Scheduler;
 import java.time.Duration;
@@ -161,34 +160,16 @@ final class RunLoop {
     }
 
     /**
-     * Sends what the scheduler decides until it says the time is up, then waits for the answers
-     * still owed.
+     * Sends what the scheduler decides until the time is up or the run has a reason to stop before,
+     * then waits for the answers still owed. Only this thread asks the scheduler what to do.
      *
-     * @param scheduler what decides what to send next, and when to stop. Asked from this thread
-     *     only, because one scheduler, like the generator behind it, is one sequence of decisions
-     * @param baseUrl where the API is
-     * @param workAhead how many requests may be waiting for an answer at once
-     * @param announcementsAllowedToPileUp how many announcements may be waiting to reach the
-     *     reports before the loop pauses to let them catch up. Judging a reply, writing it to the
-     *     run's file and printing a fault all take time, and an API on the same machine can answer
-     *     faster than all three together; without a limit the backlog grows for as long as the run
-     *     lasts, and a long run against a fast API ends by running out of memory rather than out of
-     *     time. Pausing is the honest response, and is counted as time the tool wasted
-     * @param mostRequests how many requests the loop may send before it stops asking for more, as a
-     *     run of a known size asks; the answers to them are waited for as at the deadline. The
-     *     largest number there is when only the deadline ends the run
-     * @param howLongToWaitForStragglers how long to go on waiting, past the deadline, for answers to
-     *     requests that had already gone out
-     * @param interruptGrace how long to wait for them instead, from the moment the run is stopped
-     *     from outside, when it is - whether that is before the deadline or while it waits after it
-     * @param stop where the loop hears that it has been stopped from outside
-     * @param lap what says whether the API refused every request of the opening lap, once it is
-     *     over: when it did, the loop stops sending and waits for the answers it is owed, as at the
-     *     deadline
-     * @param waits what keeps track of what the API asked to be left alone, and for how long
-     * @param engine what sends them
-     * @param events where everything that happens is announced
-     * @return what the loop did with the time
+     * @param workAhead how many requests may wait for an answer at once
+     * @param announcementsAllowedToPileUp how many announcements may wait for the reports before
+     *     the loop pauses to let them catch up
+     * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
+     * @param howLongToWaitForStragglers how long it waits for those answers once it stops sending
+     * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
+     * @throws IllegalArgumentException if {@code mostRequests} is less than 1
      */
     static Outcome run(Scheduler scheduler, String baseUrl, int workAhead,
             int announcementsAllowedToPileUp, long mostRequests,
@@ -207,243 +188,256 @@ final class RunLoop {
         Objects.requireNonNull(waits, "waits");
         Objects.requireNonNull(engine, "engine");
         Objects.requireNonNull(events, "events");
-        Instant deadline = scheduler.deadline();
-
-        // One permit per request that may be outstanding. Taken before a request is invented and
-        // given back by whichever answer arrives, so a slow operation costs one slot rather than
-        // holding up the queue behind it.
-        Semaphore slots = new Semaphore(workAhead);
-        Answers answers = new Answers();
-        long sent = 0;
-        // Turns of the ordinary rounds that sent a request, or that skipped it because the API asked
-        // for its operation to be left alone: either shows the document has something to send.
-        long turnsInTheOrdinaryRounds = 0;
-        // Whether the current round sent anything, skipped a turn for a wait, or had a turn whose
-        // request could not be built.
-        boolean sentThisPass = false;
-        boolean skippedThisPass = false;
-        boolean unbuiltThisPass = false;
-        long notGenerated = 0;
-        long notAssembled = 0;
-        long passes = 0;
-        // One permit per answer to a request of the current step of the first round. A fresh one
-        // for every step, so an answer that arrives too late for its own step is not mistaken for
-        // an answer to the next.
-        Semaphore stepAnswered = new Semaphore(0);
-        int sentInThisStep = 0;
-        // Set only where the loop stops because of it: a lap whose last request settles while a run
-        // that ran out of time waits for its answers did not stop that run.
-        Optional<Unauthorized> refused = Optional.empty();
-
+        Deciding deciding = new Deciding(scheduler, baseUrl,
+                new Limits(workAhead, announcementsAllowedToPileUp, mostRequests),
+                new Watchers(stop, lap, waits), engine, events);
         try {
-            deciding:
-            while (true) {
-                // Before anything else is decided: a run stopped from outside hands nothing more to
-                // the engine, whatever the scheduler had in mind.
-                if (stop.asked()) {
-                    break deciding;
-                }
-                Scheduler.Step step = scheduler.next();
-                switch (step) {
-                    case Scheduler.Step.TimeIsUp ignored -> {
-                        break deciding;
-                    }
-                    case Scheduler.Step.WaitForTheAnswers waiting -> {
-                        waitForTheStep(stepAnswered, sentInThisStep, waiting.atMost(), events,
-                                stop);
-                        stepAnswered = new Semaphore(0);
-                        sentInThisStep = 0;
-                    }
-                    case Scheduler.Step.EndOfAPass end -> {
-                        if (!end.ofTheOpeningLap()) {
-                            passes++;
-                            // Nothing in this document could be sent even once in an ordinary
-                            // round. Going round again would produce the same nothing until the
-                            // deadline, so stop and let the run say why. An operation the API
-                            // asked to be left alone is not one that cannot be sent: it is waited
-                            // for.
-                            if (turnsInTheOrdinaryRounds == 0) {
-                                break deciding;
-                            }
-                        }
-                        // Enough requests have come back to know that nothing is listening at this
-                        // address. Carrying on would spend the whole budget collecting the same
-                        // refusal - tens of thousands of times, because an address with nothing
-                        // behind it refuses instantly - and bury the one useful sentence, which is
-                        // that the address is wrong.
-                        if (answers.nothingIsThere(workAhead)) {
-                            break deciding;
-                        }
-                        // The opening lap's answers are usually all in by now, since each of its
-                        // steps waited for the one before; when one is still on its way, the
-                        // question waits for it, asked again before every request below.
-                        if (end.ofTheOpeningLap()) {
-                            lap.lapIsOver();
-                            refused = lap.refused();
-                            if (refused.isPresent()) {
-                                break deciding;
-                            }
-                        }
-                        // A round that sent nothing because every operation in it was waiting, or
-                        // could not be built: going round again at once would only skip them all
-                        // again, as fast as the loop can turn, until the soonest wait is over. A
-                        // request that could not be built this time may be built the next, so a
-                        // round that had one looks again after a short while instead.
-                        if (!sentThisPass && skippedThisPass) {
-                            Optional<Instant> soonest = waits.soonestEnd();
-                            if (soonest.isPresent()) {
-                                Instant shortly = Instant.now().plus(LOOK_AGAIN_AFTER);
-                                sitOut(unbuiltThisPass && shortly.isBefore(soonest.get())
-                                        ? shortly : soonest.get(), deadline, stop, engine, waits);
-                            }
-                        }
-                        sentThisPass = false;
-                        skippedThisPass = false;
-                        unbuiltThisPass = false;
-                    }
-                    case Scheduler.Step.Send send -> {
-                        // An ordinary request comes only once the lap is over, or when there was
-                        // none, and a run with no lap has its answer here.
-                        if (!send.inTheOpeningLap()) {
-                            lap.lapIsOver();
-                        }
-                        // Asked before the size of the run, so that a run the API refused says so
-                        // whatever else would have ended it at the same moment.
-                        refused = lap.refused();
-                        if (refused.isPresent()) {
-                            break deciding;
-                        }
-                        // A run of a known size has sent what it was asked to: it stops asking,
-                        // and goes on below to wait for the answers it is owed, as at a deadline.
-                        if (sent >= mostRequests) {
-                            break deciding;
-                        }
-                        while (true) {
-                            if (!waitForASlot(slots, deadline, stop)) {
-                                break deciding;
-                            }
-                            // Asked again now that there is room: the room was made by an answer,
-                            // and that answer may be the last of the opening lap's. The slot goes
-                            // back unused, as it does for a run stopped from outside.
-                            refused = lap.refused();
-                            if (refused.isPresent()) {
-                                slots.release();
-                                break deciding;
-                            }
-                            pauseWhileTheReportsCatchUp(events, deadline,
-                                    announcementsAllowedToPileUp, stop);
-                            if (stop.asked()) {
-                                // Stopped while it paused. The slot goes back unused, so that the
-                                // wait below finds every slot that is owed nothing.
-                                slots.release();
-                                break deciding;
-                            }
-                            // Right before anything is built: the whole API asked for quiet. The
-                            // slot goes back unused while it is sat out, and this request waits
-                            // for room again once it is over.
-                            Optional<Instant> quiet = waits.wholeApiWaitsUntil();
-                            if (quiet.isPresent()) {
-                                slots.release();
-                                sitOut(quiet.get(), deadline, stop, engine, waits);
-                                continue;
-                            }
-                            // And the rate the engine keeps to: a request is built only when it can
-                            // go, rather than long before, to wait inside the engine for its turn
-                            // with values that were fresh when it was made. The engine counts the
-                            // idle time this makes itself.
-                            Duration untilItsTurn = engine.untilItsTurn();
-                            if (!untilItsTurn.isPositive()) {
-                                break;
-                            }
-                            slots.release();
-                            sleepUntil(Instant.now().plus(untilItsTurn), deadline, stop);
-                        }
-                        // The time may have run out since the scheduler said to send: while the
-                        // loop waited for the reports to catch up, a wait that ends at the deadline
-                        // and not before, or in the moment since. Either way the request is not
-                        // sent, as the scheduler would say if asked now, and the slot goes back
-                        // unused.
-                        if (!Instant.now().isBefore(deadline)) {
-                            slots.release();
-                            break deciding;
-                        }
-                        Operation operation = send.operation();
-                        // An operation the API asked to be left alone has its turn skipped. Asked
-                        // only now that there is room, which may have been made by the very answer
-                        // that asked; and nothing is built: a step of a series is handed back as
-                        // one that could not be, so that its series goes on without it or ends.
-                        if (!waits.mayBeSent(operation.id())) {
-                            slots.release();
-                            scheduler.notSent(send);
-                            skippedThisPass = true;
-                            if (!send.inTheOpeningLap()) {
-                                turnsInTheOrdinaryRounds++;
-                            }
-                            continue deciding;
-                        }
-
-                        Optional<TestCase> testCase = scheduler.testCaseFor(send);
-                        HttpRequestRecord request = testCase
-                                .map(planned -> assemble(operation, planned, baseUrl))
-                                .orElse(null);
-                        if (request == null) {
-                            slots.release();
-                            unbuiltThisPass = true;
-                            if (testCase.isEmpty()) {
-                                notGenerated++;
-                            } else {
-                                notAssembled++;
-                                // A step of a series that could not be put on the wire is a step
-                                // nothing came back to, so that its series goes on without it or
-                                // ends.
-                                scheduler.heard(testCase.get(), Optional.empty());
-                            }
-                        } else {
-                            events.publish(new RunEvent.TestCasePlanned(Instant.now(),
-                                    testCase.get()));
-                            send(engine, testCase.get(), request, slots,
-                                    send.inTheOpeningLap() ? stepAnswered : null, answers, events,
-                                    scheduler, lap, waits, send.inTheOpeningLap());
-                            sent++;
-                            sentThisPass = true;
-                            if (send.inTheOpeningLap()) {
-                                sentInThisStep++;
-                            } else {
-                                turnsInTheOrdinaryRounds++;
-                            }
-                        }
-                    }
-                }
-            }
+            deciding.decideUntilItStops();
         } catch (Throwable broken) {
-            // The run goes on to say it is over all the same, so whatever arrives from here on is
-            // not announced, as it would not be had the loop ended well.
-            answers.stopListening();
+            // The run goes on to say it is over, so what arrives from here on is not announced.
+            deciding.answers.stopListening();
             throw broken;
         } finally {
-            // However the deciding ended, a first round still going is announced as cut short, so
-            // the reports never hear of one that began and did not end; and no wait begun from
-            // here on is counted.
+            // However the deciding ended: a first round still going is announced as cut short, and
+            // no wait that begins from here on is counted.
             scheduler.stop();
             waits.stoppedSending();
         }
 
-        // What the engine still holds because the API asked for quiet, or because the rate it keeps
-        // to has not given it a turn, is never sent: the run has stopped sending.
         engine.dropWhatIsHeld();
-        // The deadline stops us asking new questions, not listening to the answers we are owed.
-        // Those requests were paid for and what came back is evidence; throwing it away would also
-        // leave the run's stored file disagreeing with the number of requests it says it sent. A
-        // run stopped from outside waits too, for much less, since whoever stopped it is waiting.
-        waitForTheAnswersStillOwed(slots, workAhead,
+        // The deadline stops new requests, not the answers to those sent. They are evidence, and
+        // without them the stored run would disagree with the number of requests sent.
+        waitForTheAnswersStillOwed(deciding.slots, workAhead,
                 Instant.now().plus(howLongToWaitForStragglers), interruptGrace, stop);
-        // Whatever arrives from here on is not announced. Asked only now, so that a stop that came
-        // while the loop was waiting for its answers counts: the wait was cut short with it.
-        long settled = answers.stopListening();
+        long settled = deciding.answers.stopListening();
+        // Asked only now, so that a stop during that wait counts.
         boolean cutShort = stop.asked();
-        return new Outcome(sent, answers.answered(), answers.noReplyInTime(), notGenerated,
-                notAssembled, passes, sent - settled, answers.lost(), answers.firstLoss(),
-                cutShort, refused, waits.summary());
+        return new Outcome(deciding.sent, deciding.answers.answered(),
+                deciding.answers.noReplyInTime(), deciding.notGenerated, deciding.notAssembled,
+                deciding.passes, deciding.sent - settled, deciding.answers.lost(),
+                deciding.answers.firstLoss(), cutShort, deciding.refused, waits.summary());
+    }
+
+    private record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests) {
+    }
+
+    private record Watchers(StopFromOutside stop, RefusedOpeningLap lap, ToldToWait waits) {
+    }
+
+    // Does what the scheduler says. Its counts, flags and refusal belong to the thread of the run.
+    // The threads of the answers share its semaphores and its Answers, and call the scheduler, the
+    // engine, the events, the lap and the waits: those calls must be safe from any thread.
+    private static final class Deciding {
+
+        private final Scheduler scheduler;
+        private final String baseUrl;
+        private final Limits limits;
+        private final Watchers watchers;
+        private final HttpEngine engine;
+        private final EventStream events;
+        private final Instant deadline;
+
+        // One permit for each request that may wait for an answer.
+        private final Semaphore slots;
+        private final Answers answers = new Answers();
+
+        private long sent;
+        private long notGenerated;
+        private long notAssembled;
+        private long passes;
+
+        // Turns of the ordinary rounds that sent a request, or skipped it because the API asked for
+        // its operation to be left alone: either shows the document has something to send.
+        private long ordinaryTurns;
+
+        private boolean sentThisPass;
+        private boolean skippedThisPass;
+        private boolean unbuiltThisPass;
+
+        // One permit for each answer to a request of the current step of the opening lap.
+        private Semaphore stepAnswered = new Semaphore(0);
+        private int sentInThisStep;
+
+        // Present only when the loop stops because of it: a lap that settles while the run waits
+        // for its last answers did not stop the run.
+        private Optional<Unauthorized> refused = Optional.empty();
+
+        Deciding(Scheduler scheduler, String baseUrl, Limits limits, Watchers watchers,
+                HttpEngine engine, EventStream events) {
+            this.scheduler = scheduler;
+            this.baseUrl = baseUrl;
+            this.limits = limits;
+            this.watchers = watchers;
+            this.engine = engine;
+            this.events = events;
+            this.deadline = scheduler.deadline();
+            this.slots = new Semaphore(limits.workAhead());
+        }
+
+        void decideUntilItStops() {
+            boolean goesOn = true;
+            while (goesOn && !watchers.stop().asked()) {
+                // finishPass and sendOrSkip answer whether the run goes on.
+                goesOn = switch (scheduler.next()) {
+                    case Scheduler.Step.TimeIsUp ignored -> false;
+                    case Scheduler.Step.WaitForTheAnswers waiting -> {
+                        finishLapStep(waiting);
+                        yield true;
+                    }
+                    case Scheduler.Step.EndOfAPass end -> finishPass(end);
+                    case Scheduler.Step.Send turn -> sendOrSkip(turn);
+                };
+            }
+        }
+
+        private void finishLapStep(Scheduler.Step.WaitForTheAnswers waiting) {
+            waitForTheStep(stepAnswered, sentInThisStep, waiting.atMost(), events,
+                    watchers.stop());
+            // A new one, so that an answer too late for its step does not count for the next.
+            stepAnswered = new Semaphore(0);
+            sentInThisStep = 0;
+        }
+
+        private boolean finishPass(Scheduler.Step.EndOfAPass end) {
+            if (!end.ofTheOpeningLap()) {
+                passes++;
+                // Nothing in the document can be sent, and another round would find the same.
+                if (ordinaryTurns == 0) {
+                    return false;
+                }
+            }
+            if (answers.nothingIsThere(limits.workAhead())) {
+                return false;
+            }
+            if (end.ofTheOpeningLap()) {
+                watchers.lap().lapIsOver();
+                if (recordRefusal()) {
+                    return false;
+                }
+            }
+            if (!sentThisPass && skippedThisPass) {
+                sitOutARound();
+            }
+            sentThisPass = false;
+            skippedThisPass = false;
+            unbuiltThisPass = false;
+            return true;
+        }
+
+        // Waits until the soonest wait is over: a round before that would skip every operation
+        // again. After a request that could not be built it waits less: the next may be built.
+        private void sitOutARound() {
+            Optional<Instant> soonest = watchers.waits().soonestEnd();
+            if (soonest.isPresent()) {
+                Instant shortly = Instant.now().plus(LOOK_AGAIN_AFTER);
+                sitOut(unbuiltThisPass && shortly.isBefore(soonest.get())
+                        ? shortly : soonest.get(), deadline, watchers.stop(), engine,
+                        watchers.waits());
+            }
+        }
+
+        private boolean sendOrSkip(Scheduler.Step.Send turn) {
+            if (!turn.inTheOpeningLap()) {
+                watchers.lap().lapIsOver();
+            }
+            // The refusal first, so that a refused run says so whatever else would have ended it.
+            if (recordRefusal() || sent >= limits.mostRequests()) {
+                return false;
+            }
+            if (!waitToSend()) {
+                return false;
+            }
+            // Asked only once there is room: the answer that made it may be the one asking to wait.
+            if (watchers.waits().mayBeSent(turn.operation().id())) {
+                buildAndSend(turn);
+            } else {
+                skip(turn);
+            }
+            return true;
+        }
+
+        // Whether a request may go, once there is room for it and nothing holds it up. After a
+        // quiet or the wait for the rate, everything is asked again: asking for room is what ends
+        // this at the deadline.
+        private boolean waitToSend() {
+            while (waitForRoom(slots, deadline, watchers.stop())) {
+                // The answer that made room may be the last one of the opening lap.
+                if (recordRefusal()) {
+                    return false;
+                }
+                pauseWhileTheReportsCatchUp(events, deadline,
+                        limits.announcementsAllowedToPileUp(), watchers.stop());
+                if (watchers.stop().asked()) {
+                    return false;
+                }
+                Optional<Instant> quiet = watchers.waits().wholeApiWaitsUntil();
+                if (quiet.isPresent()) {
+                    sitOut(quiet.get(), deadline, watchers.stop(), engine, watchers.waits());
+                    continue;
+                }
+                // The rate is waited for here, not inside the engine, so that a request is built
+                // from what is known when it goes. The engine counts this idle time itself.
+                Duration untilItsTurn = engine.untilItsTurn();
+                if (!untilItsTurn.isPositive()) {
+                    // The deadline may have passed during the waits above.
+                    return Instant.now().isBefore(deadline);
+                }
+                sleepUntil(Instant.now().plus(untilItsTurn), deadline, watchers.stop());
+            }
+            return false;
+        }
+
+        // Handed back as a step that could not be built, so that its series goes on without it.
+        private void skip(Scheduler.Step.Send turn) {
+            scheduler.notSent(turn);
+            skippedThisPass = true;
+            if (!turn.inTheOpeningLap()) {
+                ordinaryTurns++;
+            }
+        }
+
+        private void buildAndSend(Scheduler.Step.Send turn) {
+            Optional<TestCase> testCase = scheduler.testCaseFor(turn);
+            HttpRequestRecord request = testCase
+                    .map(planned -> assemble(turn.operation(), planned, baseUrl))
+                    .orElse(null);
+            if (request == null) {
+                unbuiltThisPass = true;
+                if (testCase.isEmpty()) {
+                    notGenerated++;
+                } else {
+                    notAssembled++;
+                    // A step nothing came back to, so that its series goes on without it or ends.
+                    scheduler.heard(testCase.get(), Optional.empty());
+                }
+                return;
+            }
+            events.publish(new RunEvent.TestCasePlanned(Instant.now(), testCase.get()));
+            boolean inTheLap = turn.inTheOpeningLap();
+            takeSlot();
+            send(engine, testCase.get(), request, slots, inTheLap ? stepAnswered : null, answers,
+                    events, scheduler, watchers.lap(), watchers.waits(), inTheLap);
+            sent++;
+            sentThisPass = true;
+            if (inTheLap) {
+                sentInThisStep++;
+            } else {
+                ordinaryTurns++;
+            }
+        }
+
+        private void takeSlot() {
+            if (!slots.tryAcquire()) {
+                throw new IllegalStateException("no room for a request, although there was room "
+                        + "when it was asked for and only this thread takes it");
+            }
+        }
+
+        // Keeps the refusal as the reason the run ends, so whoever gets true stops the run.
+        private boolean recordRefusal() {
+            refused = watchers.lap().refused();
+            return refused.isPresent();
+        }
     }
 
     /**
@@ -584,11 +578,10 @@ final class RunLoop {
         }
     }
 
-    /**
-     * Waits for room to send another request, giving up at the deadline rather than after it, or as
-     * soon as the run is stopped from outside.
-     */
-    private static boolean waitForASlot(Semaphore slots, Instant deadline, StopFromOutside stop) {
+    // Waits for room for a request, until the deadline or a stop from outside. The slot is given
+    // back at once, since the loop takes it only when the request goes. Not availablePermits():
+    // only tryAcquire waits for an answer to bring a slot back.
+    private static boolean waitForRoom(Semaphore slots, Instant deadline, StopFromOutside stop) {
         while (!stop.asked()) {
             Duration left = Duration.between(Instant.now(), deadline);
             if (left.isNegative() || left.isZero()) {
@@ -596,6 +589,7 @@ final class RunLoop {
             }
             try {
                 if (slots.tryAcquire(aLookAtMost(left), TimeUnit.NANOSECONDS)) {
+                    slots.release();
                     return true;
                 }
             } catch (InterruptedException stopped) {
