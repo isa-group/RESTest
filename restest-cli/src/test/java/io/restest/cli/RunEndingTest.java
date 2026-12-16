@@ -74,8 +74,8 @@ class RunEndingTest {
     void an_ordinary_run() {
         print(ending());
 
-        assertThat(printed()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
-        assertThat(said()).isEmpty();
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
+        assertThat(errLines()).isEmpty();
     }
 
     @Test
@@ -86,10 +86,10 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(printed()).containsExactly(reportLine(), pageLine(),
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(),
                 "run stored in " + directory.resolve("run.sqlite") + " (3.0 MiB)",
                 "a run kept in " + directory + " by an earlier command was replaced");
-        assertThat(said()).isEmpty();
+        assertThat(errLines()).isEmpty();
     }
 
     @Test
@@ -99,7 +99,7 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(printed()).containsExactly(
+        assertThat(outLines()).containsExactly(
                 "report written to " + directory.resolve("report.json"), pageLine(), NOT_KEPT);
     }
 
@@ -111,9 +111,9 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(printed()).containsExactly("5 test case(s) could not be built and were skipped",
+        assertThat(outLines()).containsExactly("5 test case(s) could not be built and were skipped",
                 reportLine(), pageLine(), NOT_KEPT);
-        assertThat(said()).isEmpty();
+        assertThat(errLines()).isEmpty();
     }
 
     @Test
@@ -124,9 +124,9 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(said()).containsExactly("restest: 4 request(s) were never answered and the run "
-                + "stopped waiting for them, so they are missing from what is reported above");
-        assertThat(printed()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
+        assertThat(errLines()).containsExactly("restest: 4 request(s) were never answered and the "
+                + "run stopped waiting for them, so they are missing from what is reported above");
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
     }
 
     @Test
@@ -140,14 +140,15 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(130);
-        assertThat(said()).containsExactly(
+        assertThat(ending.exitCode()).describedAs("the premise: the run was stopped")
+                .isEqualTo(130);
+        assertThat(errLines()).containsExactly(
                 "restest: the run was stopped from outside after 12.3s of its 300s budget; what is "
                         + "reported above, and in report.json, is what it found until then",
                 "restest: 4 request(s) were still unanswered when the run stopped waiting for "
                         + "them, at most 1500ms after it was stopped (schedule.interruptGrace), so "
                         + "they are missing from what is reported above");
-        assertThat(printed()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
     }
 
     @Test
@@ -158,10 +159,10 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(said()).containsExactly("restest: 3 request(s) were lost by RESTest itself, on "
-                + "their way to the API or back, and are missing from what is reported above; this "
-                + "is a fault of RESTest rather than of the API");
-        assertThat(printed()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
+        assertThat(errLines()).containsExactly("restest: 3 request(s) were lost by RESTest itself, "
+                + "on their way to the API or back, and are missing from what is reported above; "
+                + "this is a fault of RESTest rather than of the API");
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
     }
 
     @Test
@@ -174,12 +175,12 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(4);
-        assertThat(said()).containsExactly("restest: 50 request(s) were lost by RESTest itself, on "
-                + "their way to the API or back, and are missing from what is reported above; this "
-                + "is a fault of RESTest rather than of the API. Not one request was answered, and "
-                + "a run stops sending, at the end of the round it is in, once as many as can be "
-                + "in flight have gone unanswered");
+        assertThat(ending.exitCode()).describedAs("the premise: RESTest failed").isEqualTo(4);
+        assertThat(errLines()).containsExactly("restest: 50 request(s) were lost by RESTest "
+                + "itself, on their way to the API or back, and are missing from what is reported "
+                + "above; this is a fault of RESTest rather than of the API. Not one request was "
+                + "answered, and a run stops sending, at the end of the round it is in, once as "
+                + "many as can be in flight have gone unanswered");
     }
 
     @Test
@@ -194,16 +195,16 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(said().get(1)).isEqualTo("restest: 30 request(s) were lost by RESTest itself, "
-                + "on their way to the API or back, and are missing from what is reported above; "
-                + "this is a fault of RESTest rather than of the API. Not one request was "
+        assertThat(errLines().get(1)).isEqualTo("restest: 30 request(s) were lost by RESTest "
+                + "itself, on their way to the API or back, and are missing from what is reported "
+                + "above; this is a fault of RESTest rather than of the API. Not one request was "
                 + "answered, and a run stops sending, at the end of the round it is in, once as "
                 + "many as can be in flight have gone unanswered; the other 15 ended without an "
                 + "answer - refused, reset, timed out, or never sent at all - so check " + ADDRESS
                 + " as well. The first went wrong like this:");
-        assertThat(said().get(2))
+        assertThat(errLines().get(2))
                 .isEqualTo("java.lang.IllegalStateException: sent with REDACTED-AUTH");
-        assertThat(said().get(3)).startsWith("\tat " + RunEndingTest.class.getName());
+        assertThat(errLines().get(3)).startsWith("\tat " + RunEndingTest.class.getName());
         assertThat(problems.toString()).doesNotContain("my-key");
     }
 
@@ -219,12 +220,12 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(said()).containsExactly("restest: 1 request(s) were lost by RESTest itself, on "
-                        + "their way to the API or back, and are missing from what is reported "
+        assertThat(errLines()).containsExactly("restest: 1 request(s) were lost by RESTest itself, "
+                        + "on their way to the API or back, and are missing from what is reported "
                         + "above; this is a fault of RESTest rather than of the API. The first "
                         + "went wrong like this:",
                 "java.lang.IllegalStateException (the rest of it could not be written out)");
-        assertThat(printed())
+        assertThat(outLines())
                 .describedAs("the run still says what it wrote")
                 .containsExactly(reportLine(), pageLine(), NOT_KEPT);
     }
@@ -236,7 +237,7 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(printed()).containsExactly("1 reply repeated a key back; it is hidden there "
+        assertThat(outLines()).containsExactly("1 reply repeated a key back; it is hidden there "
                 + "too, and the check of replies against the document passes over whatever the "
                 + "hiding changed", reportLine(), pageLine(), NOT_KEPT);
     }
@@ -248,9 +249,9 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(printed()).first().isEqualTo("2 replies repeated a key back; it is hidden there "
-                + "too, and the check of replies against the document passes over whatever the "
-                + "hiding changed");
+        assertThat(outLines()).first().isEqualTo("2 replies repeated a key back; it is hidden "
+                + "there too, and the check of replies against the document passes over whatever "
+                + "the hiding changed");
     }
 
     @Test
@@ -263,8 +264,8 @@ class RunEndingTest {
         print(ending);
 
         assertThat(ending.exitCode()).isEqualTo(4);
-        assertThat(said()).containsExactly(twoRulesFailed());
-        assertThat(printed()).containsExactly(reportLine(), pageLine(),
+        assertThat(errLines()).containsExactly(twoRulesFailed());
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(),
                 "run stored in " + directory.resolve("run.sqlite") + " (100 bytes)");
     }
 
@@ -280,10 +281,10 @@ class RunEndingTest {
         print(ending);
 
         assertThat(ending.exitCode()).isEqualTo(4);
-        assertThat(said()).containsExactly("restest: 1 listener(s) failed and 0 event(s) never "
+        assertThat(errLines()).containsExactly("restest: 1 listener(s) failed and 0 event(s) never "
                 + "arrived, so what is printed above may be incomplete and the files may not have "
                 + "been written");
-        assertThat(printed()).isEmpty();
+        assertThat(outLines()).isEmpty();
     }
 
     @Test
@@ -297,10 +298,10 @@ class RunEndingTest {
         print(ending);
 
         assertThat(ending.exitCode()).isEqualTo(4);
-        assertThat(said()).containsExactly("restest: 0 listener(s) failed and 7 event(s) never "
+        assertThat(errLines()).containsExactly("restest: 0 listener(s) failed and 7 event(s) never "
                 + "arrived, so what is printed above may be incomplete and the files may not have "
                 + "been written");
-        assertThat(printed()).isEmpty();
+        assertThat(outLines()).isEmpty();
     }
 
     @Test
@@ -312,11 +313,11 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(4);
-        assertThat(said()).containsExactly(twoRulesFailed(), "restest: 1 listener(s) failed and 0 "
-                + "event(s) never arrived, so what is printed above may be incomplete and the "
-                + "files may not have been written");
-        assertThat(printed()).isEmpty();
+        assertThat(ending.exitCode()).describedAs("the premise: RESTest failed").isEqualTo(4);
+        assertThat(errLines()).containsExactly(twoRulesFailed(), "restest: 1 listener(s) failed "
+                + "and 0 event(s) never arrived, so what is printed above may be incomplete and "
+                + "the files may not have been written");
+        assertThat(outLines()).isEmpty();
     }
 
     @Test
@@ -331,10 +332,10 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(3);
-        assertThat(said()).containsExactly("restest: none of the 3 + 2 test case(s) this document "
-                + "produced could be turned into a request that could be sent, so nothing was "
-                + "tested");
+        assertThat(ending.exitCode()).describedAs("the premise: nothing was tested").isEqualTo(3);
+        assertThat(errLines()).containsExactly("restest: none of the 3 + 2 test case(s) this "
+                + "document produced could be turned into a request that could be sent, so nothing "
+                + "was tested");
     }
 
     @Test
@@ -346,11 +347,11 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(3);
-        assertThat(said()).containsExactly("restest: the budget of 300s ran out before a single "
-                + "request could be sent - reading the document and starting up takes a moment, "
-                + "and it is paid out of the budget. Give the run more time.");
-        assertThat(printed()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
+        assertThat(ending.exitCode()).describedAs("the premise: nothing was tested").isEqualTo(3);
+        assertThat(errLines()).containsExactly("restest: the budget of 300s ran out before a "
+                + "single request could be sent - reading the document and starting up takes a "
+                + "moment, and it is paid out of the budget. Give the run more time.");
+        assertThat(outLines()).containsExactly(reportLine(), pageLine(), NOT_KEPT);
     }
 
     @Test
@@ -361,10 +362,10 @@ class RunEndingTest {
         RunEnding ending = ending();
         print(ending);
 
-        assertThat(ending.exitCode()).isEqualTo(3);
-        assertThat(said()).containsExactly("restest: nothing at " + ADDRESS + " answered any of "
-                + "the 50 requests, so the API was never actually tested. Check the address, and "
-                + "that it is running.");
+        assertThat(ending.exitCode()).describedAs("the premise: nothing was tested").isEqualTo(3);
+        assertThat(errLines()).containsExactly("restest: nothing at " + ADDRESS + " answered any "
+                + "of the 50 requests, so the API was never actually tested. Check the address, "
+                + "and that it is running.");
     }
 
     @Test
@@ -376,12 +377,12 @@ class RunEndingTest {
 
         print(ending());
 
-        assertThat(said()).containsExactly("restest: nothing at " + ADDRESS + " answered any of "
-                + "the 50 requests, so the API was never actually tested; 8 of them were sent on "
-                + "an open connection that never got a reply, which is what an API does that waits "
-                + "on something that does not answer, and also what something listening there that "
-                + "does not speak HTTP does. Check what is listening at the address; an API that "
-                + "is only slow can be given longer with --set engine.readTimeout=2m.");
+        assertThat(errLines()).containsExactly("restest: nothing at " + ADDRESS + " answered any "
+                + "of the 50 requests, so the API was never actually tested; 8 of them were sent "
+                + "on an open connection that never got a reply, which is what an API does that "
+                + "waits on something that does not answer, and also what something listening "
+                + "there that does not speak HTTP does. Check what is listening at the address; an "
+                + "API that is only slow can be given longer with --set engine.readTimeout=2m.");
     }
 
     @Test
@@ -398,10 +399,10 @@ class RunEndingTest {
         keepTheRun(100);
         replacedAKeptRun = true;
         StringWriter both = new StringWriter();
-        PrintWriter terminal = new PrintWriter(both);
+        PrintWriter oneWriter = new PrintWriter(both);
 
-        ending().print(new Terminal(terminal, terminal));
-        terminal.flush();
+        ending().print(new Terminal(oneWriter, oneWriter));
+        oneWriter.flush();
 
         assertThat(both.toString().lines()).satisfiesExactly(
                 line -> assertThat(line).startsWith("restest: the run was stopped from outside"),
@@ -422,10 +423,10 @@ class RunEndingTest {
     void why_nothing_was_tested_comes_last() {
         answered = 0;
         StringWriter both = new StringWriter();
-        PrintWriter terminal = new PrintWriter(both);
+        PrintWriter oneWriter = new PrintWriter(both);
 
-        ending().print(new Terminal(terminal, terminal));
-        terminal.flush();
+        ending().print(new Terminal(oneWriter, oneWriter));
+        oneWriter.flush();
 
         assertThat(both.toString().lines()).satisfiesExactly(
                 line -> assertThat(line).isEqualTo(reportLine()),
@@ -435,8 +436,9 @@ class RunEndingTest {
     }
 
     private RunEnding ending() {
+        long passes = 1;
         RunLoop.Outcome outcome = new RunLoop.Outcome(sent, answered, noReplyInTime, notGenerated,
-                notAssembled, 1, stillOwed, lost, firstLoss, stoppedAfter.isPresent(),
+                notAssembled, passes, stillOwed, lost, firstLoss, stoppedAfter.isPresent(),
                 Optional.empty(), Optional.empty());
         int exitCode = ExitCode.of(outcome, ours.forTheExitCode(0), new ExitCode.Faults(0, 0),
                 false);
@@ -460,11 +462,11 @@ class RunEndingTest {
         Files.write(directory.resolve("run.sqlite"), new byte[bytes]);
     }
 
-    private List<String> printed() {
+    private List<String> outLines() {
         return screen.toString().lines().toList();
     }
 
-    private List<String> said() {
+    private List<String> errLines() {
         return problems.toString().lines().toList();
     }
 

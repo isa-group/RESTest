@@ -30,6 +30,8 @@ import java.util.function.UnaryOperator;
 /**
  * How a run ended, and the lines that say so under its summary.
  *
+ * @param exitCode what {@code ExitCode.of} answered for {@code outcome} and {@code ours}; only with
+ *     {@link ExitCode#NOTHING_TO_TEST} do the lines say why nothing was tested
  * @param runKept whether {@code --store} kept the run in its directory
  * @param repliesRepeatingAKey how many replies held a key the run was handed
  * @param hidingKeys gives a text with every key the run was handed hidden
@@ -79,12 +81,13 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
         }
     }
 
+    /** Prints the lines; the caller flushes {@code terminal}. */
     void print(Terminal terminal) {
         // First: the rest is what the run found until it was stopped.
         stoppedAfter.ifPresent(after -> terminal.err().println("restest: the run was stopped from "
-                + "outside after " + DurationText.seconds(after) + " of its "
-                + DurationText.human(budget) + " budget; what is reported above, and in "
-                + "report.json, is what it found until then"));
+                + "outside after " + DurationText.secondsWithOneDecimal(after) + " of its "
+                + DurationText.wholeSecondsOrMillis(budget) + " budget; what is reported above, "
+                + "and in report.json, is what it found until then"));
         refusedLap.ifPresent(terminal.err()::println);
         sayWhatIsMissing(terminal);
         sayWhatToDoubt(terminal);
@@ -106,7 +109,7 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
         if (outcome.stillOwed() > 0 && stoppedAfter.isPresent()) {
             err.println("restest: " + outcome.stillOwed() + " request(s) were still unanswered "
                     + "when the run stopped waiting for them, at most "
-                    + DurationText.human(interruptGrace)
+                    + DurationText.wholeSecondsOrMillis(interruptGrace)
                     + " after it was stopped (schedule.interruptGrace), so they are missing "
                     + "from what is reported above");
         } else if (outcome.stillOwed() > 0) {
@@ -180,9 +183,10 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
                     + outcome.notAssembled() + " test case(s) this document produced could be "
                     + "turned into a request that could be sent, so nothing was tested");
         } else if (outcome.sent() == 0) {
-            err.println("restest: the budget of " + DurationText.human(budget) + " ran out before "
-                    + "a single request could be sent - reading the document and starting up takes "
-                    + "a moment, and it is paid out of the budget. Give the run more time.");
+            err.println("restest: the budget of " + DurationText.wholeSecondsOrMillis(budget)
+                    + " ran out before a single request could be sent - reading the document and "
+                    + "starting up takes a moment, and it is paid out of the budget. Give the run "
+                    + "more time.");
         } else {
             // An API that waits on something that does not answer, and a listener that does not
             // speak HTTP, both take a request and never reply: said beside the address.
@@ -206,7 +210,8 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
             err.print(hidingKeys.apply(trace.toString()));
             err.flush();
         } catch (Throwable whileSayingSo) {
-            // Out of memory, for one. The class holds no key, and the line above introduces it.
+            // Out of memory, for one. The caller has already introduced the failure, so its class,
+            // which holds no key, is still printed.
             try {
                 err.println(failure.getClass().getName() + " (the rest of it could not be "
                         + "written out)");

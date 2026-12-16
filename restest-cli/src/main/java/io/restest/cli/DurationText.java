@@ -24,16 +24,13 @@ final class DurationText {
     private DurationText() {
     }
 
-    /**
-     * In seconds when {@code length} is a whole number of them, so five minutes is {@code 300s};
-     * in milliseconds otherwise.
-     */
-    static String human(Duration length) {
+    /** Five minutes is {@code 300s}, and a second and a half {@code 1500ms}. */
+    static String wholeSecondsOrMillis(Duration length) {
         return length.toMillis() % 1000 == 0 ? length.toSeconds() + "s" : length.toMillis() + "ms";
     }
 
-    /** In seconds with one decimal, such as {@code 12.3s}, whatever the locale of the machine. */
-    static String seconds(Duration length) {
+    /** Such as {@code 12.3s}, whatever the locale of the machine. */
+    static String secondsWithOneDecimal(Duration length) {
         return String.format(Locale.ROOT, "%.1fs", length.toMillis() / 1000.0);
     }
 }

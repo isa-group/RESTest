@@ -525,12 +525,13 @@ final class RunCommand implements Callable<Integer> {
             missing = "";
         }
         err.println("restest: the run was stopped from outside and had not finished writing what "
-                + "it found " + DurationText.human(atMost) + " later, so it ends here" + missing);
+                + "it found " + DurationText.wholeSecondsOrMillis(atMost) + " later, so it ends "
+                + "here" + missing);
         err.flush();
     }
 
     private record PreparedRun(ApiModel model, RandomTestCaseGenerator generator,
-            Dictionaries.Found dictionaries, List<Operation> testable, String address,
+            Dictionaries.Found dictionariesFound, List<Operation> testable, String address,
             RunDirectory directory, Instant startedAt, CredentialPlan credentials,
             SettingsInEffect configuration) {
 
@@ -590,6 +591,7 @@ final class RunCommand implements Callable<Integer> {
         return exitCode;
     }
 
+    // Answers the rules: how many of them failed is read once the stream is closed.
     private OracleListener subscribeListeners(PreparedRun run, EventStream events,
             InteractionStore store, ConsoleReport console) {
         if (store != null) {
@@ -663,9 +665,9 @@ final class RunCommand implements Callable<Integer> {
         Instant said = Instant.now();
         ApiModel model = run.model();
         events.publish(new RunEvent.DocumentRead(said, model.operations(), model.issues()));
-        run.dictionaries().read().forEach(read -> events.publish(
+        run.dictionariesFound().read().forEach(read -> events.publish(
                 new RunEvent.DictionaryRead(said, read.name(), read.from())));
-        run.dictionaries().refused().forEach(refused -> events.publish(
+        run.dictionariesFound().refused().forEach(refused -> events.publish(
                 new RunEvent.DictionaryRefused(said, refused.from(), refused.reason())));
         model.unreadableOperations().forEach(issue -> events.publish(
                 new RunEvent.OperationSkipped(said, issue.operation().orElseThrow(),
@@ -700,8 +702,8 @@ final class RunCommand implements Callable<Integer> {
                 + (lap.lapRequests() == 1 ? "the one request" : "each of the " + lap.lapRequests()
                         + " requests")
                 + " of the opening lap, so the run stopped sending after "
-                + DurationText.seconds(Duration.between(startedAt, lap.at())) + " of its "
-                + DurationText.human(budget)
+                + DurationText.secondsWithOneDecimal(Duration.between(startedAt, lap.at()))
+                + " of its " + DurationText.wholeSecondsOrMillis(budget)
                 + " budget (schedule.stopWhenTheOpeningLapIsRefused)."
                 + KeyUsage.afterARefusedLap(model, credentials, testable);
     }
@@ -752,7 +754,7 @@ final class RunCommand implements Callable<Integer> {
                 + (testable.size() + generator.untestableOperations().size()
                         + model.unreadableOperations().size() + setAside)
                 + " operations can be tested, seed " + generator.seed()
-                + ", budget " + DurationText.human(budget));
+                + ", budget " + DurationText.wholeSecondsOrMillis(budget));
         // Straight under the count, so that "of them" is read against it.
         KeyUsage.describe(out, model, credentials, testable);
         // Said as its own line rather than folded into the count, because the two are different
