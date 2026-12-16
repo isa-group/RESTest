@@ -344,8 +344,7 @@ final class OperationConverter {
         return samplesWritten(parameter.getExample(), parameter.getExamples());
     }
 
-    // swagger-parser gives null both for no sample and for one written as null, so the second is
-    // lost.
+    // A sample written as null is ignored, as if there were none.
     private List<JsonValue> samplesWritten(Object single, Map<String, Example> named) {
         List<JsonValue> stated = new ArrayList<>();
         if (single != null) {
