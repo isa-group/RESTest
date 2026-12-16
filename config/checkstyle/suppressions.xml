@@ -11,11 +11,7 @@
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RefusedOpeningLap\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]Restest\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RetryAfter\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" checks="CyclomaticComplexity"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" checks="FileLength"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" checks="MethodLength"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" checks="ParameterNumber"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunLoop\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunLoop\.java$" checks="MethodLength"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunLoop\.java$" checks="ParameterNumber"/>

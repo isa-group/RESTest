@@ -46,14 +46,12 @@ import io.restest.store.SqliteInteractionStore;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -384,7 +382,7 @@ final class RunCommand implements Callable<Integer> {
                 settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
             try {
-                int answer = readAndTest(configuration, stop, out, err);
+                int answer = readAndTest(configuration, stop, new Terminal(out, err));
                 // Stopped while it was still reading, a run can go on to find something else to
                 // answer - a key refused, nothing to test. A program stopped from outside ends with
                 // Java's number whatever it answers, and so, here, does the command.
@@ -399,8 +397,9 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    private int readAndTest(SettingsInEffect configuration, StopFromOutside stop, PrintWriter out,
-            PrintWriter err) {
+    private int readAndTest(SettingsInEffect configuration, StopFromOutside stop,
+            Terminal terminal) {
+        PrintWriter err = terminal.err();
         Settings settings = configuration.settings();
         Instant startedAt = Instant.now();
         // The engine is built before a single line of the document has been read, and that ordering
@@ -478,8 +477,8 @@ final class RunCommand implements Callable<Integer> {
                 err.println("restest: " + cannotStart.getMessage());
                 return ExitCode.NOTHING_TO_TEST;
             }
-            return testing(model, generator, found, testable, address, directory, startedAt,
-                    engine, credentials, configuration, stop, out, err);
+            return testing(new PreparedRun(model, generator, found, testable, address, directory,
+                    startedAt, credentials, configuration), engine, stop, terminal);
         }
     }
 
@@ -526,139 +525,48 @@ final class RunCommand implements Callable<Integer> {
             missing = "";
         }
         err.println("restest: the run was stopped from outside and had not finished writing what "
-                + "it found " + human(atMost) + " later, so it ends here" + missing);
+                + "it found " + DurationText.wholeSecondsOrMillis(atMost) + " later, so it ends "
+                + "here" + missing);
         err.flush();
     }
 
-    private int testing(ApiModel model, RandomTestCaseGenerator generator,
-            Dictionaries.Found found, List<Operation> testable, String address,
-            RunDirectory directory, Instant startedAt, HttpEngine engine,
-            CredentialPlan credentials, SettingsInEffect configuration, StopFromOutside stop,
-            PrintWriter out, PrintWriter err) {
-        Settings settings = configuration.settings();
-        // Each key goes into a request as it leaves, and comes out of each exchange before anything
-        // else sees it. A run handed no key sends through the engine itself, exactly as it did
-        // before keys could be handed over. Nothing here needs closing: the engine behind it is
-        // closed where it was opened.
-        HttpEngine sending = credentials.isEmpty()
-                ? engine : new CredentialedEngine(engine, credentials);
-        List<RunDirectory.ReportFile> reports = RunDirectory.reportsOf(settings);
-        // What this command has to say about the run before it begins - the count, the seed, the
-        // budget, what could not be read - is handed to the report that owns the screen while the
-        // run lasts, and printed by it under the line naming the API. Printed from here, it was
-        // written alongside that line rather than after it, and the two reached the screen in
-        // either order, now and then one inside the other: one command explaining itself two ways.
-        StringWriter introduction = new StringWriter();
-        describe(new PrintWriter(introduction), model, generator, configuration, testable,
-                credentials);
-        ConsoleReport console = ConsoleReport.to(out, settings.report(), settings.checks(),
-                introduction.toString());
+    private record PreparedRun(ApiModel model, RandomTestCaseGenerator generator,
+            Dictionaries.Found dictionariesFound, List<Operation> testable, String address,
+            RunDirectory directory, Instant startedAt, CredentialPlan credentials,
+            SettingsInEffect configuration) {
 
-        RunLoop.Outcome outcome = null;
-        EventStream events = null;
-        // Held on to because what the rules failed to do is part of what the run is allowed to
-        // claim at the end, and that is only readable once everything has been judged.
-        OracleListener rules = null;
-        // Opened only when the run is to be kept, and closed in a finally rather than as a
-        // resource, so that a reader sees there may be no store.
-        InteractionStore store = keepTheRun ? SqliteInteractionStore.at(directory.runFile()) : null;
+        Settings settings() {
+            return configuration.settings();
+        }
+    }
+
+    private int testing(PreparedRun run, HttpEngine engine, StopFromOutside stop,
+            Terminal terminal) {
+        // Puts each key into a request as it leaves, and hides it in each exchange before anything
+        // else sees it. It is not closed here: the engine behind it is closed where it was opened.
+        HttpEngine sending = run.credentials().isEmpty()
+                ? engine : new CredentialedEngine(engine, run.credentials());
+        // Handed to the report that owns the screen, which prints it under the line that names the
+        // API. Printed from here, the two would reach the screen in either order.
+        StringWriter introduction = new StringWriter();
+        describe(new PrintWriter(introduction), run.model(), run.generator(), run.configuration(),
+                run.testable(), run.credentials());
+        ConsoleReport console = ConsoleReport.to(terminal.out(), run.settings().report(),
+                run.settings().checks(), introduction.toString());
+
+        RunLoop.Outcome outcome;
+        EventStream events;
+        OracleListener rules;
+        // Null when the run is not kept.
+        InteractionStore store = keepTheRun
+                ? SqliteInteractionStore.at(run.directory().runFile()) : null;
         try {
             events = new EventStream();
-            // Closed first, and separately, so that everything announced has reached the reports and
-            // the stored run before either is shut - and so that what the stream says about itself
-            // afterwards is a finished run's answer rather than a mid-flight one.
-            try (EventStream drained = events) {
-                if (store != null) {
-                    drained.subscribe(event -> {
-                        if (event instanceof RunEvent.InteractionCompleted completed) {
-                            store.record(completed.interaction());
-                        }
-                    });
-                }
-                // Before the rules and the reports, because these are what the next request is
-                // built from: the sooner an identifier the API has just handed back, or a request
-                // it has just accepted, is in hand, the sooner a request can use it. Nothing here
-                // is subscribed at all unless the plan asked for something that learns from the
-                // replies.
-                generator.whatListensToTheRun().forEach(drained::subscribe);
-                rules = OracleListener.standard(model, settings.checks(), drained);
-                drained.subscribe(rules);
-                drained.subscribe(console);
-                JsonReport json = JsonReport.to(directory.fileOf(RunDirectory.THE_REPORT),
-                        configuration, new JsonReport.Invocation(
-                                Optional.ofNullable(campaignFile).map(Path::toString),
-                                Optional.ofNullable(settingsFile).map(Path::toString),
-                                keepTheRun, KeyUsage.keysNotGiven(credentials, testable),
-                                KeyUsage.placesOfKeysSent(credentials, testable)));
-                // The page is written from the JSON report's own text, so it goes around it and
-                // hands it every event, rather than being subscribed beside it.
-                drained.subscribe(reports.contains(RunDirectory.THE_PAGE)
-                        ? HtmlReport.around(json, directory.fileOf(RunDirectory.THE_PAGE)) : json);
-
-                drained.publish(new RunEvent.RunStarted(startedAt, model.title(), address,
-                        budget));
-
-                try {
-                    // Every operation this run will never try, and why, announced before anything
-                    // is sent: first the ones the document could not be read for, in the order it
-                    // was read, then the ones the generator keeps - so that the reports name them,
-                    // and name them the same way each time the same command is run. The count
-                    // printed above includes them; their names reach the screen with the summary.
-                    // Inside this block so that an announcement going wrong still leaves the
-                    // summary and the report.
-                    Instant said = Instant.now();
-                    // What the document describes, so that a report can name every operation
-                    // beside what happened to it, the ones that went well and the ones never sent
-                    // included, with what of the document could not be used.
-                    drained.publish(new RunEvent.DocumentRead(said, model.operations(),
-                            model.issues()));
-                    // Which lists of values the run holds, and which it was handed and could not
-                    // read: said on the screen as the files were read, and said again here so that
-                    // both reports carry it beside the verdict. A run made without a list somebody
-                    // meant it to have finishes like any other, and nothing else would tell them.
-                    found.read().forEach(read -> drained.publish(
-                            new RunEvent.DictionaryRead(said, read.name(), read.from())));
-                    found.refused().forEach(refused -> drained.publish(
-                            new RunEvent.DictionaryRefused(said, refused.from(),
-                                    refused.reason())));
-                    model.unreadableOperations().forEach(issue -> drained.publish(
-                            new RunEvent.OperationSkipped(said, issue.operation().orElseThrow(),
-                                    whyNot(issue))));
-                    generator.untestableOperations().forEach((operation, reason) ->
-                            drained.publish(new RunEvent.OperationSkipped(said, operation, reason)));
-                    // And the ones the plan keeps the run away from, which are not skipped: they
-                    // were never wanted, and a report keeps them apart from what could not be done.
-                    generator.operationsThePlanSetAside().forEach(operation ->
-                            drained.publish(new RunEvent.OperationSetAside(said, operation)));
-                    // The deadline is the moment the command started plus the budget, not the
-                    // moment testing starts: reading the document was paid for out of the same
-                    // budget, and so is the first round the scheduler may open with.
-                    Scheduler scheduler = new Scheduler(generator, settings.schedule(),
-                            startedAt.plus(budget), InstantSource.system(), drained::publish);
-                    outcome = RunLoop.run(scheduler, address,
-                            settings.schedule().workAheadFactor() * settings.engine()
-                                    .maxConcurrency(),
-                            settings.schedule().announcementsAllowedToPileUp(),
-                            settings.schedule().stopAfterRequests()
-                                    ? settings.schedule().requestsBeforeStopping()
-                                    : Long.MAX_VALUE,
-                            settings.howLongToWaitForStragglers(),
-                            settings.schedule().interruptGrace(), stop,
-                            RefusedOpeningLap.watching(
-                                    settings.schedule().stopWhenTheOpeningLapIsRefused()),
-                            ToldToWait.watching(settings.schedule(), scheduler.deadline()),
-                            sending, drained);
-                } finally {
-                    // Even if the loop fails, what already happened is worth reporting. Without
-                    // this, the run's summary and its report file would both be missing, and the
-                    // evidence of whatever went wrong would go with them.
-                    Instant finishedAt = Instant.now();
-                    drained.publish(new RunEvent.RunFinished(finishedAt,
-                            Duration.between(startedAt, finishedAt), sending.statistics(),
-                            outcome == null ? stop.asked() : outcome.cutShort(),
-                            outcome == null ? Optional.empty() : outcome.refusedLap(),
-                            outcome == null ? Optional.empty() : outcome.waited()));
-                }
+            // Closed before the store, and before its counts are read: closing it waits for the
+            // listeners to hear what is left.
+            try (events) {
+                rules = subscribeListeners(run, events, store, console);
+                outcome = sendRequests(run, sending, stop, events);
             }
         } finally {
             if (store != null) {
@@ -666,35 +574,126 @@ final class RunCommand implements Callable<Integer> {
             }
         }
 
-        // Read once, so that the sentence and the number are about the same exchanges however late
-        // the last of them arrives.
+        // Read once, so that the line and the exit code count the same exchanges.
         long keptWithoutTheirDetails = sending instanceof CredentialedEngine door
                 ? door.hiddenWhole() : 0;
         if (keptWithoutTheirDetails > 0) {
-            err.println("restest: " + keptWithoutTheirDetails + " exchange(s) were kept without "
-                    + "their details, because RESTest could not pick the key out of them; this is "
-                    + "a fault of RESTest rather than of the API");
+            terminal.err().println("restest: " + keptWithoutTheirDetails + " exchange(s) were kept "
+                    + "without their details, because RESTest could not pick the key out of them; "
+                    + "this is a fault of RESTest rather than of the API");
         }
-        OurOwnFailures ours = new OurOwnFailures(events.listenerFailures(),
-                rules == null ? 0 : rules.failures(),
-                rules == null ? 0 : rules.rulesThatFailed(),
-                events.undelivered());
-        int answer = ExitCode.of(outcome, new ExitCode.OurSide(ours.reports() + ours.judgements(),
-                ours.eventsNeverHeard(), keptWithoutTheirDetails), new ExitCode.Faults(
-                console.errors(), console.warnings()), settings.checks().failOnWarnings());
-        long repeated = sending instanceof CredentialedEngine door
+        RunEnding.OurOwnFailures ours = new RunEnding.OurOwnFailures(events.listenerFailures(),
+                rules.failures(), rules.rulesThatFailed(), events.undelivered());
+        int exitCode = ExitCode.of(outcome, ours.forTheExitCode(keptWithoutTheirDetails),
+                new ExitCode.Faults(console.errors(), console.warnings()),
+                run.settings().checks().failOnWarnings());
+        gatherEnding(run, exitCode, outcome, ours, sending, stop).print(terminal);
+        return exitCode;
+    }
+
+    // Answers the rules: how many of them failed is read once the stream is closed.
+    private OracleListener subscribeListeners(PreparedRun run, EventStream events,
+            InteractionStore store, ConsoleReport console) {
+        if (store != null) {
+            events.subscribe(event -> {
+                if (event instanceof RunEvent.InteractionCompleted completed) {
+                    store.record(completed.interaction());
+                }
+            });
+        }
+        // Before the rules and the reports: the next request is built from what these learn.
+        run.generator().whatListensToTheRun().forEach(events::subscribe);
+        OracleListener rules = OracleListener.standard(run.model(), run.settings().checks(),
+                events);
+        events.subscribe(rules);
+        events.subscribe(console);
+        RunDirectory directory = run.directory();
+        JsonReport json = JsonReport.to(directory.fileOf(RunDirectory.THE_REPORT),
+                run.configuration(), new JsonReport.Invocation(
+                        Optional.ofNullable(campaignFile).map(Path::toString),
+                        Optional.ofNullable(settingsFile).map(Path::toString),
+                        keepTheRun, KeyUsage.keysNotGiven(run.credentials(), run.testable()),
+                        KeyUsage.placesOfKeysSent(run.credentials(), run.testable())));
+        // The page is written from the text of the JSON report, so it hands that report every event
+        // rather than being subscribed beside it.
+        events.subscribe(RunDirectory.reportsOf(run.settings()).contains(RunDirectory.THE_PAGE)
+                ? HtmlReport.around(json, directory.fileOf(RunDirectory.THE_PAGE)) : json);
+        return rules;
+    }
+
+    private RunLoop.Outcome sendRequests(PreparedRun run, HttpEngine sending, StopFromOutside stop,
+            EventStream events) {
+        Settings settings = run.settings();
+        events.publish(new RunEvent.RunStarted(run.startedAt(), run.model().title(), run.address(),
+                budget));
+        RunLoop.Outcome outcome = null;
+        try {
+            announceWhatWasRead(run, events);
+            // Counted from the start of the command: reading the document is paid for out of the
+            // budget.
+            Scheduler scheduler = new Scheduler(run.generator(), settings.schedule(),
+                    run.startedAt().plus(budget), InstantSource.system(), events::publish);
+            outcome = RunLoop.run(scheduler, run.address(),
+                    settings.schedule().workAheadFactor() * settings.engine()
+                            .maxConcurrency(),
+                    settings.schedule().announcementsAllowedToPileUp(),
+                    settings.schedule().stopAfterRequests()
+                            ? settings.schedule().requestsBeforeStopping()
+                            : Long.MAX_VALUE,
+                    settings.howLongToWaitForStragglers(),
+                    settings.schedule().interruptGrace(), stop,
+                    RefusedOpeningLap.watching(
+                            settings.schedule().stopWhenTheOpeningLapIsRefused()),
+                    ToldToWait.watching(settings.schedule(), scheduler.deadline()),
+                    sending, events);
+            return outcome;
+        } finally {
+            // Even when the loop or an announcement fails, so that the summary and the reports of
+            // what happened until then are written.
+            Instant finishedAt = Instant.now();
+            events.publish(new RunEvent.RunFinished(finishedAt,
+                    Duration.between(run.startedAt(), finishedAt), sending.statistics(),
+                    outcome == null ? stop.asked() : outcome.cutShort(),
+                    outcome == null ? Optional.empty() : outcome.refusedLap(),
+                    outcome == null ? Optional.empty() : outcome.waited()));
+        }
+    }
+
+    // Before the first request, and in the same order each time, so that the reports name every
+    // operation, the ones never sent included, and every list of values the run was handed.
+    private static void announceWhatWasRead(PreparedRun run, EventStream events) {
+        Instant said = Instant.now();
+        ApiModel model = run.model();
+        events.publish(new RunEvent.DocumentRead(said, model.operations(), model.issues()));
+        run.dictionariesFound().read().forEach(read -> events.publish(
+                new RunEvent.DictionaryRead(said, read.name(), read.from())));
+        run.dictionariesFound().refused().forEach(refused -> events.publish(
+                new RunEvent.DictionaryRefused(said, refused.from(), refused.reason())));
+        model.unreadableOperations().forEach(issue -> events.publish(
+                new RunEvent.OperationSkipped(said, issue.operation().orElseThrow(),
+                        whyNot(issue))));
+        run.generator().untestableOperations().forEach((operation, reason) ->
+                events.publish(new RunEvent.OperationSkipped(said, operation, reason)));
+        // Not skipped: the plan asked for these to be left alone, and a report keeps them apart.
+        run.generator().operationsThePlanSetAside().forEach(operation ->
+                events.publish(new RunEvent.OperationSetAside(said, operation)));
+    }
+
+    private RunEnding gatherEnding(PreparedRun run, int exitCode, RunLoop.Outcome outcome,
+            RunEnding.OurOwnFailures ours, HttpEngine sending, StopFromOutside stop) {
+        long repliesRepeatingAKey = sending instanceof CredentialedEngine door
                 ? door.repliesThatRepeatedAKey() : 0;
-        UnaryOperator<String> hidden = sending instanceof CredentialedEngine door
+        UnaryOperator<String> hidingKeys = sending instanceof CredentialedEngine door
                 ? door::withTheKeysHidden : UnaryOperator.identity();
-        Optional<Duration> stoppedAfter = outcome != null && outcome.cutShort()
-                ? stop.askedAt().map(at -> Duration.between(startedAt, at))
+        Optional<Duration> stoppedAfter = outcome.cutShort()
+                ? stop.askedAt().map(at -> Duration.between(run.startedAt(), at))
                 : Optional.empty();
-        Optional<String> refused = Optional.ofNullable(outcome)
-                .flatMap(RunLoop.Outcome::refusedLap)
-                .map(lap -> refusedLap(lap, startedAt, model, credentials, testable));
-        explain(out, err, answer, outcome, address, directory, reports, ours, repeated, hidden,
-                stoppedAfter, refused, settings.schedule().interruptGrace());
-        return answer;
+        Optional<String> refusedLap = outcome.refusedLap().map(lap -> refusedLap(lap,
+                run.startedAt(), run.model(), run.credentials(), run.testable()));
+        return new RunEnding(exitCode, outcome, run.address(), run.directory(),
+                RunDirectory.reportsOf(run.settings()), budget,
+                run.settings().schedule().interruptGrace(), keepTheRun, ours, repliesRepeatingAKey,
+                hidingKeys, stoppedAfter, refusedLap);
     }
 
     private String refusedLap(Unauthorized lap, Instant startedAt, ApiModel model,
@@ -703,185 +702,10 @@ final class RunCommand implements Callable<Integer> {
                 + (lap.lapRequests() == 1 ? "the one request" : "each of the " + lap.lapRequests()
                         + " requests")
                 + " of the opening lap, so the run stopped sending after "
-                + seconds(Duration.between(startedAt, lap.at())) + " of its " + human(budget)
+                + DurationText.secondsWithOneDecimal(Duration.between(startedAt, lap.at()))
+                + " of its " + DurationText.wholeSecondsOrMillis(budget)
                 + " budget (schedule.stopWhenTheOpeningLapIsRefused)."
                 + KeyUsage.afterARefusedLap(model, credentials, testable);
-    }
-
-    /**
-     * What went wrong on RESTest's own side, as opposed to in the API being tested.
-     *
-     * <p>Kept apart rather than added up, because the two mean different things to whoever reads the
-     * run. A report that failed may have written nothing, so nothing can be promised about the
-     * files. A rule that failed leaves the files exactly as complete as they always were; what is
-     * missing is some of the judging. Added together they produced a sentence that was wrong twice
-     * over: it called a single broken rule thousands of failed listeners, and it withheld the line
-     * saying where the perfectly good report had been written.
-     *
-     * @param reports          how many listeners threw while being told something
-     * @param judgements       how many times a rule failed, which is once per reply it failed on
-     * @param rules            how many distinct rules that was
-     * @param eventsNeverHeard how many announcements never reached the listeners
-     */
-    private record OurOwnFailures(long reports, long judgements, long rules,
-            long eventsNeverHeard) {
-
-        /** Whether what was written down can still be promised to be complete. */
-        boolean theFilesAreSound() {
-            return reports == 0 && eventsNeverHeard == 0;
-        }
-    }
-
-    private void explain(PrintWriter out, PrintWriter err, int answer, RunLoop.Outcome outcome,
-            String address, RunDirectory directory, List<RunDirectory.ReportFile> reports,
-            OurOwnFailures ours,
-            long repliesThatRepeatedAKey, UnaryOperator<String> hidden,
-            Optional<Duration> stoppedAfter, Optional<String> refused, Duration interruptGrace) {
-        // First, because it says how to read everything else: a run stopped half-way reports half
-        // a run, and nothing below is about the budget it was given.
-        stoppedAfter.ifPresent(after -> err.println("restest: the run was stopped from outside "
-                + "after " + seconds(after) + " of its " + human(budget) + " budget; what is "
-                + "reported above, and in report.json, is what it found until then"));
-        // Next, for the same reason: a run the API stopped found what it found in a fraction of its
-        // budget, and the one thing to do about it is the key. Said whatever the run ends with,
-        // since a run stopped from outside while it waited for the last answers was both.
-        refused.ifPresent(err::println);
-        if (outcome != null) {
-            long notBuilt = outcome.notGenerated() + outcome.notAssembled();
-            if (notBuilt > 0) {
-                out.println(notBuilt + " test case(s) could not be built and were skipped");
-            }
-            if (outcome.stillOwed() > 0 && stoppedAfter.isPresent()) {
-                err.println("restest: " + outcome.stillOwed() + " request(s) were still unanswered "
-                        + "when the run stopped waiting for them, at most " + human(interruptGrace)
-                        + " after it was stopped (schedule.interruptGrace), so they are missing "
-                        + "from what is reported above");
-            } else if (outcome.stillOwed() > 0) {
-                err.println("restest: " + outcome.stillOwed() + " request(s) were never answered "
-                        + "and the run stopped waiting for them, so they are missing from what is "
-                        + "reported above");
-            }
-            // Said with what went wrong, because somebody has to be able to report it; and never as
-            // a problem with the address, which is what a run where nothing came back would
-            // otherwise be told, and what would send whoever reads it looking in the wrong place.
-            if (outcome.lost() > 0) {
-                // The requests that were neither answered, nor lost, nor still owed ended without
-                // an answer from the API - refused, reset, timed out - and when nothing at all was
-                // answered those say something about the address, which is worth saying beside
-                // what RESTest did wrong rather than instead of it.
-                long unansweredByTheApi = outcome.sent() - outcome.answered() - outcome.lost()
-                        - outcome.stillOwed();
-                err.println("restest: " + outcome.lost() + " request(s) were lost by RESTest "
-                        + "itself, on their way to the API or back, and are missing from what is "
-                        + "reported above; this is a fault of RESTest rather than of the API"
-                        + (outcome.nothingAnswered() ? ". Not one request was answered, and a run "
-                                + "stops sending, at the end of the round it is in, once as many "
-                                + "as can be in flight have gone unanswered" : "")
-                        + (outcome.nothingAnswered() && unansweredByTheApi > 0
-                                ? "; the other " + unansweredByTheApi + " ended without an answer "
-                                        + "- refused, reset, timed out, or never sent at all - so "
-                                        + "check " + address + " as well"
-                                : "")
-                        + (outcome.firstLoss().isPresent() ? ". The first went wrong like this:"
-                                : ""));
-                outcome.firstLoss().ifPresent(failure -> printed(failure, err, hidden));
-            }
-        }
-        // A reply with a key hidden in it is not quite what the API sent, and the check of replies
-        // against the document lets pass whatever the hiding may have changed - so how many there
-        // were is part of what "nothing wrong" means. An API handing a key back is worth knowing
-        // about in itself.
-        if (repliesThatRepeatedAKey > 0) {
-            out.println(repliesThatRepeatedAKey
-                    + (repliesThatRepeatedAKey == 1 ? " reply" : " replies")
-                    + " repeated a key back; it is hidden there too, and the check of replies "
-                    + "against the document passes over whatever the hiding changed");
-        }
-        // Said first, and said whatever else went wrong. A run can break in both ways at once,
-        // and an earlier version of this reported only the listeners - so a run where one report
-        // threw once and one rule threw four thousand times mentioned the once and never the four
-        // thousand, which is the larger of the two problems by three orders of magnitude.
-        if (ours.rules() > 0) {
-            err.println("restest: " + ours.rules() + " rule(s) failed, " + ours.judgements()
-                    + " time(s) in all, so some replies were judged by fewer rules than the rest "
-                    + "and finding nothing wrong with them means less than it should");
-        }
-        // Whatever the answer: a run stopped from outside answers with Java's number, and a report
-        // that broke before it was stopped still may not have written anything.
-        if (!ours.theFilesAreSound()) {
-            err.println("restest: " + ours.reports() + " listener(s) failed and "
-                    + ours.eventsNeverHeard() + " event(s) never arrived, so what is printed above "
-                    + "may be incomplete and the files may not have been written");
-            return;
-        }
-
-        for (RunDirectory.ReportFile report : reports) {
-            Path file = directory.fileOf(report);
-            out.println(report.word() + " written to " + file + sizeOf(file));
-        }
-        if (keepTheRun) {
-            out.println("run stored in " + directory.runFile() + sizeOf(directory.runFile()));
-        } else {
-            out.println("the run itself was not kept; pass --store to keep every request and reply");
-        }
-        if (directory.replacedAKeptRun()) {
-            // Whoever kept a run there has just lost it, and learns it now rather than later.
-            out.println("a run kept in " + outputDirectory + " by an earlier command was replaced");
-        }
-
-        if (answer != ExitCode.NOTHING_TO_TEST || outcome == null) {
-            return;
-        }
-        // Three different ways to end up with no evidence about the API, and telling somebody the
-        // wrong one wastes their afternoon.
-        if (outcome.nothingCouldBeBuilt()) {
-            err.println("restest: none of the " + outcome.notGenerated() + " + "
-                    + outcome.notAssembled() + " test case(s) this document produced could be "
-                    + "turned into a request that could be sent, so nothing was tested");
-        } else if (outcome.sent() == 0) {
-            err.println("restest: the budget of " + human(budget) + " ran out before a single "
-                    + "request could be sent - reading the document and starting up takes a moment, "
-                    + "and it is paid out of the budget. Give the run more time.");
-        } else {
-            // Requests sent on a connection that was open and never got a reply are what an API that
-            // waits on something that does not answer does, and exactly what something listening
-            // there that does not speak HTTP would do too, so they are said beside the address rather
-            // than instead of it - and said whether or not the check that reports them was made.
-            long satOn = outcome.noReplyInTime();
-            err.println("restest: nothing at " + address + " answered any of the " + outcome.sent()
-                    + " requests, so the API was never actually tested"
-                    + (satOn == 0 ? ". Check the address, and that it is running."
-                            : "; " + satOn + " of them were sent on an open connection that never "
-                                    + "got a reply, which is what an API does that waits on "
-                                    + "something that does not answer, and also what something "
-                                    + "listening there that does not speak HTTP does. Check what "
-                                    + "is listening at the address; an API that is only slow can "
-                                    + "be given longer with --set engine.readTimeout=2m."));
-        }
-    }
-
-    /**
-     * What went wrong, with its stack trace, the way the run writes everything else: with every key
-     * it was handed hidden. Saying so can fail in its turn - a program that has run out of memory
-     * may not have enough left to write it out - and the run goes on to say what it wrote, which it
-     * did write.
-     */
-    private static void printed(Throwable failure, PrintWriter err, UnaryOperator<String> hidden) {
-        try {
-            StringWriter trace = new StringWriter();
-            failure.printStackTrace(new PrintWriter(trace));
-            err.print(hidden.apply(trace.toString()));
-            err.flush();
-        } catch (Throwable whileSayingSo) {
-            // Its kind at least, which holds no key, so that the line above it is not left
-            // introducing nothing. If even that cannot be written, the count above has been said.
-            try {
-                err.println(failure.getClass().getName() + " (the rest of it could not be "
-                        + "written out)");
-            } catch (Throwable stillNot) {
-                // Nothing is left to say it with.
-            }
-        }
     }
 
     /**
@@ -930,7 +754,7 @@ final class RunCommand implements Callable<Integer> {
                 + (testable.size() + generator.untestableOperations().size()
                         + model.unreadableOperations().size() + setAside)
                 + " operations can be tested, seed " + generator.seed()
-                + ", budget " + human(budget));
+                + ", budget " + DurationText.wholeSecondsOrMillis(budget));
         // Straight under the count, so that "of them" is read against it.
         KeyUsage.describe(out, model, credentials, testable);
         // Said as its own line rather than folded into the count, because the two are different
@@ -1012,42 +836,5 @@ final class RunCommand implements Callable<Integer> {
         if (issues.size() > ISSUES_SHOWN) {
             where.println("  ... and " + (issues.size() - ISSUES_SHOWN) + " more");
         }
-    }
-
-    /**
-     * How big a file this run wrote, in the units a person reads.
-     *
-     * <p>Beside the name rather than left to be discovered later: a tool that writes hundreds of
-     * megabytes owes whoever ran it that number at the moment it writes them.
-     */
-    private static String sizeOf(Path file) {
-        long bytes;
-        try {
-            bytes = Files.size(file);
-        } catch (IOException cannotTell) {
-            // The file was written; not being able to measure it is no reason to say nothing at all.
-            return "";
-        }
-        if (bytes < 1024) {
-            return " (" + bytes + " bytes)";
-        }
-        String[] units = {"KiB", "MiB", "GiB", "TiB"};
-        double size = bytes / 1024.0;
-        int unit = 0;
-        while (size >= 1024 && unit < units.length - 1) {
-            size /= 1024;
-            unit++;
-        }
-        return String.format(Locale.ROOT, " (%.1f %s)", size, units[unit]);
-    }
-
-    /** The budget the way it was asked for, rather than the way a machine writes it. */
-    private static String human(Duration budget) {
-        return budget.toMillis() % 1000 == 0 ? budget.toSeconds() + "s" : budget.toMillis() + "ms";
-    }
-
-    /** A length of time the way a person reads one on a clock: {@code 12.3s}, whatever the machine. */
-    private static String seconds(Duration length) {
-        return String.format(Locale.ROOT, "%.1fs", length.toMillis() / 1000.0);
     }
 }
