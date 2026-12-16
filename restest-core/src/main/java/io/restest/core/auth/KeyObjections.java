@@ -36,9 +36,10 @@ final class KeyObjections {
     }
 
     /**
-     * The first objection to a key, or nothing when it can be sent. It never holds the key.
+     * The first objection to a key, or nothing when it can be sent. The text never holds the key.
      *
-     * @param keys every key of the run, this one among them: it may be part of none of their masks
+     * @param keys every key of the run, this one included; a key held in the mask of any of them
+     *     cannot be hidden
      */
     static Optional<String> against(Key key, List<Key> keys, boolean followRedirects) {
         // Each check runs only when the ones before it found nothing. checkOuterSpaces relies on

@@ -17,13 +17,10 @@ package io.restest.core.auth;
 
 import io.restest.core.auth.KeyReading.Key;
 import io.restest.core.model.ApiModel;
-import io.restest.core.model.Operation;
 import io.restest.core.model.OperationId;
-import io.restest.core.model.SecurityRequirement;
 import io.restest.core.model.SecurityScheme;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,8 +29,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Which of the keys given with {@code --auth}, or left in {@code RESTEST_AUTH}, goes with which
- * operation, and where in each request; and the keys the document asks for and nobody gave.
+ * The plan for the keys of a run: where each one given with {@code --auth}, or left in
+ * {@code RESTEST_AUTH}, goes, and which ones the document asks for and nobody gave.
+ *
+ * <p>{@link #gather} reads the keys, keeps one for each place, checks that each can be sent, and
+ * assigns them to operations.
  *
  * <p>No test case holds a key. {@link #modelToFillIn(ApiModel)} leaves out the inputs a key fills,
  * so that no value is invented for them, and {@link CredentialedEngine} adds the keys to each
@@ -156,6 +156,8 @@ public final class CredentialPlan {
             }
         }
         List<Key> keys = KeyReading.withUniqueMasks(oneForEachPlace(read, refusals, warnings));
+        // After oneForEachPlace and withUniqueMasks: a replaced key is never objected to, and the
+        // masks are compared as they will be written.
         List<Key> usable = new ArrayList<>();
         for (Key key : keys) {
             Optional<String> wrong = KeyObjections.against(key, keys, followRedirects);
@@ -173,9 +175,10 @@ public final class CredentialPlan {
             return new Found(NOTHING, assignment.refusals(), warnings);
         }
         List<Secret> secrets = usable.stream().map(Key::secret).toList();
-        return new Found(new CredentialPlan(assignment.credentials(), assignment.trims(),
-                assignment.placed(), missing(model, assignment), new Secrets(secrets)), refusals,
-                warnings);
+        CredentialPlan plan = new CredentialPlan(assignment.credentialsByOperation(),
+                assignment.trims(), assignment.placed(), assignment.missing(),
+                new Secrets(secrets));
+        return new Found(plan, refusals, warnings);
     }
 
     /** Whether there is no key to send: a run that goes exactly as it would with none of this. */
@@ -265,55 +268,5 @@ public final class CredentialPlan {
             }
         }
         return new ArrayList<>(byPlace.values());
-    }
-
-    // Only the ways made of keys alone count: no key would satisfy the others. A key the document
-    // never asks for is missing only when no other such key was given.
-    private static List<Missing> missing(ApiModel model, KeyAssignment assignment) {
-        Map<String, SecurityScheme.ApiKey> keySchemes = KeyReading.keySchemes(model);
-        Map<String, Set<OperationId>> asking = new LinkedHashMap<>();
-        for (Operation operation : model.operations()) {
-            Optional<SecurityRequirement> requirement = model.securityFor(operation);
-            if (requirement.isEmpty() || requirement.get().asksForNothing()) {
-                continue;
-            }
-            List<Set<String>> alternatives = requirement.get().alternatives();
-            boolean anybody = alternatives.stream().anyMatch(Set::isEmpty);
-            boolean satisfied = alternatives.stream().anyMatch(assignment::isSatisfied);
-            if (anybody || satisfied) {
-                continue;
-            }
-            for (Set<String> alternative : alternatives) {
-                if (keySchemes.keySet().containsAll(alternative)) {
-                    alternative.stream().filter(name -> !assignment.hasKeyFor(name))
-                            .forEach(name -> asking.computeIfAbsent(name,
-                                    ignored -> new LinkedHashSet<>()).add(operation.id()));
-                }
-            }
-        }
-        List<String> unreferencedKeySchemes = keySchemes.keySet().stream()
-                .filter(name -> !assignment.isReferenced(name))
-                .toList();
-        boolean hasUnreferencedKey = unreferencedKeySchemes.stream()
-                .anyMatch(assignment::hasKeyFor);
-
-        List<Missing> missing = new ArrayList<>();
-        keySchemes.forEach((name, scheme) -> {
-            if (assignment.hasKeyFor(name)) {
-                return;
-            }
-            if (asking.containsKey(name)) {
-                missing.add(new Missing(name, Place.of(scheme), asking.get(name), false));
-            } else if (unreferencedKeySchemes.contains(name) && !hasUnreferencedKey) {
-                Set<OperationId> everyOperation = new LinkedHashSet<>();
-                for (Operation operation : model.operations()) {
-                    if (!assignment.asksForNothing(operation)) {
-                        everyOperation.add(operation.id());
-                    }
-                }
-                missing.add(new Missing(name, Place.of(scheme), everyOperation, true));
-            }
-        });
-        return missing;
     }
 }

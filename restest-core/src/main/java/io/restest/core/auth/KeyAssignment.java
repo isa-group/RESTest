@@ -34,7 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Assigns each key to the operations it goes with, and to its places in their requests.
+ * Assigns each key to operations and to places in their requests, and says which keys are missing.
  *
  * <ul>
  *   <li>A key given with its place goes with every operation.
@@ -53,7 +53,7 @@ final class KeyAssignment {
     private final Map<String, SecurityScheme.ApiKey> keySchemes;
     private final Map<String, Key> keyForScheme;
     private final Set<String> referencedSchemes;
-    private final Map<OperationId, List<Credential>> credentials = new LinkedHashMap<>();
+    private final Map<OperationId, List<Credential>> credentialsByOperation = new LinkedHashMap<>();
     private final Map<OperationId, CredentialPlan.Trim> trims = new LinkedHashMap<>();
     private final Map<Key, Set<OperationId>> operationsOf = new LinkedHashMap<>();
     private final Map<Key, Set<Place>> placesOf = new LinkedHashMap<>();
@@ -110,7 +110,7 @@ final class KeyAssignment {
             assignUnreferencedKeys(here);
         }
         fillMatchingInputs(here);
-        credentials.put(operation.id(), List.copyOf(here.credentials));
+        credentialsByOperation.put(operation.id(), List.copyOf(here.credentials));
     }
 
     private void assignKeysWithPlace(OperationKeys here) {
@@ -176,8 +176,8 @@ final class KeyAssignment {
         };
     }
 
-    Map<OperationId, List<Credential>> credentials() {
-        return Map.copyOf(credentials);
+    Map<OperationId, List<Credential>> credentialsByOperation() {
+        return Map.copyOf(credentialsByOperation);
     }
 
     /** The inputs a key fills, only for the operations that have one. */
@@ -208,35 +208,89 @@ final class KeyAssignment {
                 .orElse("every operation says it asks for nothing");
     }
 
+    /**
+     * The keys the document asks for and nobody gave, in the order it declares them. Only the ways
+     * made of keys alone count: no key would satisfy the others. A key the document never asks for
+     * is missing only when no other such key was given.
+     */
+    List<CredentialPlan.Missing> missing() {
+        Map<String, Set<OperationId>> asking = new LinkedHashMap<>();
+        for (Operation operation : model.operations()) {
+            Optional<SecurityRequirement> requirement = model.securityFor(operation);
+            // Unlike asksForNothing, this also skips an operation with no requirement: it asks for
+            // no key, and only gets, or misses, one that the document never asks for.
+            if (requirement.isEmpty() || requirement.get().asksForNothing()) {
+                continue;
+            }
+            List<Set<String>> alternatives = requirement.get().alternatives();
+            // A way that names no scheme lets anybody call, so no key is missing. isSatisfied is
+            // false for it, because a key given still goes with the operation through another way.
+            boolean anybody = alternatives.stream().anyMatch(Set::isEmpty);
+            boolean satisfied = alternatives.stream().anyMatch(this::isSatisfied);
+            if (anybody || satisfied) {
+                continue;
+            }
+            for (Set<String> alternative : alternatives) {
+                if (keySchemes.keySet().containsAll(alternative)) {
+                    alternative.stream().filter(name -> !hasKeyFor(name))
+                            .forEach(name -> asking.computeIfAbsent(name,
+                                    ignored -> new LinkedHashSet<>()).add(operation.id()));
+                }
+            }
+        }
+        List<String> unreferencedKeySchemes = keySchemes.keySet().stream()
+                .filter(name -> !isReferenced(name))
+                .toList();
+        boolean hasUnreferencedKey = unreferencedKeySchemes.stream()
+                .anyMatch(this::hasKeyFor);
+
+        List<CredentialPlan.Missing> missing = new ArrayList<>();
+        keySchemes.forEach((name, scheme) -> {
+            if (hasKeyFor(name)) {
+                return;
+            }
+            if (asking.containsKey(name)) {
+                missing.add(new CredentialPlan.Missing(name, Place.of(scheme), asking.get(name),
+                        false));
+            } else if (unreferencedKeySchemes.contains(name) && !hasUnreferencedKey) {
+                Set<OperationId> everyOperation = new LinkedHashSet<>();
+                for (Operation operation : model.operations()) {
+                    if (!asksForNothing(operation)) {
+                        everyOperation.add(operation.id());
+                    }
+                }
+                missing.add(new CredentialPlan.Missing(name, Place.of(scheme), everyOperation,
+                        true));
+            }
+        });
+        return missing;
+    }
+
     /** Why two keys cannot go in the same place of one operation; empty when every key can go. */
     List<String> refusals() {
         return List.copyOf(refusals);
     }
 
-    /** Whether a key was given for the scheme, by its name or by its place. */
-    boolean hasKeyFor(String scheme) {
+    private boolean hasKeyFor(String scheme) {
         return keyForScheme.containsKey(scheme);
     }
 
-    /**
-     * Whether every scheme of one way of authenticating has a key. False for a way that names no
-     * scheme, which asks for no key at all.
-     */
-    boolean isSatisfied(Set<String> alternative) {
+    // False for a way that names no scheme, which asks for no key at all.
+    private boolean isSatisfied(Set<String> alternative) {
         return !alternative.isEmpty() && alternative.stream().allMatch(this::hasKeyFor);
     }
 
-    /** Whether the document, or any operation, asks for the scheme. */
-    boolean isReferenced(String scheme) {
+    private boolean isReferenced(String scheme) {
         return referencedSchemes.contains(scheme);
     }
 
-    /** Whether the document says the operation asks for nothing. False when it says nothing. */
-    boolean asksForNothing(Operation operation) {
+    // False for an operation the document says nothing of.
+    private boolean asksForNothing(Operation operation) {
         return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
     }
 
-    // What one operation gets.
+    // What one operation gets. put also records, in the assignment around it, the operations and
+    // the places of each key, and the refusals.
     private final class OperationKeys {
 
         private final Operation operation;
