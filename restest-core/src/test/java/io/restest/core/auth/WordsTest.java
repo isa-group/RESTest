@@ -17,6 +17,7 @@ package io.restest.core.auth;
 
 import static io.restest.core.auth.CredentialPlanTest.CORE;
 import static io.restest.core.auth.CredentialPlanTest.KEY;
+import static io.restest.core.auth.CredentialPlanTest.petstore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -60,6 +61,15 @@ class WordsTest {
                 .isNotEqualTo(KEY);
         assertThatIllegalArgumentException().isThrownBy(() -> new Secret("", "REDACTED-AUTH"));
         assertThatIllegalArgumentException().isThrownBy(() -> new Secret(KEY, ""));
+    }
+
+    @Test
+    @DisplayName("a key as read shows where it goes when it is printed, and never the key")
+    void a_key_as_read_is_never_printed() throws KeyReading.Refused {
+        KeyReading.Key key = KeyReading.read(AuthGiven.typed("api_key=" + KEY, 1), petstore());
+
+        assertThat(key.secret().value()).isEqualTo(KEY);
+        assertThat(key.toString()).contains("api_key").doesNotContain(CORE);
     }
 
     @Test

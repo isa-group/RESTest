@@ -19,9 +19,6 @@
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]ToldToWait\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]ToldToWait\.java$" id="privateJavadoc"/>
   <!-- restest-core -->
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlan\.java$" checks="CyclomaticComplexity"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlan\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlan\.java$" checks="MethodLength"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]ModelToFillIn\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Placing\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Secrets\.java$" id="privateJavadoc"/>
@@ -86,8 +83,6 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]WhereAValueCanGo\.java$" checks="ParameterNumber"/>
   <!-- restest-spec -->
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]AllOfMerger\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]OperationConverter\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]OperationConverter\.java$" checks="ParameterNumber"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]SchemaConverter\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]SecurityConverter\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]SwaggerSpecificationParser\.java$" id="privateJavadoc"/>
