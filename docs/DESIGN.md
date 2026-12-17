@@ -189,6 +189,11 @@ It defines the six interfaces the other modules provide — `SpecificationParser
 for the event stream. It has no network and no OpenAPI parser; its only third-party libraries are a
 streaming JSON reader and writer and a YAML reader, behind `io.restest.core.json`.
 
+Two of its packages have similar names: `io.restest.core.exec` holds the `HttpEngine` interface with
+its settings and statistics, and `io.restest.core.execution` holds the data of a test case, its
+request and its reply. `io.restest.core.internal` is not exported, so no other production module can
+come to depend on it.
+
 #### restest-spec
 
 Reads an OpenAPI document — 2.0 by conversion, 3.0 and 3.1 — into the model of `restest-core`. Its
@@ -298,12 +303,13 @@ All mechanical, all blocking. [`docs/ci.md`](ci.md) describes what runs, where e
 how to reproduce it locally.
 
 - **Unit tests with coverage thresholds** in every module with production code.
-- **Architecture tests**: dependencies point inwards; no global mutable state; nothing outside the
-  specification module touches the third-party parser; no process termination outside the
-  command-line module; nothing outside the command-line module reads the environment or the system
-  properties, so that every number a run uses arrives by constructor and two runs in one program can
-  differ. That nothing blocks the request loop is not a rule a test can read in the code: idle time
-  is measured on every run and reported, so that a change that makes the loop wait shows in it.
+- **Architecture tests**: dependencies point inwards; no cycle between packages, in any module; no
+  global mutable state; nothing outside the specification module touches the third-party parser; no
+  process termination outside the command-line module; nothing outside the command-line module reads
+  the environment or the system properties, so that every number a run uses arrives by constructor
+  and two runs in one program can differ. That nothing blocks the request loop is not a rule a test
+  can read in the code: idle time is measured on every run and reported, so that a change that makes
+  the loop wait shows in it.
 - **The rules of the code**: on the production code of every module, Checkstyle holds each rule of
   the [coding conventions](code-conventions.md) that
   [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives a check. A frozen list of

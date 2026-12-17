@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.restest.core.json;
+package io.restest.core.codec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -33,6 +33,9 @@ import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.ValueOrigin;
+import io.restest.core.json.JsonException;
+import io.restest.core.json.JsonText;
+import io.restest.core.json.JsonValue;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
