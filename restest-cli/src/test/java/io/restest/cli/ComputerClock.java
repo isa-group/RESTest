@@ -20,7 +20,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Semaphore;
 
-/** The clock of a run, for a test that changes how it tells the hour and nothing else. */
+/**
+ * The clock of the computer, for a test to override a method of. Each one it does not override is
+ * that of {@link WaitingClock#system()}.
+ */
 abstract class ComputerClock implements WaitingClock {
 
     private final WaitingClock computer = WaitingClock.system();

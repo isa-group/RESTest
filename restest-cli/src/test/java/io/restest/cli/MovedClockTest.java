@@ -83,37 +83,37 @@ class MovedClockTest {
     @DisplayName("a listener is let go when its wait is over, and the time waits for it until it "
             + "is done or waits again")
     void a_listener_is_let_go_by_the_time() throws InterruptedException {
-        try (MovedClock.Reports reports = clock.openReports()) {
-            reports.stream().subscribe(event -> {
-                clock.keepBusy(millis(10));
+        try (MovedClock.OpenEvents open = clock.openEvents()) {
+            open.stream().subscribe(event -> {
+                clock.holdListenerFor(millis(10));
                 see("one wait");
-                clock.keepBusy(millis(10));
+                clock.holdListenerFor(millis(10));
                 see("another");
             });
-            announceSomethingTo(reports.stream());
+            announceSomethingTo(open.stream());
 
             clock.sleep(millis(15));
             assertThat(seen).containsExactly("one wait at 10");
 
             clock.sleep(millis(15));
             assertThat(seen).containsExactly("one wait at 10", "another at 20");
-            assertThat(reports.stream().undelivered()).isZero();
+            assertThat(open.stream().undelivered()).isZero();
         }
     }
 
     @Test
     @DisplayName("the wait for the reports lasts as long as a listener is busy, or to its limit")
     void the_reports_are_waited_for_in_this_time() {
-        try (MovedClock.Reports reports = clock.openReports()) {
-            assertThat(clock.awaitDelivery(reports.stream(), millis(50)))
+        try (MovedClock.OpenEvents open = clock.openEvents()) {
+            assertThat(clock.awaitDelivery(open.stream(), millis(50)))
                     .describedAs("nothing was announced").isTrue();
             assertThat(clock.passed()).isZero();
 
-            reports.stream().subscribe(event -> clock.keepBusy(millis(80)));
-            announceSomethingTo(reports.stream());
-            assertThat(clock.awaitDelivery(reports.stream(), millis(50))).isFalse();
+            open.stream().subscribe(event -> clock.holdListenerFor(millis(80)));
+            announceSomethingTo(open.stream());
+            assertThat(clock.awaitDelivery(open.stream(), millis(50))).isFalse();
             assertThat(clock.passed()).isEqualTo(millis(50));
-            assertThat(clock.awaitDelivery(reports.stream(), millis(50))).isTrue();
+            assertThat(clock.awaitDelivery(open.stream(), millis(50))).isTrue();
             assertThat(clock.passed()).isEqualTo(millis(80));
         }
     }
@@ -122,10 +122,10 @@ class MovedClockTest {
     @DisplayName("the events of a run close once their listeners have finished waiting")
     void the_events_close_once_everything_is_heard() {
         EventStream events;
-        try (MovedClock.Reports reports = clock.openReports()) {
-            events = reports.stream();
+        try (MovedClock.OpenEvents open = clock.openEvents()) {
+            events = open.stream();
             events.subscribe(event -> {
-                clock.keepBusy(millis(200));
+                clock.holdListenerFor(millis(200));
                 see("heard");
             });
             announceSomethingTo(events);
@@ -138,18 +138,18 @@ class MovedClockTest {
     @Test
     @DisplayName("events closed with a listener still waiting fail the test, and the listener is "
             + "let go")
-    void the_events_do_not_close_on_a_listener_that_waits() {
-        MovedClock.Reports reports = clock.openReports();
-        reports.stream().subscribe(event -> {
-            clock.keepBusy(Duration.ofMinutes(2));
+    void closing_on_a_listener_that_waits_fails_the_test() {
+        MovedClock.OpenEvents open = clock.openEvents();
+        open.stream().subscribe(event -> {
+            clock.holdListenerFor(Duration.ofMinutes(2));
             seen.add("let go");
         });
-        announceSomethingTo(reports.stream());
+        announceSomethingTo(open.stream());
 
-        assertThatThrownBy(reports::close).isInstanceOf(AssertionError.class)
+        assertThatThrownBy(open::close).isInstanceOf(AssertionError.class)
                 .hasMessageContaining("a listener still waited");
         assertThat(seen).containsExactly("let go");
-        assertThat(reports.stream().isClosed()).isTrue();
+        assertThat(open.stream().isClosed()).isTrue();
     }
 
     @Test
@@ -157,15 +157,15 @@ class MovedClockTest {
     void a_stuck_listener_fails_the_test() {
         MovedClock impatient = new MovedClock(millis(50));
         CountDownLatch stuck = new CountDownLatch(1);
-        try (MovedClock.Reports reports = impatient.openReports()) {
-            reports.stream().subscribe(event -> {
+        try (MovedClock.OpenEvents open = impatient.openEvents()) {
+            open.stream().subscribe(event -> {
                 try {
                     stuck.await();
                 } catch (InterruptedException stopped) {
                     Thread.currentThread().interrupt();
                 }
             });
-            announceSomethingTo(reports.stream());
+            announceSomethingTo(open.stream());
 
             assertThatThrownBy(() -> impatient.sleep(millis(1))).isInstanceOf(AssertionError.class)
                     .hasMessageContaining("a listener was busy");
@@ -187,7 +187,7 @@ class MovedClockTest {
     @Test
     @DisplayName("an interruption ends every wait, as it ends those of a real clock")
     void an_interruption_ends_every_wait() {
-        try (MovedClock.Reports reports = clock.openReports()) {
+        try (MovedClock.OpenEvents open = clock.openEvents()) {
             Thread.currentThread().interrupt();
             assertThatThrownBy(() -> clock.sleep(millis(10)))
                     .isInstanceOf(InterruptedException.class);
@@ -202,7 +202,7 @@ class MovedClockTest {
             assertThat(clock.passed()).isEqualTo(millis(5));
 
             Thread.currentThread().interrupt();
-            assertThat(clock.awaitDelivery(reports.stream(), millis(10))).isFalse();
+            assertThat(clock.awaitDelivery(open.stream(), millis(10))).isFalse();
             assertThat(Thread.interrupted()).describedAs("it stays interrupted").isTrue();
         }
     }

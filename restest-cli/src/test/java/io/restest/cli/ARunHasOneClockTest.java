@@ -20,9 +20,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.restest.cli.ARun.object;
+import static io.restest.cli.ARun.text;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import io.restest.core.event.EventStream;
 import io.restest.core.json.JsonValue;
 import io.restest.exec.OkHttpEngine;
 import java.io.PrintWriter;
@@ -33,6 +36,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,19 +46,22 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
-// Each run is on a clock one day ahead of the computer's, so that a part of it that read another
-// clock would show. Such a part can also make a run wait a day: hence the limit.
-@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+// Each run is on a clock one day ahead of the computer's, to show a part of it left on that one.
+// Two do not show: the engine, which keeps that one and dates each request by it, and when the
+// document was read. A part left behind can make a run wait a day: hence the limit.
+@Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ARunHasOneClockTest {
 
     private static final Duration AHEAD = Duration.ofDays(1);
-
-    // Enough to start up on a slow machine, and still test something.
-    private static final String BUDGET = "2500ms";
+    private static final Duration BUDGET = Duration.ofSeconds(2);
+    private static final Duration LONGEST_BUDGET = BUDGET.multipliedBy(8);
 
     private final StringWriter screen = new StringWriter();
     private final StringWriter problems = new StringWriter();
     private WireMockServer api;
+    private OneDayAhead clock;
+    private Path out;
+    private int runs;
 
     @TempDir
     Path directory;
@@ -72,34 +80,36 @@ class ARunHasOneClockTest {
 
     @Test
     @DisplayName("a run begins, ends and goes through its first round by the clock it is given")
-    void a_run_ends_with_its_budget() {
+    void a_run_begins_and_ends_by_its_clock() {
         Instant before = Instant.now();
 
-        run(neverStopped(), "pet-shelter.yaml", "--budget", BUDGET);
+        Duration budget = runWithTimeToSend("pet-shelter.yaml");
 
-        JsonValue.JsonObject report = ARun.report(directory);
-        assertThat(momentIn(report, "timeline", "startedAt")).isBetween(before.plus(AHEAD),
-                Instant.now().plus(AHEAD));
-        assertThat(Duration.parse(textIn(object(report, "totals"), "elapsed")))
-                .isBetween(Duration.ofMillis(2500), Duration.ofSeconds(30));
-        JsonValue.JsonObject firstRound = (JsonValue.JsonObject) ((JsonValue.JsonArray) report
-                .member("phases").orElseThrow()).elements().getFirst();
-        assertThat(Instant.parse(textIn(firstRound, "startedAt")))
+        JsonValue.JsonObject report = ARun.report(out);
+        assertThat(Instant.parse(text(object(report, "timeline"), "startedAt")))
                 .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD));
+        assertThat(Duration.parse(text(object(report, "totals"), "elapsed")))
+                .isBetween(budget, budget.plusSeconds(30));
+        assertThat(rows(report, "phases")).singleElement().satisfies(firstRound ->
+                assertThat(Instant.parse(text(firstRound, "startedAt")))
+                        .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD)));
     }
 
     @Test
     @DisplayName("a run stopped with answers still owed waits its grace for them, and says how "
             + "long after it began it was stopped")
-    void a_run_stopped_waits_its_grace() {
+    void a_run_stopped_waits_its_grace_by_its_clock() {
         api.stubFor(any(urlPathEqualTo("/shelters")).atPriority(1)
                 .willReturn(ARun.json("{}").withFixedDelay(10_000)));
-        StopOnceAsked stop = new StopOnceAsked(20);
+        ARunCutShortTest.StopWhen stop = new ARunCutShortTest.StopWhen(() -> asked() >= 20);
 
-        run(stop, "pet-shelter.yaml", "--budget", "60s", "--set", "schedule.interruptGrace=500ms",
+        run(stop, "pet-shelter.yaml", Duration.ofSeconds(60),
+                "--set", "schedule.interruptGrace=500ms",
                 "--set", "schedule.openingLapPatience=100ms");
+        Duration afterTheStop = Duration.between(stop.setOffAt, Instant.now());
+        stop.awaitDone();
 
-        assertThat(Duration.ofNanos(System.nanoTime() - stop.setOffAt))
+        assertThat(afterTheStop)
                 .describedAs("its grace, not the ten seconds the slow answers take: %s", problems)
                 .isBetween(Duration.ofMillis(500), Duration.ofSeconds(8));
         assertThat(problems.toString())
@@ -109,93 +119,121 @@ class ARunHasOneClockTest {
 
     @Test
     @DisplayName("a run refused its whole first round says when by the clock it is given")
-    void a_run_refused_says_when() {
+    void a_run_refused_says_when_by_its_clock() {
         Instant before = Instant.now();
         api.stubFor(any(anyUrl()).atPriority(1).willReturn(ARun.json(401, "{}")));
 
-        run(neverStopped(), "pet-shelter.yaml", "--budget", "30s");
+        run(neverStopped(), "pet-shelter.yaml", Duration.ofSeconds(30));
 
-        assertThat(momentIn(ARun.report(directory), "unauthorized", "at"))
+        assertThat(Instant.parse(text(object(ARun.report(out), "unauthorized"), "at")))
                 .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD));
     }
 
     @Test
     @DisplayName("a run told to wait sits the wait out by the clock it is given")
-    void a_run_told_to_wait_waits() {
+    void a_run_told_to_wait_waits_by_its_clock() {
         api.stubFor(any(anyUrl()).atPriority(1)
                 .willReturn(ARun.json(429, "{}").withHeader("Retry-After", "3600")));
 
-        run(neverStopped(), "a-single-operation.yaml", "--budget", BUDGET);
+        runWithTimeToSend("a-single-operation.yaml");
 
-        JsonValue.JsonObject told = (JsonValue.JsonObject) ((JsonValue.JsonArray) object(
-                ARun.report(directory), "toldToWait").member("operations").orElseThrow())
-                .elements().getFirst();
-        assertThat(((JsonValue.JsonNumber) told.member("turnsSkipped").orElseThrow()).value()
-                .intValueExact())
-                .describedAs("one round skipped, then sat out to the end: %s", screen)
-                .isLessThan(20);
+        assertThat(rows(object(ARun.report(out), "toldToWait"), "operations")).singleElement()
+                .satisfies(told -> assertThat(((JsonValue.JsonNumber) told.member("turnsSkipped")
+                        .orElseThrow()).value().intValueExact())
+                        .describedAs("one round skipped, then sat out to the end: %s", screen)
+                        .isLessThan(20));
     }
 
-    private void run(StopsFromOutside stops, String document, String... more) {
-        WaitingClock ahead = new ComputerClock() {
+    // Starting up uses the budget too, and a busy Windows runner once took 4.5 s for that. A run is
+    // made again, with twice the budget, only when it sent nothing and its time was up by then: one
+    // that sent nothing for any other reason fails here at once.
+    private Duration runWithTimeToSend(String document) {
+        Duration budget = BUDGET;
+        run(neverStopped(), document, budget);
+        while (sent() == 0 && clock.startingUp().compareTo(budget) >= 0
+                && budget.compareTo(LONGEST_BUDGET) < 0) {
+            budget = budget.multipliedBy(2);
+            run(neverStopped(), document, budget);
+        }
+        assertThat(sent())
+                .describedAs("requests sent by run %s, whose starting up took %s of its budget of "
+                        + "%s: %s%s", runs, clock.startingUp(), budget, screen, problems)
+                .isPositive();
+        return budget;
+    }
 
-            @Override
-            public Instant instant() {
-                return super.instant().plus(AHEAD);
-            }
-        };
+    // In a directory of its own, and with nothing left of the run before.
+    private void run(StopsFromOutside stops, String document, Duration budget, String... more) {
+        clock = new OneDayAhead();
+        runs++;
+        out = directory.resolve("run-" + runs);
+        api.resetRequests();
+        screen.getBuffer().setLength(0);
+        problems.getBuffer().setLength(0);
         List<String> arguments = new ArrayList<>(List.of(document, "--url", api.baseUrl(),
-                "--seed", "7", "--out", directory.toString()));
+                "--budget", budget.toMillis() + "ms", "--seed", "7", "--out", out.toString()));
         arguments.addAll(List.of(more));
-        PrintWriter out = new PrintWriter(screen);
-        PrintWriter err = new PrintWriter(problems);
-        new CommandLine(new RunCommand(Map.of(), OkHttpEngine::new, stops, ahead))
-                .setOut(out).setErr(err).execute(arguments.toArray(String[]::new));
-        out.flush();
-        err.flush();
+        PrintWriter outWriter = new PrintWriter(screen);
+        PrintWriter errWriter = new PrintWriter(problems);
+        new CommandLine(new RunCommand(Map.of(), OkHttpEngine::new, stops, clock))
+                .setOut(outWriter).setErr(errWriter).execute(arguments.toArray(String[]::new));
+        outWriter.flush();
+        errWriter.flush();
+    }
+
+    private long sent() {
+        return ARun.totalIn(ARun.report(out), "requests");
+    }
+
+    private int asked() {
+        return api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount();
     }
 
     private static StopsFromOutside neverStopped() {
         return stop -> () -> { };
     }
 
-    private static JsonValue.JsonObject object(JsonValue.JsonObject parent, String member) {
-        return (JsonValue.JsonObject) parent.member(member).orElseThrow();
+    private static List<JsonValue.JsonObject> rows(JsonValue.JsonObject parent, String member) {
+        return ((JsonValue.JsonArray) parent.member(member).orElseThrow()).elements().stream()
+                .map(JsonValue.JsonObject.class::cast).toList();
     }
 
-    private static String textIn(JsonValue.JsonObject parent, String member) {
-        return ((JsonValue.JsonString) parent.member(member).orElseThrow()).value();
-    }
+    private static final class OneDayAhead extends ComputerClock {
 
-    private static Instant momentIn(JsonValue.JsonObject report, String part, String member) {
-        return Instant.parse(textIn(object(report, part), member));
-    }
+        private final AtomicReference<Instant> firstReading = new AtomicReference<>();
+        private final AtomicReference<Instant> firstWait = new AtomicReference<>();
 
-    // Stops the run from a thread of its own once the API has been asked so many times.
-    private final class StopOnceAsked implements StopsFromOutside {
-
-        private final int requests;
-        private volatile long setOffAt;
-
-        private StopOnceAsked(int requests) {
-            this.requests = requests;
+        // A run reads the clock to say when it began, and its loop waits as soon as it decides: for
+        // room for the first request or, when its time is up, for the answers it is owed.
+        private Duration startingUp() {
+            return firstReading.get() == null || firstWait.get() == null ? Duration.ZERO
+                    : Duration.between(firstReading.get(), firstWait.get());
         }
 
         @Override
-        public Arrangement whenStopped(Runnable stop) {
-            Thread.ofPlatform().daemon().start(() -> {
-                while (api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount()
-                        < requests) {
-                    try {
-                        Thread.sleep(5);
-                    } catch (InterruptedException notToday) {
-                        return;
-                    }
-                }
-                setOffAt = System.nanoTime();
-                stop.run();
-            });
-            return () -> { };
+        public Instant instant() {
+            Instant now = super.instant().plus(AHEAD);
+            firstReading.compareAndSet(null, now);
+            return now;
+        }
+
+        @Override
+        public void sleep(Duration length) throws InterruptedException {
+            firstWait.compareAndSet(null, instant());
+            super.sleep(length);
+        }
+
+        @Override
+        public boolean tryAcquire(Semaphore semaphore, int permits, Duration atMost)
+                throws InterruptedException {
+            firstWait.compareAndSet(null, instant());
+            return super.tryAcquire(semaphore, permits, atMost);
+        }
+
+        @Override
+        public boolean awaitDelivery(EventStream events, Duration atMost) {
+            firstWait.compareAndSet(null, instant());
+            return super.awaitDelivery(events, atMost);
         }
     }
 }

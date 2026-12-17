@@ -104,7 +104,7 @@ final class ToldToWait {
      * @param settings whether the run waits when told to, and how long it guesses when the API
      *     does not say
      * @param deadline when the run's time is up: no wait lasts beyond it
-     * @param clock the clock of the run, by which the deadline is told too
+     * @param clock the clock of the run, on which the deadline is counted
      */
     static ToldToWait watching(ScheduleSettings settings, Instant deadline, InstantSource clock) {
         return new ToldToWait(settings, deadline, clock);

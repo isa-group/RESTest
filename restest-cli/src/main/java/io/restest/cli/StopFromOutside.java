@@ -69,7 +69,7 @@ final class StopFromOutside {
      */
     private boolean testing;
 
-    /** Takes the clock of the run, whose loop counts its grace from the moment of the stop. */
+    /** Takes the clock of the run, on which its deadline is counted, and its grace after a stop. */
     StopFromOutside(InstantSource clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
     }

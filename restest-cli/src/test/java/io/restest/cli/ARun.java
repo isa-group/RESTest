@@ -166,7 +166,11 @@ final class ARun {
                 .toList();
     }
 
-    private static String text(JsonValue.JsonObject row, String member) {
+    static JsonValue.JsonObject object(JsonValue.JsonObject object, String member) {
+        return (JsonValue.JsonObject) object.member(member).orElseThrow();
+    }
+
+    static String text(JsonValue.JsonObject row, String member) {
         return ((JsonValue.JsonString) row.member(member).orElseThrow()).value();
     }
 }

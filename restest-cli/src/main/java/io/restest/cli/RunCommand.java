@@ -302,7 +302,7 @@ final class RunCommand implements Callable<Integer> {
      * @param environment the variables the command was started with
      * @param engines what makes the engine requests are sent through, from its settings
      * @param stops where a run hears that the program has been told to stop
-     * @param clock what the run is timed by, and what its loop waits through
+     * @param clock the clock of the run, on which its budget is counted
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
             StopsFromOutside stops, WaitingClock clock) {

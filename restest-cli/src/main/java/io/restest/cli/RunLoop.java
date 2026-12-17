@@ -168,7 +168,7 @@ final class RunLoop {
      * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
      * @param howLongToWaitForStragglers how long it waits for those answers once it stops sending
      * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
-     * @param clock the clock the scheduler and the watchers read too
+     * @param clock the clock of the run, on which the deadline is counted; the watchers read it too
      * @throws IllegalArgumentException if {@code mostRequests} is less than 1
      */
     static Outcome run(Scheduler scheduler, String baseUrl, int workAhead,
@@ -233,8 +233,8 @@ final class RunLoop {
     }
 
     // Does what the scheduler says. Its counts, flags and refusal belong to the thread of the run.
-    // The threads of the answers share its semaphores and its Answers, and call the scheduler, the
-    // engine, the events, the clock, the lap and the waits, all of which any thread may call.
+    // The threads of the answers share its semaphores and its Answers, read the clock, and call the
+    // scheduler, the engine, the events, the lap and the waits, which any thread may call.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -548,7 +548,8 @@ final class RunLoop {
     }
 
     // Waits for the answers to the requests of the step, then for the listeners to hear them: the
-    // next step is built from what the memory of the generator has heard. Both share the limit.
+    // next step is built from what the memory of the generator has heard. Both share the limit. The
+    // idle time of the second is the tool's own, not quiet the API asked for.
     private static void waitForTheStep(Semaphore answered, int sent, Duration atMost,
             EventStream events, StopFromOutside stop, WaitingClock clock) {
         // Not the hour, which may change meanwhile. The reading goes round rather than overflows,
@@ -644,11 +645,14 @@ final class RunLoop {
     }
 
     private static Duration aLookAtMost(long nanosLeft) {
-        return Duration.ofNanos(Math.max(0, Math.min(nanosLeft, LOOK_AGAIN_AFTER.toNanos())));
+        return aLookAtMost(Duration.ofNanos(nanosLeft));
     }
 
     // A deadline may be centuries away, longer than a long can count in nanoseconds.
     private static Duration aLookAtMost(Duration left) {
+        if (left.isNegative()) {
+            return Duration.ZERO;
+        }
         return left.compareTo(LOOK_AGAIN_AFTER) < 0 ? left : LOOK_AGAIN_AFTER;
     }
 

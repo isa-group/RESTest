@@ -72,6 +72,7 @@ final class RefusedOpeningLap {
      *
      * @param asked whether the run stops when the API refuses its whole opening lap; off, the
      *     answer is no from the start
+     * @param clock the clock of the run, on which the deadline is counted
      */
     static RefusedOpeningLap watching(boolean asked, InstantSource clock) {
         return new RefusedOpeningLap(asked, clock);

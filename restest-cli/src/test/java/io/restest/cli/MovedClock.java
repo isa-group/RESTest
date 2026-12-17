@@ -28,7 +28,7 @@ import java.util.concurrent.Semaphore;
  * thread then runs, or to the end of the wait. In a test of the loop that thread is the loop's.
  *
  * <p>The listeners hear the events of a run on a thread of their own. The time does not move until
- * they have heard every event, or one of them waits for the time with {@link #keepBusy}.
+ * they have heard every event, or one of them waits for the time with {@link #holdListenerFor}.
  */
 final class MovedClock implements WaitingClock {
 
@@ -38,7 +38,9 @@ final class MovedClock implements WaitingClock {
     private static final long FIRST_READING = Long.MAX_VALUE - Duration.ofMillis(100).toNanos();
 
     private static final int READINGS_ALLOWED = 1_000_000;
-    private static final Duration LAST_WAITS_ALLOWED = Duration.ofMinutes(1);
+
+    // How far closing the events may move the time, for the listeners to finish.
+    private static final Duration CLOSING_LIMIT = Duration.ofMinutes(1);
 
     private record Due(Duration at, long order, Runnable what) {
     }
@@ -54,13 +56,14 @@ final class MovedClock implements WaitingClock {
     // The events of the run; null while none is going.
     private volatile EventStream events;
 
-    // Whether the clock hears them too, as it does from its first wait on.
+    // Whether the clock hears them too, as it does from its first wait on: each one it hears wakes
+    // the thread that waits for the listeners.
     private boolean subscribed;
     private boolean signalled;
 
-    // Null while no listener waits for the time.
-    private volatile CountDownLatch waitOfAListener;
-    private volatile boolean everyWaitIsOver;
+    // Null while no listener is held.
+    private volatile CountDownLatch heldListener;
+    private volatile boolean holdsNoMore;
 
     MovedClock() {
         this(Duration.ofSeconds(10));
@@ -136,17 +139,17 @@ final class MovedClock implements WaitingClock {
         due.add(new Due(passed.plus(length), nextOrder++, what));
     }
 
-    /** Keeps the listener that calls it busy for that long. Only one may be busy at a time. */
-    void keepBusy(Duration length) {
-        if (everyWaitIsOver || !length.isPositive()) {
+    /** Holds the listener that calls it until this clock has moved that far. One at a time. */
+    void holdListenerFor(Duration length) {
+        if (holdsNoMore || !length.isPositive()) {
             return;
         }
         CountDownLatch over = new CountDownLatch(1);
         after(length, () -> {
-            waitOfAListener = null;
+            heldListener = null;
             over.countDown();
         });
-        waitOfAListener = over;
+        heldListener = over;
         signal();
         try {
             over.await();
@@ -156,19 +159,19 @@ final class MovedClock implements WaitingClock {
     }
 
     /** Opens the events of a run, whose listeners the time waits for until they are closed. */
-    Reports openReports() {
+    OpenEvents openEvents() {
         EventStream opened = new EventStream();
         events = opened;
         subscribed = false;
-        return new Reports(opened);
+        return new OpenEvents(opened);
     }
 
     /** The events of a run on this clock. */
-    final class Reports implements AutoCloseable {
+    final class OpenEvents implements AutoCloseable {
 
         private final EventStream stream;
 
-        private Reports(EventStream stream) {
+        private OpenEvents(EventStream stream) {
             this.stream = stream;
         }
 
@@ -183,10 +186,10 @@ final class MovedClock implements WaitingClock {
          */
         @Override
         public void close() {
-            boolean finished = awaitDelivery(stream, LAST_WAITS_ALLOWED);
-            CountDownLatch over = waitOfAListener;
+            boolean finished = awaitDelivery(stream, CLOSING_LIMIT);
+            CountDownLatch over = heldListener;
             if (over != null) {
-                everyWaitIsOver = true;
+                holdsNoMore = true;
                 over.countDown();
             }
             stream.close();
@@ -259,7 +262,7 @@ final class MovedClock implements WaitingClock {
 
     private boolean listenersAreDone() {
         EventStream heard = events;
-        return heard == null || heard.undelivered() == 0 || waitOfAListener != null;
+        return heard == null || heard.undelivered() == 0 || heldListener != null;
     }
 
     private synchronized void signal() {
