@@ -18,7 +18,10 @@ package io.restest.gen;
 /** Holds the name of the list of awkward values that RESTest carries to push at an API with. */
 final class FuzzingList {
 
-    /** Reserved: a person's dictionary is refused if its file gives it this name. */
+    /**
+     * The {@code name} inside {@code fuzzing-dictionary.yaml}: a change to one needs the same
+     * change to the other. Reserved: a person's dictionary file with this {@code name} is refused.
+     */
     static final String NAME = "fuzzing";
 
     private FuzzingList() {

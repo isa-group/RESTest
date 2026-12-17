@@ -1096,8 +1096,8 @@ public final class RandomTestCaseGenerator {
             };
             case Campaign.Source.OneList list -> asOne(dictionaries.stream()
                     .filter(held -> held.name().equals(list.name())).toList(), random);
-            // Without RESTest's own list, whose values are there to push at the API. A strategy of
-            // kind fuzzing draws on that list through a OneList source.
+            // Every dictionary of the run except RESTest's own list, whose values are there to push
+            // at the API. A strategy of kind fuzzing draws on that list through a OneList source.
             case Campaign.Source.EveryListGiven ignored -> asOne(dictionaries.stream()
                     .filter(held -> !held.name().equals(FuzzingList.NAME)).toList(), random);
         };

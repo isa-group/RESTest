@@ -84,7 +84,6 @@ final class DictionaryDocument {
      *
      * @param text the file's contents
      * @param describedAs where it came from, for saying so when it cannot be read
-     * @return the dictionary
      * @throws JsonException if the text is not a dictionary this version can read
      */
     static ValueDictionary read(String text, String describedAs) {
