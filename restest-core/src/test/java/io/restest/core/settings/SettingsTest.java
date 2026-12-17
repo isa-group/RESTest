@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.restest.core.exec.EngineSettings;
 import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -185,6 +186,12 @@ class SettingsTest {
     @DisplayName("values somebody named")
     class ValuesGiven {
 
+        // With nothing else named, a longer readTimeout makes callTimeout longer, and a rate turns
+        // limitTheRate on.
+        private static final Map<String, String> FOLLOWER_OF = Map.of(
+                "engine.readTimeout", "engine.callTimeout",
+                "engine.mostRequestsPerMinute", "engine.limitTheRate");
+
         @Test
         @DisplayName("a value given is the value used, and everything else is left alone")
         void one_value_changes_one_thing() {
@@ -194,6 +201,33 @@ class SettingsTest {
             assertThat(changed.engine().minConcurrency())
                     .isEqualTo(Settings.defaults().engine().minConcurrency());
             assertThat(changed.report()).isEqualTo(Settings.defaults().report());
+        }
+
+        @ParameterizedTest
+        @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
+        @DisplayName("a value given to any setting is the one it has and the one written back, and "
+                + "nothing else changes but the setting that follows it")
+        void a_value_given_changes_its_own_setting_and_no_other(SettingKey key)
+                throws ReflectiveOperationException {
+            Map<String, Object> expected = valuesByName(Settings.defaults());
+            Object other = otherThan(expected.get(key.fullName()));
+            assertThat(other).isNotEqualTo(expected.get(key.fullName()));
+            String typed = other instanceof Duration length
+                    ? LengthOfTime.written(length)
+                    : String.valueOf(other);
+
+            Settings changed = Settings.from(Map.of(key.fullName(), typed));
+
+            Map<String, Object> actual = valuesByName(changed);
+            String follower = FOLLOWER_OF.get(key.fullName());
+            if (follower != null) {
+                assertThat(actual.remove(follower)).isNotEqualTo(expected.remove(follower));
+            }
+            expected.put(key.fullName(), other);
+            assertThat(actual)
+                    .describedAs("every setting once %s is given as '%s'", key.fullName(), typed)
+                    .containsExactlyInAnyOrderEntriesOf(expected);
+            assertThat(changed.written(key)).isEqualTo(typed);
         }
 
         @Test
@@ -404,6 +438,33 @@ class SettingsTest {
                     .orElseThrow())).isEqualTo("false");
             assertThat(changed.written(SettingKey.named("generation.freshWhereMadeChance")
                     .orElseThrow())).isEqualTo("0.75");
+        }
+
+        private static Object otherThan(Object value) {
+            return switch (value) {
+                case Boolean yesOrNo -> !yesOrNo;
+                case Integer number -> number + 1;
+                case Long number -> number + 1;
+                // Half way to 1 keeps a chance at most 1, and the slowdown factor above 1.
+                case Double number -> (number + 1) / 2;
+                case BigDecimal number -> number.add(BigDecimal.ONE);
+                case Duration length -> length.plusMillis(1);
+                case String text -> text + "x";
+                default -> throw new AssertionError("no other value known for " + value);
+            };
+        }
+
+        private static Map<String, Object> valuesByName(Settings settings)
+                throws ReflectiveOperationException {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (RecordComponent group : Settings.class.getRecordComponents()) {
+                Object held = group.getAccessor().invoke(settings);
+                for (RecordComponent value : group.getType().getRecordComponents()) {
+                    values.put(group.getName() + "." + value.getName(),
+                            value.getAccessor().invoke(held));
+                }
+            }
+            return values;
         }
     }
 
