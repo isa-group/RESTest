@@ -70,6 +70,24 @@ class ArchitectureRulesSelfTest {
     }
 
     @Test
+    @DisplayName("the cycle rule catches two packages of one module that use each other, and "
+            + "allows a use in one direction")
+    void cycle_rule_reports_two_packages_that_use_each_other() {
+        expectViolation(
+                ArchitectureRules.noCyclesBetweenPackages(MIRROR),
+                "GenUsingAnInnerPackage");
+        expectViolation(
+                ArchitectureRules.noCyclesBetweenPackages(MIRROR),
+                "GenUsingItsOuterPackage");
+
+        assertThatThrownBy(() -> ArchitectureRules.noCyclesBetweenPackages(MIRROR)
+                .check(mirrorClasses))
+                .describedAs("core uses spec and spec does not use core, which is a dependency "
+                        + "and not a cycle")
+                .hasMessageNotContaining("CoreReachingOutward");
+    }
+
+    @Test
     @DisplayName("the confinement rule catches a module other than spec using the parser package")
     void confinement_rule_reports_a_dependency_from_the_wrong_module() {
         expectViolation(

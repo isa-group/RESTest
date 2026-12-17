@@ -1,6 +1,6 @@
 # ADR-0004: Multi-module structure with dependencies pointing inwards
 
-**Status:** Accepted, amended at M0.2 and on 14 and 30 October 2026
+**Status:** Accepted, amended at M0.2, on 14 and 30 October and on 17 December 2026
 **Date:** 2026-09-11
 
 ## Context
@@ -116,3 +116,26 @@ The M0.2 amendment says that `maven.deploy.skip` keeps `restest-arch-tests` off 
 [ADR-0044](0044-maven-central.md) a release never runs `mvn deploy`: `dist/central.sh` lays out
 `restest-cli` and the modules it runs with, and `restest-arch-tests`, on which nothing depends, is
 not among them. `maven.deploy.skip` still stops `mvn deploy` from publishing it anywhere.
+
+## Amendment (17 December 2026): no cycle between packages
+
+**Date:** 2026-12-17
+
+**An architecture test fails the build on a cycle between packages, in any module.**
+
+- **The cycle there was.** `io.restest.core.json` held `JsonValue`, which `model`, `schema` and
+  `execution` use, and `InteractionDocument`, which uses `model` and `execution`. None of the four
+  packages could be read, tested or moved without the rest.
+- **What ended it.** `InteractionDocument` is in `io.restest.core.codec`. What it writes is the
+  same.
+- **What the rule reads.** The compiled classes of the eight production modules. Each package counts
+  on its own, also one inside another. A link in Javadoc is not in a compiled class, so it does not
+  count. The rule also misses a use of a constant whose value the compiler copies, such as a
+  `static final int`.
+- **Why every module.** Maven refuses a cycle between modules, and only `restest-core` has more than
+  one package today. A second package in another module is covered from its first class.
+
+| Alternative | Rejected because |
+|---|---|
+| A list of the cycles accepted today | none is left to accept |
+| Only a list of the cycles, made after the merge | the cycle is already in use by then |

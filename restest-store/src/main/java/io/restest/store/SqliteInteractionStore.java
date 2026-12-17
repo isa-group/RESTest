@@ -15,10 +15,10 @@
  */
 package io.restest.store;
 
+import io.restest.core.codec.InteractionDocument;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.InteractionOutcome;
-import io.restest.core.json.InteractionDocument;
 import io.restest.core.json.JsonException;
 import io.restest.core.json.JsonText;
 import io.restest.core.store.InteractionQuery;

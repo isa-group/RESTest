@@ -18,6 +18,7 @@ package io.restest.arch;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -105,6 +106,14 @@ final class ArchitectureRules {
                 .withOptionalLayers(true)
                 .ensureAllClassesAreContainedInArchitecture()
                 .as("dependencies point inwards, towards " + root + ".core (ADR-0004)");
+    }
+
+    /** A package and one inside it count as two, so a cycle between them is reported. */
+    static ArchRule noCyclesBetweenPackages(String root) {
+        return slices()
+                .matching(root + ".(**)")
+                .should().beFreeOfCycles()
+                .as("no package under " + root + " depends on itself through others (ADR-0004)");
     }
 
     /**

@@ -16,6 +16,7 @@
 package io.restest.report;
 
 import io.restest.core.auth.Place;
+import io.restest.core.codec.InteractionDocument;
 import io.restest.core.event.RunEvent;
 import io.restest.core.event.RunListener;
 import io.restest.core.event.Unauthorized;
@@ -23,7 +24,6 @@ import io.restest.core.event.Waited;
 import io.restest.core.exec.EngineStatistics;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
-import io.restest.core.json.InteractionDocument;
 import io.restest.core.json.JsonText;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.Operation;
