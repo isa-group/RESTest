@@ -19,7 +19,6 @@ import io.restest.core.exec.EngineSettings;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -97,24 +96,36 @@ public record Settings(
     }
 
     /**
-     * Settings built from values somebody named, with everything else left as it is.
+     * Builds settings from the values given, with the default for each of the rest. A few of the
+     * rest follow a value given instead: a longer {@code engine.readTimeout} makes
+     * {@code engine.callTimeout} longer.
      *
-     * <p>Every value is applied before any of them is checked against the others, so the order they
-     * were typed in never decides whether they are accepted. Raising the fewest requests in flight
-     * above the current most, while also raising the most, works - which it would not if each were
-     * applied and checked on its own.
+     * <p>Whether the values are accepted does not depend on the order of the map.
      *
-     * @param given the values, keyed the way they are written in a file or after {@code --set}
-     * @return the settings those values describe
-     * @throws SettingsException if a name is not a setting, or a value is not one it can take
+     * @param given the values by setting name, such as {@code engine.maxConcurrency}
+     * @throws SettingsException if a name is not a setting, or a value cannot be used, alone or
+     *     beside the others
      */
     public static Settings from(Map<String, String> given) {
         Objects.requireNonNull(given, "given");
         given.keySet().forEach(Settings::mustExist);
         Given typed = new Given(given);
+        return new Settings(
+                engineFrom(typed),
+                scheduleFrom(typed),
+                generationFrom(typed),
+                mutationFrom(typed),
+                sequencesFrom(typed),
+                memoryFrom(typed),
+                documentFrom(typed),
+                checksFrom(typed),
+                reportFrom(typed));
+    }
+
+    private static EngineSettings engineFrom(Given typed) {
         int fewest = typed.wholeNumber("engine.minConcurrency", DEFAULTS.engine.minConcurrency());
         int most = typed.wholeNumber("engine.maxConcurrency", DEFAULTS.engine.maxConcurrency());
-        Optional<Duration> wholeRequestNamed = given.containsKey("engine.callTimeout")
+        Optional<Duration> wholeRequestNamed = typed.values().containsKey("engine.callTimeout")
                 ? Optional.of(typed.lengthOfTime("engine.callTimeout",
                         DEFAULTS.engine.callTimeout()))
                 : Optional.empty();
@@ -126,7 +137,7 @@ public record Settings(
                 fitting(DEFAULTS.engine.writeTimeout(), wholeRequestNamed));
         Duration wholeRequest =
                 wholeRequestNamed.orElseGet(() -> twiceTheLongest(connect, read, write));
-        EngineSettings engine = group("engine", () -> new EngineSettings(
+        return group("engine", () -> new EngineSettings(
                 connect,
                 read,
                 write,
@@ -134,7 +145,7 @@ public record Settings(
                 fewest,
                 typed.wholeNumber("engine.initialConcurrency", whereToStartWithin(fewest, most)),
                 most,
-                typed.yesOrNo("engine.limitTheRate", limitedOnceARateIsNamed(given)),
+                typed.yesOrNo("engine.limitTheRate", limitedOnceARateIsNamed(typed.values())),
                 typed.wholeNumber("engine.mostRequestsPerMinute",
                         DEFAULTS.engine.mostRequestsPerMinute()),
                 typed.number("engine.slowdownFactor",
@@ -143,7 +154,10 @@ public record Settings(
                         DEFAULTS.engine.maxRetainedResponseBytes()),
                 typed.yesOrNo("engine.followRedirects", DEFAULTS.engine.followRedirects()),
                 typed.text("engine.userAgent", DEFAULTS.engine.userAgent())));
-        ScheduleSettings schedule = group("schedule", () -> new ScheduleSettings(
+    }
+
+    private static ScheduleSettings scheduleFrom(Given typed) {
+        return group("schedule", () -> new ScheduleSettings(
                 typed.wholeNumber("schedule.workAheadFactor",
                         DEFAULTS.schedule.workAheadFactor()),
                 typed.wholeNumber("schedule.announcementsAllowedToPileUp",
@@ -170,7 +184,10 @@ public record Settings(
                         DEFAULTS.schedule.firstGuessedWait()),
                 typed.lengthOfTime("schedule.longestGuessedWait",
                         DEFAULTS.schedule.longestGuessedWait())));
-        GenerationSettings generation = group("generation", () -> new GenerationSettings(
+    }
+
+    private static GenerationSettings generationFrom(Given typed) {
+        return group("generation", () -> new GenerationSettings(
                 typed.wholeNumber("generation.optionalNestingDepth",
                         DEFAULTS.generation.optionalNestingDepth()),
                 typed.wholeNumber("generation.hardNestingDepth",
@@ -218,7 +235,10 @@ public record Settings(
                         DEFAULTS.generation.changedValueAttempts()),
                 typed.wholeNumber("generation.usualRepetitions",
                         DEFAULTS.generation.usualRepetitions())));
-        MutationSettings mutation = group("mutation", () -> new MutationSettings(
+    }
+
+    private static MutationSettings mutationFrom(Given typed) {
+        return group("mutation", () -> new MutationSettings(
                 typed.yesOrNo("mutation.violations", DEFAULTS.mutation.violations()),
                 typed.yesOrNo("mutation.dropRequired", DEFAULTS.mutation.dropRequired()),
                 typed.yesOrNo("mutation.wrongLocation", DEFAULTS.mutation.wrongLocation()),
@@ -242,7 +262,10 @@ public record Settings(
                         DEFAULTS.mutation.oversizedLength()),
                 typed.wholeNumber("mutation.oversizedItems",
                         DEFAULTS.mutation.oversizedItems())));
-        SequenceSettings sequences = group("sequences", () -> new SequenceSettings(
+    }
+
+    private static SequenceSettings sequencesFrom(Given typed) {
+        return group("sequences", () -> new SequenceSettings(
                 typed.yesOrNo("sequences.readAfterDelete", DEFAULTS.sequences.readAfterDelete()),
                 typed.yesOrNo("sequences.deleteTwice", DEFAULTS.sequences.deleteTwice()),
                 typed.yesOrNo("sequences.writeUnderDeleted",
@@ -250,7 +273,10 @@ public record Settings(
                 typed.yesOrNo("sequences.putTwice", DEFAULTS.sequences.putTwice()),
                 typed.yesOrNo("sequences.safeGet", DEFAULTS.sequences.safeGet()),
                 typed.yesOrNo("sequences.createTwice", DEFAULTS.sequences.createTwice())));
-        MemorySettings memory = group("memory", () -> new MemorySettings(
+    }
+
+    private static MemorySettings memoryFrom(Given typed) {
+        return group("memory", () -> new MemorySettings(
                 typed.wholeNumber("memory.mostValuesUnderOneName",
                         DEFAULTS.memory.mostValuesUnderOneName()),
                 typed.wholeNumber("memory.mostNames", DEFAULTS.memory.mostNames()),
@@ -266,10 +292,16 @@ public record Settings(
                         DEFAULTS.memory.rememberAcceptedRequests()),
                 typed.yesOrNo("memory.pluralIdentifiers", DEFAULTS.memory.pluralIdentifiers()),
                 typed.yesOrNo("memory.namesByResource", DEFAULTS.memory.namesByResource())));
-        DocumentSettings document = group("document", () -> new DocumentSettings(
+    }
+
+    private static DocumentSettings documentFrom(Given typed) {
+        return group("document", () -> new DocumentSettings(
                 typed.lengthOfTime("document.fetchTimeout", DEFAULTS.document.fetchTimeout()),
                 typed.wholeNumber("document.mostBytesRead", DEFAULTS.document.mostBytesRead())));
-        CheckSettings checks = group("checks", () -> new CheckSettings(
+    }
+
+    private static CheckSettings checksFrom(Given typed) {
+        return group("checks", () -> new CheckSettings(
                 typed.yesOrNo("checks.internalServerError", DEFAULTS.checks.internalServerError()),
                 typed.yesOrNo("checks.otherServerError", DEFAULTS.checks.otherServerError()),
                 typed.yesOrNo("checks.replyOffSchema", DEFAULTS.checks.replyOffSchema()),
@@ -282,7 +314,10 @@ public record Settings(
                 typed.yesOrNo("checks.undeclaredContentType",
                         DEFAULTS.checks.undeclaredContentType()),
                 typed.yesOrNo("checks.failOnWarnings", DEFAULTS.checks.failOnWarnings())));
-        ReportSettings report = group("report", () -> new ReportSettings(
+    }
+
+    private static ReportSettings reportFrom(Given typed) {
+        return group("report", () -> new ReportSettings(
                 typed.wholeNumber("report.writeUpsPerOperationAndKind",
                         DEFAULTS.report.writeUpsPerOperationAndKind()),
                 typed.wholeNumber("report.writeUpsInTotal", DEFAULTS.report.writeUpsInTotal()),
@@ -300,8 +335,6 @@ public record Settings(
                 typed.wholeNumber("report.timelineIntervals",
                         DEFAULTS.report.timelineIntervals()),
                 typed.yesOrNo("report.html", DEFAULTS.report.html())));
-        return new Settings(engine, schedule, generation, mutation, sequences, memory, document,
-                checks, report);
     }
 
     /**
