@@ -26,8 +26,9 @@ import java.util.Objects;
  * {@code usualLongestString} over {@code longestString}, nor {@code usualMostItems} over
  * {@code mostItems}.
  *
- * <p>{@code roomAboveIt} is a width, not a ceiling. Without a stated maximum, it counts from
- * {@code lowestNumber}, or from a higher number if the document makes the values start there.
+ * <p>{@code roomAboveIt} is a width, not a ceiling. Without a stated maximum, it counts up from
+ * {@code lowestNumber}, or from a higher number if the document makes the values start there. With
+ * only a maximum, and that under {@code lowestNumber}, it counts down from the maximum.
  */
 public record GenerationSettings(
         int optionalNestingDepth,
@@ -58,8 +59,8 @@ public record GenerationSettings(
     private static final GenerationSettings DEFAULTS = new GenerationSettings(
             4, 8, 64, 10_000, BigDecimal.ZERO, BigDecimal.valueOf(1000), 2, 4, 100,
             0.8, 0.9, 0.5, true, 8, 8, 8, 8, true, 0.5, true, true, 0.3, 4,
-            // usualRepetitions: nested repetitions multiply. Four, one inside another, can make a
-            // word as long as this to the fourth power (ADR-0022).
+            // usualRepetitions: with n here, a pattern of four nested repetitions can build a word
+            // of n^4 characters (ADR-0022).
             8);
 
     public GenerationSettings {
@@ -67,7 +68,7 @@ public record GenerationSettings(
         Objects.requireNonNull(roomAboveIt, "roomAboveIt");
         checkWritable(lowestNumber, "lowestNumber");
         checkWritable(roomAboveIt, "roomAboveIt");
-        // BigDecimal.equals tells 1000 from 1E+3. Without trailing zeros, the settings read back
+        // BigDecimal.equals tells 1000 from 1E+3. Without trailing zeros, these settings read back
         // from a printed file equal the ones printed.
         lowestNumber = lowestNumber.stripTrailingZeros();
         roomAboveIt = roomAboveIt.stripTrailingZeros();

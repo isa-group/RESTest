@@ -63,22 +63,22 @@ public record EngineSettings(
             16,
             false,
             600,
-            // Nearer 1, ordinary differences between replies would keep lowering the concurrency.
+            // A value nearer 1 would lower the concurrency for ordinary differences in speed.
             2.0,
             DEFAULT_MAX_RETAINED_RESPONSE_BYTES,
-            // Following a redirection would hide it from the checks and the reports.
+            // Off, because following a redirection would hide it from the checks and the reports.
             false,
             "RESTest/2.0");
 
     public EngineSettings {
-        // callTimeout first: the waits nobody gave are shortened to it, and at zero they would be
-        // refused in its place.
+        // callTimeout before the waits: those nobody gave are shortened to it, and at zero they
+        // would be refused in its place.
         checkPositive(callTimeout, "callTimeout");
         checkPositive(connectTimeout, "connectTimeout");
         checkPositive(readTimeout, "readTimeout");
         checkPositive(writeTimeout, "writeTimeout");
-        // callTimeout last: when it is worked out from a wait that is too long, the refusal names
-        // that wait.
+        // callTimeout after the waits: worked out from one that is too long, it is too long as
+        // well, and the refusal has to name the wait.
         checkEngineWaitLimit(connectTimeout, "connectTimeout");
         checkEngineWaitLimit(readTimeout, "readTimeout");
         checkEngineWaitLimit(writeTimeout, "writeTimeout");
@@ -220,7 +220,8 @@ public record EngineSettings(
         }
     }
 
-    // Does what LengthOfTime.written does. A call would make a cycle: its package uses this one.
+    // LengthOfTime.written does the same from a millisecond up. A call would make a cycle: its
+    // package uses this one.
     private static String written(Duration value) {
         long millis = value.toMillis();
         if (millis % 3_600_000 == 0) {

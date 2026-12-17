@@ -103,12 +103,12 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
         return written.toString();
     }
 
-    // Only if leaving the setting out gives its value now: a program can have given it another.
     private boolean isWrittenAsComment(Row row) {
         if (!Settings.followsOthers(row.key()) || (row.source() != SettingSource.DEFAULT
                 && row.source() != SettingSource.WORKED_OUT)) {
             return false;
         }
+        // Leaving the setting out has to give its value now: a program can have given it another.
         Map<String, String> others = new LinkedHashMap<>();
         rows().stream().filter(other -> !other.key().equals(row.key()))
                 .forEach(other -> others.put(other.key().fullName(), other.value()));
@@ -120,8 +120,9 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
     }
 
     // What YAML does not count as printable, control characters apart: a reader refuses it.
-    private static boolean notPrintable(int letter) {
-        return (letter >= 0xD800 && letter <= 0xDFFF) || letter == 0xFFFE || letter == 0xFFFF;
+    private static boolean notPrintable(int codePoint) {
+        return (codePoint >= 0xD800 && codePoint <= 0xDFFF)
+                || codePoint == 0xFFFE || codePoint == 0xFFFF;
     }
 
     private static String yamlValue(Row row) {
@@ -134,20 +135,20 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
     // For a YAML scalar in double quotes, where a line break as it is would be read as a space.
     private static String escaped(String value) {
         StringBuilder written = new StringBuilder(value.length() + 2);
-        value.codePoints().forEach(letter -> {
-            switch (letter) {
+        value.codePoints().forEach(codePoint -> {
+            switch (codePoint) {
                 case '\\' -> written.append("\\\\");
                 case '"' -> written.append("\\\"");
                 case '\n' -> written.append("\\n");
                 case '\r' -> written.append("\\r");
                 case '\t' -> written.append("\\t");
                 default -> {
-                    if (Character.isISOControl(letter)) {
-                        written.append(String.format("\\x%02x", letter));
-                    } else if (notPrintable(letter)) {
-                        written.append(String.format("\\u%04x", letter));
+                    if (Character.isISOControl(codePoint)) {
+                        written.append(String.format("\\x%02x", codePoint));
+                    } else if (notPrintable(codePoint)) {
+                        written.append(String.format("\\u%04x", codePoint));
                     } else {
-                        written.appendCodePoint(letter);
+                        written.appendCodePoint(codePoint);
                     }
                 }
             }

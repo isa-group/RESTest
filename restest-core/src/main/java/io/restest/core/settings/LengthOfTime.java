@@ -22,9 +22,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads and writes a length of time: {@code 500ms}, {@code 30s}, {@code 5m}, {@code 2h}, a number
- * of seconds with no unit, or a text that begins with {@code P} and that {@link Duration#parse}
- * reads, such as {@code PT1M30S}.
+ * Reads and writes a length of time as {@code 500ms}, {@code 30s}, {@code 5m} or {@code 2h}. Also
+ * reads a number of seconds with no unit, and a text that begins with {@code P} and that
+ * {@link Duration#parse} reads, such as {@code PT1M30S}.
  */
 public final class LengthOfTime {
 
@@ -35,10 +35,10 @@ public final class LengthOfTime {
     }
 
     /**
-     * Reads zero, and also a negative length, which only a text such as {@code PT-5S} can state.
+     * Does not refuse zero or a negative length, such as {@code PT-5S}.
      *
      * @throws IllegalArgumentException if the text is not a length of time, or the length is finer
-     *     than a millisecond or too long to count in them, which {@link #written} could not write
+     *     than a millisecond or too long to count in milliseconds
      */
     public static Duration parse(String value) {
         String text = value == null ? "" : value.trim();
@@ -64,8 +64,8 @@ public final class LengthOfTime {
     }
 
     /**
-     * The length in the largest unit that divides it exactly, such as {@code 90s} or {@code 2m}.
-     * Drops what is finer than a millisecond.
+     * The length in the largest unit that divides it exactly, such as {@code 90s} or {@code 2m},
+     * and {@code 0s} for zero. Drops what is finer than a millisecond.
      */
     public static String written(Duration length) {
         long milliseconds = length.toMillis();
@@ -96,14 +96,15 @@ public final class LengthOfTime {
             return Duration.parse(text);
         } catch (DateTimeParseException notADuration) {
             // Duration.parse throws the same for a text that is no length of time and for one that
-            // overflows. The cause tells them apart, unless the number is too large for a long.
+            // overflows. The cause tells them apart, but a number too large for a long counts as
+            // the first.
             throw notADuration.getCause() instanceof ArithmeticException
-                    ? tooLongToCount(asTyped)
+                    ? refuseTooLong(asTyped)
                     : refuse(asTyped);
         }
     }
 
-    private static IllegalArgumentException tooLongToCount(String value) {
+    private static IllegalArgumentException refuseTooLong(String value) {
         return new IllegalArgumentException("'" + value + "' is longer than any length of time "
                 + "RESTest can write down, which is about 292 million years");
     }
@@ -117,7 +118,7 @@ public final class LengthOfTime {
         try {
             amount = Long.parseLong(matched.group(1));
         } catch (NumberFormatException tooLong) {
-            throw tooLongToCount(asTyped);
+            throw refuseTooLong(asTyped);
         }
         String unit = matched.group(2) == null ? "s" : matched.group(2).toLowerCase(Locale.ROOT);
         try {
@@ -129,7 +130,7 @@ public final class LengthOfTime {
                 default -> throw refuse(asTyped);
             };
         } catch (ArithmeticException overflowed) {
-            throw tooLongToCount(asTyped);
+            throw refuseTooLong(asTyped);
         }
     }
 }

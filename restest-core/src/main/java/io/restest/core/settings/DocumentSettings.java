@@ -20,7 +20,7 @@ import java.util.Objects;
 
 /**
  * Limits on reading the document of an API. {@code fetchTimeout} is for a web address: it applies
- * to connecting and, apart, to each read, so a server that sends slowly can take longer.
+ * separately to connecting and to each read, so a server that sends slowly can take longer in all.
  * {@code mostBytesRead} is for a file as well.
  */
 public record DocumentSettings(Duration fetchTimeout, int mostBytesRead) {

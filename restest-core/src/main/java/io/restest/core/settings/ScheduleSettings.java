@@ -28,7 +28,8 @@ import java.util.Objects;
  *
  * <p>{@code stopWhenTheOpeningLapIsRefused} has no effect without {@code openingLap}, nor
  * {@code requestsBeforeStopping} without {@code stopAfterRequests}. {@code longestGuessedWait} may
- * not be under {@code firstGuessedWait}.
+ * not be under {@code firstGuessedWait}. With {@code waitWhenToldTo}, a second operation told to
+ * wait while another still waits makes the whole run wait.
  */
 public record ScheduleSettings(
         int workAheadFactor,

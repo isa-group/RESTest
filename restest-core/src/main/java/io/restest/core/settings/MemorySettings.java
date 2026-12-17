@@ -23,8 +23,9 @@ package io.restest.core.settings;
  * {@code identifiersByResource} is false, {@code identifiersByResourceFirst},
  * {@code pluralIdentifiers} and {@code namesByResource} have no effect.
  *
- * <p>To run without this memory, leave the {@code observed} source out of the plan rather than set
- * a limit to zero.
+ * <p>To run without this memory, leave the {@code observed} source out of the plan. A limit of zero
+ * may not be enough: with {@code longestReplyRead} at zero, the values of accepted requests can
+ * still be remembered.
  */
 public record MemorySettings(
         int mostValuesUnderOneName,
@@ -39,8 +40,8 @@ public record MemorySettings(
         boolean namesByResource) {
 
     private static final MemorySettings DEFAULTS = new MemorySettings(20, 2_000, 10_000,
-            // longestReplyRead: bounds how long a reply keeps the thread that delivers the events.
-            // The run waits when that thread falls behind.
+            // longestReplyRead: the memory reads a reply on the thread that delivers the events,
+            // and the run waits when that thread falls behind.
             512 * 1024,
             6, true, true, true, true, true);
 

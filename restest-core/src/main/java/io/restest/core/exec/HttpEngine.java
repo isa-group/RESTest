@@ -26,7 +26,9 @@ import java.util.concurrent.CompletableFuture;
  * connection, a timeout or a reply cut short, is the outcome of an {@link Interaction}, never an
  * exception.
  *
- * <p>Any number of threads may use an engine at once, and a process may have several engines.
+ * <p>An engine limits how many requests are in flight at once, and moves that limit itself between
+ * {@link EngineSettings#minConcurrency()} and {@link EngineSettings#maxConcurrency()}. Any number
+ * of threads may use it, and a process may have several engines.
  */
 public interface HttpEngine extends AutoCloseable {
 
@@ -52,8 +54,8 @@ public interface HttpEngine extends AutoCloseable {
 
     /**
      * Sends nothing for {@code howLong} from now, or until a hold in force ends if that is later.
-     * Requests in flight are not affected. The limit of requests in flight falls to
-     * {@code minConcurrency}, and can climb again from there once the hold is over.
+     * Requests in flight are not affected. Their limit falls to
+     * {@link EngineSettings#minConcurrency()}, and can climb again once the hold is over.
      */
     void holdFor(Duration howLong);
 

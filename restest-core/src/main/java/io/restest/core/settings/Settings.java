@@ -72,8 +72,8 @@ public record Settings(
 
     /**
      * Builds settings from the values given, with the default for each of the rest. A few of the
-     * rest follow a value given instead: a longer {@code engine.readTimeout} makes
-     * {@code engine.callTimeout} longer.
+     * rest follow a value given instead: with {@code engine.readTimeout} alone, at {@code 2m},
+     * {@code engine.callTimeout} is {@code 4m}.
      *
      * <p>Whether the values are accepted does not depend on the order of the map.
      *
@@ -126,7 +126,7 @@ public record Settings(
                         DEFAULTS.engine.mostRequestsPerMinute()),
                 typed.number("engine.slowdownFactor",
                         BigDecimal.valueOf(DEFAULTS.engine.slowdownFactor())).doubleValue(),
-                typed.count("engine.maxRetainedResponseBytes",
+                typed.wholeNumberAsLong("engine.maxRetainedResponseBytes",
                         DEFAULTS.engine.maxRetainedResponseBytes()),
                 typed.yesOrNo("engine.followRedirects", DEFAULTS.engine.followRedirects()),
                 typed.text("engine.userAgent", DEFAULTS.engine.userAgent())));
@@ -297,7 +297,8 @@ public record Settings(
                 typed.wholeNumber("report.writeUpsPerOperationAndKind",
                         DEFAULTS.report.writeUpsPerOperationAndKind()),
                 typed.wholeNumber("report.writeUpsInTotal", DEFAULTS.report.writeUpsInTotal()),
-                typed.count("report.mostBodyBytesKept", DEFAULTS.report.mostBodyBytesKept()),
+                typed.wholeNumberAsLong("report.mostBodyBytesKept",
+                        DEFAULTS.report.mostBodyBytesKept()),
                 typed.wholeNumber("report.faultsShownOnTheConsole",
                         DEFAULTS.report.faultsShownOnTheConsole()),
                 typed.wholeNumber("report.warningsShownOnTheConsole",
@@ -338,11 +339,11 @@ public record Settings(
 
     // Shortened to fit the callTimeout given, so that --set engine.callTimeout=5s works by itself.
     private static Duration defaultWait(Duration usual, Optional<Duration> callTimeout) {
-        return callTimeout.filter(whole -> usual.compareTo(whole) > 0).orElse(usual);
+        return callTimeout.filter(limit -> usual.compareTo(limit) > 0).orElse(usual);
     }
 
-    // Twice, so that a reply that has started to arrive has as long again to finish. A longer
-    // readTimeout therefore raises it too.
+    // Twice the longest, to leave a reply time to finish once it has started (ADR-0025), and so
+    // that --set engine.readTimeout=2m works by itself.
     private static Duration defaultCallTimeout(Duration connect, Duration read, Duration write) {
         Duration longest = Collections.max(List.of(connect, read, write));
         if (longest.compareTo(EngineSettings.LONGEST_WAIT) >= 0) {
@@ -565,7 +566,7 @@ public record Settings(
         }
     }
 
-    // Puts the group in front of the refusal, which names at most the setting.
+    // Puts the group in front of the message: "engine: readTimeout (6s) is longer than ...".
     private static <T> T group(String name, java.util.function.Supplier<T> built) {
         try {
             return built.get();
@@ -588,7 +589,7 @@ public record Settings(
             }
         }
 
-        long count(String key, long fallback) {
+        long wholeNumberAsLong(String key, long fallback) {
             String text = values.get(key);
             if (text == null) {
                 return fallback;

@@ -268,9 +268,9 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("callTimeout and initialConcurrency, and no other setting, are written as "
-            + "comments, so that one of the others can be changed in the file")
-    void the_settings_written_as_comments_are_these_two() {
+    @DisplayName("callTimeout and initialConcurrency are the only settings a printed file writes "
+            + "as comments, so that what they follow can be changed in the file")
+    void only_call_timeout_and_initial_concurrency_are_written_as_comments() {
         String printed = SettingsInEffect.of(Settings.defaults()).asAFile();
 
         assertThat(SettingKey.all())

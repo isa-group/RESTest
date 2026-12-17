@@ -19,9 +19,9 @@ package io.restest.core.settings;
  * How much the reports of a run quote of what it found, and whether they include
  * {@code report.html}. {@link SettingKey} says what each setting does.
  *
- * <p>What a limit leaves out is still counted. {@code warningsShownOnTheConsole} counts within
- * {@code faultsShownOnTheConsole}, and {@code writeUpsPerOperationAndKind} within
- * {@code writeUpsInTotal}.
+ * <p>What a limit leaves out is still counted. Of the {@code faultsShownOnTheConsole} faults
+ * printed, at most {@code warningsShownOnTheConsole} are warnings. The file describes a fault only
+ * if {@code writeUpsPerOperationAndKind} and {@code writeUpsInTotal} both allow it.
  */
 public record ReportSettings(
         int writeUpsPerOperationAndKind,
