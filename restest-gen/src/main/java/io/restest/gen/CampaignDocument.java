@@ -212,7 +212,7 @@ final class CampaignDocument {
             // asked before anything the strategy names, which is there for the values that list
             // has nothing sendable for.
             sources.add(new Campaign.Entry.Single(
-                    new Campaign.Source.OneList(RandomTestCaseGenerator.PUSHES_AT_THE_API)));
+                    new Campaign.Source.OneList(FuzzingList.NAME)));
         }
         List<JsonValue> steps = YamlText.asList(required(stated, "sources", describedAs),
                 where + "'s 'sources'", describedAs);
@@ -276,10 +276,6 @@ final class CampaignDocument {
         };
     }
 
-    /**
-     * A group to choose between: a map from each source to its weight, with the lists somebody
-     * handed over under {@code dictionary}, by name.
-     */
     private static Campaign.Entry group(JsonValue said, String where, String describedAs) {
         String what = "a '" + WEIGHTED + "' group of " + where;
         if (!(said instanceof JsonValue.JsonObject map)) {
@@ -296,7 +292,7 @@ final class CampaignDocument {
             }
             if (!OWN_SOURCES.containsKey(key)) {
                 throw new JsonException(describedAs + ": " + what + " names '" + key + "': "
-                        + notASource(key) + (RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(key)
+                        + notASource(key) + (FuzzingList.NAME.equals(key)
                                 ? "" : "; your dictionaries go under '" + DICTIONARY + "'"));
             }
             own.put(key, upToAHundred(member.getValue(), "'" + key + "' in " + what,
@@ -365,12 +361,11 @@ final class CampaignDocument {
         return (int) stated;
     }
 
-    /** One of the tool's own sources, by the word that names it. */
     private static Campaign.Source ownSource(String word, String describedAs) {
         Campaign.Source named = OWN_SOURCES.get(word);
         if (named == null) {
             throw new JsonException(describedAs + ": " + notASource(word)
-                    + (RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(word) ? ""
+                    + (FuzzingList.NAME.equals(word) ? ""
                             : "; one of your dictionaries is named with '" + DICTIONARY
                                     + "' instead"));
         }
@@ -392,25 +387,19 @@ final class CampaignDocument {
         return SOURCE_WORDS;
     }
 
-    /** One list somebody handed over, by its name. */
     private static Campaign.Source oneList(String name, String describedAs) {
-        if (RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(name)) {
+        if (FuzzingList.NAME.equals(name)) {
             throw new JsonException(describedAs + ": " + whatFuzzingIs());
         }
         return new Campaign.Source.OneList(name);
     }
 
-    /**
-     * Why a word is not one of the tool's sources, said as a sentence about it.
-     *
-     * <p>Two near misses are worth naming. The list of awkward values RESTest carries is not a
-     * source a plan names, since it comes with the kind that pushes; and {@code dictionary} and
-     * {@code dictionaries} are one letter apart and mean different things.
-     */
     private static String notASource(String word) {
-        if (RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(word)) {
+        if (FuzzingList.NAME.equals(word)) {
             return whatFuzzingIs();
         }
+        // 'dictionary' is the key under which a plan names a dictionary; RESTest's own source that
+        // stands for every dictionary handed over is 'dictionaries'.
         if (DICTIONARY.equals(word)) {
             return "'" + word + "' is not one of RESTest's own sources: for every dictionary "
                     + "handed over, write '" + EVERY_LIST_GIVEN + "'";
@@ -420,7 +409,7 @@ final class CampaignDocument {
     }
 
     private static String whatFuzzingIs() {
-        return "'" + RandomTestCaseGenerator.PUSHES_AT_THE_API + "' is RESTest's own list of "
+        return "'" + FuzzingList.NAME + "' is RESTest's own list of "
                 + "values to push with, which a strategy of kind fuzzing asks before its own "
                 + "sources, and is not named as a source";
     }

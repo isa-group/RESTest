@@ -275,18 +275,16 @@ final class Mutations {
     }
 
     /**
-     * Every value the list of awkward values holds for a word, a whole number, a number, a
-     * yes-or-no, a list and an object - the list a run pushes at the API with, which is the one
-     * named for that and RESTest carries. Lists somebody handed over are written for places of one
-     * API, and their values belong at those places alone, so they are not asked.
+     * The values that RESTest's own list of awkward values holds for strings, integers, numbers,
+     * booleans, arrays and objects, in that order, each once and {@code null} excepted.
      *
-     * @param dictionaries the lists the run holds
-     * @return the awkward values, each once, in the order the lists hold them
+     * <p>Skips a dictionary of any other name: one that a person hands over holds values for the
+     * places of one API.
      */
     static List<JsonValue> awkwardValuesIn(List<Dictionary> dictionaries) {
         Set<JsonValue> found = new LinkedHashSet<>();
         for (Dictionary dictionary : dictionaries) {
-            if (!RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(dictionary.name())) {
+            if (!FuzzingList.NAME.equals(dictionary.name())) {
                 continue;
             }
             for (CanonicalSchema kind : EVERY_KIND) {
