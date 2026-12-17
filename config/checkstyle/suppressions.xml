@@ -41,7 +41,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]Settings\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]SettingsInEffect\.java$" id="privateJavadoc"/>
   <!-- restest-gen -->
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaign\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]CampaignDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaigns\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Creations\.java$" id="privateJavadoc"/>

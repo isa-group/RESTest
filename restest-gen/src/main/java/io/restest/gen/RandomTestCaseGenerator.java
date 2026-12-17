@@ -136,17 +136,6 @@ import java.util.random.RandomGenerator;
  */
 public final class RandomTestCaseGenerator {
 
-    /**
-     * The name of the list of values to push at an API with.
-     *
-     * <p>A plan names the lists each way of building a request draws on, so a run can push with
-     * one list and fill ordinary requests from another. This is the name of the one RESTest
-     * carries, and no list somebody hands over may take it. It is also what makes a strategy one
-     * that pushes: a strategy is pushing because it draws on this list, which a plan's file asks
-     * for with the kind {@code fuzzing} rather than by name.
-     */
-    static final String PUSHES_AT_THE_API = "fuzzing";
-
     private final ApiModel model;
     private final Settings settings;
     private final long seed;
@@ -466,25 +455,13 @@ public final class RandomTestCaseGenerator {
     }
 
     /**
-     * The names of the lists this run draws on when it is pushing at the API rather than trying to
-     * work.
-     *
-     * <p>Empty when this run sends nothing of the kind: when its plan has no strategy that pushes,
-     * or has one and was handed no list to push with, so that the strategy was left out. A report
-     * does not need these to count such requests - each request says it was pushing - but what a
-     * run will do is worth being able to ask before it does it.
-     *
-     * <p>The names of the <em>lists</em>, which is what each value records it came from - not the
-     * names of the strategies drawing on them, which a plan may call anything.
-     *
-     * @return the names, empty when this run sends nothing of the kind
+     * The names of the lists, not of the strategies, that this run pushes at the API with:
+     * {@code fuzzing} when one of its strategies pushes, and none otherwise. The run leaves such a
+     * strategy out when it holds no list of that name.
      */
     public java.util.Set<String> sourcesThatPushAtTheApi() {
-        // The name of the list, not of the strategy drawing on it: a report matches these against
-        // what it was told each value came from, and that is the list's name. A plan may call its
-        // strategy anything.
         return strategies.stream().anyMatch(Strategy::pushesAtTheApi)
-                ? java.util.Set.of(PUSHES_AT_THE_API)
+                ? java.util.Set.of(FuzzingList.NAME)
                 : java.util.Set.of();
     }
 
@@ -679,18 +656,9 @@ public final class RandomTestCaseGenerator {
                 intentOf(strategy, chosen, body)));
     }
 
-    /**
-     * What a request expects, which is what the way of building it expects - provided it carries
-     * something that way chose.
-     *
-     * <p>A request pushing at the API says so only when it carries something awkward: a parameter
-     * whose value came from a list of values to push with, or a body, whose values such a strategy
-     * fills from that list wherever it has one. A request of that strategy's with nothing in it - an
-     * operation with no parameters, say - is the same request an ordinary strategy would send, and
-     * calling it pushing would be claiming something about it that is not so. Everything else
-     * expects nothing in particular: a value invented to fit may still be refused for a rule the
-     * document never wrote down.
-     */
+    // A strategy that pushes can build a request with no awkward value, such as one for an
+    // operation without parameters or body. It is not PUSHING, since an ordinary strategy could
+    // build it too. A body counts as awkward whatever its values are.
     private static Intent intentOf(Strategy strategy, List<ParameterValue> chosen,
             Optional<BodyValue> body) {
         if (!strategy.pushesAtTheApi()) {
@@ -699,7 +667,7 @@ public final class RandomTestCaseGenerator {
         boolean carriesSomethingAwkward = body.isPresent() || chosen.stream()
                 .map(ParameterValue::origin)
                 .anyMatch(origin -> origin instanceof ValueOrigin.Generated made
-                        && PUSHES_AT_THE_API.equals(made.source()));
+                        && FuzzingList.NAME.equals(made.source()));
         return carriesSomethingAwkward ? Intent.PUSHING : Intent.UNKNOWN;
     }
 
@@ -984,27 +952,13 @@ public final class RandomTestCaseGenerator {
         return List.copyOf(ways);
     }
 
-    /**
-     * Whether a strategy is one that pushes at the API with no list to push with.
-     *
-     * <p>The plan RESTest carries spends a tenth of the run sending values nobody sensible would
-     * send. A run given no such list has nothing of the kind to send, so that strategy would spend
-     * the tenth on ordinary invented values under another name - and, having no step for the
-     * closed list of values a document states, would send values the document says are not
-     * allowed. Left out instead, and the remaining shares keep the proportions the plan wrote.
-     *
-     * <p>Deliberately this narrow. An earlier version asked the more general question - has this
-     * strategy anything left but invention? - and could not tell a strategy that pushes, drawing on
-     * the list to push with and then inventing, from one that draws on a list of somebody's own and
-     * then invents, because they are the same shape. It threw away the second, which is the
-     * plainest thing anybody would write for a list of their own, and handed the whole run to the
-     * strategy that pushes. A strategy that merely lost a list still invents, which is what it
-     * would have done for every value the list had nothing for anyway.
-     */
+    // Without RESTest's own list, a strategy that pushes has none of the awkward values it is for,
+    // only its other sources, so the run leaves it out. A missing dictionary of another name
+    // leaves no strategy out.
     private static boolean pushesWithNothingToPushWith(Campaign.PlannedStrategy planned,
             List<Dictionary> dictionaries) {
         return planned.pushesAtTheApi() && dictionaries.stream()
-                .noneMatch(held -> held.name().equals(PUSHES_AT_THE_API));
+                .noneMatch(held -> held.name().equals(FuzzingList.NAME));
     }
 
     /**
@@ -1124,16 +1078,8 @@ public final class RandomTestCaseGenerator {
         return ValueProviderChain.of(asked);
     }
 
-    /**
-     * What answers for one source a plan names, or nothing when nothing does.
-     *
-     * <p>Nothing when the plan asks for a list nobody handed over, or for invention while invention
-     * is still being built.
-     *
-     * <p>One answerer even where several lists are meant, and that matters: a step in a plan
-     * carries one weight, and handing back three answerers would quietly give that step three
-     * times its say. Several lists become one by being asked in turn.
-     */
+    // One provider even for several dictionaries, which it asks in turn: a source in a group has
+    // one weight, and a provider for each dictionary would give the source that weight each time.
     private static Optional<ValueProvider> built(Campaign.Source source,
             List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
             ObservedValues observed, GenerationSettings inventing, Assembled assembled) {
@@ -1150,12 +1096,10 @@ public final class RandomTestCaseGenerator {
             };
             case Campaign.Source.OneList list -> asOne(dictionaries.stream()
                     .filter(held -> held.name().equals(list.name())).toList(), random);
-            // Every list except the one for pushing at the API, in the order they were handed
-            // over. That one was gathered for a different job, and sending its values as though
-            // somebody believed in them is not what anybody asked for - which is why a strategy
-            // that wants it names it.
+            // Every dictionary of the run except RESTest's own list, whose values are there to push
+            // at the API. A strategy of kind fuzzing draws on that list through a OneList source.
             case Campaign.Source.EveryListGiven ignored -> asOne(dictionaries.stream()
-                    .filter(held -> !held.name().equals(PUSHES_AT_THE_API)).toList(), random);
+                    .filter(held -> !held.name().equals(FuzzingList.NAME)).toList(), random);
         };
     }
 
