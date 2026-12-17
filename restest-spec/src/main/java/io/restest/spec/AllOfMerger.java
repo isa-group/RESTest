@@ -40,77 +40,39 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Works out the single shape a value must have in order to satisfy several shapes at once.
+ * Merges shapes that a value must satisfy together, as {@code allOf} asks, into one.
  *
- * <p>A specification often describes a thing by saying "it is everything one of these is, and
- * everything the other is too". A pet owner, for example, is described as all the ordinary owner
- * fields - name, address, telephone - plus an identifier the API assigns. That saves the document
- * from repeating five fields everywhere an owner appears, and it is the most common way real APIs
- * describe their resources.
+ * <p>Gives {@link NothingSchema} for a contradiction it detects, such as two different types, and
+ * {@link UnsupportedSchema} for what it cannot work out, such as two different patterns.
  *
- * <p>RESTest cannot work with a description like that directly: whatever invents a value to send,
- * and whatever checks the reply that comes back, wants one shape rather than a list of shapes to
- * combine. This class does the combining, once, while the specification is being read. Afterwards
- * the owner is an ordinary object with six properties and nothing else in RESTest need ever know
- * the document described it in two halves.
- *
- * <p>Most of the time combining is simply putting two sets of properties together, because the two
- * halves talk about different things. The interesting part is what happens when they talk about the
- * same thing and disagree, and there the rule is always the same: <b>both halves have to hold, so
- * the stricter one wins.</b> If one says a telephone number is at most fifty characters and the
- * other says at most twenty, the answer is twenty - a thirty-character number would satisfy the
- * first half and not the second, and the document asked for both.
- *
- * <p>Three answers here are not a value at all, and each is deliberate:
- *
- * <ul>
- *   <li><b>Nothing fits.</b> One half demands at least five characters and the other at most three.
- *       That was understood perfectly; what it describes is a value that cannot exist, and saying so
- *       lets whatever comes next report an operation it cannot test, with the reason.
- *   <li><b>We know there is an answer but cannot work it out.</b> Two halves that each demand a
- *       different text pattern do have a combined meaning, but computing it is a much harder problem
- *       than it looks. That one field is reported as unreadable; the rest of the shape is still
- *       combined normally.
- *   <li><b>The halves refer to each other in a circle.</b> Reported rather than followed for ever.
- * </ul>
- *
- * <p>One rule is subtler than "the stricter wins", and it is the one most easily got wrong. When a
- * half says what it allows for properties it did <em>not</em> name, that rule applies to the other
- * half's properties too, because the other half's names are exactly the ones this half did not name.
- * A half listing {@code name} and forbidding anything else, combined with a half listing {@code id},
- * describes an object in which {@code id} is forbidden - not one that accepts both.
+ * <p>What a shape says of the properties it does not name applies to those that only the other
+ * names: an object closed to all but {@code name}, merged with one that has an optional {@code id},
+ * gives an {@code id} that is {@link NothingSchema}.
  */
 final class AllOfMerger {
 
     private AllOfMerger() {
     }
 
-    /**
-     * The one shape a value must have to satisfy every one of the given shapes at once.
-     *
-     * <p>Combining starts from the first half rather than from a shape that says nothing, because
-     * every fact here narrows when two halves disagree and a shape that says nothing disagrees with
-     * all of them. Starting from one would quietly withdraw what a lone half allows - most visibly
-     * that the value may be null, which is stated by one half and denied by the empty one.
-     *
-     * @param halves the shapes to combine, in the order the document declared them
-     * @return their combination, which may be a shape nothing satisfies or one that could not be
-     *     worked out
-     */
-    static CanonicalSchema fold(List<CanonicalSchema> halves) {
-        if (halves.isEmpty()) {
+    /** Merges the shapes in order; gives {@link AnySchema} for none. */
+    static CanonicalSchema fold(List<CanonicalSchema> shapes) {
+        if (shapes.isEmpty()) {
             return AnySchema.of();
         }
-        CanonicalSchema folded = halves.get(0);
-        for (CanonicalSchema half : halves.subList(1, halves.size())) {
-            folded = merge(folded, half);
+        CanonicalSchema folded = shapes.get(0);
+        for (CanonicalSchema shape : shapes.subList(1, shapes.size())) {
+            folded = merge(folded, shape);
         }
         return folded;
     }
 
-    /** The one shape a value must have to satisfy both of the given shapes. */
+    /**
+     * Prefers the description and the default of {@code first}, unless {@code second} is an
+     * {@link UnsupportedSchema}. Drops a default or an example when it can tell that the result
+     * refuses it.
+     */
     static CanonicalSchema merge(CanonicalSchema first, CanonicalSchema second) {
-        return withoutStatedValuesThatNoLongerFit(mergeShapes(first, second));
+        return filterDefaultAndExamples(mergeShapes(first, second));
     }
 
     private static CanonicalSchema mergeShapes(CanonicalSchema first, CanonicalSchema second) {
@@ -125,25 +87,18 @@ final class AllOfMerger {
         }
 
         SchemaMetadata metadata = mergeMetadata(first.metadata(), second.metadata());
-        if (enumerationRuledEverythingOut(first.metadata(), second.metadata(), metadata)) {
+        if (haveDisjointEnumerations(first.metadata(), second.metadata(), metadata)) {
             return NothingSchema.of();
         }
 
-        // A half that names no type constrains nothing about the shape itself, so all it can
-        // contribute is what it says about the value regardless of type: that it may be null, that
-        // it is one of a fixed set, what it defaults to. And what it does not say it cannot deny.
-        // A schema that is nothing but its halves is such a half, and says nothing about null, so
-        // whether the value may be null is for the half that names a type to say; only two halves
-        // that both name a type have to agree on it. Without this, every "nullable" written beside
-        // an allOf, or inside one of its halves, was quietly withdrawn.
+        // With no type on one side, either side can allow null: a document may write nullable
+        // beside an allOf or inside it.
         if (first instanceof AnySchema || second instanceof AnySchema) {
             CanonicalSchema typed = first instanceof AnySchema ? second : first;
             return withMetadata(typed, metadata.withNullable(
                     first.metadata().nullable() || second.metadata().nullable()));
         }
 
-        // A choice could be combined by distributing the combination over the shapes on offer.
-        // Until that is supported it is reported here, never called a value that cannot exist.
         if (first instanceof ChoiceSchema || second instanceof ChoiceSchema) {
             return new UnsupportedSchema(metadata, "this has to be a choice between shapes and "
                     + "something else at once, and working out what satisfies both is not "
@@ -154,8 +109,7 @@ final class AllOfMerger {
 
     private static CanonicalSchema mergeTypedKinds(CanonicalSchema first, CanonicalSchema second,
             SchemaMetadata metadata) {
-        // No default, here or in the switch over the second half in mergeDifferentKinds: a kind
-        // added to CanonicalSchema does not compile until both halves have an arm for it.
+        // No default here or in mergeDifferentKinds: a new kind must not compile unhandled.
         return switch (first) {
             case ObjectSchema left -> second instanceof ObjectSchema right
                     ? mergeObjects(left, right, metadata) : mergeDifferentKinds(second, metadata);
@@ -171,7 +125,7 @@ final class AllOfMerger {
                     ? new NullSchema(metadata) : mergeDifferentKinds(second, metadata);
             case SchemaReference left -> second instanceof SchemaReference right
                     ? mergeReferences(left, right, metadata)
-                    : unsupportedNamedBesideWrittenOut(metadata);
+                    : unsupportedReferenceAndShape(metadata);
             case AnySchema ignored -> throw answeredBefore(first);
             case NothingSchema ignored -> throw answeredBefore(first);
             case ChoiceSchema ignored -> throw answeredBefore(first);
@@ -179,12 +133,11 @@ final class AllOfMerger {
         };
     }
 
-    // Only for a first half of a concrete kind and a second half of another kind.
+    // Only for a first shape with a type, and a second one of another kind.
     private static CanonicalSchema mergeDifferentKinds(CanonicalSchema second,
             SchemaMetadata metadata) {
         return switch (second) {
-            case SchemaReference ignored -> unsupportedNamedBesideWrittenOut(metadata);
-            // Two different types, each understood: a value cannot be a word and a number at once.
+            case SchemaReference ignored -> unsupportedReferenceAndShape(metadata);
             case ObjectSchema ignored -> NothingSchema.of();
             case StringSchema ignored -> NothingSchema.of();
             case NumberSchema ignored -> NothingSchema.of();
@@ -208,7 +161,7 @@ final class AllOfMerger {
                 + "supported yet");
     }
 
-    private static UnsupportedSchema unsupportedNamedBesideWrittenOut(SchemaMetadata metadata) {
+    private static UnsupportedSchema unsupportedReferenceAndShape(SchemaMetadata metadata) {
         return new UnsupportedSchema(metadata, "this has to be both a shape named elsewhere and "
                 + "one written out in place, and combining those is not supported yet");
     }
@@ -218,15 +171,6 @@ final class AllOfMerger {
                 + " before comparing kinds");
     }
 
-    /**
-     * Two objects combined.
-     *
-     * <p>The subtle part is the rule a half states for properties it did not name. It applies to
-     * every property that half does not name - including the ones the <em>other</em> half names - so
-     * a property only one half describes still has to satisfy the other half's rule for strangers.
-     * A half that names {@code name} and forbids anything else, combined with one that names
-     * {@code id}, describes an object in which {@code id} is forbidden, not one that accepts both.
-     */
     private static CanonicalSchema mergeObjects(ObjectSchema first, ObjectSchema second,
             SchemaMetadata metadata) {
         Set<String> names = new LinkedHashSet<>(first.properties().keySet());
@@ -239,17 +183,14 @@ final class AllOfMerger {
             if (inFirst != null && inSecond != null) {
                 properties.put(name, merge(inFirst, inSecond));
             } else if (inFirst != null) {
-                properties.put(name, alsoSatisfying(inFirst, second.additionalProperties()));
+                properties.put(name, mergeWithRule(inFirst, second.additionalProperties()));
             } else {
-                properties.put(name, alsoSatisfying(inSecond, first.additionalProperties()));
+                properties.put(name, mergeWithRule(inSecond, first.additionalProperties()));
             }
         }
 
         Set<String> required = new LinkedHashSet<>(first.required());
         required.addAll(second.required());
-        // A property the object must carry, and that no value satisfies, is an object no value
-        // satisfies. Saying so here is the difference between a shape that states something untrue
-        // and one every consumer would have to work this out from for itself.
         for (String name : required) {
             if (properties.get(name) instanceof NothingSchema) {
                 return NothingSchema.of();
@@ -267,16 +208,11 @@ final class AllOfMerger {
                 minProperties, maxProperties);
     }
 
-    /** A shape, narrowed by a rule the other half states for properties it does not name. */
-    private static CanonicalSchema alsoSatisfying(CanonicalSchema shape,
+    private static CanonicalSchema mergeWithRule(CanonicalSchema shape,
             Optional<CanonicalSchema> ruleForUnnamedProperties) {
         return ruleForUnnamedProperties.map(rule -> merge(shape, rule)).orElse(shape);
     }
 
-    /**
-     * What both halves allow for properties neither of them named. An absent rule allows anything,
-     * so a half that states one is always the stricter of the two.
-     */
     private static Optional<CanonicalSchema> mergeAdditionalProperties(
             Optional<CanonicalSchema> first, Optional<CanonicalSchema> second) {
         if (first.isEmpty()) {
@@ -323,7 +259,6 @@ final class AllOfMerger {
                     + "satisfies both is not supported yet");
         }
 
-        // Whole numbers are the stricter of the two, so one half asking for one settles it.
         NumberKind kind = first.kind() == NumberKind.INTEGER || second.kind() == NumberKind.INTEGER
                 ? NumberKind.INTEGER : NumberKind.NUMBER;
         Optional<BigDecimal> minimum = largestNumber(first.minimum(), second.minimum());
@@ -332,7 +267,7 @@ final class AllOfMerger {
         Optional<BigDecimal> maximum = smallestNumber(first.maximum(), second.maximum());
         Optional<BigDecimal> exclusiveMaximum =
                 smallestNumber(first.exclusiveMaximum(), second.exclusiveMaximum());
-        if (leavesNoNumber(minimum, exclusiveMinimum, maximum, exclusiveMaximum)) {
+        if (boundsContradict(minimum, exclusiveMinimum, maximum, exclusiveMaximum)) {
             return NothingSchema.of();
         }
         return new NumberSchema(metadata, kind, minimum, exclusiveMinimum, maximum, exclusiveMaximum,
@@ -357,16 +292,6 @@ final class AllOfMerger {
                 first.uniqueItems() || second.uniqueItems());
     }
 
-    /**
-     * The facts both halves state about the value whatever its type. Every one of them narrows:
-     * {@code null} is acceptable only if both halves accept it, and the set of allowed values is
-     * whatever appears in both lists.
-     *
-     * <p>Sample values are the exception, because they are the one thing here that constrains
-     * nothing. Two halves offering a sample each are offering two, so the combination keeps both,
-     * in the order they were written. Whichever of them the combined shape turns out to refuse is
-     * dropped afterwards, along with a default in the same position.
-     */
     private static SchemaMetadata mergeMetadata(SchemaMetadata first, SchemaMetadata second) {
         List<JsonValue> enumeration;
         if (first.enumeration().isEmpty()) {
@@ -389,23 +314,12 @@ final class AllOfMerger {
                 stricterAccess(first.access(), second.access()));
     }
 
-    /**
-     * Whether two lists of allowed values have nothing in common, which is a value that cannot
-     * exist rather than a value with no list.
-     */
-    private static boolean enumerationRuledEverythingOut(SchemaMetadata first, SchemaMetadata second,
+    private static boolean haveDisjointEnumerations(SchemaMetadata first, SchemaMetadata second,
             SchemaMetadata merged) {
         return !first.enumeration().isEmpty() && !second.enumeration().isEmpty()
                 && merged.enumeration().isEmpty();
     }
 
-    /**
-     * Which direction the value may travel when two halves disagree. "Both ways" is whatever the
-     * other half says. Halves that say the value is only ever returned and only ever sent
-     * contradict each other, and the answer is "only ever returned" whichever order they were
-     * written in: an intersection that depended on which line came first would not be one, and of
-     * the two answers that is the one that cannot put a value into a request the API refuses.
-     */
     private static SchemaMetadata.Access stricterAccess(SchemaMetadata.Access first,
             SchemaMetadata.Access second) {
         if (first == second || second == SchemaMetadata.Access.READ_WRITE) {
@@ -414,10 +328,10 @@ final class AllOfMerger {
         if (first == SchemaMetadata.Access.READ_WRITE) {
             return second;
         }
+        // One is only returned, the other only sent: READ_ONLY, so that RESTest invents no value.
         return SchemaMetadata.Access.READ_ONLY;
     }
 
-    /** The same shape, carrying the facts both halves stated about the value. */
     private static CanonicalSchema withMetadata(CanonicalSchema schema, SchemaMetadata metadata) {
         return switch (schema) {
             case ObjectSchema o -> new ObjectSchema(metadata, o.properties(), o.required(),
@@ -471,60 +385,32 @@ final class AllOfMerger {
         return lower.isPresent() && upper.isPresent() && lower.get() > upper.get();
     }
 
-    /**
-     * Whether the four bounds leave no number between them. An exclusive bound is compared more
-     * strictly than an inclusive one, which is the whole difference between the two: a minimum and a
-     * maximum that are equal accept exactly one number, while an <em>exclusive</em> minimum equal to
-     * the maximum accepts none.
-     */
-    private static boolean leavesNoNumber(Optional<BigDecimal> minimum,
+    private static boolean boundsContradict(Optional<BigDecimal> minimum,
             Optional<BigDecimal> exclusiveMinimum, Optional<BigDecimal> maximum,
             Optional<BigDecimal> exclusiveMaximum) {
-        return empty(minimum, maximum, false)
-                || empty(exclusiveMinimum, maximum, true)
-                || empty(minimum, exclusiveMaximum, true)
-                || empty(exclusiveMinimum, exclusiveMaximum, true);
+        return isEmptyRange(minimum, maximum, false)
+                || isEmptyRange(exclusiveMinimum, maximum, true)
+                || isEmptyRange(minimum, exclusiveMaximum, true)
+                || isEmptyRange(exclusiveMinimum, exclusiveMaximum, true);
     }
 
-    /**
-     * The same shape without the concrete values it would itself refuse - its default, and any of
-     * the samples it offers.
-     *
-     * <p>Each of those is inherited from whichever half stated it, and the other half may well
-     * forbid it: a half saying the value defaults to ten characters, combined with one saying it
-     * may be at most three, leaves a shape whose own default breaks it. Left in place that default
-     * is not a harmless annotation - it is offered when a value is needed, so RESTest would send a
-     * value its own model says is wrong, read the refusal as the API's fault, and report it.
-     * Dropping it is the same answer the parser already gives to a default it cannot read: the
-     * shape then says it has no default, which is true.
-     *
-     * <p>Only values a combination made impossible are dropped. A document stating a sample its own
-     * plain shape refuses keeps it, because there the author contradicted themselves and nothing
-     * here can tell which of the two they meant; here the contradiction is one we manufactured by
-     * putting the halves together, so removing it restores what the document said rather than
-     * overruling it.
-     */
-    private static CanonicalSchema withoutStatedValuesThatNoLongerFit(CanonicalSchema schema) {
+    private static CanonicalSchema filterDefaultAndExamples(CanonicalSchema schema) {
         SchemaMetadata stated = schema.metadata();
-        Optional<JsonValue> fallback = stated.defaultValue()
+        Optional<JsonValue> keptDefault = stated.defaultValue()
                 .filter(value -> accepts(schema, value));
-        List<JsonValue> samples = stated.examples().stream()
+        List<JsonValue> keptExamples = stated.examples().stream()
                 .filter(value -> accepts(schema, value))
                 .toList();
-        if (fallback.equals(stated.defaultValue()) && samples.size() == stated.examples().size()) {
+        if (keptDefault.equals(stated.defaultValue())
+                && keptExamples.size() == stated.examples().size()) {
             return schema;
         }
         return withMetadata(schema, new SchemaMetadata(stated.description(), stated.nullable(),
-                stated.enumeration(), fallback, samples, stated.deprecated(), stated.access()));
+                stated.enumeration(), keptDefault, keptExamples, stated.deprecated(),
+                stated.access()));
     }
 
-    /**
-     * Whether a value satisfies a shape, as far as can be told cheaply.
-     *
-     * <p>Deliberately one-sided: it answers "yes" whenever it cannot tell, because the only thing
-     * that depends on it is whether to discard something the document stated, and discarding a
-     * default that might have been fine is worse than keeping one we could not check.
-     */
+    // True as well where it does not look, such as inside an array or an object.
     private static boolean accepts(CanonicalSchema schema, JsonValue value) {
         if (value instanceof JsonValue.JsonNull && schema.metadata().nullable()) {
             return true;
@@ -536,14 +422,13 @@ final class AllOfMerger {
         return switch (schema) {
             case NothingSchema ignored -> false;
             case StringSchema text -> value instanceof JsonValue.JsonString string
-                    && withinLength(string.value(), text) && matching(string.value(), text);
+                    && withinLength(string.value(), text) && matchesPattern(string.value(), text);
             case NumberSchema number -> value instanceof JsonValue.JsonNumber amount
                     && withinBounds(amount.value(), number);
             case BooleanSchema ignored -> value instanceof JsonValue.JsonBoolean;
             case NullSchema ignored -> value instanceof JsonValue.JsonNull;
             case ArraySchema ignored -> value instanceof JsonValue.JsonArray;
             case ObjectSchema ignored -> value instanceof JsonValue.JsonObject;
-            // A shape named elsewhere, one that accepts anything, one we could not read: not checked.
             case ChoiceSchema choice -> choice.alternatives().stream()
                     .anyMatch(alternative -> accepts(alternative, value));
             case AnySchema ignored -> true;
@@ -558,14 +443,13 @@ final class AllOfMerger {
                 && schema.maxLength().map(maximum -> length <= maximum).orElse(true);
     }
 
-    private static boolean matching(String value, StringSchema schema) {
+    private static boolean matchesPattern(String value, StringSchema schema) {
         if (schema.pattern().isEmpty()) {
             return true;
         }
         try {
             return java.util.regex.Pattern.compile(schema.pattern().get()).matcher(value).find();
         } catch (java.util.regex.PatternSyntaxException cannotBeJudged) {
-            // A pattern Java will not compile is one this cannot check, not one nothing satisfies.
             return true;
         }
     }
@@ -585,7 +469,7 @@ final class AllOfMerger {
                 .orElse(true);
     }
 
-    private static boolean empty(Optional<BigDecimal> lower, Optional<BigDecimal> upper,
+    private static boolean isEmptyRange(Optional<BigDecimal> lower, Optional<BigDecimal> upper,
             boolean exclusive) {
         if (lower.isEmpty() || upper.isEmpty()) {
             return false;

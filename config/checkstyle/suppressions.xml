@@ -81,7 +81,4 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]ValuesByKind\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]WhereAValueCanGo\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]WhereAValueCanGo\.java$" checks="ParameterNumber"/>
-  <!-- restest-spec -->
-  <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]AllOfMerger\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-spec[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]spec[/\\]SchemaConverter\.java$" id="privateJavadoc"/>
 </suppressions>
