@@ -130,11 +130,12 @@ not among them. `maven.deploy.skip` still stops `mvn deploy` from publishing it 
   same.
 - **What the rule reads.** The compiled classes of the eight production modules. Each package counts
   on its own, also one inside another. A link in Javadoc is not in a compiled class, so it does not
-  count.
+  count. The rule also misses a use of a constant whose value the compiler copies, such as a
+  `static final int`.
 - **Why every module.** Maven refuses a cycle between modules, and only `restest-core` has more than
   one package today. A second package in another module is covered from its first class.
 
 | Alternative | Rejected because |
 |---|---|
 | A list of the cycles accepted today | none is left to accept |
-| Only the static audit, which lists cycles | it runs after the merge, when the cycle is already in use |
+| Only a list of the cycles, made after the merge | the cycle is already in use by then |

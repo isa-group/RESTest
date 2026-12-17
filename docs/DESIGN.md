@@ -189,6 +189,11 @@ It defines the six interfaces the other modules provide — `SpecificationParser
 for the event stream. It has no network and no OpenAPI parser; its only third-party libraries are a
 streaming JSON reader and writer and a YAML reader, behind `io.restest.core.json`.
 
+Two of its packages have similar names: `io.restest.core.exec` holds the `HttpEngine` interface with
+its settings and statistics, and `io.restest.core.execution` holds the data of a test case, its
+request and its reply. `io.restest.core.internal` is not exported, so no other production module can
+come to depend on it.
+
 #### restest-spec
 
 Reads an OpenAPI document — 2.0 by conversion, 3.0 and 3.1 — into the model of `restest-core`. Its
