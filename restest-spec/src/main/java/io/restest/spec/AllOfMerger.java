@@ -185,10 +185,10 @@ final class AllOfMerger {
                 properties.put(name, merge(inFirst, inSecond));
             } else if (inFirst != null) {
                 properties.put(name,
-                        mergeWithAdditionalProperties(inFirst, second.additionalProperties()));
+                        applyAdditionalProperties(inFirst, second.additionalProperties()));
             } else {
                 properties.put(name,
-                        mergeWithAdditionalProperties(inSecond, first.additionalProperties()));
+                        applyAdditionalProperties(inSecond, first.additionalProperties()));
             }
         }
 
@@ -211,9 +211,9 @@ final class AllOfMerger {
                 minProperties, maxProperties);
     }
 
-    private static CanonicalSchema mergeWithAdditionalProperties(CanonicalSchema shape,
+    private static CanonicalSchema applyAdditionalProperties(CanonicalSchema shape,
             Optional<CanonicalSchema> additionalProperties) {
-        return additionalProperties.map(rule -> merge(shape, rule)).orElse(shape);
+        return additionalProperties.map(additional -> merge(shape, additional)).orElse(shape);
     }
 
     private static Optional<CanonicalSchema> mergeAdditionalProperties(

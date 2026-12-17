@@ -451,7 +451,7 @@ final class SchemaConverter {
             case byte[] bytes -> Optional.of(JsonValue.of(Base64.getEncoder().encodeToString(bytes)));
             // Its text is not JSON, so the default arm would drop it.
             case UUID identifier -> Optional.of(JsonValue.of(identifier.toString()));
-            // A 3.0 default or enum arrives as midnight in this zone, other dates as midnight UTC.
+            // The Date of a 3.0 default or enum was read in this zone, and any other Date in UTC.
             case Date date -> Optional.of(JsonValue.of(
                     date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()));
             case OffsetDateTime moment ->
