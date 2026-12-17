@@ -19,34 +19,15 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * What an engine did with the time it was given: how many requests it sent, how long it ran, and -
- * the number this project cares most about - how much of that time nothing at all was in flight.
+ * What an engine has done from the moment it was built until this snapshot.
  *
- * <p>Idle time is the honest measure of whether the tool itself is slow. Requests per second is not:
- * an API that takes three seconds to answer will produce a low rate no matter how good the tool is,
- * so a slow API and a slow tool would look identical. Idle time separates them. It counts only the
- * time during which the engine was waiting on nothing - not on the API, on itself - so against a
- * slow API a good run shows low throughput and almost no idle time, while a run that spends its
- * budget thinking instead of testing shows idle time however fast the API is.
+ * <p>{@code idle} is the time with no request in flight. Waiting for a reply is not idle time. With
+ * nothing in flight, waiting for a hold to end or for a turn under the rate limit is.
  *
- * <p>This is a snapshot, not a live view. Asking an engine for its statistics twice gives two values
- * describing two moments; neither one changes afterwards.
- *
- * @param requestsSent how many requests were sent and answered, or failed trying
- * @param wallClock how long the engine has been running, from the moment it was built to this
- *     snapshot. From when it was built, not from the first request: a tool that spends the start of
- *     its time preparing rather than testing is the thing idle time exists to catch, and a clock
- *     that only started at the first request would report such a run as flawless
- * @param idle how much of that time no request was in flight
- * @param totalResponseTime the sum of the time every request took. It can exceed the wall clock,
- *     because requests overlap; divided by {@link #requestsSent()} it gives the average
- * @param peakConcurrency the most requests that were ever in flight at the same moment
- * @param concurrencyLimit how many the engine was willing to have in flight at this moment, which
- *     moves up and down as the API turns out to be fast or slow
- * @param idleKeepingToTheRate how much of the idle time came while the engine kept to the rate it
- *     was given: the time after each request went out and before the next was allowed to, in which
- *     nothing could have been sent however quick the tool was. Part of the idle time, never more;
- *     none when no rate was given
+ * @param requestsSent counts a request once it is over, even if it failed or never left
+ * @param totalResponseTime can be more than {@code wallClock}, because requests overlap
+ * @param concurrencyLimit the limit of requests in flight when the snapshot was taken
+ * @param idleKeepingToTheRate the part of {@code idle} before the next turn under the rate limit
  */
 public record EngineStatistics(
         long requestsSent,
@@ -58,10 +39,10 @@ public record EngineStatistics(
         Duration idleKeepingToTheRate) {
 
     public EngineStatistics {
-        nonNegative(wallClock, "wallClock");
-        nonNegative(idle, "idle");
-        nonNegative(totalResponseTime, "totalResponseTime");
-        nonNegative(idleKeepingToTheRate, "idleKeepingToTheRate");
+        checkNotNegative(wallClock, "wallClock");
+        checkNotNegative(idle, "idle");
+        checkNotNegative(totalResponseTime, "totalResponseTime");
+        checkNotNegative(idleKeepingToTheRate, "idleKeepingToTheRate");
         if (requestsSent < 0) {
             throw new IllegalArgumentException("requestsSent cannot be negative: " + requestsSent);
         }
@@ -84,35 +65,28 @@ public record EngineStatistics(
         }
     }
 
-    /** The statistics of an engine that keeps to no rate. */
+    /** Leaves {@code idleKeepingToTheRate} at zero, for an engine without a rate limit. */
     public EngineStatistics(long requestsSent, Duration wallClock, Duration idle,
             Duration totalResponseTime, int peakConcurrency, int concurrencyLimit) {
         this(requestsSent, wallClock, idle, totalResponseTime, peakConcurrency, concurrencyLimit,
                 Duration.ZERO);
     }
 
-    /** An engine that has not sent anything yet. */
     public static EngineStatistics none() {
         return new EngineStatistics(0, Duration.ZERO, Duration.ZERO, Duration.ZERO, 0, 0);
     }
 
-    /** The part of the run during which at least one request was in flight. */
     public Duration busy() {
         return wallClock.minus(idle);
     }
 
-    /**
-     * The share of the run during which nothing was in flight, between 0 and 1.
-     *
-     * @return 0 for a run that has not started, so that an empty run reads as "nothing wasted"
-     *     rather than as "everything wasted"
-     */
+    /** Between 0 and 1, and 0 if no time has passed. */
     public double idleFraction() {
         long total = wallClock.toNanos();
         return total == 0 ? 0.0 : (double) idle.toNanos() / total;
     }
 
-    /** How long the average request took, or zero if none were sent. */
+    /** Zero without requests. A request that never left counts as one that took no time. */
     public Duration meanResponseTime() {
         return requestsSent == 0 ? Duration.ZERO : totalResponseTime.dividedBy(requestsSent);
     }
@@ -124,7 +98,7 @@ public record EngineStatistics(
                 + ", peak concurrency " + peakConcurrency + ", limit " + concurrencyLimit + "]";
     }
 
-    private static void nonNegative(Duration value, String what) {
+    private static void checkNotNegative(Duration value, String what) {
         Objects.requireNonNull(value, what);
         if (value.isNegative()) {
             throw new IllegalArgumentException(what + " cannot be negative: " + value);

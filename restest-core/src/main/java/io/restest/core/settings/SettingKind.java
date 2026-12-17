@@ -15,29 +15,18 @@
  */
 package io.restest.core.settings;
 
-/**
- * What kind of thing one setting holds, so that a value nobody could use is refused with an
- * explanation rather than accepted and misread.
- *
- * <p>Every setting is typed in as text - in a file, in an environment variable, after {@code --set}
- * - and every one of them means something more particular than text. This says which, in the words
- * a refusal uses.
- */
+/** What kind of value a setting takes. */
 public enum SettingKind {
 
-    /** A count of something: {@code 8}, {@code 1000}. */
     WHOLE_NUMBER("a whole number"),
 
-    /** A number that may have a decimal point: {@code 2.5}, {@code 0.25}. */
     NUMBER("a number"),
 
-    /** A length of time, written {@code 500ms}, {@code 30s}, {@code 5m} or {@code 2h}. */
+    /** Read by {@link LengthOfTime}. */
     LENGTH_OF_TIME("a length of time, such as 30s"),
 
-    /** {@code true} or {@code false}. */
     YES_OR_NO("true or false"),
 
-    /** Anything else somebody types. */
     TEXT("some text");
 
     private final String described;
@@ -46,7 +35,7 @@ public enum SettingKind {
         this.described = described;
     }
 
-    /** What this kind is called when a refusal has to name it. */
+    /** What a refusal says the setting takes, such as "a whole number". */
     public String described() {
         return described;
     }

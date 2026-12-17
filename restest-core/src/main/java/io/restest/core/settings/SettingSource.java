@@ -16,41 +16,22 @@
 package io.restest.core.settings;
 
 /**
- * Where one setting's value came from.
- *
- * <p>A run is configured from four places at once, and the later ones win: what the tool does when
- * nobody has said otherwise, then a file somebody named, then the environment the tool was started
- * in, then what was typed on the command line. When a run behaves unexpectedly the first question
- * is which of the four decided a particular number, so every run says so - on the screen when asked,
- * and in the report it writes, whether asked or not.
- *
- * <p>There is a fifth answer, and it is the honest one for a value nobody gave: some settings are
- * places inside a range, and moving the range moves them. Those say so rather than claiming to be
- * what the tool does by default, because they are not.
+ * Where the value of a setting came from. The constants go from the weakest source to the
+ * strongest, and a caller may compare them by that order.
  */
 public enum SettingSource {
 
-    /** Nobody said otherwise, so this is what RESTest does. */
     DEFAULT("default"),
 
     /**
-     * Nobody named this one either, but it is not what RESTest does by default: it was worked out
-     * from a setting that <em>was</em> named.
-     *
-     * <p>Where the engine starts is the one that does this today. It is a place inside the range of
-     * how many requests may be in flight, so asking for one request at a time moves it to one
-     * without anybody mentioning it. Calling that a default would put two different values under
-     * the same word in two results directories, with nothing in either to explain the difference.
+     * Nobody gave the value, and it is not the default, because it follows one that somebody gave.
      */
     WORKED_OUT("worked out"),
 
-    /** A file named with {@code --settings}. */
     FILE("file"),
 
-    /** An environment variable, {@code RESTEST_GROUP_KEY}. */
     ENVIRONMENT("environment"),
 
-    /** Typed after {@code --set}. */
     COMMAND_LINE("command line");
 
     private final String written;
@@ -59,7 +40,7 @@ public enum SettingSource {
         this.written = written;
     }
 
-    /** What this is called in what a person reads and in what a program reads. */
+    /** The word that {@code --print-settings} and {@code report.json} write for it. */
     public String written() {
         return written;
     }
