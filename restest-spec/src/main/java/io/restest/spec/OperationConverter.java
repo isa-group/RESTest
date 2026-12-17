@@ -132,6 +132,7 @@ final class OperationConverter {
                 converted.add(new Server(server.getUrl(), variables,
                         Optional.ofNullable(server.getDescription())));
             } catch (IllegalArgumentException e) {
+                // Nothing wider: the issue would blame the document for a fault of RESTest.
                 issues.add(SpecificationIssue.document(where,
                         "this server could not be used: " + message(e)));
             }
@@ -165,16 +166,16 @@ final class OperationConverter {
                     "an HTTP method RESTest does not recognise: '" + method.name() + "'"));
             return;
         }
-        OperationId declared = operationIdOf(swaggerOperation, httpMethod.get(), path);
-        OperationId id = claimName(declared, httpMethod.get(), path);
+        OperationId preferredId = operationIdOf(swaggerOperation, httpMethod.get(), path);
+        OperationId id = claimName(preferredId, httpMethod.get(), path);
         IssueSubject subject = new IssueSubject(id, location);
         try {
             Operation operation = dropUnboundPathParameters(
                     buildOperation(httpMethod.get(), level, subject, swaggerOperation), subject);
             operations.add(operation);
-            if (!id.equals(declared)) {
+            if (!id.equals(preferredId)) {
                 issues.add(SpecificationIssue.renamed(location, id, "another operation is "
-                        + "already called '" + declared + "'; renamed '" + id
+                        + "already called '" + preferredId + "'; renamed '" + id
                         + "' to stay unique"));
             }
             if (hasUnsupportedConstruct(operation)) {
@@ -318,8 +319,8 @@ final class OperationConverter {
         }
         if (named != null) {
             Map<String, Example> pool = components == null ? null : components.getExamples();
-            for (Example sample : named.values()) {
-                Example resolved = resolveChain(sample, Example::get$ref, pool);
+            for (Example example : named.values()) {
+                Example resolved = resolveChain(example, Example::get$ref, pool);
                 if (resolved == null || resolved.getValue() == null) {
                     continue;
                 }
@@ -329,7 +330,8 @@ final class OperationConverter {
         return List.copyOf(new LinkedHashSet<>(stated));
     }
 
-    // The default takes query, and also the body and formData that a Swagger 2.0 path can declare.
+    // The default is for query. The body and formData parameters of a Swagger 2.0 path can arrive
+    // here too, and then become query parameters.
     private static ParameterLocation parameterLocation(String in) {
         return switch (in) {
             case "path" -> ParameterLocation.PATH;
@@ -497,11 +499,10 @@ final class OperationConverter {
                 ? OperationId.of(declared) : OperationId.synthesised(method, path);
     }
 
-    // Claims the name even for an operation that is then skipped, so that no other has it in the
-    // issues. The suffix is for a name that another operation declares as its operationId.
-    private OperationId claimName(OperationId declared, HttpMethod method, String path) {
-        if (takenIds.add(declared)) {
-            return declared;
+    // Called before the operation is built, so that no other takes the name of one that is skipped.
+    private OperationId claimName(OperationId preferredId, HttpMethod method, String path) {
+        if (takenIds.add(preferredId)) {
+            return preferredId;
         }
         OperationId synthesised = OperationId.synthesised(method, path);
         OperationId name = synthesised;

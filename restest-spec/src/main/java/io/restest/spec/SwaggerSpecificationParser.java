@@ -49,17 +49,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Reads an OpenAPI document, 2.0, 3.0 or 3.1, with {@code swagger-parser}.
- *
- * <p>An exception that {@code swagger-parser} throws while it reads the document reaches the caller
- * of {@link #parse}.
- */
+/** Reads an OpenAPI document, 2.0, 3.0 or 3.1, with {@code swagger-parser}. */
 public final class SwaggerSpecificationParser implements SpecificationParser {
 
     private final DocumentSettings settings;
 
-    /** Reads with {@link DocumentSettings#defaults()}. */
     public SwaggerSpecificationParser() {
         this(DocumentSettings.defaults());
     }
@@ -68,6 +62,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
         this.settings = Objects.requireNonNull(settings, "settings");
     }
 
+    /** @throws RuntimeException if {@code swagger-parser} throws one while it reads the document */
     @Override
     public ApiModel parse(String location) {
         if (location == null || location.isBlank()) {
@@ -95,7 +90,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
 
         ParseOptions options = new ParseOptions();
         options.setResolve(false);
-        SwaggerParseResult result = tryParserExtensions(content.get(), options);
+        SwaggerParseResult result = readWithParserExtensions(content.get(), options);
         OpenAPI api = result.getOpenAPI();
         List<String> messages = result.getMessages();
         if (api == null) {
@@ -107,7 +102,6 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
         try {
             return toApiModel(api, messages);
         } catch (RuntimeException e) {
-            // No closer guard caught it, so it costs the document, but not the run.
             return emptyModel(SpecificationIssue.document("info",
                     "the document could not be fully converted: "
                             + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName())));
@@ -158,7 +152,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
         Optional<SecurityRequirement> security = SecurityConverter.requirement(api.getSecurity());
         issues.addAll(undeclaredSchemeIssues(security, operations.operations(), securitySchemes));
 
-        Optional<String> document = writeAsJson(api, issues);
+        Optional<String> document = writeJsonOrReport(api, issues);
 
         return new ApiModel(title, version, servers, operations.operations(), schemas, issues,
                 document, securitySchemes, security);
@@ -172,10 +166,10 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
                 issues.add(SpecificationIssue.document("security", "the document asks for the "
                         + "security scheme '" + name + "', which it does not declare"))));
         for (Operation operation : operations) {
-            String location = "paths." + operation.path() + "."
+            String securityLocation = "paths." + operation.path() + "."
                     + operation.method().name().toLowerCase(java.util.Locale.ROOT) + ".security";
             operation.security().ifPresent(own -> undeclaredSchemes(own, declared).forEach(name ->
-                    issues.add(SpecificationIssue.document(location, operation.id().value()
+                    issues.add(SpecificationIssue.document(securityLocation, operation.id().value()
                             + " asks for the security scheme '" + name
                             + "', which the document does not declare"))));
         }
@@ -189,7 +183,8 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
                 .toList();
     }
 
-    private static Optional<String> writeAsJson(OpenAPI api, List<SpecificationIssue> issues) {
+    private static Optional<String> writeJsonOrReport(OpenAPI api,
+            List<SpecificationIssue> issues) {
         String written;
         try {
             written = api.getSpecVersion() == SpecVersion.V31
@@ -255,11 +250,11 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
 
     private byte[] readBounded(InputStream stream) throws IOException {
         // One byte past the limit tells a larger document from one that ends at the limit.
-        byte[] read = stream.readNBytes(settings.mostBytesRead() + 1);
-        if (read.length > settings.mostBytesRead()) {
+        byte[] bytes = stream.readNBytes(settings.mostBytesRead() + 1);
+        if (bytes.length > settings.mostBytesRead()) {
             throw new DocumentTooLargeException();
         }
-        return read;
+        return bytes;
     }
 
     private static final class DocumentTooLargeException extends IOException {
@@ -276,7 +271,8 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
 
     // Does what io.swagger.parser.OpenAPIParser does. That class is not used: several jars share
     // its package, which the Eclipse compiler refuses (ADR-0007).
-    private static SwaggerParseResult tryParserExtensions(String content, ParseOptions options) {
+    private static SwaggerParseResult readWithParserExtensions(
+            String content, ParseOptions options) {
         SwaggerParseResult result = null;
         for (SwaggerParserExtension parser : OpenAPIV3Parser.getExtensions()) {
             result = parser.readContents(content, null, options);

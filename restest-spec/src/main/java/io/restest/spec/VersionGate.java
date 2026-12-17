@@ -25,17 +25,17 @@ import org.yaml.snakeyaml.Yaml;
  * Refuses, before {@code swagger-parser} reads it, a document that SnakeYAML cannot load or that
  * does not declare OpenAPI 2.0, 3.0 or 3.1.
  *
- * <p>{@code swagger-parser} reads a document that declares {@code 3.2.0} as {@code 3.0.1}, and none
- * of its messages names the version.
+ * <p>{@code swagger-parser} reads a document that declares {@code 3.2.0} as OpenAPI 2.0: its
+ * components are lost, the result says {@code 3.0.1}, and no message says that {@code 3.2.0} is not
+ * supported.
  */
 final class VersionGate {
 
     private static final Pattern SUPPORTED = Pattern.compile("2\\.0|3\\.[01](\\.\\d+)?([-+].*)?");
 
-    // swagger-parser reads JSON larger and deeper than SnakeYAML allows by default: 3,145,728 code
-    // points and 50 levels.
+    // Raised from SnakeYAML's defaults, 3,145,728 code points and 50 levels: swagger-parser reads
+    // larger and deeper JSON.
     private static final int CODE_POINT_LIMIT = 100_000_000;
-
     private static final int NESTING_DEPTH_LIMIT = 1_000;
 
     private VersionGate() {

@@ -59,8 +59,8 @@ final class SecurityConverter {
     }
 
     /**
-     * Empty for {@code null}; an empty list gives a requirement with no alternatives, which asks
-     * for nothing.
+     * Empty for {@code null} and for a list it cannot read; an empty list gives a requirement with
+     * no alternatives, which asks for nothing.
      */
     static Optional<SecurityRequirement> requirement(
             List<io.swagger.v3.oas.models.security.SecurityRequirement> written) {

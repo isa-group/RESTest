@@ -58,8 +58,8 @@ import java.util.stream.Collectors;
 /** Converts a {@code swagger-parser} schema into a {@link CanonicalSchema}. */
 final class SchemaConverter {
 
-    // RFC 3339 requires the seconds, which OffsetDateTime.toString leaves out of 10:00:00.
-    private static final DateTimeFormatter WEB_DATE_TIME = new DateTimeFormatterBuilder()
+    // RFC 3339 requires the seconds, and OffsetDateTime.toString prints 10:00:00 as 10:00.
+    private static final DateTimeFormatter RFC_3339_DATE_TIME = new DateTimeFormatterBuilder()
             .append(DateTimeFormatter.ISO_LOCAL_DATE)
             .appendLiteral('T')
             .appendValue(ChronoField.HOUR_OF_DAY, 2)
@@ -99,9 +99,9 @@ final class SchemaConverter {
             return new UnsupportedSchema(metadata, "one of the values this is allowed to take could "
                     + "not be read, so the list of them would be shorter than the document's");
         }
-        Optional<String> unreadableComposition = unsupportedCompositionReason(schema);
-        if (unreadableComposition.isPresent()) {
-            return new UnsupportedSchema(metadata, unreadableComposition.get());
+        Optional<String> unsupportedReason = unsupportedCompositionReason(schema);
+        if (unsupportedReason.isPresent()) {
+            return new UnsupportedSchema(metadata, unsupportedReason.get());
         }
         if (isNonEmpty(schema.getOneOf())) {
             return convertChoice(schema.getOneOf(), schema, metadata, components, expansion);
@@ -227,6 +227,7 @@ final class SchemaConverter {
         return AllOfMerger.fold(shapes);
     }
 
+    // Replaces a reference with the shape it names, since AllOfMerger does not look names up.
     private static CanonicalSchema convertAllOfBranch(Schema<?> branch, Components components,
             AllOfExpansion expansion) {
         if (branch == null || branch.get$ref() == null) {
@@ -278,8 +279,8 @@ final class SchemaConverter {
                 ? null : components.getSchemas().get(name);
     }
 
-    // Bounds how far an allOf is followed through names: a long chain of them could exhaust the
-    // stack, and shapes that each name the next one twice double the work at every level.
+    // Limits that every allOf of one converted schema shares: a long chain of names could exhaust
+    // the stack, and shapes that each name the next one twice double the work at every level.
     private static final class AllOfExpansion {
 
         private static final int DEEPEST = 64;
@@ -413,7 +414,7 @@ final class SchemaConverter {
 
     static List<JsonValue> examplesOf(Schema<?> schema) {
         List<JsonValue> stated = new ArrayList<>();
-        // Tells an example of null from no example.
+        // The flag tells an example of null from no example.
         if (schema.getExampleSetFlag()) {
             toJsonValue(schema.getExample()).ifPresent(stated::add);
         }
@@ -432,7 +433,10 @@ final class SchemaConverter {
         return lastSlash < 0 ? ref : ref.substring(lastSlash + 1);
     }
 
-    /** The JSON of a value as {@code swagger-parser} gives it, or empty if it has none. */
+    /**
+     * The JSON of a value as {@code swagger-parser} gives it, JSON null for {@code null}. Empty if
+     * the value, or one inside it, has no JSON form.
+     */
     static Optional<JsonValue> toJsonValue(Object value) {
         return switch (value) {
             case null -> Optional.of(JsonValue.NULL);
@@ -443,14 +447,15 @@ final class SchemaConverter {
             case Double d -> Optional.of(JsonValue.of(BigDecimal.valueOf(d)));
             case Float f -> Optional.of(JsonValue.of(BigDecimal.valueOf(f)));
             case String s -> Optional.of(JsonValue.of(s));
-            // swagger-parser decodes a byte default or enum of OpenAPI 3.0 from base64.
+            // Only a byte default or enum of OpenAPI 3.0 arrives decoded from base64.
             case byte[] bytes -> Optional.of(JsonValue.of(Base64.getEncoder().encodeToString(bytes)));
             // Its text is not JSON, so the default arm would drop it.
             case UUID identifier -> Optional.of(JsonValue.of(identifier.toString()));
-            // swagger-parser gives a date default or enum of OpenAPI 3.0 as local midnight.
+            // A 3.0 default or enum arrives as midnight in this zone, other dates as midnight UTC.
             case Date date -> Optional.of(JsonValue.of(
                     date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()));
-            case OffsetDateTime moment -> Optional.of(JsonValue.of(WEB_DATE_TIME.format(moment)));
+            case OffsetDateTime moment ->
+                    Optional.of(JsonValue.of(RFC_3339_DATE_TIME.format(moment)));
             case List<?> list -> {
                 List<JsonValue> elements = new ArrayList<>();
                 for (Object element : list) {

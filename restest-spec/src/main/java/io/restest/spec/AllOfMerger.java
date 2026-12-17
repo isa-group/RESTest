@@ -40,13 +40,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Merges shapes that a value must satisfy together, as {@code allOf} asks, into one.
+ * Merges shapes that a value must satisfy together into one.
  *
- * <p>Gives {@link NothingSchema} for a contradiction it detects, such as two different types, and
- * {@link UnsupportedSchema} for what it cannot work out, such as two different patterns.
+ * <p>What it finds contradictory, such as a string and an object, gives {@link NothingSchema}. What
+ * it does not work out, such as which strings match two different patterns, gives an
+ * {@link UnsupportedSchema}.
  *
- * <p>What a shape says of the properties it does not name applies to those that only the other
- * names: an object closed to all but {@code name}, merged with one that has an optional {@code id},
+ * <p>The {@code additionalProperties} of an object apply to the properties that only the other
+ * declares: a closed object with {@code name}, merged with one that has an optional {@code id},
  * gives an {@code id} that is {@link NothingSchema}.
  */
 final class AllOfMerger {
@@ -183,9 +184,11 @@ final class AllOfMerger {
             if (inFirst != null && inSecond != null) {
                 properties.put(name, merge(inFirst, inSecond));
             } else if (inFirst != null) {
-                properties.put(name, mergeWithRule(inFirst, second.additionalProperties()));
+                properties.put(name,
+                        mergeWithAdditionalProperties(inFirst, second.additionalProperties()));
             } else {
-                properties.put(name, mergeWithRule(inSecond, first.additionalProperties()));
+                properties.put(name,
+                        mergeWithAdditionalProperties(inSecond, first.additionalProperties()));
             }
         }
 
@@ -199,7 +202,7 @@ final class AllOfMerger {
 
         Optional<Integer> minProperties = largest(first.minProperties(), second.minProperties());
         Optional<Integer> maxProperties = smallest(first.maxProperties(), second.maxProperties());
-        if (leavesNoRoom(minProperties, maxProperties)) {
+        if (isEmptyCountRange(minProperties, maxProperties)) {
             return NothingSchema.of();
         }
 
@@ -208,9 +211,9 @@ final class AllOfMerger {
                 minProperties, maxProperties);
     }
 
-    private static CanonicalSchema mergeWithRule(CanonicalSchema shape,
-            Optional<CanonicalSchema> ruleForUnnamedProperties) {
-        return ruleForUnnamedProperties.map(rule -> merge(shape, rule)).orElse(shape);
+    private static CanonicalSchema mergeWithAdditionalProperties(CanonicalSchema shape,
+            Optional<CanonicalSchema> additionalProperties) {
+        return additionalProperties.map(rule -> merge(shape, rule)).orElse(shape);
     }
 
     private static Optional<CanonicalSchema> mergeAdditionalProperties(
@@ -239,7 +242,7 @@ final class AllOfMerger {
 
         Optional<Integer> minLength = largest(first.minLength(), second.minLength());
         Optional<Integer> maxLength = smallest(first.maxLength(), second.maxLength());
-        if (leavesNoRoom(minLength, maxLength)) {
+        if (isEmptyCountRange(minLength, maxLength)) {
             return NothingSchema.of();
         }
         return new StringSchema(metadata, minLength, maxLength,
@@ -285,7 +288,7 @@ final class AllOfMerger {
             SchemaMetadata metadata) {
         Optional<Integer> minItems = largest(first.minItems(), second.minItems());
         Optional<Integer> maxItems = smallest(first.maxItems(), second.maxItems());
-        if (leavesNoRoom(minItems, maxItems)) {
+        if (isEmptyCountRange(minItems, maxItems)) {
             return NothingSchema.of();
         }
         return new ArraySchema(metadata, merge(first.items(), second.items()), minItems, maxItems,
@@ -381,7 +384,7 @@ final class AllOfMerger {
                 : second.isEmpty() ? first : Optional.of(first.get().min(second.get()));
     }
 
-    private static boolean leavesNoRoom(Optional<Integer> lower, Optional<Integer> upper) {
+    private static boolean isEmptyCountRange(Optional<Integer> lower, Optional<Integer> upper) {
         return lower.isPresent() && upper.isPresent() && lower.get() > upper.get();
     }
 
@@ -410,7 +413,7 @@ final class AllOfMerger {
                 stated.access()));
     }
 
-    // True as well where it does not look, such as inside an array or an object.
+    // Also true when it cannot tell, such as inside an array or an object, or for a reference.
     private static boolean accepts(CanonicalSchema schema, JsonValue value) {
         if (value instanceof JsonValue.JsonNull && schema.metadata().nullable()) {
             return true;
