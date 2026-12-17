@@ -29,31 +29,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Reads what a document says a request has to prove before the API answers it: the ways of proving
- * who one is that it declares, and which of them it asks for.
- *
- * <p>Nothing here may cost a document anything else. A run that was handed no key has to test an
- * API exactly as it did before any of this was read, so a declaration this class cannot make sense
- * of - a scheme with no type, a reference that goes nowhere or round in a circle, an alternative
- * that is not there - becomes a scheme marked unreadable, or no requirement at all, and never an
- * exception that would take an operation, or the whole document, down with it.
- *
- * <p>A document written for Swagger 2.0 arrives here already converted, its
- * {@code securityDefinitions} as the schemes of the newer format and its {@code basic} as an HTTP
- * scheme; so every version is read by the same few lines.
+ * Reads the security schemes of a document and its {@code security} lists. Neither {@link #schemes}
+ * nor {@link #requirement} throws, since a failure there could cost the document its operations.
  */
 final class SecurityConverter {
 
     private SecurityConverter() {
     }
 
-    /**
-     * The ways of proving who one is that a document declares, under their names, in its order.
-     *
-     * @param components where the document declares them, if it has anywhere at all
-     * @return each scheme as the model holds it; one that cannot be used is kept, marked as such, so
-     *     that a key handed over for it can be refused with the reason
-     */
+    /** Keeps a scheme it cannot read, as {@link SecurityScheme.Unreadable} with the reason. */
     static Map<String, SecurityScheme> schemes(Components components) {
         Map<String, SecurityScheme> schemes = new LinkedHashMap<>();
         try {
@@ -66,22 +50,17 @@ final class SecurityConverter {
                 if (name == null) {
                     return;
                 }
-                schemes.put(name, converted(scheme, declared));
+                schemes.put(name, convertScheme(scheme, declared));
             });
         } catch (RuntimeException unexpected) {
-            // Nothing above is expected to throw. If something does, the document keeps every
-            // scheme read so far and loses the rest - never its operations.
             return schemes;
         }
         return schemes;
     }
 
     /**
-     * What a document's {@code security} list asks for, as the model holds it.
-     *
-     * @param written the list as the document wrote it, or {@code null} where it wrote none
-     * @return nothing when the document said nothing; a requirement with no alternatives when it
-     *     said {@code security: []}
+     * Empty for {@code null} and for a list it cannot read; an empty list gives a requirement with
+     * no alternatives, which asks for nothing.
      */
     static Optional<SecurityRequirement> requirement(
             List<io.swagger.v3.oas.models.security.SecurityRequirement> written) {
@@ -92,8 +71,6 @@ final class SecurityConverter {
             List<Set<String>> alternatives = new ArrayList<>();
             for (io.swagger.v3.oas.models.security.SecurityRequirement alternative : written) {
                 Set<String> names = new LinkedHashSet<>();
-                // An entry written as nothing at all - `security: [~]` - asks for no scheme, which
-                // is how the document says anybody may call: read as the empty alternative.
                 if (alternative != null) {
                     alternative.keySet().stream()
                             .filter(name -> name != null && !name.isBlank())
@@ -107,10 +84,12 @@ final class SecurityConverter {
         }
     }
 
-    private static SecurityScheme converted(io.swagger.v3.oas.models.security.SecurityScheme written,
+    private static SecurityScheme convertScheme(
+            io.swagger.v3.oas.models.security.SecurityScheme written,
             Map<String, io.swagger.v3.oas.models.security.SecurityScheme> declared) {
         try {
-            io.swagger.v3.oas.models.security.SecurityScheme scheme = resolved(written, declared);
+            io.swagger.v3.oas.models.security.SecurityScheme scheme =
+                    resolveScheme(written, declared);
             if (scheme == null) {
                 return new SecurityScheme.Unreadable("it refers to a scheme the document does "
                         + "not declare, or to one that refers back to it");
@@ -119,7 +98,7 @@ final class SecurityConverter {
                 return new SecurityScheme.Unreadable("it does not say what kind of scheme it is");
             }
             return switch (scheme.getType()) {
-                case APIKEY -> key(scheme);
+                case APIKEY -> convertApiKey(scheme);
                 case HTTP -> scheme.getScheme() == null || scheme.getScheme().isBlank()
                         ? new SecurityScheme.Unreadable("it is an HTTP scheme that does not say "
                                 + "which one, such as bearer or basic")
@@ -136,7 +115,8 @@ final class SecurityConverter {
         }
     }
 
-    private static SecurityScheme key(io.swagger.v3.oas.models.security.SecurityScheme scheme) {
+    private static SecurityScheme convertApiKey(
+            io.swagger.v3.oas.models.security.SecurityScheme scheme) {
         if (scheme.getIn() == null) {
             return new SecurityScheme.Unreadable("it is a key that does not say whether it goes in "
                     + "a header, the query or a cookie");
@@ -153,11 +133,7 @@ final class SecurityConverter {
         return new SecurityScheme.ApiKey(location, scheme.getName());
     }
 
-    /**
-     * The scheme itself, or the one a chain of references to others ends at; {@code null} if a link
-     * is missing or the chain comes back to a name it has already been through.
-     */
-    private static io.swagger.v3.oas.models.security.SecurityScheme resolved(
+    private static io.swagger.v3.oas.models.security.SecurityScheme resolveScheme(
             io.swagger.v3.oas.models.security.SecurityScheme scheme,
             Map<String, io.swagger.v3.oas.models.security.SecurityScheme> declared) {
         Set<String> visited = new HashSet<>();

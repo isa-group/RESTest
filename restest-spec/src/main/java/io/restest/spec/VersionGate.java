@@ -22,46 +22,25 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * Decides whether a document's own declared version is one the parser backend may be trusted with,
- * before it ever sees the document.
+ * Refuses, before {@code swagger-parser} reads it, a document that SnakeYAML cannot load or that
+ * does not declare OpenAPI 2.0, 3.0 or 3.1.
  *
- * <p>Fed a document it does not recognise, the backend does not fail cleanly: given
- * {@code openapi: 3.2.0}, it has been seen to return messages that never mention 3.2 at all, and a
- * non-null result that silently claims a different version - confirmed while building this class.
- * Trusting its output to decide "is this version supported" would sometimes get the answer wrong.
- * This class reads the one fact it needs - the declared version - directly, with a plain YAML load
- * (YAML is a superset of JSON, so one code path covers both corpus formats), and the backend is only
- * ever invoked once that fact is already known to be in scope: OAS 2.0, 3.0.x and 3.1.x.
- *
- * <p>Charitable on purpose: a bare {@code 3.0} (no patch number), surrounding whitespace, and a
- * trailing pre-release or build tag ({@code 3.0.1-rc1}) are all read as the version they plainly are,
- * not rejected on a technicality a real document is entitled to have.
+ * <p>{@code swagger-parser} reads a document that declares {@code 3.2.0} as OpenAPI 2.0: its
+ * components are lost, the result says {@code 3.0.1}, and no message says that {@code 3.2.0} is not
+ * supported.
  */
 final class VersionGate {
 
     private static final Pattern SUPPORTED = Pattern.compile("2\\.0|3\\.[01](\\.\\d+)?([-+].*)?");
 
-    /**
-     * SnakeYAML refuses, by default, to load a document past roughly three million characters - a
-     * guard against decompression-bomb-style input that is far too small for a real specification;
-     * the largest one in this project's own corpus is already most of the way there. This is a
-     * generous ceiling for peeking at one top-level key, not an endorsement of documents this large.
-     */
+    // Raised from SnakeYAML's defaults, 3,145,728 code points and 50 levels: swagger-parser reads
+    // larger and deeper JSON.
     private static final int CODE_POINT_LIMIT = 100_000_000;
-
-    /**
-     * SnakeYAML's default nesting-depth guard, 50, is comfortably deep for a document written by
-     * hand but not for one a code generator produced: a schema with a property of a property of a
-     * property, twenty-odd levels deep, is unusual but real, and the backend this gate hands off to
-     * (Jackson, whose own default limit is 1000) would read it without complaint. Raised here to the
-     * same order of magnitude, so the gate is not the reason such a document is rejected.
-     */
     private static final int NESTING_DEPTH_LIMIT = 1_000;
 
     private VersionGate() {
     }
 
-    /** Empty when the declared version is in scope; otherwise, why it is not. */
     static Optional<String> unsupportedReason(String content) {
         Object document;
         try {

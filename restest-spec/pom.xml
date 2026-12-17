@@ -28,8 +28,8 @@
             <artifactId>restest-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Nothing here compiles against it: it brings the reader of OpenAPI 2.0, which the
-             parser finds among its readers and loads at run time. -->
+        <!-- No code here uses it. It brings swagger-parser-v2-converter, the reader of OpenAPI 2.0,
+             which OpenAPIV3Parser.getExtensions loads as a service. -->
         <dependency>
             <groupId>io.swagger.parser.v3</groupId>
             <artifactId>swagger-parser</artifactId>
@@ -46,16 +46,10 @@
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-models</artifactId>
         </dependency>
-        <!-- Used directly to write the parsed document back out as one JSON document, which is what
-             an oracle later checks replies against. Arrives transitively through swagger-parser too,
-             but declared here in its own right for the same reason as snakeyaml below. -->
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-core</artifactId>
         </dependency>
-        <!-- Used directly by VersionGate. Arrives transitively through swagger-parser too, but a
-             dependency this module's own source imports from is declared here in its own right, not
-             left to whatever version swagger-parser happens to pull in. -->
         <dependency>
             <groupId>org.yaml</groupId>
             <artifactId>snakeyaml</artifactId>
