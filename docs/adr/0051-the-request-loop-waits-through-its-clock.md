@@ -27,8 +27,8 @@ to `restest-cli`.
 - **The steps of the opening lap keep the monotonic reading,** so that a change of the hour of the
   computer does not make one longer or shorter.
 - **One clock for the whole run.** `RunCommand` receives it, and hands it to the loop, the scheduler, the
-  opening lap, the waits the API asks for, and the stop from outside. The HTTP engine keeps its own:
-  it measures idle time.
+  opening lap, the waits the API asks for, and the stop from outside, which notes its moment by it. The
+  HTTP engine keeps its own: it measures idle time, and says when each request was sent.
 - **The simulation is test code.** In `RunLoopTest` a wait moves the time to the next thing due, an answer
   or the end of the wait, and runs it. Time moves only once the thread of the reports has nothing left
   to do, or waits for the time itself.
@@ -41,12 +41,13 @@ to `restest-cli`.
   time for two slow listeners, and one of its assertions was weaker.
 - A test says exactly when something happens, and no longer depends on how fast the machine is.
 - Answers no longer arrive on other threads in those tests. A few tests keep real time and real threads:
-  the waits of `WaitingClock.system()`, a run with several requests in flight, and runs stopped while
-  answers arrive.
+  the waits of `WaitingClock.system()`, a run with several requests in flight, a wait an answer asks for,
+  runs stopped while answers arrive, and whole commands.
 - Production has one interface more, and the loop must wait through it. A wait made directly on the
   thread would make the tests slow again, or stop them.
-- The reason ADR-0050 gives for leaving `restest-cli` out of the mutation gate no longer holds. What the
-  gate would cost with it is still not measured.
+- ADR-0050 leaves `restest-cli` out of the mutation gate because `RunLoopTest` waited over 80 s. That
+  reason is gone. Many tests still run whole commands in real time, and what the gate would cost is not
+  measured.
 
 ## Alternatives considered
 
