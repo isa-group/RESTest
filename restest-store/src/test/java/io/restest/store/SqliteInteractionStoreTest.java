@@ -20,11 +20,11 @@ import static io.restest.store.SqliteInteractionStore.MAX_BATCH_SIZE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import io.restest.core.codec.InteractionDocument;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
-import io.restest.core.json.InteractionDocument;
 import io.restest.core.json.JsonText;
 import io.restest.core.model.OperationId;
 import io.restest.core.store.InteractionQuery;

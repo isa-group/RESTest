@@ -56,6 +56,12 @@ class ProductionArchitectureTest {
     }
 
     @Test
+    @DisplayName("no package depends on itself through others (ADR-0004)")
+    void no_package_depends_on_itself_through_others() {
+        check(ArchitectureRules.noCyclesBetweenPackages(ROOT));
+    }
+
+    @Test
     @DisplayName("only restest-spec references the swagger parser (ADR-0007)")
     void only_restest_spec_references_the_swagger_parser() {
         check(ArchitectureRules.onlyOneModuleDependsOn(ROOT, "spec", "io.swagger.."));
