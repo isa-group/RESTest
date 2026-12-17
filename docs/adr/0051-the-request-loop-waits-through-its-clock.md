@@ -35,7 +35,7 @@ to `restest-cli`.
 
 ## Consequences
 
-- `RunLoopTest` takes 7.7 s for 69 tests, on the same laptop.
+- `RunLoopTest` takes 7.8 s for 69 tests, on the same laptop.
 - In the prototype that led to this decision, the 59 tests took 5.4 to 5.9 s in three runs, and 5.8 to
   6.8 s in five runs with twice as many busy threads as processors. None failed. It still waited in real
   time for two slow listeners, and one of its assertions was weaker.
