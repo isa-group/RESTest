@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.restest.core.exec.EngineSettings;
 import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -185,6 +186,12 @@ class SettingsTest {
     @DisplayName("values somebody named")
     class ValuesGiven {
 
+        // Setting given -> the one setting worked out from it. Others, such as connectTimeout and
+        // maxConcurrency, also move a setting, but not with the values otherThan gives them.
+        private static final Map<String, String> WORKED_OUT_FROM = Map.of(
+                "engine.readTimeout", "engine.callTimeout",
+                "engine.mostRequestsPerMinute", "engine.limitTheRate");
+
         @Test
         @DisplayName("a value given is the value used, and everything else is left alone")
         void one_value_changes_one_thing() {
@@ -194,6 +201,36 @@ class SettingsTest {
             assertThat(changed.engine().minConcurrency())
                     .isEqualTo(Settings.defaults().engine().minConcurrency());
             assertThat(changed.report()).isEqualTo(Settings.defaults().report());
+        }
+
+        @ParameterizedTest
+        @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
+        @DisplayName("a value given to a setting is the one it has and the one written back, and "
+                + "no other setting changes, except the one worked out from it")
+        void a_value_given_changes_no_other_setting_except_the_one_worked_out_from_it(
+                SettingKey key) throws ReflectiveOperationException {
+            Map<String, Object> expected = valuesByName(Settings.defaults());
+            Object other = otherThan(expected.get(key.fullName()));
+            // Given its default, a setting that ignores what is typed would pass.
+            assertThat(other).isNotEqualTo(expected.get(key.fullName()));
+            String typed = other instanceof Duration length
+                    ? LengthOfTime.written(length)
+                    : String.valueOf(other);
+
+            Settings changed = Settings.from(Map.of(key.fullName(), typed));
+
+            Map<String, Object> actual = valuesByName(changed);
+            String workedOut = WORKED_OUT_FROM.get(key.fullName());
+            if (workedOut != null) {
+                Object before = expected.remove(workedOut);
+                Object after = actual.remove(workedOut);
+                assertThat(after).isNotEqualTo(before);
+            }
+            expected.put(key.fullName(), other);
+            assertThat(actual)
+                    .describedAs("every setting once %s is given as '%s'", key.fullName(), typed)
+                    .containsExactlyInAnyOrderEntriesOf(expected);
+            assertThat(changed.written(key)).isEqualTo(typed);
         }
 
         @Test
@@ -404,6 +441,33 @@ class SettingsTest {
                     .orElseThrow())).isEqualTo("false");
             assertThat(changed.written(SettingKey.named("generation.freshWhereMadeChance")
                     .orElseThrow())).isEqualTo("0.75");
+        }
+
+        private static Object otherThan(Object value) {
+            return switch (value) {
+                case Boolean yesOrNo -> !yesOrNo;
+                case Integer number -> number + 1;
+                case Long number -> number + 1;
+                // Half way to 1 keeps a chance at most 1, and the slowdown factor above 1.
+                case Double number -> (number + 1) / 2;
+                case BigDecimal number -> number.add(BigDecimal.ONE);
+                case Duration length -> length.plusMillis(1);
+                case String text -> text + "x";
+                default -> throw new AssertionError("no other value known for " + value);
+            };
+        }
+
+        private static Map<String, Object> valuesByName(Settings settings)
+                throws ReflectiveOperationException {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (RecordComponent group : Settings.class.getRecordComponents()) {
+                Object held = group.getAccessor().invoke(settings);
+                for (RecordComponent value : group.getType().getRecordComponents()) {
+                    values.put(group.getName() + "." + value.getName(),
+                            value.getAccessor().invoke(held));
+                }
+            }
+            return values;
         }
     }
 
@@ -643,6 +707,31 @@ class SettingsTest {
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("longestString (100)")
                     .hasMessageContaining("usualLongestString (500)");
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "engine.maxConcurrency, schedule.openingLap",
+                "schedule.openingLap, generation.mostItems",
+                "generation.mostItems, mutation.violations",
+                "mutation.violations, sequences.safeGet",
+                "sequences.safeGet, memory.mostNames",
+                "memory.mostNames, document.fetchTimeout",
+                "document.fetchTimeout, checks.notImplemented",
+                "checks.notImplemented, report.html"})
+        @DisplayName("of two wrong values in different groups, the one in the earlier group is "
+                + "refused, whichever was typed first")
+        void the_wrong_value_of_the_earlier_group_is_refused(String earlier, String later) {
+            LinkedHashMap<String, String> typed = new LinkedHashMap<>();
+            typed.put(earlier, "wrong");
+            typed.put(later, "wrong");
+
+            assertThatThrownBy(() -> Settings.from(typed))
+                    .isInstanceOf(SettingsException.class)
+                    .hasMessageStartingWith(earlier);
+            assertThatThrownBy(() -> Settings.from(typed.reversed()))
+                    .isInstanceOf(SettingsException.class)
+                    .hasMessageStartingWith(earlier);
         }
     }
 
