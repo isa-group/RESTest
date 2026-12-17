@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a run nobody stopped has not been asked to stop")
     void nobody_asked() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         assertThat(stop.asked()).isFalse();
         assertThat(stop.askedAt()).isEmpty();
@@ -42,7 +43,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a run is stopped when it is first asked, however often it is asked after")
     void the_first_order_is_the_one_that_counts() throws InterruptedException {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         stop.ask();
         Instant first = stop.askedAt().orElseThrow();
@@ -56,7 +57,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a run stopped before it began testing is not waited for, and may not begin")
     void a_run_stopped_before_it_began_is_not_waited_for() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         long began = System.nanoTime();
         StopFromOutside.Waited waited = stop.askAndWait(Duration.ofSeconds(30));
@@ -71,7 +72,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a run that has begun testing is waited for")
     void a_run_that_has_begun_is_waited_for() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         assertThat(stop.beginTesting()).isTrue();
         assertThat(stop.askAndWait(Duration.ofMillis(100)))
@@ -81,7 +82,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("the wait ends as soon as the run says it is done")
     void the_wait_ends_when_the_run_is_done() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
         Thread.ofPlatform().daemon().start(() -> {
             while (!stop.asked()) {
@@ -100,7 +101,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("the wait ends when its time is up, and says the run was not done")
     void the_wait_has_an_end() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
 
         long began = System.nanoTime();
@@ -115,7 +116,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a run that was done before it was stopped lets the program end at once")
     void done_before_it_was_stopped() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
         stop.wrappedUp();
 
@@ -126,7 +127,7 @@ class StopFromOutsideTest {
     @Test
     @DisplayName("a wait longer than the clock can count is waited like any other")
     void a_wait_too_long_to_count_is_still_a_wait() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
         stop.wrappedUp();
 

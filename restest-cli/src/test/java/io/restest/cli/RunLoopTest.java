@@ -53,7 +53,6 @@ import io.restest.spec.SwaggerSpecificationParser;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -116,6 +115,7 @@ class RunLoopTest {
 
     /** The API under test: pet-shelter's four operations, unless a test says otherwise. */
     private ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
+    private final WaitingClock clock = WaitingClock.system();
     private final ApiEngine engine = new ApiEngine();
 
     /** Whether the runs here stop when the API answers 401 to the whole opening lap, as by default. */
@@ -159,7 +159,7 @@ class RunLoopTest {
         long began = System.nanoTime();
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                12, WITH_A_FIRST_ROUND, new StopFromOutside(), listening -> { });
+                12, WITH_A_FIRST_ROUND, new StopFromOutside(clock), listening -> { });
 
         assertThat(outcome.sent())
                 .describedAs("the first round's requests count towards the size: %s", outcome)
@@ -396,11 +396,10 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+                    Instant.now().plus(BUDGET), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine,
-                    events);
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         assertThat(outcome.lost()).describedAs("list reads were sent and lost: %s", outcome)
@@ -508,7 +507,7 @@ class RunLoopTest {
                         : Duration.ofMillis(1));
 
         run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
-                withPatience(Duration.ofSeconds(2)), new StopFromOutside(), listening -> { });
+                withPatience(Duration.ofSeconds(2)), new StopFromOutside(clock), listening -> { });
 
         assertThat(engine.firstSent.get("addPet"))
                 .describedAs("the premise: the first step gave up on the list of shelters")
@@ -559,10 +558,10 @@ class RunLoopTest {
             });
             // Three seconds: the whole first round has to fit, on the slowest machine CI has.
             Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(3), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(3), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
+                    events, clock);
         }
 
         // The step straight after the list: the creation's body fills its name from the name
@@ -609,10 +608,10 @@ class RunLoopTest {
         try (EventStream events = new EventStream()) {
             deadline = System.nanoTime() + BUDGET.toNanos();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+                    Instant.now().plus(BUDGET), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
+                    events, clock);
         }
 
         // Each series by its creation's exchange, which every later step names first.
@@ -725,7 +724,7 @@ class RunLoopTest {
     @DisplayName("a run stopped from outside while it waits for the reports sends nothing more, and "
             + "waits for no answer it is not owed")
     void a_stop_while_waiting_for_the_reports_sends_nothing_more() {
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(clock);
         AtomicLong behindAtTheStop = new AtomicLong();
         AtomicInteger askedAtTheStop = new AtomicInteger();
         RunLoop.Outcome outcome;
@@ -742,12 +741,11 @@ class RunLoopTest {
                 }
             });
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             // A grace as long as the wait for late answers: the usual one is too short to tell a
             // slot never given back from a slow machine.
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, 1, NO_CAP, PATIENT,
-                    PATIENT, stop, RefusedOpeningLap.watching(true), obeying(scheduler), engine,
-                    events);
+                    PATIENT, watchers(stop, scheduler), engine, events, clock);
             afterTheStop = Duration.between(stop.askedAt().orElseThrow(), Instant.now());
         }
 
@@ -820,10 +818,10 @@ class RunLoopTest {
         try (EventStream events = new EventStream()) {
             events.subscribe(heard);
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, stop,
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, watchers(stop, scheduler),
+                    engine, events, clock);
             Thread.sleep(1500);
             events.awaitDelivery(PATIENT);
         }
@@ -847,12 +845,10 @@ class RunLoopTest {
         try (EventStream events = new EventStream()) {
             events.subscribe(heard);
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> RunLoop.run(scheduler,
                     "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT,
-                    GRACE,
-                    new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events))
+                    GRACE, watchers(new StopFromOutside(clock), scheduler), engine, events, clock))
                     .isInstanceOf(IllegalStateException.class);
             Thread.sleep(1200);
             events.awaitDelivery(PATIENT);
@@ -871,11 +867,11 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusMillis(300), InstantSource.system(), events::publish);
+                    Instant.now().plusMillis(300), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, NO_CAP, Duration.ofMillis(Long.MAX_VALUE),
-                    Duration.ofMillis(Long.MAX_VALUE), new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    Duration.ofMillis(Long.MAX_VALUE),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         assertThat(outcome.sent()).isPositive();
@@ -970,7 +966,7 @@ class RunLoopTest {
         assertThat(noLap.passes()).isGreaterThan(1);
 
         RunLoop.Outcome smallerThanTheLap = run(Duration.ofSeconds(30), WORK_AHEAD,
-                ANNOUNCEMENTS_ALLOWED, 2, WITH_A_FIRST_ROUND, new StopFromOutside(),
+                ANNOUNCEMENTS_ALLOWED, 2, WITH_A_FIRST_ROUND, new StopFromOutside(clock),
                 listening -> { });
         assertThat(smallerThanTheLap.refusedLap())
                 .describedAs("a run of two requests never ends its lap: %s", smallerThanTheLap)
@@ -1090,10 +1086,10 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator(), withPatience(Duration.ZERO),
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), refusing, events);
+                    ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE,
+                    watchers(new StopFromOutside(clock), scheduler), refusing, events, clock);
         }
 
         assertThat(outcome.sent()).describedAs("the premise: it reached its size: %s", outcome)
@@ -1234,7 +1230,7 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+                    Instant.now().plus(BUDGET), clock, events::publish);
             ToldToWait waits = obeying(scheduler);
             TestCase read = TestCase.of(model.operations().stream().map(Operation::id)
                     .filter(id -> id.value().equals("getPet")).findFirst().orElseThrow(), List.of());
@@ -1243,8 +1239,10 @@ class RunLoopTest {
                     List.of(Header.of("Retry-After", "3600")), "[]"));
             // No request can be built on an address that carries a query.
             outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), waits, engine, events);
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+                    new RunLoop.Watchers(new StopFromOutside(clock),
+                            RefusedOpeningLap.watching(true, clock), waits),
+                    engine, events, clock);
         }
 
         assertThat(outcome.waited().orElseThrow().operations()).singleElement()
@@ -1287,10 +1285,10 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+                    Instant.now().plus(BUDGET), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", 1, ANNOUNCEMENTS_ALLOWED,
-                    NO_CAP, PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    NO_CAP, PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
+                    events, clock);
         }
 
         assertThat(outcome.notGenerated()).describedAs("the premise: %s", outcome).isEqualTo(1);
@@ -1348,7 +1346,7 @@ class RunLoopTest {
                 ? List.of(Header.of("Retry-After", "1")) : List.of());
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), 1, ANNOUNCEMENTS_ALLOWED, 6,
-                WITHOUT_A_FIRST_ROUND, new StopFromOutside(), listening -> { });
+                WITHOUT_A_FIRST_ROUND, new StopFromOutside(clock), listening -> { });
 
         assertThat(outcome.waited().orElseThrow().wholeApi().times())
                 .describedAs("the premise: the whole API waited once: %s", outcome)
@@ -1439,7 +1437,7 @@ class RunLoopTest {
         engine.keepsTo(Duration.ofMillis(50));
 
         run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, 5, WITHOUT_A_FIRST_ROUND,
-                new StopFromOutside(), listening -> { });
+                new StopFromOutside(clock), listening -> { });
 
         assertThat(engine.everySend).extracting(Map.Entry::getKey)
                 .containsExactly("listPets", "addPet", "getPet", "listShelters", "listPets");
@@ -1477,10 +1475,10 @@ class RunLoopTest {
 
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), InstantSource.system(), events::publish);
+                    Instant.now().plus(BUDGET), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
+                    events, clock);
         }
 
         Map<InteractionId, List<Integer>> stepsBySeries = new HashMap<>();
@@ -1509,7 +1507,7 @@ class RunLoopTest {
         RunLoop.Outcome outcome;
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             // The first two steps are answered here, since the loop is given an address that
             // carries a query, and no request can be built on one.
             int stepsAnswered = 0;
@@ -1524,8 +1522,8 @@ class RunLoopTest {
                 }
             }
             outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(true), obeying(scheduler), engine, events);
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         assertThat(outcome.notAssembled())
@@ -1570,7 +1568,8 @@ class RunLoopTest {
 
     private RunLoop.Outcome run(Duration budget, int workAhead, int announcementsAllowed,
             ScheduleSettings schedule, java.util.function.Consumer<EventStream> setUp) {
-        return run(budget, workAhead, announcementsAllowed, schedule, new StopFromOutside(), setUp);
+        return run(budget, workAhead, announcementsAllowed, schedule, new StopFromOutside(clock),
+                setUp);
     }
 
     /** The same, hearing a stop from outside wherever this test sets one off. */
@@ -1587,11 +1586,10 @@ class RunLoopTest {
         try (EventStream events = new EventStream()) {
             setUp.accept(events);
             Scheduler scheduler = new Scheduler(generator(), schedule, Instant.now().plus(budget),
-                    InstantSource.system(), events::publish);
+                    clock, events::publish);
             deadline = scheduler.deadline();
             return RunLoop.run(scheduler, "https://api.example", workAhead, announcementsAllowed,
-                    mostRequests, PATIENT, GRACE, stop,
-                    RefusedOpeningLap.watching(watchTheLap), obeying(scheduler), engine, events);
+                    mostRequests, PATIENT, GRACE, watchers(stop, scheduler), engine, events, clock);
         }
     }
 
@@ -1616,8 +1614,8 @@ class RunLoopTest {
     }
 
     /** A stop from outside, set off this long from now on a thread of its own. */
-    private static StopFromOutside stoppedAfter(Duration after) {
-        StopFromOutside stop = new StopFromOutside();
+    private StopFromOutside stoppedAfter(Duration after) {
+        StopFromOutside stop = new StopFromOutside(clock);
         Thread.ofPlatform().daemon().start(() -> {
             try {
                 Thread.sleep(after);
@@ -1633,10 +1631,10 @@ class RunLoopTest {
     private RunLoop.Outcome runAgainst(String baseUrl, ScheduleSettings schedule) {
         try (EventStream events = new EventStream()) {
             Scheduler scheduler = new Scheduler(generator(), schedule,
-                    Instant.now().plusSeconds(30), InstantSource.system(), events::publish);
+                    Instant.now().plusSeconds(30), clock, events::publish);
             return RunLoop.run(scheduler, baseUrl, WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, new StopFromOutside(),
-                    RefusedOpeningLap.watching(watchTheLap), obeying(scheduler), engine, events);
+                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
+                    events, clock);
         }
     }
 
@@ -1647,7 +1645,12 @@ class RunLoopTest {
     /** What keeps track of the waits a run here is asked for, with the guesses a run makes. */
     private ToldToWait obeying(Scheduler scheduler) {
         return ToldToWait.watching(Settings.from(Map.of("schedule.waitWhenToldTo",
-                String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline());
+                String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), clock);
+    }
+
+    private RunLoop.Watchers watchers(StopFromOutside stop, Scheduler scheduler) {
+        return new RunLoop.Watchers(stop, RefusedOpeningLap.watching(watchTheLap, clock),
+                obeying(scheduler));
     }
 
     /** A listener slow enough that the loop has to wait for it. */

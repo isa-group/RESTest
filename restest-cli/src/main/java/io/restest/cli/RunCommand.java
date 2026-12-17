@@ -49,7 +49,6 @@ import java.io.StringWriter;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -295,18 +294,22 @@ final class RunCommand implements Callable<Integer> {
      */
     private final StopsFromOutside stops;
 
+    private final WaitingClock clock;
+
     /**
      * A command started in the given environment, sending through the given engine.
      *
      * @param environment the variables the command was started with
      * @param engines what makes the engine requests are sent through, from its settings
      * @param stops where a run hears that the program has been told to stop
+     * @param clock what the run is timed by, and what its loop waits through
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops) {
+            StopsFromOutside stops, WaitingClock clock) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.engines = Objects.requireNonNull(engines, "engines");
         this.stops = Objects.requireNonNull(stops, "stops");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     @Spec
@@ -377,7 +380,7 @@ final class RunCommand implements Callable<Integer> {
         // From here until everything is written, being told to stop is heard. A run told while it
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
-        StopFromOutside stop = new StopFromOutside();
+        StopFromOutside stop = new StopFromOutside(clock);
         StopsFromOutside.Arrangement heard = stops.whenStopped(() -> stoppedFromOutside(stop,
                 settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
@@ -401,7 +404,7 @@ final class RunCommand implements Callable<Integer> {
             Terminal terminal) {
         PrintWriter err = terminal.err();
         Settings settings = configuration.settings();
-        Instant startedAt = Instant.now();
+        Instant startedAt = clock.instant();
         // The engine is built before a single line of the document has been read, and that ordering
         // is the point rather than an accident. The engine starts its own clock when it is built,
         // and everything this run reports about how much of its time nothing was happening is
@@ -632,7 +635,7 @@ final class RunCommand implements Callable<Integer> {
             // Counted from the start of the command: reading the document is paid for out of the
             // budget.
             Scheduler scheduler = new Scheduler(run.generator(), settings.schedule(),
-                    run.startedAt().plus(budget), InstantSource.system(), events::publish);
+                    run.startedAt().plus(budget), clock, events::publish);
             outcome = RunLoop.run(scheduler, run.address(),
                     settings.schedule().workAheadFactor() * settings.engine()
                             .maxConcurrency(),
@@ -641,16 +644,18 @@ final class RunCommand implements Callable<Integer> {
                             ? settings.schedule().requestsBeforeStopping()
                             : Long.MAX_VALUE,
                     settings.howLongToWaitForStragglers(),
-                    settings.schedule().interruptGrace(), stop,
-                    RefusedOpeningLap.watching(
-                            settings.schedule().stopWhenTheOpeningLapIsRefused()),
-                    ToldToWait.watching(settings.schedule(), scheduler.deadline()),
-                    sending, events);
+                    settings.schedule().interruptGrace(),
+                    new RunLoop.Watchers(stop,
+                            RefusedOpeningLap.watching(
+                                    settings.schedule().stopWhenTheOpeningLapIsRefused(), clock),
+                            ToldToWait.watching(settings.schedule(), scheduler.deadline(),
+                                    clock)),
+                    sending, events, clock);
             return outcome;
         } finally {
             // Even when the loop or an announcement fails, so that the summary and the reports of
             // what happened until then are written.
-            Instant finishedAt = Instant.now();
+            Instant finishedAt = clock.instant();
             events.publish(new RunEvent.RunFinished(finishedAt,
                     Duration.between(run.startedAt(), finishedAt), sending.statistics(),
                     outcome == null ? stop.asked() : outcome.cutShort(),
@@ -661,8 +666,8 @@ final class RunCommand implements Callable<Integer> {
 
     // Before the first request, and in the same order each time, so that the reports name every
     // operation, the ones never sent included, and every list of values the run was handed.
-    private static void announceWhatWasRead(PreparedRun run, EventStream events) {
-        Instant said = Instant.now();
+    private void announceWhatWasRead(PreparedRun run, EventStream events) {
+        Instant said = clock.instant();
         ApiModel model = run.model();
         events.publish(new RunEvent.DocumentRead(said, model.operations(), model.issues()));
         run.dictionariesFound().read().forEach(read -> events.publish(
