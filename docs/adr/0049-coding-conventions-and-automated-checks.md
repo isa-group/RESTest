@@ -120,7 +120,7 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 
 ### Permanent exceptions
 
-Three, all in `restest-gen`:
+Three, all in `restest-gen`. The amendment of 17 December 2026 adds a fourth, in `restest-core`:
 
 | Method | Rule | Finding | Reason |
 |---|---|---|---|
@@ -224,13 +224,13 @@ production code.
 - **Only the length needs an exception.** The `switch` counts 1 in the cyclomatic complexity.
 - **It grows by one `case` for each new setting.** The exception sets no other limit, so reviewers
   check that the method stays a table.
-- **A wrong `case` fails a test.** Every pair of settings of the same type was exchanged in
-  `written`, and each setting was also given the value of the other: 5,490 mistakes. The tests of
-  `restest-core` caught all of them.
+- **The tests caught all 5,490 cases in which a setting read another setting's value.** Every pair
+  of settings of the same type was exchanged in `written`, and each setting was also given the value
+  of the other.
 - The sweep of `restest-core` reviews it, as the sweep of `restest-gen` reviews the other three.
 
 | Alternative | Rejected because |
 |---|---|
-| An accessor beside each entry of `SettingKey` | it moves the repetition to the catalogue: the two files lose 14 lines of 1,163 |
+| An accessor beside each entry of `SettingKey` | it moves the repetition to the catalogue: the two files lose 14 lines of the 1,163 they had before `from` was split |
 | Reflection on the components of the records | it would be the first in production code, and a native image needs configuration for it; it saves 121 lines |
 | One method for each group, as `Settings.from` has | nine methods and one more `switch` to choose among them, for a table that reads from top to bottom |
