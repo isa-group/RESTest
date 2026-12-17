@@ -186,9 +186,9 @@ class SettingsTest {
     @DisplayName("values somebody named")
     class ValuesGiven {
 
-        // With nothing else named, a longer readTimeout makes callTimeout longer, and a rate turns
-        // limitTheRate on.
-        private static final Map<String, String> FOLLOWER_OF = Map.of(
+        // Setting given -> the one setting worked out from it. Others, such as connectTimeout and
+        // maxConcurrency, also move a setting, but not with the values otherThan gives them.
+        private static final Map<String, String> WORKED_OUT_FROM = Map.of(
                 "engine.readTimeout", "engine.callTimeout",
                 "engine.mostRequestsPerMinute", "engine.limitTheRate");
 
@@ -205,12 +205,13 @@ class SettingsTest {
 
         @ParameterizedTest
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        @DisplayName("a value given to any setting is the one it has and the one written back, and "
-                + "nothing else changes but the setting that follows it")
-        void a_value_given_changes_its_own_setting_and_no_other(SettingKey key)
-                throws ReflectiveOperationException {
+        @DisplayName("a value given to a setting is the one it has and the one written back, and "
+                + "no other setting changes, except the one worked out from it")
+        void a_value_given_changes_no_other_setting_except_the_one_worked_out_from_it(
+                SettingKey key) throws ReflectiveOperationException {
             Map<String, Object> expected = valuesByName(Settings.defaults());
             Object other = otherThan(expected.get(key.fullName()));
+            // Given its default, a setting that ignores what is typed would pass.
             assertThat(other).isNotEqualTo(expected.get(key.fullName()));
             String typed = other instanceof Duration length
                     ? LengthOfTime.written(length)
@@ -219,9 +220,11 @@ class SettingsTest {
             Settings changed = Settings.from(Map.of(key.fullName(), typed));
 
             Map<String, Object> actual = valuesByName(changed);
-            String follower = FOLLOWER_OF.get(key.fullName());
-            if (follower != null) {
-                assertThat(actual.remove(follower)).isNotEqualTo(expected.remove(follower));
+            String workedOut = WORKED_OUT_FROM.get(key.fullName());
+            if (workedOut != null) {
+                Object before = expected.remove(workedOut);
+                Object after = actual.remove(workedOut);
+                assertThat(after).isNotEqualTo(before);
             }
             expected.put(key.fullName(), other);
             assertThat(actual)
@@ -704,6 +707,31 @@ class SettingsTest {
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("longestString (100)")
                     .hasMessageContaining("usualLongestString (500)");
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "engine.maxConcurrency, schedule.openingLap",
+                "schedule.openingLap, generation.mostItems",
+                "generation.mostItems, mutation.violations",
+                "mutation.violations, sequences.safeGet",
+                "sequences.safeGet, memory.mostNames",
+                "memory.mostNames, document.fetchTimeout",
+                "document.fetchTimeout, checks.notImplemented",
+                "checks.notImplemented, report.html"})
+        @DisplayName("of two wrong values in different groups, the one in the earlier group is "
+                + "refused, whichever was typed first")
+        void the_wrong_value_of_the_earlier_group_is_refused(String earlier, String later) {
+            LinkedHashMap<String, String> typed = new LinkedHashMap<>();
+            typed.put(earlier, "wrong");
+            typed.put(later, "wrong");
+
+            assertThatThrownBy(() -> Settings.from(typed))
+                    .isInstanceOf(SettingsException.class)
+                    .hasMessageStartingWith(earlier);
+            assertThatThrownBy(() -> Settings.from(typed.reversed()))
+                    .isInstanceOf(SettingsException.class)
+                    .hasMessageStartingWith(earlier);
         }
     }
 
