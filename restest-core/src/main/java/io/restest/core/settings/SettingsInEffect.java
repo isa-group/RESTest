@@ -22,53 +22,32 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The settings a run is using, together with where each one of them came from.
+ * The settings of a run and where the value of each came from, for {@code --print-settings} and
+ * {@code report.json}.
  *
- * <p>A run is configured from four places at once and the later ones win, so "what is the
- * concurrency" is only half a question: the other half is which of the four decided it. This holds
- * both answers. It is what {@code --print-settings} prints and what every run writes into its
- * report, so that a directory of results carries the configuration that produced it rather than
- * leaving somebody to reconstruct it from a shell history.
- *
- * <p>What it prints is a file the tool will read back. That is deliberate: the way to change one
- * number is to print these, change the line, and hand the file back with {@code --settings}, the
- * same way a plan is printed, changed and handed back.
- *
- * @param settings the values in force
- * @param sources where each of them came from, by the name a person types. A setting missing from
- *     here came from nobody, which means it is what RESTest does when nobody has said otherwise
+ * @param sources by the name of the setting, such as {@code engine.maxConcurrency}. One that is
+ *     missing counts as {@link SettingSource#DEFAULT}
  */
 public record SettingsInEffect(Settings settings, Map<String, SettingSource> sources) {
 
-    /** How wide the value column is before the note saying where a value came from. */
-    private static final int VALUE_COLUMN = 30;
+    private static final int SOURCE_COLUMN = 30;
 
     public SettingsInEffect {
         Objects.requireNonNull(settings, "settings");
         sources = Map.copyOf(Objects.requireNonNull(sources, "sources"));
     }
 
-    /** Settings nobody has changed, every one of them straight from the code. */
+    /** Reports every value as {@link SettingSource#DEFAULT}, whatever it is. */
     public static SettingsInEffect of(Settings settings) {
         return new SettingsInEffect(settings, Map.of());
     }
 
-    /**
-     * Where one setting's value came from.
-     *
-     * @param key the setting
-     * @return the place it came from, which is the code itself when nobody named it
-     */
     public SettingSource sourceOf(SettingKey key) {
         Objects.requireNonNull(key, "key");
         return sources.getOrDefault(key.fullName(), SettingSource.DEFAULT);
     }
 
-    /**
-     * One row for every setting there is: its name, its value, and where the value came from.
-     *
-     * @return the rows, in the order settings are printed
-     */
+    /** One row for each setting, in the order of {@link SettingKey#all()}. */
     public List<Row> rows() {
         List<Row> rows = new ArrayList<>();
         SettingKey.all().forEach(key ->
@@ -76,13 +55,7 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
         return List.copyOf(rows);
     }
 
-    /**
-     * One setting, as a report or a printed file states it.
-     *
-     * @param key which setting
-     * @param value its value, written the way somebody would type it
-     * @param source where that value came from
-     */
+    /** One setting, as {@code --print-settings} and {@code report.json} state it. */
     public record Row(SettingKey key, String value, SettingSource source) {
 
         public Row {
@@ -93,14 +66,8 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
     }
 
     /**
-     * These settings as a file somebody can save, change and hand back with {@code --settings}.
-     *
-     * <p>Every setting is written, not only the ones somebody changed, because the file is also the
-     * list of what can be changed at all - each with a line saying what it does and a note saying
-     * where its current value came from. Notes are comments, so handing the file straight back
-     * changes nothing.
-     *
-     * @return the file's text, ending in a line break
+     * The text of a file for {@code --settings}, ending in a line break: every setting, with what
+     * it does and where its value came from.
      */
     public String asAFile() {
         StringBuilder written = new StringBuilder("""
@@ -126,25 +93,18 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
             written.append('\n').append(group).append(":\n");
             rows.forEach(row -> {
                 written.append("  # ").append(row.key().meaning()).append('\n');
-                String stated = (leftToFollow(row) ? "  # " : "  ") + row.key().name() + ": "
-                        + quoted(row);
+                String stated = (isWrittenAsComment(row) ? "  # " : "  ") + row.key().name() + ": "
+                        + yamlValue(row);
                 written.append(stated);
-                written.append(" ".repeat(Math.max(1, VALUE_COLUMN - stated.length())));
+                written.append(" ".repeat(Math.max(1, SOURCE_COLUMN - stated.length())));
                 written.append("# ").append(row.source().written()).append('\n');
             });
         });
         return written.toString();
     }
 
-    /**
-     * Whether a row is written as a comment, so that a file handed back leaves its setting to
-     * follow the others.
-     *
-     * <p>Only a setting that follows others, only when nobody gave it, and only when leaving it out
-     * gives it the value it has now - so handing the file straight back still changes nothing, and
-     * a value set some other way, by a program that builds its own settings, is never lost.
-     */
-    private boolean leftToFollow(Row row) {
+    // Only if leaving the setting out gives its value now: a program can have given it another.
+    private boolean isWrittenAsComment(Row row) {
         if (!Settings.followsOthers(row.key()) || (row.source() != SettingSource.DEFAULT
                 && row.source() != SettingSource.WORKED_OUT)) {
             return false;
@@ -159,34 +119,19 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
         }
     }
 
-    /** Whether YAML refuses to carry this letter as itself. */
+    // What YAML does not count as printable, control characters apart: a reader refuses it.
     private static boolean notPrintable(int letter) {
         return (letter >= 0xD800 && letter <= 0xDFFF) || letter == 0xFFFE || letter == 0xFFFF;
     }
 
-    /**
-     * A value written so that reading the file back gives the same value.
-     *
-     * <p>Text is quoted, and so is a length of time: {@code 30s} unquoted is a word and {@code 10}
-     * unquoted is a number, and only one of the two would survive the trip through a reader that
-     * does not know which setting it is reading. Numbers are written bare, which they can be
-     * because a number these settings hold is kept the way this tool keeps every number - trailing
-     * zeros stripped, so that {@code 1}, {@code 1.0} and {@code 1E+0} are one value rather than
-     * three.
-     *
-     * <p>Inside the quotes, a backslash and a quotation mark are escaped for the obvious reason,
-     * and so is every character that would otherwise end the line or be invisible. A line break in
-     * a value is the case worth naming: written as itself it would split one setting across two
-     * lines, and the file would come back with the break silently turned into a space.
-     */
-    private static String quoted(Row row) {
+    private static String yamlValue(Row row) {
         return switch (row.key().kind()) {
             case TEXT, LENGTH_OF_TIME -> "\"" + escaped(row.value()) + "\"";
             case WHOLE_NUMBER, NUMBER, YES_OR_NO -> row.value();
         };
     }
 
-    /** One piece of text, written so that a reader hands back exactly what went in. */
+    // For a YAML scalar in double quotes, where a line break as it is would be read as a space.
     private static String escaped(String value) {
         StringBuilder written = new StringBuilder(value.length() + 2);
         value.codePoints().forEach(letter -> {
@@ -200,9 +145,6 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
                     if (Character.isISOControl(letter)) {
                         written.append(String.format("\\x%02x", letter));
                     } else if (notPrintable(letter)) {
-                        // A letter YAML will not carry as itself: half of a pair that never got
-                        // its other half, or one of the two code points the format reserves.
-                        // Written as itself it would make a file the tool could not read back.
                         written.append(String.format("\\u%04x", letter));
                     } else {
                         written.appendCodePoint(letter);
@@ -212,6 +154,4 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
         });
         return written.toString();
     }
-
-
 }
