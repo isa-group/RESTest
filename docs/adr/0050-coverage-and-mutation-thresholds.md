@@ -1,6 +1,7 @@
 # ADR-0050: Coverage and mutation thresholds
 
-**Status:** Accepted, amended on 15 December 2026
+**Status:** Accepted, amended on 15 December 2026; its reason for leaving out `restest-cli` changed by
+ADR-0051
 **Date:** 2026-12-14
 
 ## Context
