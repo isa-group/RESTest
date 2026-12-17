@@ -32,9 +32,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]Operation\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]ResponseModel\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]Server\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]GenerationSettings\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]MemorySettings\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]ReportSettings\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]SettingKey\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]Settings\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]SettingsInEffect\.java$" id="privateJavadoc"/>
