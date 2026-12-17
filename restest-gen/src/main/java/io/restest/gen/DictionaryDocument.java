@@ -99,7 +99,7 @@ final class DictionaryDocument {
                     + "list under its operation and the place in its request (keyedBy: "
                     + BY_OPERATION_AND_PLACE + ")");
         }
-        if (RandomTestCaseGenerator.PUSHES_AT_THE_API.equals(name)) {
+        if (FuzzingList.NAME.equals(name)) {
             // The plan names lists by the name inside them, so a list of somebody's own under this
             // name would be taken for RESTest's own wherever the plan asks for that one.
             wrong.add("is called '" + name + "', which is the name of RESTest's own list of values "

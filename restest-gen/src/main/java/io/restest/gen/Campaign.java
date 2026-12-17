@@ -123,7 +123,7 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             if (sendsSequences && drawsOnTheListToPushWith(sources)) {
                 throw new IllegalArgumentException("a strategy that sends series builds them from "
                         + "values meant to work, so it cannot draw on the list of values called '"
-                        + RandomTestCaseGenerator.PUSHES_AT_THE_API + "': " + name);
+                        + FuzzingList.NAME + "': " + name);
             }
         }
 
@@ -167,14 +167,11 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             return drawsOnTheListToPushWith(sources);
         }
 
-        /**
-         * Whether these sources include the list of values to push with. Asked of the list itself
-         * rather than of the strategy, so that the strategy can ask it before it exists.
-         */
+        // Static because the compact constructor calls it, before the record's fields are set.
         private static boolean drawsOnTheListToPushWith(List<Entry> sources) {
             return sources.stream().flatMap(entry -> entry.sources().stream())
                     .anyMatch(source -> source instanceof Source.OneList list
-                            && list.name().equals(RandomTestCaseGenerator.PUSHES_AT_THE_API));
+                            && list.name().equals(FuzzingList.NAME));
         }
     }
 

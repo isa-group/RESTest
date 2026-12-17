@@ -190,13 +190,7 @@ public final class Campaigns {
                 WhichOperations.everything());
     }
 
-    /**
-     * Everything about this plan that is worth saying before a request is sent.
-     *
-     * <p>None of it stops the run. All of it is the same kind of thing: something the plan asks for
-     * that will not happen, which nobody would otherwise find out about, because a run that quietly
-     * does less than its plan says looks exactly like one that did what it was told.
-     */
+    // Adds each problem instead of throwing, because the rest of the plan may still be usable.
     private static void report(Campaign campaign, ApiModel model, Set<String> listsHandedOver,
             List<String> problems) {
         List<String> stale = campaign.operations().namesNothingMatches(model);
@@ -211,7 +205,7 @@ public final class Campaigns {
                     // RESTest's own list to push with is never handed over: a build that cannot
                     // read it says so already, and nobody could act on being told to hand it over.
                     .filter(source -> source instanceof Campaign.Source.OneList list
-                            && !list.name().equals(RandomTestCaseGenerator.PUSHES_AT_THE_API)
+                            && !list.name().equals(FuzzingList.NAME)
                             && !listsHandedOver.contains(list.name()))
                     .map(source -> ((Campaign.Source.OneList) source).name())
                     .distinct()
