@@ -99,6 +99,9 @@ class RunLoopTest {
     // The loop looks at least this often whether it has been stopped from outside.
     private static final Duration A_LOOK = Duration.ofMillis(50);
 
+    // A wait whose last look is shorter than the others.
+    private static final Duration NOT_ONLY_WHOLE_LOOKS = Duration.ofMillis(220);
+
     /** How many announcements the loop under test lets pile up before it pauses for the reports. */
     private static final int ANNOUNCEMENTS_ALLOWED =
             ScheduleSettings.defaults().announcementsAllowedToPileUp();
@@ -241,6 +244,29 @@ class RunLoopTest {
 
         assertThat(heard.completed.get()).isEqualTo((int) outcome.sent());
         assertThat(heard.planned.get()).isEqualTo((int) outcome.sent());
+    }
+
+    @Test
+    @DisplayName("each request and each answer is announced with the moment it was sent or came")
+    void each_announcement_says_when_it_was_made() {
+        engine.takes(request -> Duration.ofMillis(30));
+        Instant began = clock.instant();
+        List<Duration> planned = new CopyOnWriteArrayList<>();
+        List<Duration> completed = new CopyOnWriteArrayList<>();
+
+        run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, 12, WITH_A_FIRST_ROUND,
+                new StopFromOutside(clock), events -> events.subscribe(event -> {
+                    if (event instanceof RunEvent.TestCasePlanned sent) {
+                        planned.add(Duration.between(began, sent.at()));
+                    } else if (event instanceof RunEvent.InteractionCompleted came) {
+                        completed.add(Duration.between(began, came.at()));
+                    }
+                }));
+
+        assertThat(planned).hasSize(12).containsExactlyElementsOf(
+                engine.everySend.stream().map(Map.Entry::getValue).toList());
+        assertThat(completed).hasSize(12).containsExactlyElementsOf(
+                engine.everyAnswer.stream().map(Map.Entry::getValue).toList());
     }
 
     @Test
@@ -590,9 +616,22 @@ class RunLoopTest {
         clock.after(Duration.ofMillis(100), () -> clock.moveTheHourBy(Duration.ofHours(-1)));
 
         run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
-                withPatience(Duration.ofMillis(200)), new StopFromOutside(clock), listening -> { });
+                withPatience(NOT_ONLY_WHOLE_LOOKS), new StopFromOutside(clock), listening -> { });
 
-        assertThat(engine.firstSent.get("addPet")).isEqualTo(Duration.ofMillis(200));
+        assertThat(engine.firstSent.get("addPet")).isEqualTo(NOT_ONLY_WHOLE_LOOKS);
+    }
+
+    @Test
+    @DisplayName("a step of the first round waits for the reports no longer than it may in all")
+    void a_step_of_the_first_round_waits_for_the_reports_no_longer_than_it_may() {
+        run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
+                withPatience(NOT_ONLY_WHOLE_LOOKS), new StopFromOutside(clock),
+                events -> events.subscribe(busyOnceFor(Duration.ofSeconds(10))));
+
+        assertThat(engine.firstAnswered.get("listShelters"))
+                .describedAs("the premise: the answers were in, and not heard")
+                .isEqualTo(Duration.ofMillis(1));
+        assertThat(engine.firstSent.get("addPet")).isEqualTo(NOT_ONLY_WHOLE_LOOKS);
     }
 
     @Test
@@ -1866,7 +1905,8 @@ class RunLoopTest {
         }
     }
 
-    // A run in real time, of an API that answers on sixteen threads.
+    // A run in real time, of an API that answers on sixteen threads. Its events stay open until
+    // every answer has come, for one announced too late to show.
     private final class InRealTime implements AutoCloseable {
 
         private final WaitingClock clock;
@@ -1944,7 +1984,7 @@ class RunLoopTest {
 
         private final AtomicReference<Duration> lastSent = new AtomicReference<>(Duration.ZERO);
 
-        // When the latest request ended, answered or lost.
+        // When the latest request ended, whatever came back.
         private volatile Duration lastEnded = Duration.ZERO;
 
         /** Every hold the loop asked for. */

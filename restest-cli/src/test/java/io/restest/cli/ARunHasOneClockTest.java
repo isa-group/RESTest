@@ -48,6 +48,9 @@ class ARunHasOneClockTest {
 
     private static final Duration AHEAD = Duration.ofDays(1);
 
+    // Enough to start up on a slow machine, and still test something.
+    private static final String BUDGET = "2500ms";
+
     private final StringWriter screen = new StringWriter();
     private final StringWriter problems = new StringWriter();
     private WireMockServer api;
@@ -72,13 +75,13 @@ class ARunHasOneClockTest {
     void a_run_ends_with_its_budget() {
         Instant before = Instant.now();
 
-        run(neverStopped(), "pet-shelter.yaml", "--budget", "1s");
+        run(neverStopped(), "pet-shelter.yaml", "--budget", BUDGET);
 
         JsonValue.JsonObject report = ARun.report(directory);
         assertThat(momentIn(report, "timeline", "startedAt")).isBetween(before.plus(AHEAD),
                 Instant.now().plus(AHEAD));
         assertThat(Duration.parse(textIn(object(report, "totals"), "elapsed")))
-                .isBetween(Duration.ofSeconds(1), Duration.ofSeconds(30));
+                .isBetween(Duration.ofMillis(2500), Duration.ofSeconds(30));
         JsonValue.JsonObject firstRound = (JsonValue.JsonObject) ((JsonValue.JsonArray) report
                 .member("phases").orElseThrow()).elements().getFirst();
         assertThat(Instant.parse(textIn(firstRound, "startedAt")))
@@ -122,7 +125,7 @@ class ARunHasOneClockTest {
         api.stubFor(any(anyUrl()).atPriority(1)
                 .willReturn(ARun.json(429, "{}").withHeader("Retry-After", "3600")));
 
-        run(neverStopped(), "a-single-operation.yaml", "--budget", "1s");
+        run(neverStopped(), "a-single-operation.yaml", "--budget", BUDGET);
 
         JsonValue.JsonObject told = (JsonValue.JsonObject) ((JsonValue.JsonArray) object(
                 ARun.report(directory), "toldToWait").member("operations").orElseThrow())

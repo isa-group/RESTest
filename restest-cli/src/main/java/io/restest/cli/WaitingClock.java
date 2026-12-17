@@ -22,7 +22,7 @@ import java.time.InstantSource;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
-/** The clock of a run: it tells the time, and {@link RunLoop} makes all its waits through it. */
+/** The clock of a run: it tells the time, and {@link RunLoop} makes each timed wait through it. */
 interface WaitingClock extends InstantSource {
 
     /** A reading in nanoseconds, as {@link System#nanoTime()}: only differences mean something. */

@@ -451,8 +451,8 @@ final class RunLoop {
         }
     }
 
-    // Each answer is dealt with on the thread it arrives on, whatever the order of the requests, so
-    // that one slow operation does not hold up the others.
+    // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
+    // one slow operation does not hold up the others.
     private static void send(HttpEngine engine, TestCase testCase, HttpRequestRecord request,
             Semaphore slots, Semaphore alsoTell, Answers answers, EventStream events,
             Scheduler scheduler, Watchers watchers, boolean inTheLap, WaitingClock clock) {

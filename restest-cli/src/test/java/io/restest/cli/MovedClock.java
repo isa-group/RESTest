@@ -54,8 +54,8 @@ final class MovedClock implements WaitingClock {
     // The events of the run; null while none is going.
     private volatile EventStream events;
 
-    // Whether the clock listens to them too, after every listener of the test.
-    private boolean hearsLast;
+    // Whether the clock hears them too, as it does from its first wait on.
+    private boolean subscribed;
     private boolean signalled;
 
     // Null while no listener waits for the time.
@@ -159,7 +159,7 @@ final class MovedClock implements WaitingClock {
     Reports openReports() {
         EventStream opened = new EventStream();
         events = opened;
-        hearsLast = false;
+        subscribed = false;
         return new Reports(opened);
     }
 
@@ -235,8 +235,8 @@ final class MovedClock implements WaitingClock {
         if (Thread.interrupted()) {
             throw new InterruptedException();
         }
-        if (events != null && !hearsLast) {
-            hearsLast = true;
+        if (events != null && !subscribed) {
+            subscribed = true;
             events.subscribe(event -> signal());
         }
         long giveUpAt = System.nanoTime() + patience.toNanos();
@@ -250,7 +250,7 @@ final class MovedClock implements WaitingClock {
                 }
                 signalled = false;
             }
-            // The signal comes just before the event counts as delivered.
+            // The signal comes before the event counts as delivered.
             for (int i = 0; i < 1_000 && !listenersAreDone(); i++) {
                 Thread.onSpinWait();
             }
