@@ -121,6 +121,14 @@
       <property name="query"
                 value="/COMPILATION_UNIT/RECORD_DEF[IDENT[@text='MatchLength']]/OBJBLOCK/CLASS_DEF[IDENT[@text='Reading']]/OBJBLOCK/METHOD_DEF[IDENT[@text='escape'] and not(PARAMETERS/PARAMETER_DEF)]"/>
     </module>
+    <!-- Table that gives each setting its text, one case for each setting. -->
+    <module name="SuppressionXpathSingleFilter">
+      <property name="files"
+                value="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]settings[/\\]Settings\.java$"/>
+      <property name="checks" value="MethodLength"/>
+      <property name="query"
+                value="/COMPILATION_UNIT/RECORD_DEF[IDENT[@text='Settings']]/OBJBLOCK/METHOD_DEF[IDENT[@text='written'] and count(PARAMETERS/PARAMETER_DEF)=1 and PARAMETERS/PARAMETER_DEF/TYPE/IDENT[@text='SettingKey']]"/>
+    </module>
   </module>
   <!-- Temporary exceptions; the filter goes once every module is swept (ADR-0049). The build names
        the file in checkstyle.suppressions.file rather than config_loc, for the reason pom.xml

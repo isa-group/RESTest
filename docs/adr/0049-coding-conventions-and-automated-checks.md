@@ -1,6 +1,6 @@
 # ADR-0049: Coding conventions and automated checks
 
-**Status:** Accepted
+**Status:** Accepted, amended on 17 December 2026
 **Date:** 2026-12-13
 
 ## Context
@@ -210,3 +210,27 @@ production code.
 | A profile of its own for the checks | a profile nobody activates holds nothing; hence `validate` |
 | Exceptions written in Java with `@SuppressWarnings` | the configuration keeps the Java unchanged |
 | Temporary exceptions by module | an entry would hide any new finding in the whole module |
+
+## Amendment (17 December 2026): a fourth permanent exception
+
+**Date:** 2026-12-17
+
+| Method | Rule | Finding | Reason |
+|---|---|---|---|
+| `Settings.written(SettingKey)`, in `restest-core` | method length | 137 lines | a table that gives each of the 107 settings its text, one `case` for each |
+
+- **What it does.** A setting is found by its name, and its value is written as text. No `case`
+  depends on another, so the length comes from the number of settings.
+- **Only the length needs an exception.** The `switch` counts 1 in the cyclomatic complexity.
+- **It grows by one `case` for each new setting.** The exception sets no other limit, so reviewers
+  check that the method stays a table.
+- **A wrong `case` fails a test.** Every pair of settings of the same type was exchanged in
+  `written`, and each setting was also given the value of the other: 5,490 mistakes. The tests of
+  `restest-core` caught all of them.
+- The sweep of `restest-core` reviews it, as the sweep of `restest-gen` reviews the other three.
+
+| Alternative | Rejected because |
+|---|---|
+| An accessor beside each entry of `SettingKey` | it moves the repetition to the catalogue: the two files lose 14 lines of 1,163 |
+| Reflection on the components of the records | it would be the first in production code, and a native image needs configuration for it; it saves 121 lines |
+| One method for each group, as `Settings.from` has | nine methods and one more `switch` to choose among them, for a table that reads from top to bottom |
