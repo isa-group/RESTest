@@ -69,9 +69,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import org.junit.jupiter.api.AfterEach;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -83,7 +84,7 @@ class RunLoopTest {
 
     private static final int WORK_AHEAD = 8;
 
-    /** Long enough for several passes even when one operation is slow, short enough to wait for. */
+    // Long enough for several passes even when one operation is slow.
     private static final Duration BUDGET = Duration.ofMillis(1500);
 
     /** Long enough that a healthy run always drains, short enough that a stuck one does not hang. */
@@ -94,6 +95,9 @@ class RunLoopTest {
      * stragglers above, so that a run that waited the one rather than the other is told apart.
      */
     private static final Duration GRACE = Duration.ofMillis(300);
+
+    // The loop looks at least this often whether it has been stopped from outside.
+    private static final Duration A_LOOK = Duration.ofMillis(50);
 
     /** How many announcements the loop under test lets pile up before it pauses for the reports. */
     private static final int ANNOUNCEMENTS_ALLOWED =
@@ -115,8 +119,8 @@ class RunLoopTest {
 
     /** The API under test: pet-shelter's four operations, unless a test says otherwise. */
     private ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
-    private final WaitingClock clock = WaitingClock.system();
-    private final ApiEngine engine = new ApiEngine();
+    private final MovedClock clock = new MovedClock();
+    private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
     /** Whether the runs here stop when the API answers 401 to the whole opening lap, as by default. */
     private boolean watchTheLap = true;
@@ -124,13 +128,10 @@ class RunLoopTest {
     /** Whether the runs here leave alone what the API asks to be left alone, as by default. */
     private boolean waitWhenToldTo = true;
 
-    /** When the time of the latest run here is up, once it has begun. */
-    private volatile Instant deadline;
-
-    @AfterEach
-    void stopTheEngine() {
-        engine.close();
-    }
+    // From the start of the test: when the time of the latest run was up, and when its loop
+    // returned.
+    private volatile Duration deadline;
+    private Duration returnedAt;
 
     @Test
     @DisplayName("the operations are tested over and over until the time runs out")
@@ -156,7 +157,6 @@ class RunLoopTest {
             + "for their answers")
     void a_run_of_a_known_size_stops_after_that_many_requests() {
         engine.takes(request -> Duration.ofMillis(1));
-        long began = System.nanoTime();
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
                 12, WITH_A_FIRST_ROUND, new StopFromOutside(clock), listening -> { });
@@ -171,8 +171,9 @@ class RunLoopTest {
         assertThat(outcome.cutShort())
                 .describedAs("a run that ends at its size ended as it was meant to")
                 .isFalse();
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
-                .describedAs("and it ended long before its budget of thirty seconds")
+        assertThat(returnedAt)
+                .describedAs("it ended with its last answer, not with its budget of thirty seconds")
+                .isEqualTo(engine.lastEnded)
                 .isLessThan(Duration.ofSeconds(10));
     }
 
@@ -206,9 +207,9 @@ class RunLoopTest {
         run(BUDGET, listening -> { });
 
         assertThat(engine.mostAtOnce.get())
-                .describedAs("with every request taking real time, the bound is what stops the "
+                .describedAs("with every request taking its time, the bound is what stops the "
                         + "loop running away")
-                .isBetween(2, WORK_AHEAD);
+                .isEqualTo(WORK_AHEAD);
     }
 
     @Test
@@ -227,6 +228,7 @@ class RunLoopTest {
 
         assertThat(watched.highestSeen)
                 .describedAs("the backlog is held near its limit rather than growing all run")
+                .isGreaterThan(ANNOUNCEMENTS_ALLOWED)
                 .isLessThan(ANNOUNCEMENTS_ALLOWED * 2L);
     }
 
@@ -248,31 +250,24 @@ class RunLoopTest {
         // The reports fall behind with the first announcement and catch up only once the time is
         // up, so the loop, allowed one announcement waiting, is pausing for them - a request's
         // turn decided - when the deadline passes.
-        AtomicReference<Instant> caughtUp = new AtomicReference<>();
+        AtomicReference<Duration> caughtUp = new AtomicReference<>();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(1), WORK_AHEAD, 1, WITHOUT_A_FIRST_ROUND,
                 events -> events.subscribe(event -> {
-                    Duration behind = Duration.between(Instant.now(), deadline.plusMillis(200));
-                    if (behind.isPositive()) {
-                        try {
-                            Thread.sleep(behind);
-                        } catch (InterruptedException stopped) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }
-                    caughtUp.compareAndSet(null, Instant.now());
+                    clock.keepBusy(deadline.plusMillis(200).minus(clock.passed()));
+                    caughtUp.compareAndSet(null, clock.passed());
                 }));
 
         assertThat(outcome.sent())
                 .describedAs("the premise: it sent, then paused for the reports until the time was "
                         + "up, rather than going on sending")
                 .isBetween(1L, (long) WORK_AHEAD);
-        assertThat(caughtUp.get()).isAfter(deadline);
+        assertThat(caughtUp.get()).isGreaterThan(deadline);
         assertThat(engine.lastSent.get())
                 .describedAs("nothing went once the time was up: %s", outcome)
-                .isBefore(deadline);
-        assertThat(sinceTheDeadline())
+                .isLessThan(deadline);
+        assertThat(returnedAt)
                 .describedAs("and it waited for no answer it was not owed: %s", outcome)
-                .isLessThan(PATIENT.minusSeconds(1));
+                .isEqualTo(deadline);
     }
 
     @Test
@@ -304,6 +299,7 @@ class RunLoopTest {
         assertThat(watched.highestSeen)
                 .describedAs("held near the four it was given rather than near the thousand it "
                         + "would otherwise have been")
+                .isGreaterThan(4)
                 .isLessThan(4 + 2L * WORK_AHEAD);
     }
 
@@ -312,11 +308,11 @@ class RunLoopTest {
     void an_address_with_nothing_behind_it_stops_the_run_early() {
         engine.answers = false;
 
-        Instant before = Instant.now();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), listening -> { });
 
-        assertThat(Duration.between(before, Instant.now()))
+        assertThat(returnedAt)
                 .describedAs("it does not sit there for the whole half minute it was given")
+                .isEqualTo(engine.lastEnded)
                 .isLessThan(Duration.ofSeconds(10));
         assertThat(outcome.answered()).isZero();
         assertThat(outcome.nothingAnswered()).isTrue();
@@ -363,11 +359,11 @@ class RunLoopTest {
     void losing_every_request_stops_the_run_early() {
         engine.loses = testCase -> true;
 
-        Instant before = Instant.now();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), listening -> { });
 
-        assertThat(Duration.between(before, Instant.now()))
+        assertThat(returnedAt)
                 .describedAs("it does not go on losing requests for the half minute it was given")
+                .isEqualTo(engine.lastEnded)
                 .isLessThan(Duration.ofSeconds(10));
         assertThat(outcome.answered()).isZero();
         assertThat(outcome.lost()).isEqualTo(outcome.sent());
@@ -394,9 +390,10 @@ class RunLoopTest {
                         new SequenceSettings(false, false, false, false, true, false)));
 
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), clock, events::publish);
+                    clock.instant().plus(BUDGET), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
@@ -436,9 +433,9 @@ class RunLoopTest {
                 .describedAs("and the run can say which of the several ways of testing nothing "
                         + "this was")
                 .isTrue();
-        assertThat(Duration.between(engine.stoppedSendingAt.get(), Instant.now()))
+        assertThat(returnedAt)
                 .describedAs("nothing was sent, so there was no answer to wait for")
-                .isLessThan(PATIENT.minusSeconds(1));
+                .isEqualTo(engine.stoppedSendingAt.get());
     }
 
     @Test
@@ -490,11 +487,11 @@ class RunLoopTest {
         assertThat(engine.firstSent.get("getPet"))
                 .describedAs("reading one pet waits for the pet being created to be answered, "
                         + "which took three hundred milliseconds")
-                .isGreaterThanOrEqualTo(engine.firstAnswered.get("addPet"));
+                .isEqualTo(engine.firstAnswered.get("addPet"));
         assertThat(engine.firstSent.get("addPet"))
                 .describedAs("and creating one waits for the lists")
-                .isGreaterThanOrEqualTo(engine.firstAnswered.get("listPets"))
-                .isGreaterThanOrEqualTo(engine.firstAnswered.get("listShelters"));
+                .isEqualTo(engine.firstAnswered.get("listPets"))
+                .isEqualTo(engine.firstAnswered.get("listShelters"));
     }
 
     @Test
@@ -514,7 +511,7 @@ class RunLoopTest {
                 .isLessThan(engine.firstAnswered.get("listShelters"));
         assertThat(engine.firstSent.get("getPet"))
                 .describedAs("reading one pet waited for the pet being created to be answered")
-                .isGreaterThanOrEqualTo(engine.firstAnswered.get("addPet"));
+                .isEqualTo(engine.firstAnswered.get("addPet"));
     }
 
     @Test
@@ -537,17 +534,14 @@ class RunLoopTest {
         java.util.concurrent.atomic.AtomicBoolean heldUpOnce =
                 new java.util.concurrent.atomic.AtomicBoolean();
 
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             events.subscribe(event -> {
                 if (event instanceof RunEvent.InteractionCompleted completed
                         && completed.interaction().testCase().operation().value()
                                 .equals("listPets")
                         && heldUpOnce.compareAndSet(false, true)) {
-                    try {
-                        Thread.sleep(300);
-                    } catch (InterruptedException stopped) {
-                        Thread.currentThread().interrupt();
-                    }
+                    clock.keepBusy(Duration.ofMillis(300));
                 }
             });
             generator.whatListensToTheRun().forEach(events::subscribe);
@@ -556,9 +550,8 @@ class RunLoopTest {
                     planned.add(sent.testCase());
                 }
             });
-            // Three seconds: the whole first round has to fit, on the slowest machine CI has.
             Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(3), clock, events::publish);
+                    clock.instant().plus(BUDGET), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
                     PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
                     events, clock);
@@ -590,6 +583,19 @@ class RunLoopTest {
     }
 
     @Test
+    @DisplayName("a step of the first round waits as long as it may, although the hour of the "
+            + "computer goes back meanwhile")
+    void a_step_of_the_first_round_does_not_follow_the_hour() {
+        engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
+        clock.after(Duration.ofMillis(100), () -> clock.moveTheHourBy(Duration.ofHours(-1)));
+
+        run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
+                withPatience(Duration.ofMillis(200)), new StopFromOutside(clock), listening -> { });
+
+        assertThat(engine.firstSent.get("addPet")).isEqualTo(Duration.ofMillis(200));
+    }
+
+    @Test
     @DisplayName("a step of a series goes out only once the answer to the step before it is in, "
             + "and soon after it")
     void a_series_waits_for_each_answer() {
@@ -604,11 +610,10 @@ class RunLoopTest {
                 List.of(), onlySeries, Settings.defaults().withSequences(
                         new SequenceSettings(false, false, false, false, true, false)));
 
-        long deadline;
-        try (EventStream events = new EventStream()) {
-            deadline = System.nanoTime() + BUDGET.toNanos();
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), clock, events::publish);
+                    clock.instant().plus(BUDGET), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
                     PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
                     events, clock);
@@ -637,8 +642,8 @@ class RunLoopTest {
                         .isLessThanOrEqualTo(engine.stepsSentAt.get(after));
             }
             TestCase creation = series.get(0);
-            Long created = engine.answeredAt.get(creation);
-            if (created != null && created < deadline - Duration.ofMillis(300).toNanos()) {
+            Duration created = engine.answeredAt.get(creation);
+            if (created != null && created.compareTo(BUDGET.minusMillis(300)) < 0) {
                 assertThat(series)
                         .describedAs("a creation answered well before the deadline was followed "
                                 + "by the next step of its series")
@@ -654,14 +659,11 @@ class RunLoopTest {
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
         ScheduleSettings patientForAFifth = withPatience(Duration.ofMillis(200));
 
-        long began = System.nanoTime();
         RunLoop.Outcome outcome = run(Duration.ofMillis(2500), patientForAFifth, listening -> { });
 
-        Duration heldUp = Duration.ofNanos(engine.firstSent.get("addPet") - began);
-        assertThat(heldUp)
+        assertThat(engine.firstSent.get("addPet"))
                 .describedAs("the round waited its fifth of a second for the list, then went on")
-                .isGreaterThanOrEqualTo(Duration.ofMillis(200))
-                .isLessThan(Duration.ofMillis(1500));
+                .isEqualTo(Duration.ofMillis(200));
         assertThat(outcome.sent())
                 .describedAs("and the rest of the run went ahead as usual: %s", outcome)
                 .isGreaterThan(WORK_AHEAD * 10L);
@@ -673,18 +675,15 @@ class RunLoopTest {
     @Test
     @DisplayName("a run stopped from outside makes no new requests, and says it was cut short")
     void a_stop_from_outside_ends_the_run_at_once() {
-        StopFromOutside stop = stoppedAfter(Duration.ofMillis(400));
+        Duration stopped = Duration.ofMillis(400);
 
-        long began = System.nanoTime();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                WITHOUT_A_FIRST_ROUND, stop, listening -> { });
-        Duration took = Duration.ofNanos(System.nanoTime() - began);
+                WITHOUT_A_FIRST_ROUND, stoppedAfter(stopped), listening -> { });
 
         assertThat(outcome.cutShort()).describedAs("%s", outcome).isTrue();
-        assertThat(took)
+        assertThat(returnedAt)
                 .describedAs("thirty seconds were given, and the run stopped when it was told to")
-                .isGreaterThanOrEqualTo(Duration.ofMillis(400))
-                .isLessThan(Duration.ofSeconds(3));
+                .isBetween(stopped, stopped.plus(A_LOOK));
         assertThat(outcome.sent()).describedAs("it had been sending until then").isPositive();
         assertThat(engine.asked())
                 .describedAs("every request the engine was handed is one the run counted")
@@ -702,18 +701,16 @@ class RunLoopTest {
         // them and stay full, which is what a run stopped with requests in flight looks like.
         engine.takes(request -> engine.asked() <= 20 ? Duration.ofMillis(1)
                 : Duration.ofSeconds(30));
-        StopFromOutside stop = stoppedAfter(Duration.ofMillis(600));
+        Duration stopped = Duration.ofMillis(600);
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                WITHOUT_A_FIRST_ROUND, stop, listening -> { });
-        Duration afterTheStop = Duration.between(stop.askedAt().orElseThrow(), Instant.now());
+                WITHOUT_A_FIRST_ROUND, stoppedAfter(stopped), listening -> { });
 
         assertThat(outcome.cutShort()).isTrue();
-        assertThat(afterTheStop)
+        assertThat(returnedAt)
                 .describedAs("it waited the grace a stopped run is given, not the %s a run at its "
                         + "deadline waits", PATIENT)
-                .isGreaterThanOrEqualTo(GRACE.minusMillis(20))
-                .isLessThan(Duration.ofSeconds(2));
+                .isEqualTo(stopped.plus(GRACE));
         assertThat(outcome.stillOwed())
                 .describedAs("every slot was held by a request that never came back: %s", outcome)
                 .isEqualTo(WORK_AHEAD);
@@ -727,26 +724,27 @@ class RunLoopTest {
         StopFromOutside stop = new StopFromOutside(clock);
         AtomicLong behindAtTheStop = new AtomicLong();
         AtomicInteger askedAtTheStop = new AtomicInteger();
+        AtomicReference<Duration> stopped = new AtomicReference<>();
         RunLoop.Outcome outcome;
-        Duration afterTheStop;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             // Holds the first announcement until the loop has long been waiting for the reports,
             // then stops the run.
             events.subscribe(event -> {
                 if (!stop.asked()) {
-                    sleep(Duration.ofMillis(500));
+                    clock.keepBusy(Duration.ofMillis(500));
                     behindAtTheStop.set(events.undelivered());
                     askedAtTheStop.set(engine.asked());
+                    stopped.set(clock.passed());
                     stop.ask();
                 }
             });
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), clock, events::publish);
-            // A grace as long as the wait for late answers: the usual one is too short to tell a
-            // slot never given back from a slow machine.
+                    clock.instant().plusSeconds(30), clock, events::publish);
+            // A grace as long as the wait for late answers, for a slot never given back to show.
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, 1, NO_CAP, PATIENT,
                     PATIENT, watchers(stop, scheduler), engine, events, clock);
-            afterTheStop = Duration.between(stop.askedAt().orElseThrow(), Instant.now());
+            returnedAt = clock.passed();
         }
 
         assertThat(behindAtTheStop.get())
@@ -755,25 +753,55 @@ class RunLoopTest {
         assertThat(outcome.sent()).describedAs("%s", outcome).isPositive();
         assertThat(engine.asked()).describedAs("nothing was sent after the stop: %s", outcome)
                 .isEqualTo(askedAtTheStop.get());
-        assertThat(afterTheStop).describedAs("%s", outcome).isLessThan(PATIENT.minusSeconds(1));
+        assertThat(returnedAt).describedAs("%s", outcome)
+                .isBetween(stopped.get(), stopped.get().plus(A_LOOK));
+    }
+
+    @Test
+    @DisplayName("a run stopped from outside while the reports are behind does not wait for them "
+            + "to catch up")
+    void a_stop_does_not_wait_for_the_reports() {
+        Duration stopped = Duration.ofMillis(400);
+
+        RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, 1, WITHOUT_A_FIRST_ROUND,
+                stoppedAfter(stopped),
+                events -> events.subscribe(busyOnceFor(Duration.ofSeconds(10))));
+
+        assertThat(outcome.cutShort()).isTrue();
+        assertThat(returnedAt).describedAs("the reports were ten seconds behind: %s", outcome)
+                .isBetween(stopped, stopped.plus(A_LOOK));
+    }
+
+    @Test
+    @DisplayName("a run stopped from outside while a step of its first round waits for the reports "
+            + "does not wait for them either")
+    void a_stop_ends_the_wait_for_what_a_step_brought_back() {
+        Duration stopped = Duration.ofMillis(400);
+
+        RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
+                withPatience(Duration.ofSeconds(10)), stoppedAfter(stopped),
+                events -> events.subscribe(busyOnceFor(Duration.ofSeconds(10))));
+
+        assertThat(outcome.cutShort()).isTrue();
+        assertThat(engine.asked()).describedAs("the premise: the first step was still waiting")
+                .isEqualTo(2);
+        assertThat(returnedAt).describedAs("%s", outcome)
+                .isBetween(stopped, stopped.plus(A_LOOK));
     }
 
     @Test
     @DisplayName("a stop that comes while the run waits for its answers after the deadline shortens that wait")
     void a_stop_after_the_deadline_shortens_the_wait_for_stragglers() {
         engine.takes(request -> Duration.ofSeconds(30));
-        StopFromOutside stop = stoppedAfter(Duration.ofMillis(1200));
+        Duration stopped = Duration.ofMillis(1200);
 
-        long began = System.nanoTime();
         RunLoop.Outcome outcome = run(Duration.ofMillis(500), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                WITHOUT_A_FIRST_ROUND, stop, listening -> { });
-        Duration took = Duration.ofNanos(System.nanoTime() - began);
+                WITHOUT_A_FIRST_ROUND, stoppedAfter(stopped), listening -> { });
 
-        assertThat(took)
+        assertThat(returnedAt)
                 .describedAs("the run would have waited %s past its deadline; it was stopped "
                         + "during that wait and waited its grace from then", PATIENT)
-                .isGreaterThanOrEqualTo(Duration.ofMillis(1200))
-                .isLessThan(Duration.ofMillis(500).plus(PATIENT).minusSeconds(2));
+                .isEqualTo(stopped.plus(GRACE));
         assertThat(outcome.cutShort())
                 .describedAs("what was cut short was the wait for evidence already paid for")
                 .isTrue();
@@ -787,19 +815,19 @@ class RunLoopTest {
         engine.takes(request -> Duration.ofSeconds(20));
         ScheduleSettings patient = withPatience(Duration.ofSeconds(10));
         List<RunEvent.PhaseFinished> ended = new CopyOnWriteArrayList<>();
-        StopFromOutside stop = stoppedAfter(Duration.ofMillis(400));
+        Duration stopped = Duration.ofMillis(400);
 
-        long began = System.nanoTime();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                patient, stop, listening -> listening.subscribe(event -> {
+                patient, stoppedAfter(stopped), listening -> listening.subscribe(event -> {
                     if (event instanceof RunEvent.PhaseFinished finished) {
                         ended.add(finished);
                     }
                 }));
-        Duration took = Duration.ofNanos(System.nanoTime() - began);
 
-        assertThat(took).describedAs("the step would have waited ten seconds for its answers")
-                .isLessThan(Duration.ofSeconds(3));
+        assertThat(returnedAt)
+                .describedAs("the step would have waited ten seconds for its answers, and the run "
+                        + "waited only its grace for them")
+                .isBetween(stopped.plus(GRACE), stopped.plus(GRACE).plus(A_LOOK));
         assertThat(outcome.cutShort()).isTrue();
         assertThat(ended).singleElement()
                 .satisfies(round -> assertThat(round.cutShort()).isTrue());
@@ -815,14 +843,15 @@ class RunLoopTest {
         Counting heard = new Counting();
 
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             events.subscribe(heard);
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), clock, events::publish);
+                    clock.instant().plusSeconds(30), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, watchers(stop, scheduler),
                     engine, events, clock);
-            Thread.sleep(1500);
+            clock.sleep(Duration.ofMillis(1500));
             events.awaitDelivery(PATIENT);
         }
 
@@ -842,15 +871,16 @@ class RunLoopTest {
         engine.refusesFrom = 5;
         Counting heard = new Counting();
 
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             events.subscribe(heard);
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), clock, events::publish);
+                    clock.instant().plusSeconds(30), clock, events::publish);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> RunLoop.run(scheduler,
                     "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT,
                     GRACE, watchers(new StopFromOutside(clock), scheduler), engine, events, clock))
                     .isInstanceOf(IllegalStateException.class);
-            Thread.sleep(1200);
+            clock.sleep(Duration.ofMillis(1200));
             events.awaitDelivery(PATIENT);
         }
 
@@ -865,9 +895,10 @@ class RunLoopTest {
     @DisplayName("a wait for stragglers longer than the clock can count is waited like any other")
     void a_wait_too_long_to_count_is_still_a_wait() {
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusMillis(300), clock, events::publish);
+                    clock.instant().plusMillis(300), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, NO_CAP, Duration.ofMillis(Long.MAX_VALUE),
                     Duration.ofMillis(Long.MAX_VALUE),
@@ -886,7 +917,6 @@ class RunLoopTest {
     void a_run_refused_its_whole_opening_lap_stops_there() {
         engine.answersWith(testCase -> Optional.of(401));
 
-        long began = System.nanoTime();
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), listening -> { });
 
         assertThat(outcome.refusedLap()).describedAs("%s", outcome).isPresent();
@@ -900,8 +930,9 @@ class RunLoopTest {
                 .describedAs("the answers still owed were waited for, as at the end of a run")
                 .isZero();
         assertThat(outcome.cutShort()).describedAs("nobody stopped it from outside").isFalse();
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
+        assertThat(returnedAt)
                 .describedAs("thirty seconds were given")
+                .isEqualTo(engine.lastEnded)
                 .isLessThan(Duration.ofSeconds(10));
     }
 
@@ -1018,37 +1049,28 @@ class RunLoopTest {
     void a_slow_401_to_the_lap_stops_the_run_when_it_arrives() {
         // The list of shelters takes longer than the lap waits for it, so the lap is over before it
         // is answered and the run goes on sending; when the 401 comes, the next request is where
-        // the run stops. A slot taken for that request and not given back would leave the run
-        // waiting for an answer nobody owes it until the wait for stragglers ran out. Two seconds,
-        // so that the lap is over long before it even on a slow machine sharing its processors
-        // with other tests: at 0.8 s a Windows runner once finished the lap after the 401 came.
+        // the run stops.
+        Duration sheltersTake = Duration.ofSeconds(2);
         engine.answersWith(testCase -> Optional.of(401));
         engine.takes(request -> request.url().endsWith("/shelters")
-                ? Duration.ofSeconds(2) : Duration.ofMillis(1));
+                ? sheltersTake : Duration.ofMillis(1));
 
         for (Duration patience : List.of(Duration.ofMillis(200), Duration.ZERO)) {
-            long began = System.nanoTime();
+            Duration began = clock.passed();
             RunLoop.Outcome outcome = run(Duration.ofSeconds(30), withPatience(patience),
                     listening -> { });
-            long ended = System.nanoTime();
 
             assertThat(outcome.refusedLap())
                     .describedAs("waiting %s for each step: %s", patience, outcome).isPresent();
             assertThat(outcome.sent())
                     .describedAs("the premise: it went on sending while it waited for the answer")
                     .isGreaterThan(model.operations().size());
-            // From the 401, not from the start of the run. Once it is in, the run waits only for
-            // the lists of shelters it sent before it, the last answered at most two seconds later
-            // and usually within a fraction of one; a slot not given back would hold it for the
-            // whole wait for stragglers. Measured from the start, the bound also had to cover the
-            // two seconds the answer takes and however long the run took to get going, and a
-            // Windows runner once needed more than what that left.
-            Duration afterThe401 =
-                    Duration.ofNanos(ended - engine.firstAnsweredSince("listShelters", began));
-            assertThat(afterThe401)
-                    .describedAs("it stopped once the answer was in, and waited for nothing it "
-                            + "was not owed")
-                    .isLessThan(PATIENT.minusSeconds(1));
+            assertThat(returnedAt)
+                    .describedAs("it stopped once the answer was in, and waited only for the lists "
+                            + "of shelters it had sent before")
+                    .isEqualTo(engine.lastEnded)
+                    .isLessThanOrEqualTo(engine.firstAnsweredAfter("listShelters", began)
+                            .plus(sheltersTake));
         }
     }
 
@@ -1067,8 +1089,9 @@ class RunLoopTest {
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), withPatience(Duration.ofMillis(200)),
                 listening -> { });
 
-        long refusedAt = engine.firstAnswered.get("listShelters");
-        assertThat(engine.everySend.stream().filter(send -> send.getValue() < refusedAt))
+        Duration refusedAt = engine.firstAnswered.get("listShelters");
+        assertThat(engine.everySend.stream()
+                .filter(send -> send.getValue().compareTo(refusedAt) < 0))
                 .describedAs("the premise: the lap was over and every other slot was taken")
                 .hasSize(lap + WORK_AHEAD - 1);
         assertThat(engine.asked()).describedAs("nothing was sent after the 401: %s", outcome)
@@ -1081,12 +1104,13 @@ class RunLoopTest {
             + "says it was refused, not only that it reached its size")
     void a_run_refused_as_it_reaches_its_size_says_so() {
         int lap = model.operations().size();
-        RefusingInsideTheCall refusing = new RefusingInsideTheCall(lap + 1);
+        RefusingInsideTheCall refusing = new RefusingInsideTheCall(lap + 1, clock);
 
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator(), withPatience(Duration.ZERO),
-                    Instant.now().plusSeconds(30), clock, events::publish);
+                    clock.instant().plusSeconds(30), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE,
                     watchers(new StopFromOutside(clock), scheduler), refusing, events, clock);
@@ -1156,25 +1180,24 @@ class RunLoopTest {
                 listening -> { });
 
         assertThat(engine.holds).describedAs("the engine holds what it already has").isNotEmpty();
-        assertThat(engine.longestQuiet())
+        assertThat(engine.firstQuiet.get())
                 .describedAs("nothing was sent while the whole API waited: %s", outcome)
-                .isGreaterThanOrEqualTo(Duration.ofMillis(900));
+                .isEqualTo(Duration.ofSeconds(1));
         Waited.WholeApi whole = outcome.waited().orElseThrow().wholeApi();
         assertThat(whole.times()).isPositive();
-        assertThat(whole.waited()).isGreaterThanOrEqualTo(Duration.ofMillis(900));
+        assertThat(whole.waited()).isGreaterThanOrEqualTo(Duration.ofSeconds(1));
     }
 
     @Test
     @DisplayName("a wait of the whole API ends with the run's time, and is counted no further")
     void the_whole_apis_wait_ends_with_the_run() {
         askForQuiet("3600", "listPets", "addPet", "getPet", "listShelters");
-        long began = System.nanoTime();
 
         RunLoop.Outcome outcome = run(BUDGET, WITHOUT_A_FIRST_ROUND, listening -> { });
 
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
+        assertThat(returnedAt)
                 .describedAs("an hour asked for, and the run still ends with its time")
-                .isLessThan(BUDGET.plusSeconds(3));
+                .isEqualTo(deadline);
         Waited.WholeApi whole = outcome.waited().orElseThrow().wholeApi();
         assertThat(whole.times()).isEqualTo(1);
         assertThat(whole.waited()).isLessThanOrEqualTo(BUDGET);
@@ -1191,15 +1214,15 @@ class RunLoopTest {
     @DisplayName("a stop from outside ends a wait of the whole API at once")
     void a_stop_ends_the_whole_apis_wait() {
         askForQuiet("3600", "listPets", "addPet", "getPet", "listShelters");
-        long began = System.nanoTime();
+        Duration stopped = Duration.ofMillis(500);
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
-                WITHOUT_A_FIRST_ROUND, stoppedAfter(Duration.ofMillis(500)), listening -> { });
+                WITHOUT_A_FIRST_ROUND, stoppedAfter(stopped), listening -> { });
 
         assertThat(outcome.cutShort()).isTrue();
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
+        assertThat(returnedAt)
                 .describedAs("thirty seconds of quiet asked for, and the stop heard at once")
-                .isLessThan(Duration.ofSeconds(5));
+                .isBetween(stopped, stopped.plus(A_LOOK));
         assertThat(outcome.waited().orElseThrow().wholeApi().times()).isEqualTo(1);
     }
 
@@ -1209,16 +1232,15 @@ class RunLoopTest {
     void a_round_with_nothing_to_send_is_sat_out() {
         model = new SwaggerSpecificationParser().parse("a-single-operation.yaml");
         engine.answersWith(testCase -> Optional.of(429));
-        long began = System.nanoTime();
 
         RunLoop.Outcome outcome = run(Duration.ofMillis(2500), listening -> { });
 
         assertThat(outcome.passes()).describedAs("%s", outcome).isLessThan(20);
         assertThat(outcome.sent()).describedAs("sent again once its wait was over: %s", outcome)
                 .isGreaterThan(1);
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
+        assertThat(returnedAt)
                 .describedAs("not ended as a run that could send nothing")
-                .isGreaterThanOrEqualTo(Duration.ofMillis(2000));
+                .isEqualTo(deadline);
         assertThat(outcome.waited().orElseThrow().operations()).singleElement()
                 .satisfies(search -> assertThat(search.turnsSkipped()).isLessThan(20));
     }
@@ -1228,15 +1250,16 @@ class RunLoopTest {
             + "round again soon, long before that wait is over")
     void a_round_with_a_request_not_built_looks_again_soon() {
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), clock, events::publish);
-            ToldToWait waits = obeying(scheduler);
+                    clock.instant().plus(BUDGET), clock, events::publish);
+            ToldToWait waits = obeying(scheduler, clock);
             TestCase read = TestCase.of(model.operations().stream().map(Operation::id)
                     .filter(id -> id.value().equals("getPet")).findFirst().orElseThrow(), List.of());
             waits.settled(read.operation(), answered(read,
                     HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets/7"), 429,
-                    List.of(Header.of("Retry-After", "3600")), "[]"));
+                    List.of(Header.of("Retry-After", "3600")), "[]", clock.instant()));
             // No request can be built on an address that carries a query.
             outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
                     ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
@@ -1283,9 +1306,10 @@ class RunLoopTest {
                         WhichOperations.everything()));
 
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), clock, events::publish);
+                    clock.instant().plus(BUDGET), clock, events::publish);
             outcome = RunLoop.run(scheduler, "https://api.example", 1, ANNOUNCEMENTS_ALLOWED,
                     NO_CAP, PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
                     events, clock);
@@ -1365,10 +1389,9 @@ class RunLoopTest {
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(3), listening -> { });
 
-        assertThat(Duration.ofNanos(engine.firstSent.get("addPet")
-                - engine.firstSent.get("listPets")))
+        assertThat(engine.firstSent.get("addPet"))
                 .describedAs("the creations of the lap waited for the whole API's quiet")
-                .isGreaterThanOrEqualTo(Duration.ofMillis(900));
+                .isEqualTo(engine.firstAnswered.get("listShelters").plusSeconds(1));
         assertThat(outcome.refusedLap()).describedAs("a 429 is no refusal of a key").isEmpty();
     }
 
@@ -1376,9 +1399,10 @@ class RunLoopTest {
     @DisplayName("an engine that breaks when asked to hold still gets every slot back, every "
             + "answer is announced, and the run goes on to its end")
     void a_broken_hold_loses_nothing() {
-        engine.holdingBreaks = true;
+        engine.whenHeld = () -> {
+            throw new IllegalStateException("the engine broke while asked to hold");
+        };
         askForQuiet("1", "getPet", "listShelters");
-        long began = System.nanoTime();
 
         RunLoop.Outcome outcome = run(Duration.ofMillis(2500), WITHOUT_A_FIRST_ROUND,
                 listening -> { });
@@ -1386,10 +1410,10 @@ class RunLoopTest {
         assertThat(engine.holds).isNotEmpty();
         assertThat(outcome.answered()).describedAs("%s", outcome).isEqualTo(outcome.sent());
         assertThat(outcome.stillOwed()).isZero();
-        assertThat(Duration.ofNanos(System.nanoTime() - began))
+        assertThat(returnedAt)
                 .describedAs("a slot never given back would hold the end up for the whole wait "
                         + "for stragglers")
-                .isLessThan(Duration.ofMillis(2500).plus(PATIENT));
+                .isEqualTo(deadline);
     }
 
     @Test
@@ -1417,18 +1441,18 @@ class RunLoopTest {
         RunLoop.Outcome outcome = run(BUDGET, WITHOUT_A_FIRST_ROUND, listening -> { });
 
         assertThat(outcome.sent()).describedAs("%s", outcome)
-                .isBetween(2L, BUDGET.dividedBy(between) + 1);
+                .isEqualTo(BUDGET.dividedBy(between) + 1);
         assertThat(engine.shortestGap())
                 .describedAs("the loop waited for each turn rather than handing requests over to "
-                        + "wait for it, less what a busy machine's timers take away")
-                .isGreaterThan(between.dividedBy(2));
+                        + "wait for it")
+                .isEqualTo(between);
         assertThat(outcome.waited().orElseThrow().idle())
                 .describedAs("quiet the rate made is not quiet the API asked for")
                 .isZero();
-        assertThat(sinceTheDeadline())
+        assertThat(returnedAt)
                 .describedAs("the wait for the rate holds no room, so the run ended with its time: "
                         + "%s", outcome)
-                .isLessThan(PATIENT.minusSeconds(1));
+                .isEqualTo(deadline);
     }
 
     @Test
@@ -1455,7 +1479,7 @@ class RunLoopTest {
         assertThat(outcome.sent())
                 .describedAs("the premise: the rate let only one request out: %s", outcome)
                 .isEqualTo(1);
-        assertThat(sinceTheDeadline()).isLessThan(PATIENT.minusSeconds(1));
+        assertThat(returnedAt).isEqualTo(deadline);
     }
 
     @Test
@@ -1473,9 +1497,10 @@ class RunLoopTest {
                 List.of(), onlySeries, Settings.defaults().withSequences(
                         new SequenceSettings(false, false, false, false, true, false)));
 
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plus(BUDGET), clock, events::publish);
+                    clock.instant().plus(BUDGET), clock, events::publish);
             RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
                     PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
                     events, clock);
@@ -1505,9 +1530,10 @@ class RunLoopTest {
                         new SequenceSettings(false, false, false, false, true, false)));
 
         RunLoop.Outcome outcome;
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
-                    Instant.now().plusSeconds(30), clock, events::publish);
+                    clock.instant().plusSeconds(30), clock, events::publish);
             // The first two steps are answered here, since the loop is given an address that
             // carries a query, and no request can be built on one.
             int stepsAnswered = 0;
@@ -1517,7 +1543,7 @@ class RunLoopTest {
                 if (testCase.sequence().isPresent()) {
                     scheduler.heard(testCase, Optional.of(answered(testCase,
                             HttpRequestRecord.of(turn.operation().method(), "https://api.example"),
-                            200, List.of(), "{\"id\": 7}")));
+                            200, List.of(), "{\"id\": 7}", clock.instant())));
                     stepsAnswered++;
                 }
             }
@@ -1530,6 +1556,137 @@ class RunLoopTest {
                 .describedAs("the list, the last read of the series, and the turns of the two "
                         + "operations the round had left: %s", outcome)
                 .isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("the same run of an API that always answers the same sends the same requests at "
+            + "the same moments")
+    void the_same_run_twice_sends_the_same_at_the_same_moments() {
+        List<String> once = requestsAndMomentsOfARun();
+
+        assertThat(once).hasSizeGreaterThan(WORK_AHEAD * 10);
+        assertThat(requestsAndMomentsOfARun()).isEqualTo(once);
+    }
+
+    // With the memory of what the API returned listening, as in a run: a request is built from what
+    // it has heard by then.
+    private List<String> requestsAndMomentsOfARun() {
+        MovedClock itsOwn = new MovedClock();
+        ApiEngine api = new ApiEngine(itsOwn, itsOwn::after);
+        List<String> requests = new ArrayList<>();
+        api.takes(request -> {
+            requests.add(itsOwn.passed() + " " + request.method() + " " + request.url()
+                    + request.body().map(body -> " " + new String(body.content(),
+                            StandardCharsets.UTF_8)).orElse(""));
+            return Duration.ofMillis(1 + api.asked() % 20);
+        });
+        api.repliesWith(testCase -> testCase.operation().value().equals("listPets")
+                ? "[{\"id\": 7, \"name\": \"Rex\"}]" : "{\"id\": 7, \"name\": \"Rex\"}");
+        RandomTestCaseGenerator generator = generator();
+        try (MovedClock.Reports reports = itsOwn.openReports()) {
+            EventStream events = reports.stream();
+            generator.whatListensToTheRun().forEach(events::subscribe);
+            Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
+                    itsOwn.instant().plus(BUDGET), itsOwn, events::publish);
+            RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
+                    PATIENT, GRACE, watchers(new StopFromOutside(itsOwn), scheduler, itsOwn), api,
+                    events, itsOwn);
+        }
+        return requests;
+    }
+
+    @Test
+    @DisplayName("in real time, with answers on many threads, every request is counted and "
+            + "announced once, and no more are in flight than allowed")
+    void answers_on_many_threads_are_each_counted_and_announced_once() throws InterruptedException {
+        List<InteractionId> announced = new CopyOnWriteArrayList<>();
+        try (InRealTime real = new InRealTime(WaitingClock.system())) {
+            real.api.takes(request -> Duration.ofMillis(1 + real.api.asked() % 20));
+
+            RunLoop.Outcome outcome = real.run(Duration.ofSeconds(1), WORK_AHEAD,
+                    WITH_A_FIRST_ROUND, GRACE, event -> {
+                        if (event instanceof RunEvent.InteractionCompleted completed) {
+                            announced.add(completed.interaction().id());
+                        }
+                    });
+
+            assertThat(real.api.mostAtOnce.get()).isBetween(2, WORK_AHEAD);
+            assertThat(outcome.sent()).describedAs("%s", outcome).isEqualTo(real.api.asked());
+            assertThat(outcome.answered()).describedAs("%s", outcome).isEqualTo(outcome.sent());
+            assertThat(outcome.stillOwed()).isZero();
+            assertThat(announced).doesNotHaveDuplicates().hasSize(real.api.asked());
+        }
+    }
+
+    @Test
+    @DisplayName("in real time, a run stopped while answers arrive counts as answered what it "
+            + "announced, and as owed the rest")
+    void a_stop_while_answers_arrive_loses_none() throws InterruptedException {
+        long owed = 0;
+        for (int i = 0; i < 20; i++) {
+            try (InRealTime real = new InRealTime(WaitingClock.system())) {
+                real.api.takes(request -> Duration.ofMillis(5 + real.api.asked() % 21));
+                real.after(Duration.ofMillis(50), real.stop::ask);
+                Counting heard = new Counting();
+
+                // A grace shorter than any answer takes: some arrive as the loop stops listening.
+                RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), WORK_AHEAD,
+                        WITHOUT_A_FIRST_ROUND, Duration.ofMillis(3), heard);
+
+                assertThat(outcome.cutShort()).isTrue();
+                assertThat(outcome.sent()).describedAs("%s", outcome).isEqualTo(real.api.asked());
+                assertThat(outcome.answered() + outcome.stillOwed()).describedAs("%s", outcome)
+                        .isEqualTo(outcome.sent());
+                assertThat(heard.completed.get()).describedAs("%s", outcome)
+                        .isEqualTo((int) outcome.answered());
+                owed += outcome.stillOwed();
+            }
+        }
+        assertThat(owed).describedAs("the premise: answers were on their way").isPositive();
+    }
+
+    @Test
+    @DisplayName("in real time, what an answer asks to wait is known before its request makes room "
+            + "for another")
+    void a_wait_is_known_before_its_answer_makes_room() throws InterruptedException {
+        for (ScheduleSettings schedule : List.of(WITH_A_FIRST_ROUND, WITHOUT_A_FIRST_ROUND)) {
+            // Long enough for the loop to send another request, were there room for it already.
+            Duration slow = Duration.ofMillis(50);
+            try (InRealTime real = new InRealTime(readSlowlyByAnswers(slow, () -> { }))) {
+                real.api.answersWith(testCase -> Optional.of(429));
+                real.api.answersWithHeaders(testCase -> List.of(Header.of("Retry-After", "3600")));
+                real.api.whenHeld = () -> real.after(slow.multipliedBy(2), real.stop::ask);
+
+                RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), 1, schedule, GRACE,
+                        event -> { });
+
+                assertThat(outcome.waited().orElseThrow().wholeApi().times())
+                        .describedAs("the premise: the second refusal made the whole API wait: %s",
+                                outcome)
+                        .isEqualTo(1);
+                assertThat(outcome.sent()).describedAs("%s", outcome).isEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("in real time, an answer that is being announced when the run stops listening is "
+            + "announced before the run goes on")
+    void an_answer_half_announced_is_waited_for() throws InterruptedException {
+        AtomicReference<InRealTime> running = new AtomicReference<>();
+        // The moment of an answer is read once it is counted and before it is announced.
+        WaitingClock slow = readSlowlyByAnswers(Duration.ofMillis(300),
+                () -> running.get().stop.ask());
+        try (InRealTime real = new InRealTime(slow)) {
+            running.set(real);
+            Counting heard = new Counting();
+
+            RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), WORK_AHEAD,
+                    WITHOUT_A_FIRST_ROUND, Duration.ZERO, heard);
+
+            assertThat(outcome.answered()).describedAs("%s", outcome).isPositive()
+                    .isEqualTo(heard.completed.get());
+        }
     }
 
     /** The given operations answer 429 with this {@code Retry-After}; every other one, 200. */
@@ -1579,87 +1736,101 @@ class RunLoopTest {
         return run(budget, workAhead, announcementsAllowed, NO_CAP, schedule, stop, setUp);
     }
 
-    /** The same, stopping once this many requests have been sent. */
     private RunLoop.Outcome run(Duration budget, int workAhead, int announcementsAllowed,
             long mostRequests, ScheduleSettings schedule, StopFromOutside stop,
             java.util.function.Consumer<EventStream> setUp) {
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             setUp.accept(events);
-            Scheduler scheduler = new Scheduler(generator(), schedule, Instant.now().plus(budget),
+            Scheduler scheduler = new Scheduler(generator(), schedule, clock.instant().plus(budget),
                     clock, events::publish);
-            deadline = scheduler.deadline();
-            return RunLoop.run(scheduler, "https://api.example", workAhead, announcementsAllowed,
-                    mostRequests, PATIENT, GRACE, watchers(stop, scheduler), engine, events, clock);
-        }
-    }
-
-    private Duration sinceTheDeadline() {
-        return Duration.between(deadline, Instant.now());
-    }
-
-    private static void sleep(Duration length) {
-        try {
-            Thread.sleep(length);
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
+            deadline = clock.passed().plus(budget);
+            RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example", workAhead,
+                    announcementsAllowed, mostRequests, PATIENT, GRACE, watchers(stop, scheduler),
+                    engine, events, clock);
+            returnedAt = clock.passed();
+            return outcome;
         }
     }
 
     private static Interaction answered(TestCase testCase, HttpRequestRecord request, int status,
-            List<Header> headers, String body) {
+            List<Header> headers, String body, Instant sentAt) {
         return Interaction.answered(testCase, request,
                 new HttpResponseRecord(StatusLine.of(status), headers, Optional.of(Payload.of(
                         body.getBytes(StandardCharsets.UTF_8), "application/json"))),
-                Instant.now(), Duration.ofMillis(1));
+                sentAt, Duration.ofMillis(1));
     }
 
-    /** A stop from outside, set off this long from now on a thread of its own. */
     private StopFromOutside stoppedAfter(Duration after) {
         StopFromOutside stop = new StopFromOutside(clock);
-        Thread.ofPlatform().daemon().start(() -> {
-            try {
-                Thread.sleep(after);
-            } catch (InterruptedException notToday) {
-                return;
-            }
-            stop.ask();
-        });
+        clock.after(after, stop::ask);
         return stop;
     }
 
-    /** A run against an address of this test's choosing, with thirty seconds to spare. */
+    // With thirty seconds to spare.
     private RunLoop.Outcome runAgainst(String baseUrl, ScheduleSettings schedule) {
-        try (EventStream events = new EventStream()) {
+        try (MovedClock.Reports reports = clock.openReports()) {
+            EventStream events = reports.stream();
             Scheduler scheduler = new Scheduler(generator(), schedule,
-                    Instant.now().plusSeconds(30), clock, events::publish);
-            return RunLoop.run(scheduler, baseUrl, WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
-                    events, clock);
+                    clock.instant().plusSeconds(30), clock, events::publish);
+            RunLoop.Outcome outcome = RunLoop.run(scheduler, baseUrl, WORK_AHEAD,
+                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
+            returnedAt = clock.passed();
+            return outcome;
         }
+    }
+
+    // The computer's clock, read by the loop at once and by the threads of the answers this slowly,
+    // once they have done the first thing given.
+    private static WaitingClock readSlowlyByAnswers(Duration length, Runnable first) {
+        Thread loop = Thread.currentThread();
+        return new ComputerClock() {
+
+            @Override
+            public Instant instant() {
+                if (Thread.currentThread() != loop) {
+                    first.run();
+                    try {
+                        sleep(length);
+                    } catch (InterruptedException stopped) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return super.instant();
+            }
+        };
     }
 
     private RandomTestCaseGenerator generator() {
         return new RandomTestCaseGenerator(model, 20260914L);
     }
 
-    /** What keeps track of the waits a run here is asked for, with the guesses a run makes. */
-    private ToldToWait obeying(Scheduler scheduler) {
+    // With the guesses a run makes.
+    private ToldToWait obeying(Scheduler scheduler, WaitingClock clock) {
         return ToldToWait.watching(Settings.from(Map.of("schedule.waitWhenToldTo",
                 String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), clock);
     }
 
     private RunLoop.Watchers watchers(StopFromOutside stop, Scheduler scheduler) {
-        return new RunLoop.Watchers(stop, RefusedOpeningLap.watching(watchTheLap, clock),
-                obeying(scheduler));
+        return watchers(stop, scheduler, clock);
     }
 
-    /** A listener slow enough that the loop has to wait for it. */
+    private RunLoop.Watchers watchers(StopFromOutside stop, Scheduler scheduler,
+            WaitingClock clock) {
+        return new RunLoop.Watchers(stop, RefusedOpeningLap.watching(watchTheLap, clock),
+                obeying(scheduler, clock));
+    }
+
     private RunListener slowListener() {
+        return event -> clock.keepBusy(Duration.ofMillis(2));
+    }
+
+    private RunListener busyOnceFor(Duration length) {
+        AtomicBoolean once = new AtomicBoolean();
         return event -> {
-            try {
-                Thread.sleep(2);
-            } catch (InterruptedException stopped) {
-                Thread.currentThread().interrupt();
+            if (once.compareAndSet(false, true)) {
+                clock.keepBusy(length);
             }
         };
     }
@@ -1695,54 +1866,101 @@ class RunLoopTest {
         }
     }
 
-    /**
-     * An API whose speed this test decides, one operation at a time.
-     *
-     * <p>Answers arrive later than they were asked for, on another thread, which is the only way to
-     * put a loop that is supposed to overlap its requests under any real pressure. An engine that
-     * answered the instant it was called would leave every test here passing whatever the loop did.
-     */
+    // A run in real time, of an API that answers on sixteen threads.
+    private final class InRealTime implements AutoCloseable {
+
+        private final WaitingClock clock;
+        private final StopFromOutside stop = new StopFromOutside(WaitingClock.system());
+        private final ScheduledExecutorService threads = Executors.newScheduledThreadPool(16);
+        private final AtomicInteger pending = new AtomicInteger();
+        private final ApiEngine api = new ApiEngine(WaitingClock.system(), this::after);
+
+        private InRealTime(WaitingClock clock) {
+            this.clock = clock;
+        }
+
+        private void after(Duration length, Runnable what) {
+            pending.incrementAndGet();
+            threads.schedule(() -> {
+                try {
+                    what.run();
+                } finally {
+                    pending.decrementAndGet();
+                }
+            }, length.toNanos(), TimeUnit.NANOSECONDS);
+        }
+
+        private RunLoop.Outcome run(Duration budget, int workAhead, ScheduleSettings schedule,
+                Duration grace, RunListener listener) throws InterruptedException {
+            try (EventStream events = new EventStream()) {
+                events.subscribe(listener);
+                Scheduler scheduler = new Scheduler(generator(), schedule,
+                        clock.instant().plus(budget), clock, events::publish);
+                RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example", workAhead,
+                        ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, grace,
+                        watchers(stop, scheduler, clock), api, events, clock);
+                long announced = events.published();
+                while (pending.get() > 0) {
+                    Thread.sleep(1);
+                }
+                assertThat(events.published())
+                        .describedAs("nothing is announced once the loop has returned")
+                        .isEqualTo(announced);
+                return outcome;
+            }
+        }
+
+        @Override
+        public void close() {
+            threads.shutdownNow();
+        }
+    }
+
+    // An API whose speed a test decides, request by request. It answers later, never inside the
+    // call that asks, so that requests overlap as they do in a run.
     private static final class ApiEngine implements HttpEngine {
 
-        private final ScheduledExecutorService later = Executors.newScheduledThreadPool(16);
+        private final WaitingClock clock;
+        private final BiConsumer<Duration, Runnable> later;
+        private final long builtAt;
         private final AtomicInteger inFlight = new AtomicInteger();
         private final AtomicInteger mostAtOnce = new AtomicInteger();
         private final AtomicInteger sent = new AtomicInteger();
 
-        /** When each operation was first asked for, and first answered, by the monotonic clock. */
-        private final Map<String, Long> firstSent = new ConcurrentHashMap<>();
-        private final Map<String, Long> firstAnswered = new ConcurrentHashMap<>();
+        // Every moment here is counted from when the engine was built.
+        private final Map<String, Duration> firstSent = new ConcurrentHashMap<>();
+        private final Map<String, Duration> firstAnswered = new ConcurrentHashMap<>();
 
-        /**
-         * When each step of a series was asked for and answered, by that clock, and the exchange
-         * each became.
-         */
-        private final Map<TestCase, Long> stepsSentAt = new ConcurrentHashMap<>();
-        private final Map<TestCase, Long> answeredAt = new ConcurrentHashMap<>();
+        // Of the steps of a series: when each was sent and answered, and the exchange it became.
+        private final Map<TestCase, Duration> stepsSentAt = new ConcurrentHashMap<>();
+        private final Map<TestCase, Duration> answeredAt = new ConcurrentHashMap<>();
         private final Map<TestCase, InteractionId> exchangeOf = new ConcurrentHashMap<>();
 
-        /** Every request asked for, by operation and by the monotonic clock, in order. */
-        private final java.util.Queue<Map.Entry<String, Long>> everySend =
+        // Each with its operation, in order.
+        private final java.util.Queue<Map.Entry<String, Duration>> everySend =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final java.util.Queue<Map.Entry<String, Duration>> everyAnswer =
                 new java.util.concurrent.ConcurrentLinkedQueue<>();
 
-        /** Every request answered, by operation and by the monotonic clock, in order. */
-        private final java.util.Queue<Map.Entry<String, Long>> everyAnswer =
-                new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final AtomicReference<Duration> lastSent = new AtomicReference<>(Duration.ZERO);
 
-        /** When the latest request was asked for, by the clock the run's deadline is told by. */
-        private final AtomicReference<Instant> lastSent = new AtomicReference<>(Instant.MIN);
+        // When the latest request ended, answered or lost.
+        private volatile Duration lastEnded = Duration.ZERO;
 
         /** Every hold the loop asked for. */
         private final List<Duration> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        // How long after the latest hold the first request after it was sent.
+        private final AtomicReference<Duration> firstQuiet = new AtomicReference<>();
+        private volatile Duration latestHold;
 
         /** How many times the loop had what is held dropped. */
         private final AtomicInteger dropped = new AtomicInteger();
 
         // The loop has what is held dropped as soon as it stops sending.
-        private final AtomicReference<Instant> stoppedSendingAt = new AtomicReference<>();
+        private final AtomicReference<Duration> stoppedSendingAt = new AtomicReference<>();
 
-        /** Whether being asked to hold breaks the engine, as a part of the tool that went wrong. */
-        private volatile boolean holdingBreaks = false;
+        private volatile Runnable whenHeld = () -> { };
 
         /** The headers each reply carries besides its content type, by what was asked. */
         private volatile Function<TestCase, List<Header>> headers = testCase -> List.of();
@@ -1773,7 +1991,17 @@ class RunLoopTest {
          * loop wrongly counted as quiet the API asked for would show; otherwise it reports none.
          */
         private volatile boolean idleGrows = false;
-        private final long builtAt = System.nanoTime();
+
+        // Each answer goes through "later", which runs it that long afterwards.
+        private ApiEngine(WaitingClock clock, BiConsumer<Duration, Runnable> later) {
+            this.clock = clock;
+            this.later = later;
+            this.builtAt = clock.nanoTime();
+        }
+
+        private Duration now() {
+            return Duration.ofNanos(clock.nanoTime() - builtAt);
+        }
 
         /** Keeps to a rate: says how long until the next request's turn, as a real engine does. */
         void keepsTo(Duration gap) {
@@ -1782,7 +2010,9 @@ class RunLoopTest {
 
         /** The shortest stretch between two requests asked for one after the other. */
         Duration shortestGap() {
-            return Duration.ofNanos(gaps().min().orElse(Long.MAX_VALUE));
+            List<Duration> at = everySend.stream().map(Map.Entry::getValue).sorted().toList();
+            return IntStream.range(1, at.size()).mapToObj(i -> at.get(i).minus(at.get(i - 1)))
+                    .min(Comparator.naturalOrder()).orElseThrow();
         }
 
         void takes(Function<HttpRequestRecord, Duration> perRequest) {
@@ -1809,35 +2039,19 @@ class RunLoopTest {
             this.headers = perTestCase;
         }
 
-        /**
-         * When a request for this operation was first answered at or after the given moment, by
-         * the monotonic clock: the first answer of a run that began then, when one engine serves
-         * several runs one after the other.
-         */
-        long firstAnsweredSince(String operation, long since) {
+        // Not at that moment: the last answer of a run comes just as the next one begins.
+        Duration firstAnsweredAfter(String operation, Duration moment) {
             return everyAnswer.stream()
                     .filter(answer -> answer.getKey().equals(operation))
-                    .mapToLong(Map.Entry::getValue)
-                    .filter(at -> at >= since)
-                    .min()
+                    .map(Map.Entry::getValue)
+                    .filter(at -> at.compareTo(moment) > 0)
+                    .findFirst()
                     .orElseThrow();
         }
 
         /** How many requests were asked for this operation. */
         long askedFor(String operation) {
             return everySend.stream().filter(send -> send.getKey().equals(operation)).count();
-        }
-
-        /** The longest stretch with no request asked for at all, between the first and the last. */
-        Duration longestQuiet() {
-            return Duration.ofNanos(gaps().max().orElse(0));
-        }
-
-        /** Every stretch between two requests asked for one after the other, in nanoseconds. */
-        private java.util.stream.LongStream gaps() {
-            List<Long> at = everySend.stream().map(Map.Entry::getValue).sorted().toList();
-            return java.util.stream.IntStream.range(1, at.size())
-                    .mapToLong(i -> at.get(i) - at.get(i - 1));
         }
 
         @Override
@@ -1849,16 +2063,23 @@ class RunLoopTest {
             mostAtOnce.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             sent.incrementAndGet();
             String operation = testCase.operation().value();
-            Instant sentAt = Instant.now();
-            lastSent.accumulateAndGet(sentAt, (one, other) -> other.isAfter(one) ? other : one);
-            everySend.add(Map.entry(operation, System.nanoTime()));
-            firstSent.putIfAbsent(operation, System.nanoTime());
+            Instant sentAt = clock.instant();
+            Duration asked = now();
+            lastSent.set(asked);
+            everySend.add(Map.entry(operation, asked));
+            firstSent.putIfAbsent(operation, asked);
+            Duration heldAt = latestHold;
+            if (heldAt != null) {
+                firstQuiet.compareAndSet(null, asked.minus(heldAt));
+            }
             if (testCase.sequence().isPresent()) {
-                stepsSentAt.put(testCase, System.nanoTime());
+                stepsSentAt.put(testCase, asked);
             }
             CompletableFuture<Interaction> answer = new CompletableFuture<>();
-            later.schedule(() -> {
+            later.accept(howLong.apply(request), () -> {
                 inFlight.decrementAndGet();
+                Duration ended = now();
+                lastEnded = ended;
                 if (loses.test(testCase)) {
                     // As a real engine's request fails when the part of the tool sending it breaks:
                     // wrapped the way the asynchronous machinery wraps what a request's thread threw.
@@ -1870,15 +2091,15 @@ class RunLoopTest {
                     }
                     return;
                 }
-                firstAnswered.putIfAbsent(operation, System.nanoTime());
-                everyAnswer.add(Map.entry(operation, System.nanoTime()));
+                firstAnswered.putIfAbsent(operation, ended);
+                everyAnswer.add(Map.entry(operation, ended));
                 Interaction replied = reply(testCase, request, sentAt);
                 if (testCase.sequence().isPresent()) {
-                    answeredAt.put(testCase, System.nanoTime());
+                    answeredAt.put(testCase, ended);
                     exchangeOf.put(testCase, replied.id());
                 }
                 answer.complete(replied);
-            }, howLong.apply(request).toMillis(), TimeUnit.MILLISECONDS);
+            });
             return answer;
         }
 
@@ -1901,15 +2122,14 @@ class RunLoopTest {
         @Override
         public void holdFor(Duration howLong) {
             holds.add(howLong);
-            if (holdingBreaks) {
-                throw new IllegalStateException("the engine broke while asked to hold");
-            }
+            latestHold = now();
+            whenHeld.run();
         }
 
         @Override
         public void dropWhatIsHeld() {
             dropped.incrementAndGet();
-            stoppedSendingAt.set(Instant.now());
+            stoppedSendingAt.set(now());
         }
 
         @Override
@@ -1917,14 +2137,14 @@ class RunLoopTest {
             if (between.isZero() || everySend.isEmpty()) {
                 return Duration.ZERO;
             }
-            long lastSentAt = everySend.stream().mapToLong(Map.Entry::getValue).max().orElseThrow();
-            return Duration.ofNanos(Math.max(0, lastSentAt + between.toNanos() - System.nanoTime()));
+            Duration left = lastSent.get().plus(between).minus(now());
+            return left.isNegative() ? Duration.ZERO : left;
         }
 
         @Override
         public EngineStatistics statistics() {
             if (idleGrows) {
-                Duration since = Duration.ofNanos(System.nanoTime() - builtAt);
+                Duration since = now();
                 return new EngineStatistics(sent.get(), since, since,
                         Duration.ofMillis(sent.get()), mostAtOnce.get(), WORK_AHEAD);
             }
@@ -1934,7 +2154,6 @@ class RunLoopTest {
 
         @Override
         public void close() {
-            later.shutdownNow();
         }
     }
 
@@ -1943,19 +2162,22 @@ class RunLoopTest {
     private static final class RefusingInsideTheCall implements HttpEngine {
 
         private final int last;
+        private final WaitingClock clock;
         private final CompletableFuture<Interaction> shelters = new CompletableFuture<>();
         private Interaction toTheShelters;
         private int sent;
 
-        private RefusingInsideTheCall(int last) {
+        private RefusingInsideTheCall(int last, WaitingClock clock) {
             this.last = last;
+            this.clock = clock;
         }
 
         @Override
         public CompletableFuture<Interaction> sendAsync(TestCase testCase,
                 HttpRequestRecord request) {
             sent++;
-            Interaction refusal = answered(testCase, request, 401, List.of(), "[]");
+            Interaction refusal = answered(testCase, request, 401, List.of(), "[]",
+                    clock.instant());
             if (toTheShelters == null && testCase.operation().value().equals("listShelters")) {
                 toTheShelters = refusal;
                 return shelters;
