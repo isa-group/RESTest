@@ -40,19 +40,21 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * Spends a run's time. It asks the {@link Scheduler} what to send until the time is up, and sends
- * each request without waiting for the answers before it, except between the steps of the opening
- * lap. Each answer is dealt with on the thread it arrives on, whatever the order. The loop stops
- * early at {@link Limits#mostRequests()}, after a first ordinary round whose every turn failed to
- * build its request, at the end of a round once as many requests as may be in flight went
- * unanswered and none was ever answered, and when its {@link Watchers} stop it. A request that
- * waited past the deadline is not sent. The loop then waits for the answers still owed, up to a
- * limit; an answer that comes later is not announced, and counts as still owed.
+ * each request without waiting for the answers before it while fewer than
+ * {@link Limits#workAhead()} wait for one; between the steps of the opening lap it waits for the
+ * step's answers, up to a limit. Each answer is dealt with on the thread it arrives on, whatever
+ * the order. The loop stops early at {@link Limits#mostRequests()}, after a first ordinary round
+ * whose every turn failed to build its request, at the end of a round once as many requests as
+ * may be in flight went unanswered and none had been answered, and when its {@link Watchers} stop
+ * it. A request that waited past the deadline is not sent. The loop then waits for the answers
+ * still owed, up to a limit; an answer that comes later is not announced, and counts as still owed.
  */
 final class RunLoop {
 
     private static final Duration CATCH_UP_PAUSE = Duration.ofMillis(5);
 
-    // The longest the loop waits before it looks again for a stop from outside.
+    // The longest the loop waits before it looks again for a stop from outside, and the most a
+    // round with a request that could not be built is sat out.
     private static final Duration LOOK_AGAIN_AFTER = Duration.ofMillis(50);
 
     private RunLoop() {
@@ -79,7 +81,7 @@ final class RunLoop {
             Objects.requireNonNull(waited, "waited");
         }
 
-        /** Whether requests went out and not one of them was ever answered. */
+        /** Whether requests went out and none was answered before the loop stopped listening. */
         boolean nothingAnswered() {
             return sent > 0 && answered == 0;
         }
@@ -169,8 +171,9 @@ final class RunLoop {
         }
     }
 
-    // Does what the scheduler says, on the loop's thread, the only one that touches its counts,
-    // flags and refusal. The threads of the answers reach shared and the semaphore of the step.
+    // Does what the scheduler says. Its long and int counts, its flags and refused are touched by
+    // the loop's thread only. The threads of the answers use only shared, whose parts are fields of
+    // Deciding too, and the semaphore of the step.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -185,16 +188,16 @@ final class RunLoop {
         // One permit for each request that may wait for an answer.
         private final Semaphore slots;
         private final Answers answers = new Answers();
-        private final Shared shared;
+        private final SharedWithAnswers shared;
 
         private long sent;
         private long notGenerated;
         private long notAssembled;
         private long passes;
 
-        // Turns of the ordinary rounds that sent a request, or skipped it because the API asked for
-        // its operation to be left alone: either shows the document has something to send.
-        private long ordinaryTurns;
+        // Turns of the ordinary rounds that sent a request or were skipped: an operation is
+        // skipped only once a request of it was answered with a wait.
+        private long turnsSentOrSkipped;
 
         private boolean sentThisPass;
         private boolean skippedThisPass;
@@ -219,7 +222,8 @@ final class RunLoop {
             this.clock = clock;
             this.deadline = scheduler.deadline();
             this.slots = new Semaphore(limits.workAhead());
-            this.shared = new Shared(slots, answers, events, scheduler, watchers, engine, clock);
+            this.shared = new SharedWithAnswers(slots, answers, events, scheduler, watchers, engine,
+                    clock);
         }
 
         void decideUntilItStops() {
@@ -250,7 +254,7 @@ final class RunLoop {
             if (!end.ofTheOpeningLap()) {
                 passes++;
                 // Every ordinary turn so far failed to build its request.
-                if (ordinaryTurns == 0) {
+                if (turnsSentOrSkipped == 0) {
                     return false;
                 }
             }
@@ -274,7 +278,8 @@ final class RunLoop {
         }
 
         // Until the soonest wait is over, since a round before then would skip the same operations
-        // again. After a request that could not be built, a look at most: the next may be built.
+        // again; after a request that could not be built, LOOK_AGAIN_AFTER at most, since the next
+        // may be built.
         private void sitOutARound() {
             Optional<Instant> soonest = watchers.waits().soonestEnd();
             if (soonest.isPresent()) {
@@ -343,7 +348,7 @@ final class RunLoop {
             scheduler.notSent(turn);
             skippedThisPass = true;
             if (!turn.inTheOpeningLap()) {
-                ordinaryTurns++;
+                turnsSentOrSkipped++;
             }
         }
 
@@ -372,7 +377,7 @@ final class RunLoop {
             if (inTheLap) {
                 sentInThisStep++;
             } else {
-                ordinaryTurns++;
+                turnsSentOrSkipped++;
             }
         }
 
@@ -390,23 +395,24 @@ final class RunLoop {
         }
     }
 
-    // The part of the loop the threads of the answers use. send and announce are static, so these
+    // What the loop shares with the threads of the answers. send and announce are static, so these
     // threads reach no field of Deciding.
-    private record Shared(Semaphore slots, Answers answers, EventStream events,
+    private record SharedWithAnswers(Semaphore slots, Answers answers, EventStream events,
             Scheduler scheduler, Watchers watchers, HttpEngine engine, WaitingClock clock) {
     }
 
     // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
-    // one slow operation does not hold up the others.
-    private static void send(Shared shared, TestCase testCase, HttpRequestRecord request,
+    // one slow operation does not hold up the others. stepAnswered is the step's semaphore when the
+    // request is sent, null outside the opening lap.
+    private static void send(SharedWithAnswers shared, TestCase testCase, HttpRequestRecord request,
             Semaphore stepAnswered, boolean inTheLap) {
         if (inTheLap) {
             shared.watchers().lap().sentInTheLap();
         }
         try {
             shared.engine().sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
-                // First, before the slot and the step are given back: a loop they let go on then
-                // knows what this request brought back to the lap.
+                // First, before the slot and the step are given back, so that the loop, when either
+                // lets it go on, already knows what this request brought to the lap.
                 shared.watchers().lap().settled(wentWrong != null || interaction == null
                         ? Optional.empty() : interaction.statusCode(), inTheLap);
                 try {
@@ -418,8 +424,8 @@ final class RunLoop {
                                     shared.clock());
                         }
                     });
-                    // Before the slot is given back: a wait this answer asks for is known before
-                    // the loop goes on, and the engine holds what it has at once.
+                    // Before the slot is given back: the loop this slot lets go on already knows
+                    // the wait this answer asks for, and the engine holds what it has at once.
                     if (interaction != null) {
                         Optional<Duration> hold = shared.watchers().waits().settled(
                                 testCase.operation(), interaction);
@@ -462,7 +468,7 @@ final class RunLoop {
     }
 
     // Null when the test case cannot become a request, such as for a value no address or header
-    // can carry, or one JSON cannot write: that costs the request, not the run.
+    // can carry, or one JSON cannot write. buildAndSend counts it and goes on to the next turn.
     private static HttpRequestRecord assemble(Operation operation, TestCase testCase,
             String baseUrl) {
         try {
@@ -473,15 +479,16 @@ final class RunLoop {
     }
 
     // Waits for the answers to the requests of the step, then for the listeners to hear them: the
-    // next step is built from what the memory of the generator has heard. Both share the limit. The
-    // idle time of the second is the tool's own, not quiet the API asked for.
-    private static void waitForTheStep(Semaphore answered, int sent, Duration atMost,
+    // next step is built from what the listeners of the generator have heard. Both share the limit.
+    // The idle time of the second is the tool's own, not quiet the API asked for.
+    private static void waitForTheStep(Semaphore stepAnswered, int sentInThisStep, Duration atMost,
             EventStream events, StopFromOutside stop, WaitingClock clock) {
-        // Not the hour, which may change meanwhile. The reading goes round rather than overflows,
-        // so the time left is the end less now, however far off the end is.
+        // The monotonic reading, not the wall clock, which may be set meanwhile. It goes round
+        // rather than overflows, so the time left is the end less now, however far off the end is.
         long giveUpAt = clock.nanoTime() + StopFromOutside.nanosIn(atMost);
         try {
-            while (!clock.tryAcquire(answered, sent, aLookAtMost(giveUpAt - clock.nanoTime()))) {
+            while (!clock.tryAcquire(stepAnswered, sentInThisStep,
+                    aLookAtMost(giveUpAt - clock.nanoTime()))) {
                 if (stop.asked() || clock.nanoTime() - giveUpAt >= 0) {
                     return;
                 }
@@ -499,8 +506,8 @@ final class RunLoop {
     }
 
     // Waits for room for a request, until the deadline or a stop from outside. The slot is given
-    // back at once, since the loop takes it only when the request goes. Not availablePermits():
-    // only tryAcquire waits for an answer to bring a slot back.
+    // back at once, since the loop takes it only when the request goes. tryAcquire, since it waits
+    // for an answer to free a slot; availablePermits() would only look.
     private static boolean waitForRoom(Semaphore slots, Instant deadline, StopFromOutside stop,
             WaitingClock clock) {
         while (!stop.asked()) {

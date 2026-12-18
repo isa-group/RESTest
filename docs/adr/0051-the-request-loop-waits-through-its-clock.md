@@ -41,10 +41,10 @@ to `restest-cli`.
   6.8 s in five runs with twice as many busy threads as processors. None failed. It still waited in real
   time for two slow listeners, and one of its assertions was weaker.
 - A test says exactly when something happens, and no longer depends on how fast the machine is.
-- Answers no longer arrive on other threads in those tests. Some tests keep real time and real threads:
-  four of `RunLoopTest`, for a run with several requests in flight, a wait an answer asks for and runs
-  stopped while answers arrive; `WaitingClockTest`, for the waits of `WaitingClock.system()`; and the
-  tests that run whole commands, in 23 classes.
+- Answers no longer arrive on other threads in those tests. Some tests keep real time and real threads,
+  among them four of `RunLoopTest`, for a run with several requests in flight, a wait an answer asks for
+  and runs stopped while answers arrive; `WaitingClockTest`, for the waits of `WaitingClock.system()`;
+  and the tests that run whole commands, in 23 classes.
 - Production has one interface more, and the loop must wait through it. A wait made directly on the
   thread would make the tests slow again, or stop them.
 - ADR-0050 leaves `restest-cli` out of the mutation gate because `RunLoopTest` waited over 80 s. That

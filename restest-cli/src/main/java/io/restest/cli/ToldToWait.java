@@ -114,7 +114,8 @@ final class ToldToWait {
             return Optional.empty();
         }
         Instant sentAt = reply.sentAt();
-        return askedToWait(operation, sentAt, now, stated);
+        // now is set: the status is 429, or 503 with a Retry-After that can be read.
+        return toldToWait(operation, sentAt, now, stated);
     }
 
     private void answeredWithoutAWait(OperationId operation, Interaction reply) {
@@ -129,7 +130,7 @@ final class ToldToWait {
         }
     }
 
-    private Optional<Duration> askedToWait(OperationId operation, Instant sentAt, Instant now,
+    private Optional<Duration> toldToWait(OperationId operation, Instant sentAt, Instant now,
             Optional<Instant> stated) {
         synchronized (lock) {
             // After the stop no wait counts, and from the deadline on one would end as it began.
@@ -139,10 +140,10 @@ final class ToldToWait {
             everTold = true;
             Waiting waiting = operations.computeIfAbsent(operation, ignored ->
                     new Waiting(firstGuess));
-            boolean began = told(waiting, sentAt, now, stated);
+            boolean began = beginOrExtend(waiting, sentAt, now, stated);
             Instant wholeApiUntil = wholeApi.until;
             if (began && anotherWaits(operation, now) || wholeApi.sentBeforeWaitEnd(sentAt)) {
-                told(wholeApi, sentAt, now, stated);
+                beginOrExtend(wholeApi, sentAt, now, stated);
             }
             latestEnd = later(later(latestEnd, waiting.until),
                     wholeApi.until == null ? Instant.MIN : wholeApi.until);
@@ -156,8 +157,9 @@ final class ToldToWait {
     }
 
     /**
-     * Whether {@code operation} has no wait of its own now; when it has, its turn is counted as
-     * skipped. The wait of the whole API is {@link #wholeApiWaitsUntil()}.
+     * Whether {@code operation} has no wait of its own now. A call that answers no counts a turn of
+     * it as skipped, so ask once per turn, after {@link #wholeApiWaitsUntil()}, which is about the
+     * whole API.
      */
     boolean mayBeSent(OperationId operation) {
         Instant now = clock.instant();
@@ -233,7 +235,8 @@ final class ToldToWait {
             Instant end = stoppedSendingAt == null ? clock.instant() : stoppedSendingAt;
             List<Waited.ForOperation> each = new ArrayList<>();
             operations.forEach((operation, waiting) -> each.add(new Waited.ForOperation(operation,
-                    waiting.times, waiting.stated, waiting.waited(end), waiting.turnsSkipped)));
+                    waiting.times, waiting.timesStated, waiting.waited(end),
+                    waiting.turnsSkipped)));
             return Optional.of(new Waited(idle,
                     new Waited.WholeApi(wholeApi.times, wholeApi.waited(end)), each));
         }
@@ -241,7 +244,8 @@ final class ToldToWait {
 
     // Called holding the lock. Answers whether a wait began, rather than the latest one being
     // heard of again.
-    private boolean told(Waiting waiting, Instant sentAt, Instant now, Optional<Instant> stated) {
+    private boolean beginOrExtend(Waiting waiting, Instant sentAt, Instant now,
+            Optional<Instant> stated) {
         if (waiting.sentBeforeWaitEnd(sentAt)) {
             // Sent before the latest wait ended: it begins none, and a moment it states can only
             // move the end of a wait still going later.
@@ -284,7 +288,7 @@ final class ToldToWait {
         private Instant until;
 
         private long times;
-        private long stated;
+        private long timesStated;
         private long turnsSkipped;
 
         // The waits before the latest one, in all.
@@ -312,7 +316,7 @@ final class ToldToWait {
             until = end;
             times++;
             if (statedByTheApi) {
-                stated++;
+                timesStated++;
             }
         }
 

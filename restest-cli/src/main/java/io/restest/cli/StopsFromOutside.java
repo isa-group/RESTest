@@ -27,7 +27,7 @@ interface StopsFromOutside {
 
     /**
      * Arranges for {@code stop} to run when the program is told to stop, until the arrangement is
-     * closed. The program does not end before {@code stop} returns.
+     * closed. Unless the program is killed outright, it ends only once {@code stop} has returned.
      */
     Arrangement whenStopped(Runnable stop);
 

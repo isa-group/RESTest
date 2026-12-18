@@ -165,8 +165,9 @@ class ARunHasOneClockTest {
         return budget;
     }
 
-    // A run of one request on the same API, whose result is not read. On a cold JVM, starting up
-    // and the first answer take far longer, and that answer can come after the deadline.
+    // A run of one request on the same API, whose result is not read, so that the short runs that
+    // follow start on a warm JVM. On a cold one, starting up and the first answer take far longer,
+    // and that answer can come after the deadline of a short run.
     private void warmUp(String document) {
         run(neverStopped(), document, Duration.ofSeconds(30),
                 "--set", "schedule.stopAfterRequests=true",

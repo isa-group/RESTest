@@ -133,7 +133,7 @@ final class RetryAfter {
         return Optional.empty();
     }
 
-    // As RFC 9110 says: in this century, unless that is more than 50 years ahead.
+    // The year in this century, or the one before when that is more than 50 years ahead.
     private static int twoDigitYear(int digits, Instant now) {
         int thisYear = now.atZone(ZoneOffset.UTC).getYear();
         int year = thisYear - Math.floorMod(thisYear, 100) + digits;
