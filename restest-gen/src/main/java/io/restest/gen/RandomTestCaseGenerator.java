@@ -489,31 +489,25 @@ public final class RandomTestCaseGenerator {
     }
 
     /**
-     * The one request this operation is most likely to accept.
+     * The one request this operation is most likely to accept: everything the API requires, none
+     * of its optional parameters, and a body wherever the document describes one, since an
+     * operation that takes a body rarely works without it - except one a {@code GET} or a
+     * {@code HEAD} merely accepts, which the client that sends requests refuses to build.
      *
-     * <p>Everything the API requires and nothing it does not, except a body wherever the document
-     * describes one, since an operation that takes a body rarely works without it whatever the
-     * document says - though not one a {@code GET} or a {@code HEAD} merely accepts, which the
-     * client that sends requests refuses to build, so the request would not go out at all. Each
-     * value is taken from the first of the plan's ordinary sources that has one, in the order most
-     * likely to be accepted: the closed list of values the document accepts, what the API has
-     * already handed back, a list somebody wrote, the document's own sample, its default, and last
-     * a value invented to fit.
+     * <p>Its values come from the strategy {@link #values()} comes from, each from the first source
+     * that has one, a group's sources ranked from the closed list of accepted values to invention.
+     * It draws on numbers of its own, so the ordinary requests that follow are the same whether
+     * or not it was asked for.
      *
-     * <p>Drawn from numbers of its own, so the ordinary requests that follow are the same whether
-     * this was asked for or not.
-     *
-     * @param operation the operation to build it for
-     * @return the request, or empty if a value the API requires could not be found, if this
-     *     operation cannot be attempted at all, or if the plan has no way of building a request
-     *     meant to work
+     * @return the request, or empty if a value the API requires could not be found, the operation
+     *     cannot be attempted, or every strategy of the plan pushes at the API
      */
     Optional<TestCase> likeliestRequest(Operation operation) {
         Objects.requireNonNull(operation, "operation");
         if (likeliest == null || untestable.containsKey(operation.id())) {
             return Optional.empty();
         }
-        return fill(operation, likeliest, Filling.LIKELIEST, random);
+        return fill(operation, likeliest, new Likeliest());
     }
 
     /**
@@ -546,51 +540,38 @@ public final class RandomTestCaseGenerator {
             return sequences.begin(operation, strategy.values(),
                     laterSteps.get(strategy.name()));
         }
-        return fill(operation, strategy, Filling.DRAWN, random);
+        return fill(operation, strategy, new Drawn(random));
     }
 
-    /**
-     * One request of a series, built the way every request is.
-     *
-     * <p>With no source for optional parameters, the request an operation is likeliest to accept:
-     * everything it requires and a body wherever one is described, which draws no numbers of its
-     * own. With one, some of its optional parameters as well, chosen from those numbers rather than
-     * from the ones the ordinary requests are drawn from - a series' later steps are built whenever
-     * the answers to its earlier ones arrive, and that must not change which ordinary requests
-     * follow.
-     */
+    // One request of a series, filled as the likeliest request is when no source of optional
+    // parameters is given. A later step that draws them brings its own: it is built once an
+    // earlier answer is in, and a draw from the generator's numbers would move the ordinary ones.
     private Optional<TestCase> fillForASeries(Operation operation, ValueProvider values,
             Optional<RandomGenerator> optionalParameters) {
         if (untestable.containsKey(operation.id())) {
             return Optional.empty();
         }
         Strategy series = new Strategy("series", 1, false, values);
-        return optionalParameters.isPresent()
-                ? fill(operation, series, Filling.DRAWN, optionalParameters.get())
-                : fill(operation, series, Filling.LIKELIEST, random);
+        return fill(operation, series,
+                optionalParameters.<Filling>map(Drawn::new).orElseGet(Likeliest::new));
     }
 
-    /**
-     * How much of what an operation merely accepts goes into a request - under either, never a body
-     * on a {@code GET} or a {@code HEAD}, which the client that sends requests refuses to build.
-     */
-    private enum Filling {
-
-        /** Some of it, decided by chance, as every ordinary request is. */
-        DRAWN,
-
-        /** None of the optional parameters, and a body wherever one is described. */
-        LIKELIEST
+    // How much of what an operation merely accepts goes into a request. Under either, a body a GET
+    // or a HEAD merely accepts is left out: the client that sends requests refuses to build it.
+    private sealed interface Filling permits Drawn, Likeliest {
     }
 
-    /**
-     * A request for an operation, built one way. What the operation merely accepts - how many
-     * optional parameters, which ones, whether a body - is decided, when the filling decides it
-     * by chance, from the numbers given, which are the generator's own for every request but the
-     * later steps of a series.
-     */
-    private Optional<TestCase> fill(Operation operation, Strategy strategy, Filling filling,
-            RandomGenerator decisions) {
+    // Some of it, decided by chance from these numbers.
+    private record Drawn(RandomGenerator decisions) implements Filling {
+    }
+
+    // None of the optional parameters, a body wherever one is described, and nothing drawn.
+    private record Likeliest() implements Filling {
+    }
+
+    // What the operation merely accepts is decided by chance only under Drawn, from its numbers:
+    // the generator's own, except for a later step of a series.
+    private Optional<TestCase> fill(Operation operation, Strategy strategy, Filling filling) {
         List<ParameterValue> chosen = new ArrayList<>();
         int optionalRemaining = 0;
         for (Parameter parameter : operation.parameters()) {
@@ -598,28 +579,19 @@ public final class RandomTestCaseGenerator {
                 optionalRemaining++;
             }
         }
-        // Which ones, given how many: chosen one pass through the operation's own declared order,
-        // so that every subset of that size is exactly as likely as any other - not just a prefix
-        // of it. (A single running "keep going?" flag that stops for good at the first "no" would
-        // also favour small counts, but could only ever produce a prefix - never {B} alone, never
-        // {A, C} without {B} - which would quietly favour whichever parameters happen to be
-        // declared first.) Each optional parameter still to be decided is included with probability
-        // exactly however many are still wanted divided by however many are still to be decided,
-        // which is what leaves every equally-sized subset equally likely.
-        // Not drawn at all for the likeliest request, rather than drawn and ignored: drawing would
-        // move the generator's own numbers on, and the ordinary requests after it would change.
-        // Switched off, each one is decided on its own coin, drawn exactly as before the count was
-        // drawn first, so that an experiment can measure what drawing the count first is worth.
+        // Given the count, each optional parameter goes in with the chance of how many are still
+        // wanted out of how many are left: every subset of that size is equally likely. With
+        // optionalParametersBySize off, each has a coin of its own. Likeliest draws nothing.
         boolean bySize = settings.generation().optionalParametersBySize();
-        int stillToInclude = filling == Filling.DRAWN && bySize
+        int stillToInclude = filling instanceof Drawn(RandomGenerator decisions) && bySize
                 ? howManyOptionalParametersToInclude(optionalRemaining, decisions) : 0;
         for (Parameter parameter : operation.parameters()) {
             if (!parameter.required()) {
-                boolean include = filling == Filling.DRAWN && !bySize
+                boolean include = filling instanceof Drawn(RandomGenerator decisions) && (!bySize
                         ? decisions.nextDouble() < settings.generation().optionalBodyChance()
                         : stillToInclude > 0 && (stillToInclude == optionalRemaining
                                 || decisions.nextDouble()
-                                        < (double) stillToInclude / optionalRemaining);
+                                        < (double) stillToInclude / optionalRemaining));
                 optionalRemaining--;
                 if (include) {
                     stillToInclude--;
@@ -638,7 +610,7 @@ public final class RandomTestCaseGenerator {
         Optional<RequestBodyModel> declared = operation.requestBody();
         Optional<BodyValue> body = declared.isEmpty()
                 ? Optional.empty()
-                : body(operation, declared.get(), strategy, filling, decisions);
+                : body(operation, declared.get(), strategy, filling);
         if (declared.isPresent() && body.isEmpty() && declared.get().required()) {
             // An API that says it needs a body will refuse a request without one whatever else is
             // in it, so there is nothing to learn from sending it.
@@ -688,26 +660,16 @@ public final class RandomTestCaseGenerator {
         return howManyToInclude;
     }
 
-    /**
-     * The body to send with this request, if one is to be sent at all.
-     *
-     * <p>A body the API insists on is always sent. One it merely accepts is never sent with a
-     * {@code GET} or a {@code HEAD}, which the client that sends requests refuses to build with a
-     * body: the request goes without it, which the document allows. With any other method it is
-     * always sent in the request most likely to be accepted, and otherwise left out some of the
-     * time, on its own chance rather than the one deciding how many optional parameters go in,
-     * because an operation behaves differently depending on whether a body arrived, and a tool that
-     * always sent one would only ever see one of those behaviours.
-     */
+    // Where chance decides, an optional body has a coin of its own, apart from the count of
+    // optional parameters: an operation may behave differently without it.
     private Optional<BodyValue> body(Operation operation, RequestBodyModel declared,
-            Strategy strategy, Filling filling, RandomGenerator decisions) {
+            Strategy strategy, Filling filling) {
         if (!declared.required()) {
-            // Never where the client refuses a body, and then nothing is drawn: the answer is
-            // already known, and a draw would move the numbers every later decision comes from.
-            // Otherwise decided by chance for an ordinary request, drawn exactly as it always was,
-            // and always sent in the likeliest request.
+            // Left out where the client refuses a body, with nothing drawn: a draw would move the
+            // numbers every later decision comes from. Otherwise a coin decides under Drawn, and
+            // Likeliest keeps it.
             boolean leftOut = RequestBuilder.cannotBeSentWithABody(operation.method())
-                    || (filling == Filling.DRAWN
+                    || (filling instanceof Drawn(RandomGenerator decisions)
                             && decisions.nextDouble()
                                     >= settings.generation().optionalBodyChance());
             if (leftOut) {
