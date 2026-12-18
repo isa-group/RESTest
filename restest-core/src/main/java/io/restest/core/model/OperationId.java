@@ -18,21 +18,10 @@ package io.restest.core.model;
 import java.util.Objects;
 
 /**
- * What one operation is called, everywhere in the tool.
- *
- * <p>Every test case, every stored interaction, every failure report and every per-operation setting
- * keys on this, so it has to exist for every operation and it has to be stable between runs of the
- * same document. A document's own {@code operationId} satisfies neither condition on its own: it is
- * optional, and a large share of real specifications leave it out.
- *
- * <p>So the parser uses the declared identifier when there is one and {@link #synthesised} otherwise,
- * which yields {@code GET /pets/{petId}} - unique, because a method and a path together identify an
- * operation in OpenAPI, and stable, because it is derived from the document rather than from the
- * order things were read in. A counter would have been shorter and would renumber every operation
- * when one is added, invalidating saved settings and making two runs incomparable.
- *
- * <p>A wrapper rather than a bare {@code String} so that an operation identifier cannot be passed
- * where a path, a tag or a test-case identifier is expected.
+ * The identifier of an operation, unique within an {@link ApiModel}: the document's
+ * {@code operationId}, or one {@link #synthesised} from the method and the path when it gives none.
+ * When an operation would take a name another one already has, the parser gives it a name of
+ * RESTest's own. One document gives the same identifiers in every run.
  */
 public record OperationId(String value) {
 
@@ -43,12 +32,11 @@ public record OperationId(String value) {
         }
     }
 
-    /** The identifier the document declared. */
     public static OperationId of(String value) {
         return new OperationId(value);
     }
 
-    /** The identifier for an operation whose document declared none: {@code GET /pets/{petId}}. */
+    /** The identifier made of the method and the path: {@code GET /pets/{petId}}. */
     public static OperationId synthesised(HttpMethod method, String path) {
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(path, "path");

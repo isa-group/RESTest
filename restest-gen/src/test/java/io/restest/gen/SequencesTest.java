@@ -53,6 +53,8 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +71,9 @@ class SequencesTest {
 
     /** A whole number with nothing said about how large it may be. */
     private static final CanonicalSchema ANY_WHOLE_NUMBER = NumberSchema.of(NumberKind.INTEGER);
+
+    private static final List<String> SHAPES = List.of("readAfterDelete", "deleteTwice",
+            "writeUnderDeleted", "putTwice", "safeGet", "createTwice");
 
     @Test
     @DisplayName("createTwice sends the same creation again, once the first was accepted")
@@ -548,6 +553,31 @@ class SequencesTest {
 
         assertThat(generator.sequences()).isEmpty();
         assertThat(generator.generate(ADD_OWNER).orElseThrow().sequence()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("each kind of series is switched on by the setting of its own name, and by no "
+            + "other")
+    void each_kind_has_its_own_switch() {
+        for (String name : SHAPES) {
+            Map<String, String> given = new HashMap<>();
+            for (String each : SHAPES) {
+                given.put("sequences." + each, String.valueOf(each.equals(name)));
+            }
+            SequenceSettings only = Settings.from(given).sequences();
+
+            assertThat(Arrays.stream(Sequences.Shape.values()).filter(shape -> shape.isOn(only))
+                            .map(Sequences.Shape::named))
+                    .describedAs("switched on with only sequences.%s", name)
+                    .containsExactly(name);
+        }
+    }
+
+    @Test
+    @DisplayName("the kinds of series keep their order, which the draw of a series follows")
+    void the_kinds_keep_their_order() {
+        assertThat(Arrays.stream(Sequences.Shape.values()).map(Sequences.Shape::named))
+                .containsExactlyElementsOf(SHAPES);
     }
 
     // --- driving a series ----------------------------------------------------------------------

@@ -101,4 +101,9 @@ public record Strategy(String name, int share, boolean pushesAtTheApi, ValueProv
             boolean mutatesAccepted) {
         this(name, share, pushesAtTheApi, values, mutatesAccepted, false);
     }
+
+    /** Whether it is ordinary: it does not push, change accepted requests or send series. */
+    public boolean isOrdinary() {
+        return !pushesAtTheApi && !mutatesAccepted && !sendsSequences;
+    }
 }

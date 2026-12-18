@@ -25,38 +25,15 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One whole API, translated from its OpenAPI document into something the rest of RESTest can work
- * with directly: every operation it offers, the data shapes those operations share, and a note of
- * anything in the document that could not be understood.
+ * An API as read from its OpenAPI document: its operations, the shapes they share by name, and the
+ * issues of what could not be used as written. Refuses two operations with one identifier.
  *
- * <p>This is what the module that reads OpenAPI documents produces, and everything else in RESTest -
- * test generation, execution, reporting - builds on this instead of reading the original document
- * again. That way, changing how documents are read, or adding support for a newer OpenAPI version,
- * never affects how the rest of the tool uses the result.
- *
- * <p>The document itself is kept alongside, in {@link #document()}, for the one job that must not go
- * through anybody's reading of it: checking whether a reply matches what the API promised. A
- * promise is the document's to make, so it is the document a reply is held to.
- *
- * <p>It never changes once built, and it does not depend on any shared or global state, so several
- * of these can exist side by side - for two different runs, two different APIs, or two versions of
- * the same API - without one interfering with another.
- *
- * @param title the API's name, as the document gives it
- * @param version the API's version, as the document gives it
- * @param servers the base URLs the document declares, in order. An operation may override them
- * @param operations every operation that could be read, in document order
- * @param schemas the shapes the document declares by name, which is where a
- *     {@link SchemaReference} resolves and therefore how a recursive shape is held
- * @param issues everything that could not be read, each saying where it was and why. An empty list
- *     means the document was read in full
- * @param document the specification itself, written as one OpenAPI 3 JSON document, or nothing if
- *     it could not be kept. Held so that a reply can be checked against what the document actually
- *     says rather than against anybody's reading of it
- * @param securitySchemes the ways of proving who one is that the document declares, under the names
- *     it gives them, in the order it declares them
- * @param security what the document asks of every request unless an operation says otherwise, or
- *     nothing if it says nothing for the API as a whole
+ * @param servers the servers the document declares for the whole API, in its order
+ * @param operations the operations that could be read, path by path in the document's order
+ * @param schemas the shapes the document declares by name, which a {@link SchemaReference} names
+ * @param document the document written as one OpenAPI 3 JSON text, which replies are checked
+ *     against; empty if it could not be written
+ * @param security the document's top-level {@code security}, empty when it states none
  */
 public record ApiModel(
         String title,
@@ -69,11 +46,8 @@ public record ApiModel(
         Map<String, SecurityScheme> securitySchemes,
         Optional<SecurityRequirement> security) {
 
-    /**
-     * What comes before the status code in the location of one of an operation's replies, written
-     * the way a {@link SpecificationIssue} writes one: {@code paths./pets.get.responses.404}.
-     */
-    private static final String A_REPLY = ".responses.";
+    // Both dots belong to it: the status key of paths./pets.get.responses.404 starts just after it.
+    private static final String RESPONSES_SEGMENT = ".responses.";
 
     public ApiModel {
         Objects.requireNonNull(title, "title");
@@ -88,17 +62,7 @@ public record ApiModel(
         rejectDuplicateIds(operations);
     }
 
-    /**
-     * An API whose document says nothing about proving who one is.
-     *
-     * @param title the API's name
-     * @param version the API's version
-     * @param servers the base URLs the document declares
-     * @param operations every operation that could be read
-     * @param schemas the shapes the document declares by name
-     * @param issues everything that could not be read
-     * @param document the specification itself, if it could be kept
-     */
+    /** An API with no security schemes and no {@code security}. */
     public ApiModel(String title, String version, List<Server> servers, List<Operation> operations,
             Map<String, CanonicalSchema> schemas, List<SpecificationIssue> issues,
             Optional<String> document) {
@@ -112,62 +76,41 @@ public record ApiModel(
                 Optional.empty());
     }
 
-    /** The same API, with the named shapes its references resolve against. */
     public ApiModel withSchemas(Map<String, CanonicalSchema> value) {
         return new ApiModel(title, version, servers, operations, value, issues, document,
                 securitySchemes, security);
     }
 
-    /** The same API, carrying what could not be read. */
     public ApiModel withIssues(List<SpecificationIssue> value) {
         return new ApiModel(title, version, servers, operations, schemas, value, document,
                 securitySchemes, security);
     }
 
-    /** The same API, with these operations in place of its own. */
     public ApiModel withOperations(List<Operation> value) {
         return new ApiModel(title, version, servers, value, schemas, issues, document,
                 securitySchemes, security);
     }
 
-    /**
-     * The same API, with what its document says about proving who one is.
-     *
-     * @param schemes the ways the document declares, by name
-     * @param requirement what it asks of every request unless an operation says otherwise
-     * @return the API, otherwise unchanged
-     */
     public ApiModel withSecurity(Map<String, SecurityScheme> schemes,
             Optional<SecurityRequirement> requirement) {
         return new ApiModel(title, version, servers, operations, schemas, issues, document,
                 schemes, requirement);
     }
 
-    /**
-     * The same API, carrying the specification document it was read from.
-     *
-     * <p>Written as one OpenAPI 3 JSON document whatever the original was, so that whoever reads it
-     * has one shape to expect. A Swagger 2.0 document is therefore the converted form of itself.
-     */
     public ApiModel withDocument(String value) {
         return new ApiModel(title, version, servers, operations, schemas, issues,
                 Optional.of(Objects.requireNonNull(value, "value")), securitySchemes, security);
     }
 
-    /** The operation under the given identifier, if this API has one. */
     public Optional<Operation> operation(OperationId id) {
         Objects.requireNonNull(id, "id");
         return operations.stream().filter(operation -> operation.id().equals(id)).findFirst();
     }
 
     /**
-     * The operations the document describes but could not be read for, each with what reading it
-     * said, in the order the document was read.
-     *
-     * <p>They are not among {@link #operations()}, because there was nothing a request could be
-     * built from. They are still the API's: a run counts them and names them, a plan naming one
-     * names something that exists, and a list of values written for one is written for something
-     * real.
+     * The issues of the operations that were skipped, in the order of {@link #issues()}. Those
+     * operations are not among {@link #operations()}, but a plan or a dictionary that names one
+     * names an operation of the API.
      */
     public List<SpecificationIssue> unreadableOperations() {
         return issues.stream()
@@ -176,18 +119,12 @@ public record ApiModel(
     }
 
     /**
-     * Whether a reply the document declares for this operation could not be read, though the
-     * operation itself could: a reply given as a reference to one the document never defines, say.
-     *
-     * <p>Such an operation is tested with what could be read. Anything that would judge a reply by
-     * what the document leaves out - a status code, a content type - has to know, since the reply
-     * that could not be read may be the very one that declares it. Nothing else set aside about an
-     * operation hides a reply it declares: not a parameter or a request body of a shape RESTest does
-     * not fully understand, not such a shape inside a reply that was read, and not a name of
-     * RESTest's own, given because the document gives the operation's name to another one too.
-     *
-     * @param operation the operation, by its identifier
-     * @return whether reading it set aside a reply it declares
+     * Whether the operation has a {@link SpecificationIssue.Effect#DEGRADED} issue located at one
+     * of its replies, such as {@code paths./pets.get.responses.404}: where the parser reports a
+     * reply that is a reference leading to no reply, or that it cannot represent. A location with a
+     * dot after the last {@code .responses.} does not count, such as that of a reply under the key
+     * {@code 2.0}. A check of undeclared status codes or content types cannot trust
+     * {@link Operation#responses()} when this is true.
      */
     public boolean readInPart(OperationId operation) {
         Objects.requireNonNull(operation, "operation");
@@ -196,88 +133,54 @@ public record ApiModel(
                 && atAReply(issue.location()));
     }
 
-    /**
-     * Whether a location is one of an operation's replies itself, and not a place inside one such
-     * as {@code paths./pets.get.responses.404.headers.X-Rate}: a status code, which holds no dot,
-     * ends it.
-     */
+    // A valid status key holds no dot: a dot after the last .responses. means the location is not
+    // that of a reply a status code can match.
     private static boolean atAReply(String location) {
-        int at = location.lastIndexOf(A_REPLY);
-        return at >= 0 && location.indexOf('.', at + A_REPLY.length()) < 0;
+        int at = location.lastIndexOf(RESPONSES_SEGMENT);
+        return at >= 0 && location.indexOf('.', at + RESPONSES_SEGMENT.length()) < 0;
     }
 
-    /** Every operation using the given method, in document order. */
     public List<Operation> operations(HttpMethod method) {
         Objects.requireNonNull(method, "method");
         return operations.stream().filter(operation -> operation.method() == method).toList();
     }
 
-    /** The shape declared under the given name, if the document declares one. */
     public Optional<CanonicalSchema> schema(String name) {
         Objects.requireNonNull(name, "name");
         return Optional.ofNullable(schemas.get(name));
     }
 
     /**
-     * What a reference points at.
-     *
-     * <p>Empty when the document never declared the name - a broken reference, which is a fact for
-     * the parser to report rather than a reason to refuse the API. Following a chain of references
-     * is left to the caller, deliberately: a document can point one name at another, and a model
-     * that resolved chains silently could loop for ever on one that points at itself.
+     * The shape a reference names, or nothing for a name the document does not declare. One step
+     * only: the shape can be another reference, and a name can point at itself.
      */
     public Optional<CanonicalSchema> resolve(SchemaReference reference) {
         Objects.requireNonNull(reference, "reference");
         return schema(reference.name());
     }
 
-    /** Whether everything in the document could be read. */
+    /** Whether reading the document gave no issue. */
     public boolean isComplete() {
         return issues.isEmpty();
     }
 
-    /**
-     * The servers an operation is reached at: its own when it declares any, the API's otherwise.
-     *
-     * <p>The inheritance rule lives here rather than in {@link Operation} because only the API knows
-     * what is being inherited, and because a caller that has to remember the rule will eventually
-     * forget it and send a request to the wrong host.
-     */
+    /** {@link Operation#servers()} when they are not empty, the API's servers otherwise. */
     public List<Server> serversFor(Operation operation) {
         Objects.requireNonNull(operation, "operation");
         return operation.servers().isEmpty() ? servers : operation.servers();
     }
 
     /**
-     * What a request to an operation has to prove: what the operation says, if it says anything,
-     * and what the document says for the whole API otherwise.
-     *
-     * <p>Empty when neither says anything, which means the operation asks for nothing. That is not
-     * the same as an operation saying {@code security: []}: the operation that says it has been
-     * told, in so many words, to ask for nothing whatever the rest of the API asks for, while one
-     * that says nothing in a document that says nothing was simply never described.
-     *
-     * <p>Here beside {@link #serversFor(Operation)}, and for the same reason: only the API knows
-     * what is being inherited.
+     * The operation's own {@code security} when it states one, the API's otherwise. Empty when
+     * neither does; {@code security: []} gives {@link SecurityRequirement#none()} instead.
      */
     public Optional<SecurityRequirement> securityFor(Operation operation) {
         Objects.requireNonNull(operation, "operation");
         return operation.security().or(() -> security);
     }
 
-    /**
-     * Two operations under one identifier is a contradiction, not a degradation, so it is refused
-     * here rather than carried.
-     *
-     * <p>Everything downstream looks an operation up by its identifier - per-operation settings,
-     * stored results, failure reports - and every one of them would silently get the wrong operation
-     * if two shared an identifier. RESTest's rule is to never let a bad specification crash the
-     * tool, so instead of rejecting the whole document outright, whatever builds this model from it
-     * is meant to make the identifier unique, record a {@link SpecificationIssue} saying so, and keep
-     * both operations testable. What it may not do is hand over a model that cannot answer its own
-     * lookups, which is why this constructor still rejects the duplicate rather than silently
-     * accepting it.
-     */
+    // A lookup by identifier, such as operation(OperationId), would find only the first of two. The
+    // parser gives an operation whose name is taken one of RESTest's own instead (Effect.RENAMED).
     private static void rejectDuplicateIds(List<Operation> operations) {
         Map<OperationId, Operation> seen = new LinkedHashMap<>();
         for (Operation operation : operations) {

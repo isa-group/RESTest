@@ -144,35 +144,40 @@ class SeededRunsTest {
                 request.body().map(BodyValue::origin).stream());
     }
 
-    /** One run against the simulated pet clinic: what it sent, and its lines. */
-    private static final class Run {
+    /** One run against an API {@link SimulatedApi} answers: what it sent, and its lines. */
+    static final class Run {
 
-        private final List<String> lines = new ArrayList<>();
-        private final List<TestCase> sent = new ArrayList<>();
+        final List<String> lines = new ArrayList<>();
+        final List<TestCase> sent = new ArrayList<>();
 
         /** The line of each request answered, by the identifier of its exchange. */
         private final Map<InteractionId, Integer> lineOf = new HashMap<>();
 
+        /** The run of pet-clinic, with the default settings, that follows the plan in this file. */
+        static Run following(String planFile) throws IOException {
+            return following(TheCorpus.priority("pet-clinic"), planIn(planFile),
+                    Settings.defaults(), ROUNDS);
+        }
+
         /**
-         * A run that follows this plan, from the first round to the end of the last full round.
+         * A run of this API with these settings that follows this plan, from the first round to
+         * the end of the last of these full rounds.
          *
          * <p>Driven as the loop of a real run drives it: ask what to do next, build the request,
          * have it answered, and pass the answer to everything that listens to the run, then to the
          * scheduler. A wait for answers asks nothing here, since every answer is in before the
          * next request is built. The end of a round is only counted.
          */
-        static Run following(String planFile) throws IOException {
-            ApiModel petClinic = TheCorpus.priority("pet-clinic");
-            RandomTestCaseGenerator generator = new RandomTestCaseGenerator(petClinic, SEED,
-                    Dictionaries.fuzzing().map(List::of).orElse(List.of()), planIn(planFile),
-                    Settings.defaults());
-            Scheduler scheduler = new Scheduler(generator, Settings.defaults().schedule(),
+        static Run following(ApiModel model, Campaign plan, Settings settings, int fullRounds) {
+            RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
+                    Dictionaries.fuzzing().map(List::of).orElse(List.of()), plan, settings);
+            Scheduler scheduler = new Scheduler(generator, settings.schedule(),
                     NOW.plusSeconds(60), InstantSource.fixed(NOW), announced -> { });
             List<RunListener> listening = generator.whatListensToTheRun();
-            SimulatedApi api = new SimulatedApi(petClinic);
+            SimulatedApi api = new SimulatedApi(model);
             Run run = new Run();
             int rounds = 0;
-            while (rounds < ROUNDS) {
+            while (rounds < fullRounds) {
                 switch (scheduler.next()) {
                     case Scheduler.Step.Send send -> {
                         Optional<TestCase> built = scheduler.testCaseFor(send);

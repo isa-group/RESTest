@@ -25,21 +25,15 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * What an operation says it will return under one status key.
+ * A reply an operation declares under one status key: a code such as {@code 404}, a range such as
+ * {@code 4XX}, or {@code default}. {@link Operation#responseFor(int)} chooses among the replies of
+ * an operation. Refuses any other key, two different shapes under one media type, and two headers
+ * whose names differ only in case.
  *
- * <p>The key is OpenAPI's, not an integer: a document may answer for exactly {@code 200}, for the
- * whole {@code 2XX} range, or with {@code default} for everything it has not named. Turning all
- * three into an integer would lose the difference, and the difference is what
- * {@link Operation#responseFor(int)} needs in order to pick the most specific match. That method is
- * the only correct way to ask which response applies to a status code, which is why this record
- * offers no shortcut of its own: a plain "does this one cover 200?" would answer yes for
- * {@code default}, and an oracle built on it would validate a successful body against the error
- * shape whenever a document happened to declare {@code default} first.
- *
- * @param status {@code 200}, {@code 2XX} or {@code default}
- * @param content the shape of the body for each media type, keyed by the normalised media type
- * @param headers the headers the response declares, under the names the document wrote
- * @param description what the document says the response means
+ * @param status the key, in capitals for a range and in lower case for {@code default}, whatever
+ *     the document wrote
+ * @param content the shape of the body by media type, normalised
+ * @param headers by the names the document writes
  */
 public record ResponseModel(
         String status,
@@ -47,8 +41,8 @@ public record ResponseModel(
         Map<String, HeaderModel> headers,
         Optional<String> description) {
 
-    /** {@code 200}, {@code 2XX} or {@code default}, which is all OpenAPI allows. */
-    private static final Pattern STATUS = Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
+    private static final Pattern VALID_STATUS_KEY =
+            Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
 
     /** The key for everything the document has not named. */
     public static final String DEFAULT = "default";
@@ -73,34 +67,20 @@ public record ResponseModel(
     }
 
     /**
-     * The shape of the body for the given media type.
-     *
-     * <p>Exact match first, then {@code type/*}, then <code>*&#47;*</code>, whatever case and parameters
-     * either was written with.
+     * The shape of the body for a media type: the exact one first, then {@code type/*}, then
+     * <code>*&#47;*</code>, whatever the case and parameters of either.
      */
     public Optional<CanonicalSchema> schemaFor(String mediaType) {
         return MediaTypes.lookup(content, mediaType);
     }
 
-    /**
-     * Which of the media types this response declares covers the one that actually came back.
-     *
-     * <p>The same order of preference as {@link #schemaFor}, but answering with the declared media
-     * type rather than with the shape filed under it. A reply announcing {@code application/json;
-     * charset=utf-8} against a document declaring only <code>*&#47;*</code> is covered by
-     * <code>*&#47;*</code>, and something looking that shape up in the original document needs to
-     * know that is the entry to look for.
-     */
+    /** The key of {@link #content()} that {@link #schemaFor} uses for a media type. */
     public Optional<String> declaredContentTypeFor(String mediaType) {
         return MediaTypes.lookupKey(content, mediaType);
     }
 
     /**
-     * The declared header of that name, compared case-insensitively.
-     *
-     * <p>HTTP header names are case-insensitive, so a document declaring {@code X-Rate-Limit}
-     * describes the {@code x-rate-limit} a server actually sends. Comparing them literally would
-     * have the header oracle report a header as missing while it sat in the response.
+     * The declared header of that name, whatever its case: HTTP compares header names without case.
      */
     public Optional<HeaderModel> header(String name) {
         Objects.requireNonNull(name, "name");
@@ -120,18 +100,15 @@ public record ResponseModel(
         String candidate = DEFAULT.equalsIgnoreCase(trimmed)
                 ? DEFAULT
                 : trimmed.toUpperCase(Locale.ROOT);
-        if (!STATUS.matcher(candidate).matches()) {
+        if (!VALID_STATUS_KEY.matcher(candidate).matches()) {
             throw new IllegalArgumentException("a response is declared for a status code (200), a "
                     + "range (2XX) or 'default', not for '" + status + "'");
         }
         return candidate;
     }
 
-    /**
-     * Header names are kept as the document wrote them, so a report reads as the document does, and
-     * two names differing only in case are refused: they are one header on the wire, and keeping
-     * both would make {@link #header(String)} answer by declaration order rather than by fact.
-     */
+    // Names keep the case the document writes. Two that differ only in case are one header in HTTP,
+    // and header(String) would answer with whichever came first.
     private static Map<String, HeaderModel> checkedHeaders(Map<String, HeaderModel> headers) {
         Objects.requireNonNull(headers, "headers");
         Map<String, String> seen = new LinkedHashMap<>();

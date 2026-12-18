@@ -20,17 +20,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A variable in a server's URL template, and what the document says to put there.
+ * A variable of a server's URL template.
  *
- * <p>OpenAPI requires every server variable to have a default value, which is what lets
- * {@link Server#resolvedUrl()} build a working URL on its own. That, in turn, is what lets RESTest
- * send a request straight away to an API whose base URL is templated, without asking the user to
- * supply one first.
- *
- * @param defaultValue the value to use when nobody chooses another. Always present in a valid
- *     document
- * @param allowed the values the document restricts the variable to, empty when it does not
- * @param description what the document says the variable selects
+ * @param defaultValue what {@link Server#resolvedUrl()} puts in its place
+ * @param allowed the values the document restricts it to, empty when it does not; the default must
+ *     be one of them
  */
 public record ServerVariable(String defaultValue, List<String> allowed,
         Optional<String> description) {
