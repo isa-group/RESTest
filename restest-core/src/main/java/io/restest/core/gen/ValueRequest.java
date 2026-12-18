@@ -30,8 +30,8 @@ import java.util.Optional;
  *     {@code email} in {@code body.owner.email}, {@code tags} in {@code tags[]}
  * @param path the way to the value: {@code ownerId}, {@code body}, {@code body.owner.email}, or
  *     {@code body.tags[].label}, where {@code []} stands for every element of a list
- * @param schema can be a {@link io.restest.core.schema.SchemaReference}, such as for a name never
- *     declared or one that points at another name
+ * @param schema the shape of the value; it can be a {@link io.restest.core.schema.SchemaReference},
+ *     such as when the document names a shape it never declares, or declares one name as another
  * @param examples those of the parameter, or of the body's media type; empty for a piece
  * @param shape the name of the shape, when the document refers to it by name
  */

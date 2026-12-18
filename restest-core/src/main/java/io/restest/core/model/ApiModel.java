@@ -120,10 +120,11 @@ public record ApiModel(
 
     /**
      * Whether the operation has a {@link SpecificationIssue.Effect#DEGRADED} issue located at one
-     * of its replies, such as {@code paths./pets.get.responses.404}, and not at a place inside one,
-     * such as its headers. The parser reports a reply it set aside whole there, so a check of
-     * undeclared status codes or content types cannot trust {@link Operation#responses()} when this
-     * is true.
+     * of its replies, such as {@code paths./pets.get.responses.404}: where the parser reports a
+     * reply that is a reference leading to no reply, or that it cannot represent. A location with a
+     * dot after the last {@code .responses.} does not count, such as that of a reply under the key
+     * {@code 2.0}. A check of undeclared status codes or content types cannot trust
+     * {@link Operation#responses()} when this is true.
      */
     public boolean readInPart(OperationId operation) {
         Objects.requireNonNull(operation, "operation");
@@ -132,8 +133,7 @@ public record ApiModel(
                 && atAReply(issue.location()));
     }
 
-    // A status key holds no dot: a dot after it marks a place inside the reply, such as
-    // paths./pets.get.responses.404.headers.X-Rate.
+    // A status key holds no dot, so a location with a dot after it is not that of a reply itself.
     private static boolean atAReply(String location) {
         int at = location.lastIndexOf(RESPONSES_SEGMENT);
         return at >= 0 && location.indexOf('.', at + RESPONSES_SEGMENT.length()) < 0;

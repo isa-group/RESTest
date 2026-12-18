@@ -41,7 +41,8 @@ public record ResponseModel(
         Map<String, HeaderModel> headers,
         Optional<String> description) {
 
-    private static final Pattern A_STATUS_KEY = Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
+    private static final Pattern VALID_STATUS_KEY =
+            Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
 
     /** The key for everything the document has not named. */
     public static final String DEFAULT = "default";
@@ -99,7 +100,7 @@ public record ResponseModel(
         String candidate = DEFAULT.equalsIgnoreCase(trimmed)
                 ? DEFAULT
                 : trimmed.toUpperCase(Locale.ROOT);
-        if (!A_STATUS_KEY.matcher(candidate).matches()) {
+        if (!VALID_STATUS_KEY.matcher(candidate).matches()) {
             throw new IllegalArgumentException("a response is declared for a status code (200), a "
                     + "range (2XX) or 'default', not for '" + status + "'");
         }
