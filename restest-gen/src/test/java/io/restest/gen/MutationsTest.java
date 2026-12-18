@@ -50,6 +50,7 @@ import io.restest.core.settings.MutationSettings;
 import io.restest.core.settings.Settings;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,6 +74,11 @@ import org.junit.jupiter.api.Test;
 class MutationsTest {
 
     private static final int DRAWS = 200;
+
+    private static final List<String> OPERATORS = List.of("dropRequired", "wrongLocation",
+            "wrongType", "outsideABound", "breakAnEnumeration", "breakAPattern", "breakAFormat",
+            "sendNull", "sendEmpty", "oversize", "wrongRoot", "emptyBody", "notJson",
+            "wrongContentType", "beyondItsWidth");
 
     /** Every kind of change, as a run makes them unless told otherwise. */
     private static final MutationSettings EVERY_CHANGE = MutationSettings.defaults();
@@ -1241,6 +1247,46 @@ class MutationsTest {
     }
 
     @Nested
+    @DisplayName("each kind of change: its switch, whether it is judged by the shape, its place")
+    class EachKind {
+
+        @Test
+        @DisplayName("each kind is switched on by the setting of its own name and by no other, and "
+                + "none is with mutation.violations off")
+        void each_kind_has_its_own_switch() {
+            for (String name : OPERATORS) {
+                Map<String, String> given = onlyTheSwitch(name);
+                assertThat(switchedOn(Settings.from(given).mutation()))
+                        .describedAs("switched on with only mutation.%s", name)
+                        .containsExactly(name);
+
+                given.put("mutation.violations", "false");
+                assertThat(switchedOn(Settings.from(given).mutation()))
+                        .describedAs("switched on with only mutation.%s, and violations off", name)
+                        .isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("leaving a value out, an empty body, a body that is not JSON and one under "
+                + "the wrong media type are the kinds not judged against the shape")
+        void the_kinds_not_judged_by_the_shape() {
+            assertThat(Arrays.stream(Mutations.Operator.values())
+                            .filter(each -> !each.judgesTheShape())
+                            .map(Mutations.Operator::written))
+                    .containsExactlyInAnyOrder("dropRequired", "emptyBody", "notJson",
+                            "wrongContentType");
+        }
+
+        @Test
+        @DisplayName("the kinds keep their order, which the draw of a kind follows")
+        void the_kinds_keep_their_order() {
+            assertThat(Arrays.stream(Mutations.Operator.values()).map(Mutations.Operator::written))
+                    .containsExactlyElementsOf(OPERATORS);
+        }
+    }
+
+    @Nested
     @DisplayName("documents that are odd, or wrong")
     class OddDocuments {
 
@@ -1528,6 +1574,13 @@ class MutationsTest {
                             AWKWARD).changeOneThingIn(operation, accepted).ifPresent(changed::add);
         }
         return changed;
+    }
+
+    private static List<String> switchedOn(MutationSettings settings) {
+        return Arrays.stream(Mutations.Operator.values())
+                .filter(each -> each.isOn(settings))
+                .map(Mutations.Operator::written)
+                .toList();
     }
 
     private static Map<String, String> onlyTheSwitch(String operator) {
