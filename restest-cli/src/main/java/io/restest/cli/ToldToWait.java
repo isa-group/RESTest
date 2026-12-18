@@ -135,20 +135,29 @@ final class ToldToWait {
             stated = RetryAfter.until(reply, now, deadline);
         }
         if (code != 429 && stated.isEmpty()) {
-            // An answer that does not ask to wait brings a guess back to the start, once something
-            // has waited: until then it costs one read.
-            if (everTold) {
-                synchronized (lock) {
-                    Waiting waiting = operations.get(operation);
-                    if (waiting != null) {
-                        waiting.answeredWithoutAWait(reply.sentAt());
-                    }
-                    wholeApi.answeredWithoutAWait(reply.sentAt());
-                }
-            }
+            answeredWithoutAWait(operation, reply);
             return Optional.empty();
         }
         Instant sentAt = reply.sentAt();
+        return askedToWait(operation, sentAt, now, stated);
+    }
+
+    private void answeredWithoutAWait(OperationId operation, Interaction reply) {
+        // An answer that does not ask to wait brings a guess back to the start, once something
+        // has waited: until then it costs one read.
+        if (everTold) {
+            synchronized (lock) {
+                Waiting waiting = operations.get(operation);
+                if (waiting != null) {
+                    waiting.answeredWithoutAWait(reply.sentAt());
+                }
+                wholeApi.answeredWithoutAWait(reply.sentAt());
+            }
+        }
+    }
+
+    private Optional<Duration> askedToWait(OperationId operation, Instant sentAt, Instant now,
+            Optional<Instant> stated) {
         synchronized (lock) {
             // No wait lasts beyond the run, so one that began once its time is up would end as it
             // began: what is heard from then on begins or moves nothing, as once the run has

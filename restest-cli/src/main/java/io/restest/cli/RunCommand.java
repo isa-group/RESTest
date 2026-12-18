@@ -637,14 +637,14 @@ final class RunCommand implements Callable<Integer> {
             Scheduler scheduler = new Scheduler(run.generator(), settings.schedule(),
                     run.startedAt().plus(budget), clock, events::publish);
             outcome = RunLoop.run(scheduler, run.address(),
-                    settings.schedule().workAheadFactor() * settings.engine()
+                    new RunLoop.Limits(settings.schedule().workAheadFactor() * settings.engine()
                             .maxConcurrency(),
-                    settings.schedule().announcementsAllowedToPileUp(),
-                    settings.schedule().stopAfterRequests()
-                            ? settings.schedule().requestsBeforeStopping()
-                            : Long.MAX_VALUE,
-                    settings.howLongToWaitForStragglers(),
-                    settings.schedule().interruptGrace(),
+                            settings.schedule().announcementsAllowedToPileUp(),
+                            settings.schedule().stopAfterRequests()
+                                    ? settings.schedule().requestsBeforeStopping()
+                                    : Long.MAX_VALUE,
+                            settings.howLongToWaitForStragglers(),
+                            settings.schedule().interruptGrace()),
                     new RunLoop.Watchers(stop,
                             RefusedOpeningLap.watching(
                                     settings.schedule().stopWhenTheOpeningLapIsRefused(), clock),

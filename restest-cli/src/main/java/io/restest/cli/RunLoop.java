@@ -162,34 +162,25 @@ final class RunLoop {
      * Sends what the scheduler decides until the time is up or the run has a reason to stop before,
      * then waits for the answers still owed. Only this thread asks the scheduler what to do.
      *
-     * @param workAhead how many requests may wait for an answer at once
-     * @param announcementsAllowedToPileUp how many announcements may wait for the reports before
-     *     the loop pauses to let them catch up
-     * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
-     * @param howLongToWaitForStragglers how long it waits for those answers once it stops sending
-     * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
      * @param clock the clock of the run, on which the deadline is counted; the watchers read it too
-     * @throws IllegalArgumentException if {@code mostRequests} is less than 1
+     * @throws IllegalArgumentException if {@code limits.mostRequests()} is less than 1
      */
-    static Outcome run(Scheduler scheduler, String baseUrl, int workAhead,
-            int announcementsAllowedToPileUp, long mostRequests,
-            Duration howLongToWaitForStragglers, Duration interruptGrace, Watchers watchers,
+    static Outcome run(Scheduler scheduler, String baseUrl, Limits limits, Watchers watchers,
             HttpEngine engine, EventStream events, WaitingClock clock) {
         Objects.requireNonNull(scheduler, "scheduler");
         Objects.requireNonNull(baseUrl, "baseUrl");
-        if (mostRequests < 1) {
+        if (limits.mostRequests() < 1) {
             throw new IllegalArgumentException("a run that may send no request at all tests "
-                    + "nothing: " + mostRequests);
+                    + "nothing: " + limits.mostRequests());
         }
-        Objects.requireNonNull(howLongToWaitForStragglers, "howLongToWaitForStragglers");
-        Objects.requireNonNull(interruptGrace, "interruptGrace");
+        Objects.requireNonNull(limits.howLongToWaitForStragglers(), "howLongToWaitForStragglers");
+        Objects.requireNonNull(limits.interruptGrace(), "interruptGrace");
         Objects.requireNonNull(watchers, "watchers");
         Objects.requireNonNull(engine, "engine");
         Objects.requireNonNull(events, "events");
         Objects.requireNonNull(clock, "clock");
-        Deciding deciding = new Deciding(scheduler, baseUrl,
-                new Limits(workAhead, announcementsAllowedToPileUp, mostRequests),
-                watchers, engine, events, clock);
+        Deciding deciding = new Deciding(scheduler, baseUrl, limits, watchers, engine, events,
+                clock);
         try {
             deciding.decideUntilItStops();
         } catch (Throwable broken) {
@@ -206,8 +197,8 @@ final class RunLoop {
         engine.dropWhatIsHeld();
         // The deadline stops new requests, not the answers to those sent. They are evidence, and
         // without them the stored run would disagree with the number of requests sent.
-        waitForTheAnswersStillOwed(deciding.slots, workAhead,
-                clock.instant().plus(howLongToWaitForStragglers), interruptGrace,
+        waitForTheAnswersStillOwed(deciding.slots, limits.workAhead(),
+                clock.instant().plus(limits.howLongToWaitForStragglers()), limits.interruptGrace(),
                 watchers.stop(), clock);
         long settled = deciding.answers.stopListening();
         // Asked only now, so that a stop during that wait counts.
@@ -219,7 +210,19 @@ final class RunLoop {
                 watchers.waits().summary());
     }
 
-    private record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests) {
+    /**
+     * What bounds a run of the loop.
+     *
+     * @param workAhead how many requests may wait for an answer at once
+     * @param announcementsAllowedToPileUp how many announcements may wait for the reports before
+     *     the loop pauses to let them catch up
+     * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
+     * @param howLongToWaitForStragglers how long it waits for the answers still owed once it stops
+     *     sending
+     * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
+     */
+    record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests,
+            Duration howLongToWaitForStragglers, Duration interruptGrace) {
     }
 
     /** What ends a run before its time or holds its requests back, each reading the run's clock. */
@@ -249,6 +252,7 @@ final class RunLoop {
         // One permit for each request that may wait for an answer.
         private final Semaphore slots;
         private final Answers answers = new Answers();
+        private final Shared shared;
 
         private long sent;
         private long notGenerated;
@@ -282,6 +286,7 @@ final class RunLoop {
             this.clock = clock;
             this.deadline = scheduler.deadline();
             this.slots = new Semaphore(limits.workAhead());
+            this.shared = new Shared(slots, answers, events, scheduler, watchers, engine, clock);
         }
 
         void decideUntilItStops() {
@@ -426,8 +431,7 @@ final class RunLoop {
             events.publish(new RunEvent.TestCasePlanned(clock.instant(), testCase.get()));
             boolean inTheLap = turn.inTheOpeningLap();
             takeSlot();
-            send(engine, testCase.get(), request, slots, inTheLap ? stepAnswered : null, answers,
-                    events, scheduler, watchers, inTheLap, clock);
+            send(shared, testCase.get(), request, inTheLap ? stepAnswered : null, inTheLap);
             sent++;
             sentThisPass = true;
             if (inTheLap) {
@@ -451,37 +455,42 @@ final class RunLoop {
         }
     }
 
+    // What the threads of the answers use. Its components are final.
+    private record Shared(Semaphore slots, Answers answers, EventStream events,
+            Scheduler scheduler, Watchers watchers, HttpEngine engine, WaitingClock clock) {
+    }
+
     // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
     // one slow operation does not hold up the others.
-    private static void send(HttpEngine engine, TestCase testCase, HttpRequestRecord request,
-            Semaphore slots, Semaphore alsoTell, Answers answers, EventStream events,
-            Scheduler scheduler, Watchers watchers, boolean inTheLap, WaitingClock clock) {
+    private static void send(Shared shared, TestCase testCase, HttpRequestRecord request,
+            Semaphore alsoTell, boolean inTheLap) {
         if (inTheLap) {
-            watchers.lap().sentInTheLap();
+            shared.watchers().lap().sentInTheLap();
         }
         try {
-            engine.sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
+            shared.engine().sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
                 // First, and whatever happens next: before the slot and the step are given back,
                 // so that a loop that has just been let go on by either already knows what this
                 // request brought back.
-                watchers.lap().settled(wentWrong != null || interaction == null
+                shared.watchers().lap().settled(wentWrong != null || interaction == null
                         ? Optional.empty() : interaction.statusCode(), inTheLap);
                 try {
-                    answers.ifStillListening(() -> {
+                    shared.answers().ifStillListening(() -> {
                         if (wentWrong != null || interaction == null) {
-                            answers.recordLost(wentWrong);
+                            shared.answers().recordLost(wentWrong);
                         } else {
-                            announce(interaction, answers, events, clock);
+                            announce(interaction, shared.answers(), shared.events(),
+                                    shared.clock());
                         }
                     });
                     // Inside what gives the slot back whatever happens, and before it: an answer
                     // asking for quiet is known before the loop is let go on, and the engine holds
                     // what it already has at once.
                     if (interaction != null) {
-                        Optional<Duration> hold = watchers.waits().settled(
+                        Optional<Duration> hold = shared.watchers().waits().settled(
                                 testCase.operation(), interaction);
                         if (hold.isPresent()) {
-                            engine.holdFor(hold.get());
+                            shared.engine().holdFor(hold.get());
                         }
                     }
                 } finally {
@@ -492,10 +501,10 @@ final class RunLoop {
                         // room to send; and whatever the announcement did, so that no series is
                         // left waiting for ever.
                         if (testCase.sequence().isPresent()) {
-                            scheduler.heard(testCase, Optional.ofNullable(interaction));
+                            shared.scheduler().heard(testCase, Optional.ofNullable(interaction));
                         }
                     } finally {
-                        slots.release();
+                        shared.slots().release();
                         // After the announcement, never before: whoever is waiting on this is
                         // waiting to know that what came back is on its way to everybody listening.
                         if (alsoTell != null) {
@@ -505,8 +514,8 @@ final class RunLoop {
                 }
             });
         } catch (RuntimeException couldNotEvenBeStarted) {
-            watchers.lap().settled(Optional.empty(), inTheLap);
-            slots.release();
+            shared.watchers().lap().settled(Optional.empty(), inTheLap);
+            shared.slots().release();
             if (alsoTell != null) {
                 alsoTell.release();
             }
