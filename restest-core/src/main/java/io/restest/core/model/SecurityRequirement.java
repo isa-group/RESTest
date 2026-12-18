@@ -22,23 +22,10 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a document says a request has to prove before the API will answer it: nothing, or one of
- * several ways of proving who it comes from.
- *
- * <p>The ways themselves are declared once, by name, as {@link SecurityScheme}s. A requirement only
- * names them, and it names them as alternatives. {@code [{api_key}, {petstore_auth}]} says a request
- * may carry the key or may be signed in through OAuth 2, and either will do. One alternative can
- * name several schemes, which then all have to be satisfied at once; one can name none, which says
- * the API also answers somebody who proves nothing at all.
- *
- * <p>A document may state a requirement for the whole API and another for a single operation, which
- * then wins; {@link ApiModel#securityFor(Operation)} works out which one applies. Stating one with no
- * alternatives - {@code security: []} - is how a document says that one operation asks for nothing,
- * even though the rest of the API does.
- *
- * @param alternatives the ways a request may prove who it comes from, in the order the document
- *     lists them, each the names of the schemes it needs at once. None at all means the request has
- *     to prove nothing
+ * The {@code security} a document states, for the whole API or for one operation: alternatives, any
+ * one of which a request may satisfy, each naming the {@link SecurityScheme}s it needs at once. An
+ * alternative that names none lets a request prove nothing, and no alternative at all,
+ * {@code security: []}, asks for nothing.
  */
 public record SecurityRequirement(List<Set<String>> alternatives) {
 
@@ -54,7 +41,10 @@ public record SecurityRequirement(List<Set<String>> alternatives) {
         return new SecurityRequirement(List.of());
     }
 
-    /** Whether a request has to prove nothing, which is what {@code security: []} says. */
+    /**
+     * Whether there is no alternative, as {@code security: []} states. An alternative that names no
+     * scheme, {@code security: [{}]}, also lets a request prove nothing, and gives false.
+     */
     public boolean asksForNothing() {
         return alternatives.isEmpty();
     }

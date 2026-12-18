@@ -22,28 +22,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One input an operation takes, and everything needed to send it.
+ * One parameter of an operation. The document says how its value is written: by {@code style} and
+ * {@code explode}, or as {@code mediaType}, such as JSON in a query string. A path parameter is
+ * always required, and no parameter is in the body.
  *
- * <p>A parameter carries its value in one of two ways, and the model keeps both. Most declare a
- * shape and a serialisation style: {@code ?tags=a&tags=b}. Some declare a media type instead -
- * legal in every OpenAPI 3.x and used for JSON in a query string, {@code ?filter={"status":"sold"}}
- * - and for those {@link #mediaType()} is present and the style is not used. Without somewhere to
- * put that, such an operation could only be skipped, over a parameter the tool can generate values
- * for perfectly well.
- *
- * @param name the name as the API expects it, case included
- * @param location where it travels
- * @param required whether the API refuses the request without it
- * @param schema the shape of accepted values
- * @param style how a value is written onto the wire, when it is written by style
- * @param explode whether a composite value expands into several name/value pairs
- * @param mediaType the media type the value is serialised as, when the document declares one
- *     instead of a style
- * @param description what the document says it is for
- * @param examples sample values the document offers for this parameter itself, in the order it
- *     wrote them, empty when it offers none. Kept apart from the ones on {@link #schema()} because
- *     a shape declared once and named may be used by dozens of parameters, while these belong to
- *     this one; OpenAPI says a parameter's own sample value takes precedence over its shape's
+ * @param mediaType normalised as every media type of the model
+ * @param examples the parameter's own, apart from those of its schema, which OpenAPI says they
+ *     override
  */
 public record Parameter(
         String name,
@@ -65,27 +50,17 @@ public record Parameter(
         Objects.requireNonNull(description, "description");
         Objects.requireNonNull(examples, "examples");
         examples = List.copyOf(examples);
-        // Normalised like every other media type in the model, and for the same reason: a document
-        // writing APPLICATION/JSON or application/json; charset=utf-8 means application/json, and a
-        // serialiser comparing this literally would fall through to a default.
         mediaType = mediaType.map(MediaTypes::normalise);
         if (name.isBlank()) {
             throw new IllegalArgumentException("a parameter has a name");
         }
-        // A body is not a parameter. OpenAPI 3.x describes it with `requestBody`, this model with
-        // RequestBodyModel, and the value chosen for it with BodyValue; ParameterLocation carries
-        // the case for the sake of whoever is asked to suggest a value, not so that a parameter can
-        // claim it. Refused here rather than tolerated, because a parameter that said it lived in
-        // the body would be looked for on the wire where nothing ever writes it.
+        // Refused: the value of a parameter in the body would be sent nowhere.
         if (location == ParameterLocation.BODY) {
             throw new IllegalArgumentException("'" + name + "' is declared in the body, and a body "
                     + "is not a parameter: it is the operation's request body");
         }
-        // A path parameter is required by definition - the request cannot be assembled without it,
-        // whatever the document says. OpenAPI requires `required: true` there, and a large share of
-        // real documents omit it anyway. Reading them charitably costs nothing and keeps operations
-        // testable that would otherwise be skipped over a formality; the alternative, throwing, would
-        // punish the user for someone else's omission.
+        // OpenAPI requires required: true for a path parameter, and no request can be built without
+        // one; a document that leaves it out is read as if it said so.
         if (location == ParameterLocation.PATH) {
             required = true;
         }
@@ -113,7 +88,6 @@ public record Parameter(
         return mediaType.isPresent();
     }
 
-    /** The same parameter, with the given sample values of its own. */
     public Parameter withExamples(List<JsonValue> values) {
         return new Parameter(name, location, required, schema, style, explode, mediaType,
                 description, values);

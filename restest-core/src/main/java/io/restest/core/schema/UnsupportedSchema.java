@@ -18,23 +18,11 @@ package io.restest.core.schema;
 import java.util.Objects;
 
 /**
- * A shape that RESTest could not represent, together with why.
+ * A shape RESTest could not represent, and why. Unlike {@link AnySchema}, it says nothing of what
+ * the document allows.
  *
- * <p>RESTest's rule is to never crash on a badly written or unusual specification, and this is that
- * rule applied to data. Something will always be unreadable: a combination of shapes not yet
- * understood, a reference that does not resolve, a keyword from a newer version of the format than
- * RESTest supports. The alternatives to recording the gap here would be to stop the run entirely, or
- * to silently pretend the schema said nothing - and only recording the gap lets the run continue
- * while still telling the truth about what happened.
- *
- * <p>That way, whatever generates values knows it is working blind here and can be more cautious,
- * whatever checks a response knows not to report a mismatch it cannot actually judge, and a later
- * explanation of the run can name the exact construct that defeated it instead of showing a blank.
- *
- * @param metadata whatever type-independent facts survived - often a description and nothing else
- * @param reason what could not be represented, in a form fit to print in a report, such as
- *     "a value declared as one of several alternative shapes is not supported yet" - not merely
- *     "unsupported"
+ * @param reason what could not be represented, fit to print, such as "a value declared as one of
+ *     several plain JSON Schema types (string, integer) is not supported yet"
  */
 public record UnsupportedSchema(SchemaMetadata metadata, String reason) implements CanonicalSchema {
 

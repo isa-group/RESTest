@@ -16,12 +16,8 @@
 package io.restest.core.schema;
 
 /**
- * Whether a number must be whole.
- *
- * <p>OpenAPI spells these as two types, {@code integer} and {@code number}, but they carry exactly
- * the same constraints - minimum, maximum, multiple-of - so they are one record here with this as a
- * component. Two records would mean every generator, every oracle and every report handling both
- * and keeping them in step.
+ * Whether a number must be whole: {@code type: integer} or {@code type: number}, which share every
+ * other keyword.
  */
 public enum NumberKind {
     /** A whole number: {@code type: integer}. */

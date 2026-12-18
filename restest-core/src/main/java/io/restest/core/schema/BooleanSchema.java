@@ -17,7 +17,7 @@ package io.restest.core.schema;
 
 import java.util.Objects;
 
-/** {@code true} or {@code false}, and nothing to constrain beyond that. */
+/** {@code true} or {@code false}. */
 public record BooleanSchema(SchemaMetadata metadata) implements CanonicalSchema {
 
     public BooleanSchema {

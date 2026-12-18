@@ -18,15 +18,9 @@ package io.restest.core.schema;
 import java.util.Objects;
 
 /**
- * A schema no value satisfies: the JSON Schema literal {@code false}.
- *
- * <p>Its common spelling is {@code additionalProperties: false}, which is one of the most frequent
- * things a strict API says about itself. Without a way to write it down, that statement has to be
- * mapped either to "the document is silent", which invites the generator to add a property the API
- * will reject, or to {@link UnsupportedSchema}, which claims we did not understand something we
- * understood perfectly.
- *
- * <p>The exact dual of {@link AnySchema}: there, every value is accepted; here, none is.
+ * A shape no value satisfies, such as {@code additionalProperties: false}, or an {@code allOf} of
+ * shapes that contradict each other. Unlike {@link UnsupportedSchema}, it is what the document
+ * says.
  */
 public record NothingSchema(SchemaMetadata metadata) implements CanonicalSchema {
 

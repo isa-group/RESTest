@@ -18,12 +18,8 @@ package io.restest.core.schema;
 import java.util.Objects;
 
 /**
- * A value that can only be {@code null}: {@code type: "null"}, which OpenAPI 3.1 allows and 3.0
- * does not.
- *
- * <p>Distinct from a nullable schema. {@code SchemaMetadata.nullable()} says "this string may also
- * be null"; this says "null is the only accepted value", which is rare but real - most often one
- * option among several possible shapes a document offers for the same value.
+ * A value that can only be {@code null}: {@code type: "null"} of OpenAPI 3.1. A shape that also
+ * accepts {@code null} says so with {@link SchemaMetadata#nullable()} instead.
  */
 public record NullSchema(SchemaMetadata metadata) implements CanonicalSchema {
 

@@ -21,25 +21,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The facts JSON Schema states about a value whatever its type.
+ * What a schema states about a value whatever its type; every shape carries it.
  *
- * <p>They are held once, here, rather than repeated as seven components on each of the eleven
- * schema variants. {@code enum} is the clearest case: it constrains a string, a number and an
- * object identically, and a generator asking "is this value one of a fixed set?" should not have to
- * ask it eleven times.
- *
- * @param description what the document says the value is for, if anything
- * @param nullable whether {@code null} is an accepted value. Written as {@code nullable: true} in
- *     OpenAPI 3.0 and as a {@code "null"} member of a type array in 3.1; both arrive here
- * @param enumeration the fixed set of accepted values, empty when the value is not enumerated
- * @param defaultValue the value the API uses when none is sent
- * @param examples sample values the document offers for this value, in the order it wrote them,
- *     empty when it offers none. Written as a single {@code example} in OpenAPI 3.0 and as a list
- *     of {@code examples} in 3.1; both arrive here. Unlike everything else on this record they
- *     constrain nothing - they are suggestions, and a document is free to suggest a value its own
- *     rules would refuse
- * @param deprecated whether the document marks the value as on its way out
- * @param access whether the value may be sent, returned, or both
+ * @param nullable whether {@code null} is accepted: {@code nullable: true} in OpenAPI 3.0, or
+ *     {@code "null"} among the types in 3.1
+ * @param enumeration the values accepted; empty when the schema lists none
+ * @param examples from {@code example} and {@code examples}; they constrain nothing, and may break
+ *     the schema's own rules
  */
 public record SchemaMetadata(
         Optional<String> description,
@@ -50,14 +38,7 @@ public record SchemaMetadata(
         boolean deprecated,
         SchemaMetadata.Access access) {
 
-    /**
-     * Which direction a value may travel.
-     *
-     * <p>One enum rather than the two booleans OpenAPI uses, because {@code readOnly} and
-     * {@code writeOnly} being true at once is a contradiction this type should not be able to
-     * express. It matters because a property the API only ever returns must not be sent in a
-     * request body, and one it only ever accepts must not be expected in a response.
-     */
+    /** Which way a value travels, from {@code readOnly} and {@code writeOnly}. */
     public enum Access {
         /** Sent in requests and returned in responses. The default. */
         READ_WRITE,
@@ -88,43 +69,36 @@ public record SchemaMetadata(
         return NONE;
     }
 
-    /** The same facts, with {@code nullable} set as given. */
     public SchemaMetadata withNullable(boolean value) {
         return new SchemaMetadata(description, value, enumeration, defaultValue, examples,
                 deprecated, access);
     }
 
-    /** The same facts, enumerated by the given values. */
     public SchemaMetadata withEnumeration(List<JsonValue> values) {
         return new SchemaMetadata(description, nullable, values, defaultValue, examples, deprecated,
                 access);
     }
 
-    /** The same facts, with the given default value. */
     public SchemaMetadata withDefault(JsonValue value) {
         return new SchemaMetadata(description, nullable, enumeration,
                 Optional.of(Objects.requireNonNull(value, "value")), examples, deprecated, access);
     }
 
-    /** The same facts, with the given sample values. */
     public SchemaMetadata withExamples(List<JsonValue> values) {
         return new SchemaMetadata(description, nullable, enumeration, defaultValue, values,
                 deprecated, access);
     }
 
-    /** The same facts, with the given description. */
     public SchemaMetadata withDescription(String text) {
         return new SchemaMetadata(Optional.of(Objects.requireNonNull(text, "text")), nullable,
                 enumeration, defaultValue, examples, deprecated, access);
     }
 
-    /** The same facts, with the given access. */
     public SchemaMetadata withAccess(Access value) {
         return new SchemaMetadata(description, nullable, enumeration, defaultValue, examples,
                 deprecated, Objects.requireNonNull(value, "value"));
     }
 
-    /** Whether the value is restricted to a fixed set. */
     public boolean isEnumerated() {
         return !enumeration.isEmpty();
     }

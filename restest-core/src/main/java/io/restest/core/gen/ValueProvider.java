@@ -18,41 +18,20 @@ package io.restest.core.gen;
 import java.util.Optional;
 
 /**
- * Something that can suggest a value to put in a request.
- *
- * <p>This is how RESTest gets its inputs, and it is deliberately the narrowest interface in the
- * project: asked about one parameter, either suggest something or say nothing. What sits behind it
- * is nobody else's business - a random number generator, a list of good values kept beside the
- * specification, a solver working out what satisfies a set of rules, or a program in another
- * language answering over a pipe. All of them are this shape, which is why adding one of them later
- * means writing one class rather than changing how test cases are made.
- *
- * <p>Providers are asked in order and the first answer is used, so the order expresses what the tool
- * trusts most. A provider that knows nothing useful about a particular parameter - a generator of
- * dates asked for a number - says nothing and lets the next one answer. Saying nothing is the normal
- * case, not a failure.
- *
- * <p>A provider is asked while a request is being built, so it answers from what it already knows.
- * Anything slow - asking another program, solving a system of constraints - belongs behind an
- * arrangement that has the answer ready before it is needed, because the moment the tool waits for a
- * value is a moment it is not testing the API.
+ * A source of values: asked about one part of a request, such as a parameter, the body or a piece
+ * of either, it offers a value or declines. A source that knows nothing of that part declines, and
+ * that is no failure. It is asked while a request is being built, so a slow answer delays that
+ * request.
  */
 @FunctionalInterface
 public interface ValueProvider {
 
-    /**
-     * Suggests a value, or declines.
-     *
-     * @param request which parameter of which operation, and the shape the value must satisfy
-     * @return a value and where it came from, or empty to let the next provider answer
-     */
+    /** A value and where it came from, or empty to decline. */
     Optional<GeneratedValue> offer(ValueRequest request);
 
     /**
-     * What to call this provider in a report, so a person reading one can tell where a value came
-     * from.
-     *
-     * @return a short name; the class's own by default
+     * The name of this source, which a report can print beside a value it gives; the simple name of
+     * its class unless overridden.
      */
     default String name() {
         return getClass().getSimpleName();

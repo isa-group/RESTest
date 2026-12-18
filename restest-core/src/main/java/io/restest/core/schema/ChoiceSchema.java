@@ -19,26 +19,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A value the specification says may have any one of several shapes.
+ * A value that may take any one of several shapes: a {@code oneOf} or an {@code anyOf}, which the
+ * model does not tell apart.
  *
- * <p>Documents write this when a field genuinely accepts more than one kind of thing: an identifier
- * that may be a number or a name, a payment that is either a card or a bank transfer. Unlike a value
- * that has to be several shapes <em>at once</em> - which can be worked out and stored as one
- * ordinary shape - a choice has to be carried as it was written, because no single shape is all of
- * them.
- *
- * <p>Whatever invents a value to send picks one of the shapes and works from it, so across a run all
- * of them get used. Whether a reply is valid is judged elsewhere, against the specification document
- * itself, which is why nothing here records whether the document allowed exactly one of the shapes
- * or any of them: it is a difference RESTest never acts on.
- *
- * <p>The alternatives are ordinary shapes, and one of them may well be a shape named elsewhere. That
- * is what lets a document describe something recursive - a comment that is either a piece of text or
- * a thread of further comments.
- *
- * @param metadata the type-independent facts: description, nullability, default, access
- * @param alternatives the shapes the value may have, in the order the document listed them; never
- *     empty, because a choice between nothing describes nothing
+ * @param alternatives the shapes, in the document's order; a {@link SchemaReference} among them is
+ *     how a recursive choice is held. Never empty
  */
 public record ChoiceSchema(SchemaMetadata metadata, List<CanonicalSchema> alternatives)
         implements CanonicalSchema {
