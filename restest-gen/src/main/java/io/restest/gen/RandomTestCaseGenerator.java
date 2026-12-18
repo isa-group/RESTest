@@ -219,16 +219,15 @@ public final class RandomTestCaseGenerator {
     /**
      * The same, told how the tool itself should behave while it does it.
      *
-     * <p>The plan and the settings answer different questions and both are needed here. The plan
-     * says where a value comes from - the document's own samples, a list somebody wrote, what the
-     * API has already returned - and the settings say what a value the tool invents for itself may
-     * look like: how long a word, how many items in a list, how deep inside one another.
+     * <p>The plan says where values come from and how much of the run each way of building a
+     * request gets. The settings say how the tool behaves within it, such as what an invented
+     * value may look like and which changes and series are switched on.
      *
      * @param model the API to test
      * @param seed the number the whole run's randomness is derived from
      * @param dictionaries the lists of values to draw on, the plan deciding which are used where
      * @param campaign the plan to follow
-     * @param settings how the tool behaves: only what it invents and what it remembers is read here
+     * @param settings how the tool behaves
      */
     public RandomTestCaseGenerator(ApiModel model, long seed, List<Dictionary> dictionaries,
             Campaign campaign, Settings settings) {
@@ -263,28 +262,21 @@ public final class RandomTestCaseGenerator {
         this.mutations = this.accepted == null ? null
                 : new Mutations(model, settings.mutation(), settings.generation(), random,
                         Mutations.awkwardValuesIn(dictionaries));
-        // Whether an operation can be tested at all is asked of an ordinary way of building a
-        // request, never of one built to push at the API: a list of awkward values answers for
-        // almost anything, so asking it would count an operation testable and then leave it with
-        // nothing for the nine requests in ten built the ordinary way. The plan may list its
-        // pushing strategy first, so this is chosen by what a strategy is rather than by position.
-        // An ordinary one by preference - one that neither pushes nor changes accepted requests -
-        // though a strategy that changes them builds its fallback requests the ordinary way too.
+        // Whether an operation can be tested is asked of an ordinary strategy by preference, never
+        // of one that pushes while another does not: awkward values answer for almost anything,
+        // and would count testable an operation that ordinary requests cannot fill.
         this.values = this.strategies.stream()
-                .filter(way -> !way.pushesAtTheApi() && !way.mutatesAccepted()
-                        && !way.sendsSequences())
+                .filter(Strategy::isOrdinary)
                 .findFirst()
                 .or(() -> this.strategies.stream().filter(way -> !way.pushesAtTheApi())
                         .findFirst())
                 .orElse(this.strategies.get(0))
                 .values();
-        // The ordinary way of building a request, with its choices turned into a ranking, and a
-        // sequence of numbers of its own. Built from a copy of the seed rather than split off the
-        // generator's own source, since splitting would move that source on and change every
-        // ordinary request after it - the one thing asking for these requests must never do.
+        // The likeliest request asks the same strategy, or none when every strategy pushes, its
+        // choices made a ranking. Its numbers come from a copy of the seed: a split of the
+        // generator's own source would move it on and change the ordinary requests after it.
         this.likeliest = campaign.strategies().stream()
-                .filter(planned -> !planned.pushesAtTheApi() && !planned.mutatesAccepted()
-                        && !planned.sendsSequences())
+                .filter(Campaign.PlannedStrategy::isOrdinary)
                 .findFirst()
                 .or(() -> campaign.strategies().stream()
                         .filter(planned -> !planned.pushesAtTheApi())

@@ -167,6 +167,11 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             return drawsOnTheListToPushWith(sources);
         }
 
+        /** Whether it neither pushes at the API nor changes accepted requests nor sends series. */
+        public boolean isOrdinary() {
+            return !pushesAtTheApi() && !mutatesAccepted && !sendsSequences;
+        }
+
         // Static because the compact constructor calls it, before the record's fields are set.
         private static boolean drawsOnTheListToPushWith(List<Entry> sources) {
             return sources.stream().flatMap(entry -> entry.sources().stream())
