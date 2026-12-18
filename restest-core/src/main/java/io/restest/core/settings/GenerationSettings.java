@@ -24,7 +24,7 @@ import java.util.Objects;
  *
  * <p>{@code optionalNestingDepth} may not be over {@code hardNestingDepth}, nor
  * {@code usualLongestString} over {@code longestString}, nor {@code usualMostItems} over
- * {@code mostItems}.
+ * {@code mostItems}. At zero, {@code nullInOneIn} sends no null of its own.
  *
  * <p>{@code roomAboveIt} is a width, not a ceiling. Without a stated maximum, it counts up from
  * {@code lowestNumber}, or from a higher number if the document makes the values start there. With
@@ -59,8 +59,9 @@ public record GenerationSettings(
     private static final GenerationSettings DEFAULTS = new GenerationSettings(
             4, 8, 64, 10_000, BigDecimal.ZERO, BigDecimal.valueOf(1000), 2, 4, 100,
             0.8, 0.9, 0.5, true, 8, 8, 8, 8, true, 0.5, true, true, 0.3, 4,
-            // usualRepetitions: with n here, a pattern of four nested repetitions can build a word
-            // of n^4 characters (ADR-0022).
+            // usualRepetitions: four nested repetitions can build a word of this number to the
+            // fourth power. A pattern that could pass longestString, or a stated maxLength, is
+            // ignored (ADR-0022).
             8);
 
     public GenerationSettings {

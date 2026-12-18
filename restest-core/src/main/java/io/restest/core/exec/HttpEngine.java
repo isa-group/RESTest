@@ -54,7 +54,7 @@ public interface HttpEngine extends AutoCloseable {
 
     /**
      * Sends nothing for {@code howLong} from now, or until a hold in force ends if that is later.
-     * Requests in flight are not affected. Their limit falls to
+     * Requests in flight are not affected. The limit on requests in flight falls to
      * {@link EngineSettings#minConcurrency()}, and can climb again once the hold is over.
      */
     void holdFor(Duration howLong);

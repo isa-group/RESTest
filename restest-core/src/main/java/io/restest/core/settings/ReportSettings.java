@@ -20,8 +20,8 @@ package io.restest.core.settings;
  * {@code report.html}. {@link SettingKey} says what each setting does.
  *
  * <p>What a limit leaves out is still counted. Of the {@code faultsShownOnTheConsole} faults
- * printed, at most {@code warningsShownOnTheConsole} are warnings. The file describes a fault only
- * if {@code writeUpsPerOperationAndKind} and {@code writeUpsInTotal} both allow it.
+ * printed, at most {@code warningsShownOnTheConsole} are warnings. A fault is written up in the
+ * file only if {@code writeUpsPerOperationAndKind} and {@code writeUpsInTotal} both allow it.
  */
 public record ReportSettings(
         int writeUpsPerOperationAndKind,
