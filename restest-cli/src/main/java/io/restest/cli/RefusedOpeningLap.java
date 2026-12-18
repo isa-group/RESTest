@@ -72,12 +72,8 @@ final class RefusedOpeningLap {
      *
      * @param asked whether the run stops when the API refuses its whole opening lap; off, the
      *     answer is no from the start
+     * @param clock the clock of the run, by which the moment of a refusal is noted
      */
-    static RefusedOpeningLap watching(boolean asked) {
-        return watching(asked, InstantSource.system());
-    }
-
-    /** The same, telling the time by the given clock. */
     static RefusedOpeningLap watching(boolean asked, InstantSource clock) {
         return new RefusedOpeningLap(asked, clock);
     }

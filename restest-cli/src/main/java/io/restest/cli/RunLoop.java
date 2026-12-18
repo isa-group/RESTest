@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -169,12 +168,13 @@ final class RunLoop {
      * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
      * @param howLongToWaitForStragglers how long it waits for those answers once it stops sending
      * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
+     * @param clock the clock of the run, on which the deadline is counted; the watchers read it too
      * @throws IllegalArgumentException if {@code mostRequests} is less than 1
      */
     static Outcome run(Scheduler scheduler, String baseUrl, int workAhead,
             int announcementsAllowedToPileUp, long mostRequests,
-            Duration howLongToWaitForStragglers, Duration interruptGrace, StopFromOutside stop,
-            RefusedOpeningLap lap, ToldToWait waits, HttpEngine engine, EventStream events) {
+            Duration howLongToWaitForStragglers, Duration interruptGrace, Watchers watchers,
+            HttpEngine engine, EventStream events, WaitingClock clock) {
         Objects.requireNonNull(scheduler, "scheduler");
         Objects.requireNonNull(baseUrl, "baseUrl");
         if (mostRequests < 1) {
@@ -183,14 +183,13 @@ final class RunLoop {
         }
         Objects.requireNonNull(howLongToWaitForStragglers, "howLongToWaitForStragglers");
         Objects.requireNonNull(interruptGrace, "interruptGrace");
-        Objects.requireNonNull(stop, "stop");
-        Objects.requireNonNull(lap, "lap");
-        Objects.requireNonNull(waits, "waits");
+        Objects.requireNonNull(watchers, "watchers");
         Objects.requireNonNull(engine, "engine");
         Objects.requireNonNull(events, "events");
+        Objects.requireNonNull(clock, "clock");
         Deciding deciding = new Deciding(scheduler, baseUrl,
                 new Limits(workAhead, announcementsAllowedToPileUp, mostRequests),
-                new Watchers(stop, lap, waits), engine, events);
+                watchers, engine, events, clock);
         try {
             deciding.decideUntilItStops();
         } catch (Throwable broken) {
@@ -201,32 +200,41 @@ final class RunLoop {
             // However the deciding ended: a first round still going is announced as cut short, and
             // no wait that begins from here on is counted.
             scheduler.stop();
-            waits.stoppedSending();
+            watchers.waits().stoppedSending();
         }
 
         engine.dropWhatIsHeld();
         // The deadline stops new requests, not the answers to those sent. They are evidence, and
         // without them the stored run would disagree with the number of requests sent.
         waitForTheAnswersStillOwed(deciding.slots, workAhead,
-                Instant.now().plus(howLongToWaitForStragglers), interruptGrace, stop);
+                clock.instant().plus(howLongToWaitForStragglers), interruptGrace,
+                watchers.stop(), clock);
         long settled = deciding.answers.stopListening();
         // Asked only now, so that a stop during that wait counts.
-        boolean cutShort = stop.asked();
+        boolean cutShort = watchers.stop().asked();
         return new Outcome(deciding.sent, deciding.answers.answered(),
                 deciding.answers.noReplyInTime(), deciding.notGenerated, deciding.notAssembled,
                 deciding.passes, deciding.sent - settled, deciding.answers.lost(),
-                deciding.answers.firstLoss(), cutShort, deciding.refused, waits.summary());
+                deciding.answers.firstLoss(), cutShort, deciding.refused,
+                watchers.waits().summary());
     }
 
     private record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests) {
     }
 
-    private record Watchers(StopFromOutside stop, RefusedOpeningLap lap, ToldToWait waits) {
+    /** What ends a run before its time or holds its requests back, each reading the run's clock. */
+    record Watchers(StopFromOutside stop, RefusedOpeningLap lap, ToldToWait waits) {
+
+        Watchers {
+            Objects.requireNonNull(stop, "stop");
+            Objects.requireNonNull(lap, "lap");
+            Objects.requireNonNull(waits, "waits");
+        }
     }
 
     // Does what the scheduler says. Its counts, flags and refusal belong to the thread of the run.
-    // The threads of the answers share its semaphores and its Answers, and call the scheduler, the
-    // engine, the events, the lap and the waits: those calls must be safe from any thread.
+    // The threads of the answers share its semaphores and its Answers, read the clock, and call the
+    // scheduler, the engine, the events, the lap and the waits, which any thread may call.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -235,6 +243,7 @@ final class RunLoop {
         private final Watchers watchers;
         private final HttpEngine engine;
         private final EventStream events;
+        private final WaitingClock clock;
         private final Instant deadline;
 
         // One permit for each request that may wait for an answer.
@@ -263,13 +272,14 @@ final class RunLoop {
         private Optional<Unauthorized> refused = Optional.empty();
 
         Deciding(Scheduler scheduler, String baseUrl, Limits limits, Watchers watchers,
-                HttpEngine engine, EventStream events) {
+                HttpEngine engine, EventStream events, WaitingClock clock) {
             this.scheduler = scheduler;
             this.baseUrl = baseUrl;
             this.limits = limits;
             this.watchers = watchers;
             this.engine = engine;
             this.events = events;
+            this.clock = clock;
             this.deadline = scheduler.deadline();
             this.slots = new Semaphore(limits.workAhead());
         }
@@ -292,7 +302,7 @@ final class RunLoop {
 
         private void finishLapStep(Scheduler.Step.WaitForTheAnswers waiting) {
             waitForTheStep(stepAnswered, sentInThisStep, waiting.atMost(), events,
-                    watchers.stop());
+                    watchers.stop(), clock);
             // A new one, so that an answer too late for its step does not count for the next.
             stepAnswered = new Semaphore(0);
             sentInThisStep = 0;
@@ -329,10 +339,10 @@ final class RunLoop {
         private void sitOutARound() {
             Optional<Instant> soonest = watchers.waits().soonestEnd();
             if (soonest.isPresent()) {
-                Instant shortly = Instant.now().plus(LOOK_AGAIN_AFTER);
+                Instant shortly = clock.instant().plus(LOOK_AGAIN_AFTER);
                 sitOut(unbuiltThisPass && shortly.isBefore(soonest.get())
                         ? shortly : soonest.get(), deadline, watchers.stop(), engine,
-                        watchers.waits());
+                        watchers.waits(), clock);
             }
         }
 
@@ -360,19 +370,20 @@ final class RunLoop {
         // quiet or the wait for the rate, everything is asked again: asking for room is what ends
         // this at the deadline.
         private boolean waitToSend() {
-            while (waitForRoom(slots, deadline, watchers.stop())) {
+            while (waitForRoom(slots, deadline, watchers.stop(), clock)) {
                 // The answer that made room may be the last one of the opening lap.
                 if (recordRefusal()) {
                     return false;
                 }
                 pauseWhileTheReportsCatchUp(events, deadline,
-                        limits.announcementsAllowedToPileUp(), watchers.stop());
+                        limits.announcementsAllowedToPileUp(), watchers.stop(), clock);
                 if (watchers.stop().asked()) {
                     return false;
                 }
                 Optional<Instant> quiet = watchers.waits().wholeApiWaitsUntil();
                 if (quiet.isPresent()) {
-                    sitOut(quiet.get(), deadline, watchers.stop(), engine, watchers.waits());
+                    sitOut(quiet.get(), deadline, watchers.stop(), engine, watchers.waits(),
+                            clock);
                     continue;
                 }
                 // The rate is waited for here, not inside the engine, so that a request is built
@@ -380,9 +391,9 @@ final class RunLoop {
                 Duration untilItsTurn = engine.untilItsTurn();
                 if (!untilItsTurn.isPositive()) {
                     // The deadline may have passed during the waits above.
-                    return Instant.now().isBefore(deadline);
+                    return clock.instant().isBefore(deadline);
                 }
-                sleepUntil(Instant.now().plus(untilItsTurn), deadline, watchers.stop());
+                sleepUntil(clock.instant().plus(untilItsTurn), deadline, watchers.stop(), clock);
             }
             return false;
         }
@@ -412,11 +423,11 @@ final class RunLoop {
                 }
                 return;
             }
-            events.publish(new RunEvent.TestCasePlanned(Instant.now(), testCase.get()));
+            events.publish(new RunEvent.TestCasePlanned(clock.instant(), testCase.get()));
             boolean inTheLap = turn.inTheOpeningLap();
             takeSlot();
             send(engine, testCase.get(), request, slots, inTheLap ? stepAnswered : null, answers,
-                    events, scheduler, watchers.lap(), watchers.waits(), inTheLap);
+                    events, scheduler, watchers, inTheLap, clock);
             sent++;
             sentThisPass = true;
             if (inTheLap) {
@@ -440,38 +451,35 @@ final class RunLoop {
         }
     }
 
-    /**
-     * Sends one request, and arranges for its answer to be announced the moment it arrives.
-     *
-     * <p>Dealing with each answer where it lands, rather than collecting them in the order they went
-     * out, is what stops one slow operation from holding up every other request in the run.
-     */
+    // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
+    // one slow operation does not hold up the others.
     private static void send(HttpEngine engine, TestCase testCase, HttpRequestRecord request,
             Semaphore slots, Semaphore alsoTell, Answers answers, EventStream events,
-            Scheduler scheduler, RefusedOpeningLap lap, ToldToWait waits, boolean inTheLap) {
+            Scheduler scheduler, Watchers watchers, boolean inTheLap, WaitingClock clock) {
         if (inTheLap) {
-            lap.sentInTheLap();
+            watchers.lap().sentInTheLap();
         }
         try {
             engine.sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
                 // First, and whatever happens next: before the slot and the step are given back,
                 // so that a loop that has just been let go on by either already knows what this
                 // request brought back.
-                lap.settled(wentWrong != null || interaction == null ? Optional.empty()
-                        : interaction.statusCode(), inTheLap);
+                watchers.lap().settled(wentWrong != null || interaction == null
+                        ? Optional.empty() : interaction.statusCode(), inTheLap);
                 try {
                     answers.ifStillListening(() -> {
                         if (wentWrong != null || interaction == null) {
                             answers.recordLost(wentWrong);
                         } else {
-                            announce(interaction, answers, events);
+                            announce(interaction, answers, events, clock);
                         }
                     });
                     // Inside what gives the slot back whatever happens, and before it: an answer
                     // asking for quiet is known before the loop is let go on, and the engine holds
                     // what it already has at once.
                     if (interaction != null) {
-                        Optional<Duration> hold = waits.settled(testCase.operation(), interaction);
+                        Optional<Duration> hold = watchers.waits().settled(
+                                testCase.operation(), interaction);
                         if (hold.isPresent()) {
                             engine.holdFor(hold.get());
                         }
@@ -497,7 +505,7 @@ final class RunLoop {
                 }
             });
         } catch (RuntimeException couldNotEvenBeStarted) {
-            lap.settled(Optional.empty(), inTheLap);
+            watchers.lap().settled(Optional.empty(), inTheLap);
             slots.release();
             if (alsoTell != null) {
                 alsoTell.release();
@@ -506,10 +514,10 @@ final class RunLoop {
         }
     }
 
-    /** Announces one answer, the moment it arrives. */
-    private static void announce(Interaction interaction, Answers answers, EventStream events) {
+    private static void announce(Interaction interaction, Answers answers, EventStream events,
+            WaitingClock clock) {
         answers.record(interaction);
-        events.publish(new RunEvent.InteractionCompleted(Instant.now(), interaction));
+        events.publish(new RunEvent.InteractionCompleted(clock.instant(), interaction));
     }
 
     /**
@@ -539,30 +547,17 @@ final class RunLoop {
         }
     }
 
-    /**
-     * Waits until every request of one step of the first round has been answered, and until what
-     * came back has been heard by everybody listening, but no longer than the scheduler allows.
-     *
-     * <p>Both halves matter. An answer that has arrived but not yet been heard by whoever keeps
-     * what the API returns is, for the next request, no answer at all: the identifier in it cannot
-     * be sent until it has been taken in. Waiting for the announcements is waiting on the tool's own
-     * work rather than on the API, and it is counted as time the tool wasted, like every other
-     * pause.
-     *
-     * @param answered one permit per answer to a request of this step
-     * @param sent how many requests this step sent
-     * @param atMost the longest the two waits may take together
-     * @param stop where a stop from outside is heard, which ends the wait at once
-     */
+    // Waits for the answers to the requests of the step, then for the listeners to hear them: the
+    // next step is built from what the memory of the generator has heard. Both share the limit. The
+    // idle time of the second is the tool's own, not quiet the API asked for.
     private static void waitForTheStep(Semaphore answered, int sent, Duration atMost,
-            EventStream events, StopFromOutside stop) {
-        // Counted in the clock's own units, which go round rather than overflow: however far off the
-        // end is, the time left is the end less now.
-        long giveUpAt = System.nanoTime() + StopFromOutside.nanosIn(atMost);
+            EventStream events, StopFromOutside stop, WaitingClock clock) {
+        // Not the hour, which may change meanwhile. The reading goes round rather than overflows,
+        // so the time left is the end less now, however far off the end is.
+        long giveUpAt = clock.nanoTime() + StopFromOutside.nanosIn(atMost);
         try {
-            while (!answered.tryAcquire(sent, aLookAtMost(giveUpAt - System.nanoTime()),
-                    TimeUnit.NANOSECONDS)) {
-                if (stop.asked() || System.nanoTime() - giveUpAt >= 0) {
+            while (!clock.tryAcquire(answered, sent, aLookAtMost(giveUpAt - clock.nanoTime()))) {
+                if (stop.asked() || clock.nanoTime() - giveUpAt >= 0) {
                     return;
                 }
             }
@@ -571,8 +566,8 @@ final class RunLoop {
             return;
         }
         long left;
-        while (!stop.asked() && (left = giveUpAt - System.nanoTime()) > 0) {
-            if (events.awaitDelivery(Duration.ofNanos(aLookAtMost(left)))) {
+        while (!stop.asked() && (left = giveUpAt - clock.nanoTime()) > 0) {
+            if (clock.awaitDelivery(events, aLookAtMost(left))) {
                 return;
             }
         }
@@ -581,14 +576,15 @@ final class RunLoop {
     // Waits for room for a request, until the deadline or a stop from outside. The slot is given
     // back at once, since the loop takes it only when the request goes. Not availablePermits():
     // only tryAcquire waits for an answer to bring a slot back.
-    private static boolean waitForRoom(Semaphore slots, Instant deadline, StopFromOutside stop) {
+    private static boolean waitForRoom(Semaphore slots, Instant deadline, StopFromOutside stop,
+            WaitingClock clock) {
         while (!stop.asked()) {
-            Duration left = Duration.between(Instant.now(), deadline);
+            Duration left = Duration.between(clock.instant(), deadline);
             if (left.isNegative() || left.isZero()) {
                 return false;
             }
             try {
-                if (slots.tryAcquire(aLookAtMost(left), TimeUnit.NANOSECONDS)) {
+                if (clock.tryAcquire(slots, 1, aLookAtMost(left))) {
                     slots.release();
                     return true;
                 }
@@ -600,23 +596,20 @@ final class RunLoop {
         return false;
     }
 
-    /**
-     * Waits for every request already sent to be answered, until the given moment - or, once the
-     * run has been stopped from outside, until the grace it is given from then, if that comes
-     * sooner.
-     */
+    // A stop may come during the wait, so each look works out the end again: the grace counts from
+    // the stop, and never makes the wait longer.
     private static void waitForTheAnswersStillOwed(Semaphore slots, int workAhead,
-            Instant giveUpAt, Duration interruptGrace, StopFromOutside stop) {
+            Instant giveUpAt, Duration interruptGrace, StopFromOutside stop, WaitingClock clock) {
         while (true) {
             Instant until = stop.askedAt().map(stoppedAt -> stoppedAt.plus(interruptGrace))
                     .filter(sooner -> sooner.isBefore(giveUpAt))
                     .orElse(giveUpAt);
-            Duration left = Duration.between(Instant.now(), until);
+            Duration left = Duration.between(clock.instant(), until);
             if (left.isNegative() || left.isZero()) {
                 return;
             }
             try {
-                if (slots.tryAcquire(workAhead, aLookAtMost(left), TimeUnit.NANOSECONDS)) {
+                if (clock.tryAcquire(slots, workAhead, aLookAtMost(left))) {
                     return;
                 }
             } catch (InterruptedException stopped) {
@@ -626,55 +619,49 @@ final class RunLoop {
         }
     }
 
-    /**
-     * Sends nothing until the given moment, the deadline or a stop from outside, whichever comes
-     * first, and tells the waits how much of that time the engine had nothing at all in flight:
-     * idle time that was the API's asking, not the tool's.
-     */
+    // Tells the waits how much of the sleep was idle: quiet the API asked for, not the tool's.
     private static void sitOut(Instant until, Instant deadline, StopFromOutside stop,
-            HttpEngine engine, ToldToWait waits) {
+            HttpEngine engine, ToldToWait waits, WaitingClock clock) {
         Duration idleBefore = engine.statistics().idle();
         try {
-            sleepUntil(until, deadline, stop);
+            sleepUntil(until, deadline, stop, clock);
         } finally {
             waits.idleWhileWaiting(engine.statistics().idle().minus(idleBefore));
         }
     }
 
-    /** Sends nothing until the given moment, the deadline or a stop from outside. */
-    private static void sleepUntil(Instant until, Instant deadline, StopFromOutside stop) {
+    private static void sleepUntil(Instant until, Instant deadline, StopFromOutside stop,
+            WaitingClock clock) {
         Instant end = until.isBefore(deadline) ? until : deadline;
         try {
             Duration left;
             while (!stop.asked()
-                    && (left = Duration.between(Instant.now(), end)).compareTo(Duration.ZERO) > 0) {
-                Thread.sleep(Duration.ofNanos(aLookAtMost(left)));
+                    && (left = Duration.between(clock.instant(), end)).isPositive()) {
+                clock.sleep(aLookAtMost(left));
             }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         }
     }
 
-    /** How long one wait of the loop may last, in nanoseconds, given how many are left in all. */
-    private static long aLookAtMost(long nanosLeft) {
-        return Math.max(0, Math.min(nanosLeft, LOOK_AGAIN_AFTER.toNanos()));
+    private static Duration aLookAtMost(long nanosLeft) {
+        return aLookAtMost(Duration.ofNanos(nanosLeft));
     }
 
-    /**
-     * The same, given how long is left in all - which may be longer than can be counted in
-     * nanoseconds, for a deadline or a wait somebody set centuries away.
-     */
-    private static long aLookAtMost(Duration left) {
-        return aLookAtMost(left.compareTo(LOOK_AGAIN_AFTER) < 0 ? left.toNanos()
-                : LOOK_AGAIN_AFTER.toNanos());
+    // A deadline may be centuries away, longer than a long can count in nanoseconds.
+    private static Duration aLookAtMost(Duration left) {
+        if (left.isNegative()) {
+            return Duration.ZERO;
+        }
+        return left.compareTo(LOOK_AGAIN_AFTER) < 0 ? left : LOOK_AGAIN_AFTER;
     }
 
     private static void pauseWhileTheReportsCatchUp(EventStream events, Instant deadline,
-            int allowedToPileUp, StopFromOutside stop) {
+            int allowedToPileUp, StopFromOutside stop, WaitingClock clock) {
         while (events.undelivered() > allowedToPileUp
-                && Instant.now().isBefore(deadline) && !stop.asked()) {
+                && clock.instant().isBefore(deadline) && !stop.asked()) {
             try {
-                Thread.sleep(CATCH_UP_PAUSE);
+                clock.sleep(CATCH_UP_PAUSE);
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
                 return;

@@ -17,6 +17,7 @@ package io.restest.cli;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -58,6 +59,7 @@ final class StopFromOutside {
         NOT_DONE
     }
 
+    private final InstantSource clock;
     private final AtomicReference<Instant> askedAt = new AtomicReference<>();
     private final CountDownLatch wrappedUp = new CountDownLatch(1);
 
@@ -67,12 +69,17 @@ final class StopFromOutside {
      */
     private boolean testing;
 
+    /** Takes the clock of the run, by which the moment of a stop is noted. */
+    StopFromOutside(InstantSource clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
     /**
      * Asks the run to stop. Asking again changes nothing: the run was stopped when it was first
      * asked.
      */
     void ask() {
-        askedAt.compareAndSet(null, Instant.now());
+        askedAt.compareAndSet(null, clock.instant());
     }
 
     /**

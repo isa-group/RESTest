@@ -474,12 +474,9 @@ public final class Restest {
         return said;
     }
 
-    /**
-     * Builds the run command with the environment it was handed, the engine it sends through and
-     * where it hears that it has been told to stop, and everything else the way the command-line
-     * framework would. A class rather than a record, so that printing it never prints the
-     * environment, a key left in it included.
-     */
+    // Builds the run command from what it was handed and the clock of the computer, and anything
+    // else as the command-line framework would. A class rather than a record, so that printing it
+    // never prints the environment, a key left in it included.
     private static final class StartedIn implements CommandLine.IFactory {
 
         private final Map<String, String> environment;
@@ -496,7 +493,8 @@ public final class Restest {
         @Override
         public <K> K create(Class<K> kind) throws Exception {
             return kind == RunCommand.class
-                    ? kind.cast(new RunCommand(environment, engines, stops))
+                    ? kind.cast(new RunCommand(environment, engines, stops,
+                            WaitingClock.system()))
                     : CommandLine.defaultFactory().create(kind);
         }
     }

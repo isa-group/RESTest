@@ -21,6 +21,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.restest.cli.ARun.object;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -288,10 +289,6 @@ class ToldToWaitCommandTest {
 
     private static Instant arrived(ServeEvent event) {
         return event.getRequest().getLoggedDate().toInstant();
-    }
-
-    private static JsonValue.JsonObject object(JsonValue.JsonObject object, String member) {
-        return (JsonValue.JsonObject) object.member(member).orElseThrow();
     }
 
     private static long number(JsonValue.JsonObject object, String member) {
