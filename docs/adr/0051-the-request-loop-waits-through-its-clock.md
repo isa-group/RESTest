@@ -26,9 +26,10 @@ to `restest-cli`.
   are those the loop made before.
 - **The steps of the opening lap keep the monotonic reading,** so that a change of the hour of the
   computer does not make one longer or shorter.
-- **One clock for the whole run.** `RunCommand` receives it, and hands it to the loop, the scheduler, the
-  opening lap, the waits the API asks for, and the stop from outside, which notes its moment by it. The
-  HTTP engine keeps its own: it measures idle time, and says when each request was sent.
+- **One clock for the loop, the scheduler and the watchers.** `RunCommand` receives it, and hands it to
+  the loop, the scheduler, the opening lap, the waits the API asks for, and the stop from outside, which
+  notes its moment by it. The HTTP engine keeps its own: it measures idle time, and says when each
+  request was sent. Other parts of a run read the computer's clock too.
 - **The simulation is test code.** In `RunLoopTest` a wait moves the time to the next thing due, an answer
   or the end of the wait, and runs it. Time moves only once the thread of the reports has nothing left
   to do, or waits for the time itself.
@@ -40,14 +41,15 @@ to `restest-cli`.
   6.8 s in five runs with twice as many busy threads as processors. None failed. It still waited in real
   time for two slow listeners, and one of its assertions was weaker.
 - A test says exactly when something happens, and no longer depends on how fast the machine is.
-- Answers no longer arrive on other threads in those tests. A few tests keep real time and real threads:
-  the waits of `WaitingClock.system()`, a run with several requests in flight, a wait an answer asks for,
-  runs stopped while answers arrive, and whole commands.
+- Answers no longer arrive on other threads in those tests. Some tests keep real time and real threads:
+  four of `RunLoopTest`, for a run with several requests in flight, a wait an answer asks for and runs
+  stopped while answers arrive; `WaitingClockTest`, for the waits of `WaitingClock.system()`; and the
+  tests that run whole commands, in 23 classes.
 - Production has one interface more, and the loop must wait through it. A wait made directly on the
   thread would make the tests slow again, or stop them.
 - ADR-0050 leaves `restest-cli` out of the mutation gate because `RunLoopTest` waited over 80 s. That
-  reason is gone. Many tests still run whole commands in real time, and what the gate would cost is not
-  measured.
+  reason is gone. The tests that run whole commands still run in real time, and what the gate would cost
+  is not measured.
 
 ## Alternatives considered
 

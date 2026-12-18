@@ -39,102 +39,34 @@ import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
- * Spends the time a run was given, asking the API one question after another until it runs out.
- *
- * <p>It goes round the operations it can test, over and over, until the deadline: an operation is
- * not tried once and then forgotten, because every attempt invents fresh values and is therefore a
- * different test. A run given thirty seconds uses thirty seconds. That matters for more than
- * thoroughness - the headline number a run reports is how much of its time nothing was happening,
- * and a run that stopped after a fifth of a second would make that number meaningless.
- *
- * <p>Requests are sent without waiting for the previous answer, and - this is the part that is easy
- * to get subtly wrong - without waiting for them <em>in the order they were sent</em>. Almost every
- * API has one operation slower than the rest, and a loop that insisted on the oldest answer before
- * asking anything else would spend the run waiting on that one operation while every other request
- * had long since come back. It would also look efficient while doing it, because "nothing in
- * flight" is how wasted time is measured and there would always be that one request in flight. So
- * each answer is dealt with the moment it arrives, whichever it is, and outside the first round of
- * a run the loop waits only when every slot it is allowed is genuinely occupied.
- *
- * <p>What to send next, and when the time is up, it does not decide. It asks the {@link Scheduler},
- * which holds the deadline and the order the operations go in, and does what it is told: send a
- * request for this operation, wait for the answers still owed, or stop. A request it was told to
- * send, and could not send before the deadline because it first waited for room or for the reports
- * to catch up, is not sent after it. What it does decide for itself is to stop early on its own
- * evidence - a round in which nothing could be sent, a run in which nothing is answered, whether
- * because nothing is there or because RESTest itself is losing the requests on the way, and a run
- * whose whole first round the API refused with 401, which {@link RefusedOpeningLap} keeps watch
- * for. The one waiting it does on the scheduler's behalf is at the start of a run, where the first
- * round goes in steps and each step waits for the answers to the one before - and even that wait
- * has a limit, so one request the API never answers costs the run that limit once rather than the
- * whole budget.
- *
- * <p>Some requests are steps of a short series about a thing the run has just created. The loop
- * hands what came back to every one of them to the scheduler the moment it arrives, before the slot
- * the request held is given back, so that the next step of that series is waiting by the time there
- * is room to send it.
- *
- * <p>An API that is asked too much can say so - 429, "too many requests", or 503 with a
- * {@code Retry-After} - and {@link ToldToWait} keeps track of what it asked. An operation it asked
- * to be left alone has its turns skipped until its wait is over: nothing is built for it and nothing
- * is sent, while every other operation goes on. When the whole API asked for quiet, the loop sends
- * nothing at all until it is over - the engine holds back what it already has - and then sends the
- * request it was about to. A whole round in which every operation was waiting, or could not be
- * built, is not gone round again at once: the loop sits it out until the soonest wait is over.
- *
- * <p>A run can also be stopped from outside - Ctrl-C, {@code kill}, a container being stopped - at
- * any moment, and {@link StopFromOutside} is where the loop hears it. It looks there between one
- * decision and the next and at least every few hundredths of a second while it waits, and when it
- * has been stopped it hands nothing more to the part of the tool that sends, waits a short while for
- * the answers it is still owed, and hands back what it did, as it would at the end of its time. The
- * requests it had already handed over go out all the same, those waiting their turn in the sending
- * part included - never more than may be waiting for an answer at once.
- *
- * <p>However a run ends, an answer that arrives after the loop has stopped waiting for it is not
- * announced: it counts as never answered, so that what the reports say and what the stored run
- * keeps are the same requests.
+ * Spends a run's time. It asks the {@link Scheduler} what to send until the time is up, and sends
+ * each request without waiting for the answers before it, except between the steps of the opening
+ * lap. Each answer is dealt with on the thread it arrives on, whatever the order. The loop stops
+ * early at {@link Limits#mostRequests()}, after a first ordinary round whose every turn failed to
+ * build its request, at the end of a round once as many requests as may be in flight went
+ * unanswered and none was ever answered, and when its {@link Watchers} stop it. A request that
+ * waited past the deadline is not sent. The loop then waits for the answers still owed, up to a
+ * limit; an answer that comes later is not announced, and counts as still owed.
  */
 final class RunLoop {
 
-    /** How long to wait before looking again at whether the reports have caught up. */
     private static final Duration CATCH_UP_PAUSE = Duration.ofMillis(5);
 
-    /**
-     * The longest any one wait lasts before the loop looks again at whether it has been stopped from
-     * outside. How soon a stop is noticed, not how long anything waits: every wait still ends when
-     * what it waits for arrives.
-     */
+    // The longest the loop waits before it looks again for a stop from outside.
     private static final Duration LOOK_AGAIN_AFTER = Duration.ofMillis(50);
 
     private RunLoop() {
     }
 
     /**
-     * What the loop did with the time.
-     *
-     * @param sent how many requests were sent
-     * @param answered how many of them came back with a reply, rather than failing on the way
-     * @param noReplyInTime how many of the others were sent on a connection open to the API and got
-     *     no reply before the engine stopped waiting: what the API, or whatever is listening at its
-     *     address, does with a request it takes and sits on
-     * @param notGenerated how many times no test case could be invented for an operation
-     * @param notAssembled how many test cases could not be turned into a request that could be sent
-     * @param passes how many times the loop went round the whole list of operations, not counting
-     *     the first round a run may begin with
-     * @param stillOwed how many answers had still not arrived when the run stopped waiting for them.
-     *     Normally zero, because the engine gives up on a request of its own accord long before this
-     *     does
-     * @param lost how many requests RESTest itself lost on the way to the API or back: the part of
-     *     the tool that sends them failed, rather than the API or the network, so nothing about the
-     *     API can be said from them. Normally zero
-     * @param firstLoss what went wrong with the first of them, when anything did go wrong rather
-     *     than the sending part simply handing back nothing
-     * @param cutShort whether the run was stopped from outside before it had stopped waiting for
-     *     its answers: what it did is then what it did until it was stopped
-     * @param refusedLap when the loop stopped sending because the API answered 401 to every request
-     *     of the opening lap, when it did and how many requests that lap sent
-     * @param waited who the API asked the loop to leave alone, how often and for how long; empty
-     *     when the run does not wait when told to
+     * What the loop did with the time. Each request settled is {@code answered}, with a
+     * well-formed reply, or unanswered. Unanswered too are those {@code lost}, for which the engine
+     * failed or gave back nothing; {@code firstLoss} is the first such failure.
+     * {@code noReplyInTime} counts the others that got no reply on an open connection before the
+     * engine stopped waiting. {@code passes} leave out the opening lap. {@code stillOwed} were not
+     * settled when the loop stopped waiting, and {@code cutShort} says the run was stopped from
+     * outside by then. {@code refusedLap} is present when the loop stopped because the API refused
+     * its opening lap, and {@code waited} empty when the run does not wait when told to.
      */
     record Outcome(long sent, long answered, long noReplyInTime, long notGenerated,
             long notAssembled, long passes, long stillOwed, long lost,
@@ -152,17 +84,17 @@ final class RunLoop {
             return sent > 0 && answered == 0;
         }
 
-        /** Whether nothing was sent because nothing in the document could be turned into a request. */
+        /** Whether nothing was sent, and some test case could not be generated or assembled. */
         boolean nothingCouldBeBuilt() {
             return sent == 0 && notGenerated + notAssembled > 0;
         }
     }
 
     /**
-     * Sends what the scheduler decides until the time is up or the run has a reason to stop before,
-     * then waits for the answers still owed. Only this thread asks the scheduler what to do.
+     * Runs the loop on the calling thread, the only one that asks {@code scheduler} what to do, and
+     * returns once the loop has stopped waiting for answers.
      *
-     * @param clock the clock of the run, on which the deadline is counted; the watchers read it too
+     * @param clock the run's, by which the deadline is counted and every wait is made
      * @throws IllegalArgumentException if {@code limits.mostRequests()} is less than 1
      */
     static Outcome run(Scheduler scheduler, String baseUrl, Limits limits, Watchers watchers,
@@ -194,10 +126,11 @@ final class RunLoop {
             watchers.waits().stoppedSending();
         }
 
+        // Requests a hold or the rate still keeps in the engine are given up, not sent late.
         engine.dropWhatIsHeld();
-        // The deadline stops new requests, not the answers to those sent. They are evidence, and
+        // Stopping ends new requests, not the answers to those sent. They are evidence, and
         // without them the stored run would disagree with the number of requests sent.
-        waitForTheAnswersStillOwed(deciding.slots, limits.workAhead(),
+        waitForStragglers(deciding.slots, limits.workAhead(),
                 clock.instant().plus(limits.howLongToWaitForStragglers()), limits.interruptGrace(),
                 watchers.stop(), clock);
         long settled = deciding.answers.stopListening();
@@ -215,11 +148,12 @@ final class RunLoop {
      *
      * @param workAhead how many requests may wait for an answer at once
      * @param announcementsAllowedToPileUp how many announcements may wait for the reports before
-     *     the loop pauses to let them catch up
+     *     the loop pauses for them
      * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
      * @param howLongToWaitForStragglers how long it waits for the answers still owed once it stops
      *     sending
-     * @param interruptGrace how long it waits for them after a stop from outside, if that is sooner
+     * @param interruptGrace how long after a stop from outside it still waits for them, if that
+     *     ends sooner
      */
     record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests,
             Duration howLongToWaitForStragglers, Duration interruptGrace) {
@@ -235,9 +169,8 @@ final class RunLoop {
         }
     }
 
-    // Does what the scheduler says. Its counts, flags and refusal belong to the thread of the run.
-    // The threads of the answers share its semaphores and its Answers, read the clock, and call the
-    // scheduler, the engine, the events, the lap and the waits, which any thread may call.
+    // Does what the scheduler says, on the loop's thread, the only one that touches its counts,
+    // flags and refusal. The threads of the answers reach shared and the semaphore of the step.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -316,11 +249,12 @@ final class RunLoop {
         private boolean finishPass(Scheduler.Step.EndOfAPass end) {
             if (!end.ofTheOpeningLap()) {
                 passes++;
-                // Nothing in the document can be sent, and another round would find the same.
+                // Every ordinary turn so far failed to build its request.
                 if (ordinaryTurns == 0) {
                     return false;
                 }
             }
+            // As many as may be in flight, so that one unlucky moment does not end the run.
             if (answers.nothingIsThere(limits.workAhead())) {
                 return false;
             }
@@ -339,8 +273,8 @@ final class RunLoop {
             return true;
         }
 
-        // Waits until the soonest wait is over: a round before that would skip every operation
-        // again. After a request that could not be built it waits less: the next may be built.
+        // Until the soonest wait is over, since a round before then would skip the same operations
+        // again. After a request that could not be built, a look at most: the next may be built.
         private void sitOutARound() {
             Optional<Instant> soonest = watchers.waits().soonestEnd();
             if (soonest.isPresent()) {
@@ -352,10 +286,11 @@ final class RunLoop {
         }
 
         private boolean sendOrSkip(Scheduler.Step.Send turn) {
+            // An ordinary turn means that the lap is over, or that the run has none.
             if (!turn.inTheOpeningLap()) {
                 watchers.lap().lapIsOver();
             }
-            // The refusal first, so that a refused run says so whatever else would have ended it.
+            // The refusal before the size, so that a refused run that reaches its size says so.
             if (recordRefusal() || sent >= limits.mostRequests()) {
                 return false;
             }
@@ -380,7 +315,7 @@ final class RunLoop {
                 if (recordRefusal()) {
                     return false;
                 }
-                pauseWhileTheReportsCatchUp(events, deadline,
+                waitWhileReportsLag(events, deadline,
                         limits.announcementsAllowedToPileUp(), watchers.stop(), clock);
                 if (watchers.stop().asked()) {
                     return false;
@@ -403,7 +338,7 @@ final class RunLoop {
             return false;
         }
 
-        // Handed back as a step that could not be built, so that its series goes on without it.
+        // A step of a series is handed back as not built, so that its series goes on or ends.
         private void skip(Scheduler.Step.Send turn) {
             scheduler.notSent(turn);
             skippedThisPass = true;
@@ -455,7 +390,8 @@ final class RunLoop {
         }
     }
 
-    // What the threads of the answers use. Its components are final.
+    // The part of the loop the threads of the answers use. send and announce are static, so these
+    // threads reach no field of Deciding.
     private record Shared(Semaphore slots, Answers answers, EventStream events,
             Scheduler scheduler, Watchers watchers, HttpEngine engine, WaitingClock clock) {
     }
@@ -463,15 +399,14 @@ final class RunLoop {
     // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
     // one slow operation does not hold up the others.
     private static void send(Shared shared, TestCase testCase, HttpRequestRecord request,
-            Semaphore alsoTell, boolean inTheLap) {
+            Semaphore stepAnswered, boolean inTheLap) {
         if (inTheLap) {
             shared.watchers().lap().sentInTheLap();
         }
         try {
             shared.engine().sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
-                // First, and whatever happens next: before the slot and the step are given back,
-                // so that a loop that has just been let go on by either already knows what this
-                // request brought back.
+                // First, before the slot and the step are given back: a loop they let go on then
+                // knows what this request brought back to the lap.
                 shared.watchers().lap().settled(wentWrong != null || interaction == null
                         ? Optional.empty() : interaction.statusCode(), inTheLap);
                 try {
@@ -483,9 +418,8 @@ final class RunLoop {
                                     shared.clock());
                         }
                     });
-                    // Inside what gives the slot back whatever happens, and before it: an answer
-                    // asking for quiet is known before the loop is let go on, and the engine holds
-                    // what it already has at once.
+                    // Before the slot is given back: a wait this answer asks for is known before
+                    // the loop goes on, and the engine holds what it has at once.
                     if (interaction != null) {
                         Optional<Duration> hold = shared.watchers().waits().settled(
                                 testCase.operation(), interaction);
@@ -495,20 +429,18 @@ final class RunLoop {
                     }
                 } finally {
                     try {
-                        // Before the slot is given back, so that the next step of a series is
-                        // waiting by the time the loop next decides what to send - which comes
-                        // after it sends whatever it had already decided on and was waiting for
-                        // room to send; and whatever the announcement did, so that no series is
-                        // left waiting for ever.
+                        // Before the slot is given back, so that the next step of a series is ready
+                        // when the loop next asks what to send; in a finally, so that no series
+                        // waits for ever on an announcement that failed.
                         if (testCase.sequence().isPresent()) {
                             shared.scheduler().heard(testCase, Optional.ofNullable(interaction));
                         }
                     } finally {
                         shared.slots().release();
-                        // After the announcement, never before: whoever is waiting on this is
-                        // waiting to know that what came back is on its way to everybody listening.
-                        if (alsoTell != null) {
-                            alsoTell.release();
+                        // After the announcement, never before: whoever waits on the step waits to
+                        // know that what came back is on its way to every listener.
+                        if (stepAnswered != null) {
+                            stepAnswered.release();
                         }
                     }
                 }
@@ -516,8 +448,8 @@ final class RunLoop {
         } catch (RuntimeException couldNotEvenBeStarted) {
             shared.watchers().lap().settled(Optional.empty(), inTheLap);
             shared.slots().release();
-            if (alsoTell != null) {
-                alsoTell.release();
+            if (stepAnswered != null) {
+                stepAnswered.release();
             }
             throw couldNotEvenBeStarted;
         }
@@ -529,24 +461,8 @@ final class RunLoop {
         events.publish(new RunEvent.InteractionCompleted(clock.instant(), interaction));
     }
 
-    /**
-     * Turns a test case into a request, or says it could not be done.
-     *
-     * <p>This catch is doing real work rather than being defensive. Assembling a request fails on
-     * values that look perfectly reasonable until they are put in a web address - an empty string
-     * chosen for something that fills a gap in the path, most often - and there is no way to ask in
-     * advance whether a particular value will do. Without the catch, one unlucky value out of
-     * thousands ends the whole run, which is exactly what this tool promises not to do to a document
-     * it does not entirely understand.
-     *
-     * <p>A value that cannot be <em>written down</em> is caught here for the same reason and was
-     * not, until a value read out of an API's own reply reached this - a number can be eight
-     * characters on the wire and beyond anything JSON can write out in full. It is not only that
-     * source: a list of values somebody wrote by hand can hold one too, and one of those ended a
-     * run rather than costing it a request.
-     *
-     * @return the request, or {@code null} if this test case cannot be sent
-     */
+    // Null when the test case cannot become a request, such as for a value no address or header
+    // can carry, or one JSON cannot write: that costs the request, not the run.
     private static HttpRequestRecord assemble(Operation operation, TestCase testCase,
             String baseUrl) {
         try {
@@ -607,7 +523,7 @@ final class RunLoop {
 
     // A stop may come during the wait, so each look works out the end again: the grace counts from
     // the stop, and never makes the wait longer.
-    private static void waitForTheAnswersStillOwed(Semaphore slots, int workAhead,
+    private static void waitForStragglers(Semaphore slots, int workAhead,
             Instant giveUpAt, Duration interruptGrace, StopFromOutside stop, WaitingClock clock) {
         while (true) {
             Instant until = stop.askedAt().map(stoppedAt -> stoppedAt.plus(interruptGrace))
@@ -665,7 +581,7 @@ final class RunLoop {
         return left.compareTo(LOOK_AGAIN_AFTER) < 0 ? left : LOOK_AGAIN_AFTER;
     }
 
-    private static void pauseWhileTheReportsCatchUp(EventStream events, Instant deadline,
+    private static void waitWhileReportsLag(EventStream events, Instant deadline,
             int allowedToPileUp, StopFromOutside stop, WaitingClock clock) {
         while (events.undelivered() > allowedToPileUp
                 && clock.instant().isBefore(deadline) && !stop.asked()) {
@@ -678,25 +594,9 @@ final class RunLoop {
         }
     }
 
-    /**
-     * Keeps track of how many requests actually came back with something.
-     *
-     * <p>A reply saying the API is broken is a result. A request that never reached anything at all
-     * is not: it says something about the address it was sent to, and nothing whatsoever about the
-     * API. Telling the two apart is what lets a run notice it is shouting into an empty room.
-     *
-     * <p>A request RESTest itself lost is a third thing, and says nothing about the API or the
-     * address. The engine turns everything the API or the network can do - a refused connection, a
-     * reply cut off, a wait that ran out - into an answer of its own, so what reaches here as a
-     * failure is the tool's: running out of memory while a reply is read, say. It is counted apart,
-     * with the first such failure kept to be shown, because a run that lost part of its own work must
-     * not end as if it had done all of it. It still counts as unanswered too, so that a run losing
-     * every request stops as early as one whose address answers nothing.
-     *
-     * <p>Counted from whichever thread the answer arrives on, so the counts are atomic. Once the
-     * loop has stopped waiting, nothing more is counted, or announced: an answer that comes later
-     * counts as never having come.
-     */
+    // Counts the answers, from whichever thread each arrives on. A request RESTest lost counts
+    // apart, and as unanswered too, so that a run that loses every request stops as early as one
+    // whose address answers nothing.
     private static final class Answers {
 
         private final AtomicLong answered = new AtomicLong();
@@ -705,12 +605,8 @@ final class RunLoop {
         private final AtomicLong lost = new AtomicLong();
         private final AtomicReference<Throwable> firstLoss = new AtomicReference<>();
 
-        /**
-         * Held while an answer is counted and announced, and held exclusively to stop listening.
-         * Without it, an answer found still wanted could be announced after the loop had stopped
-         * listening, and after the run had said it was over: in the stored run, and not in the
-         * report. Any number of answers are dealt with at once; only stopping waits.
-         */
+        // Read-locked while an answer is counted and announced, write-locked to stop listening: an
+        // answer announced after that would reach the stored run and not the report.
         private final ReadWriteLock listening = new ReentrantReadWriteLock();
         private boolean stoppedListening;
 
@@ -726,11 +622,7 @@ final class RunLoop {
             }
         }
 
-        /**
-         * Stops listening, once every answer being dealt with has been.
-         *
-         * @return how many requests had ended by then, one way or another
-         */
+        /** Stops listening once the answers being dealt with are done; returns how many settled. */
         long stopListening() {
             listening.writeLock().lock();
             try {
@@ -752,14 +644,11 @@ final class RunLoop {
             }
         }
 
-        /**
-         * A request RESTest lost: nothing came back from the part of the tool that sends it, with
-         * what went wrong, or with nothing at all.
-         */
+        /** A request RESTest lost: the engine failed, with {@code wentWrong} when it threw. */
         void recordLost(Throwable wentWrong) {
             if (wentWrong != null) {
-                // The failure itself rather than the wrapping the asynchronous machinery adds to it,
-                // which says only that something failed asynchronously.
+                // The failure itself: the CompletionException around it says only that it was
+                // asynchronous.
                 Throwable failure = wentWrong instanceof CompletionException wrapped
                         && wrapped.getCause() != null ? wrapped.getCause() : wentWrong;
                 firstLoss.compareAndSet(null, failure);
@@ -785,10 +674,8 @@ final class RunLoop {
         }
 
         /**
-         * Whether enough has come back, with nothing answered, to conclude the address is wrong.
-         *
-         * @param evidenceNeeded how many unanswered requests count as enough. As many as may be in
-         *     flight at once, so the judgement is never made on one unlucky moment
+         * Whether at least {@code evidenceNeeded} requests went unanswered and none was answered:
+         * nothing at the address answers, or RESTest loses every request.
          */
         boolean nothingIsThere(int evidenceNeeded) {
             return answered.get() == 0 && unanswered.get() >= evidenceNeeded;
