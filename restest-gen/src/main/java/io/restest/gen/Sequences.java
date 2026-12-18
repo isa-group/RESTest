@@ -897,23 +897,29 @@ final class Sequences {
                 Optional<RandomGenerator> optionalParameters);
     }
 
-    /** The kinds of series, by the names their switches have. */
+    /** The kinds of series, each with the name of its switch and the setting of that name. */
     enum Shape {
 
-        READ_AFTER_DELETE("readAfterDelete", "create a thing to read after deleting it"),
-        DELETE_TWICE("deleteTwice", "create a thing to delete twice"),
+        READ_AFTER_DELETE("readAfterDelete", "create a thing to read after deleting it",
+                SequenceSettings::readAfterDelete),
+        DELETE_TWICE("deleteTwice", "create a thing to delete twice",
+                SequenceSettings::deleteTwice),
         WRITE_UNDER_DELETED("writeUnderDeleted",
-                "create a thing to write under once it has been deleted"),
-        PUT_TWICE("putTwice", "create a thing to replace twice"),
-        SAFE_GET("safeGet", "create a thing to read around"),
-        CREATE_TWICE("createTwice", "create a thing, to send the same creation again");
+                "create a thing to write under once it has been deleted",
+                SequenceSettings::writeUnderDeleted),
+        PUT_TWICE("putTwice", "create a thing to replace twice", SequenceSettings::putTwice),
+        SAFE_GET("safeGet", "create a thing to read around", SequenceSettings::safeGet),
+        CREATE_TWICE("createTwice", "create a thing, to send the same creation again",
+                SequenceSettings::createTwice);
 
         private final String named;
         private final String firstStep;
+        private final Predicate<SequenceSettings> setting;
 
-        Shape(String named, String firstStep) {
+        Shape(String named, String firstStep, Predicate<SequenceSettings> setting) {
             this.named = named;
             this.firstStep = firstStep;
+            this.setting = setting;
         }
 
         /** The name its switch has, and the one a step records. */
@@ -926,14 +932,7 @@ final class Sequences {
         }
 
         boolean isOn(SequenceSettings settings) {
-            return switch (this) {
-                case READ_AFTER_DELETE -> settings.readAfterDelete();
-                case DELETE_TWICE -> settings.deleteTwice();
-                case WRITE_UNDER_DELETED -> settings.writeUnderDeleted();
-                case PUT_TWICE -> settings.putTwice();
-                case SAFE_GET -> settings.safeGet();
-                case CREATE_TWICE -> settings.createTwice();
-            };
+            return setting.test(settings);
         }
     }
 
