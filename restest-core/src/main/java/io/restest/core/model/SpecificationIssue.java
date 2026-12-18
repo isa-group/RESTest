@@ -81,8 +81,8 @@ public record SpecificationIssue(
     }
 
     /**
-     * An operation kept with less than the document says. A reply set aside whole is located at the
-     * reply, {@code paths./pets.get.responses.404}, and nothing else is:
+     * An operation kept with less than the document says. Only a reply that the parser reports as
+     * set aside is located at the reply, {@code paths./pets.get.responses.404}:
      * {@link ApiModel#readInPart} relies on it.
      */
     public static SpecificationIssue degraded(String location, OperationId operation,

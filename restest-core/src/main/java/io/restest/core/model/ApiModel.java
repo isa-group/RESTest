@@ -133,7 +133,8 @@ public record ApiModel(
                 && atAReply(issue.location()));
     }
 
-    // A status key holds no dot, so a location with a dot after it is not that of a reply itself.
+    // A valid status key holds no dot: a dot after the last .responses. means the location is not
+    // that of a reply a status code can match.
     private static boolean atAReply(String location) {
         int at = location.lastIndexOf(RESPONSES_SEGMENT);
         return at >= 0 && location.indexOf('.', at + RESPONSES_SEGMENT.length()) < 0;
