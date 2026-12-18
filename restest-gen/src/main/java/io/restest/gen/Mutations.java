@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.random.RandomGenerator;
 
@@ -1440,33 +1441,41 @@ final class Mutations {
     }
 
     /**
-     * The kinds of change, each with the name a person switches it off by, and where in a request
-     * it goes.
+     * The kinds of change, each with the name a person switches it off by, where in a request it
+     * goes, whether it judges the shape, and the setting of that name.
      */
     enum Operator {
 
-        DROP_REQUIRED("dropRequired", Reach.ONE_VALUE),
-        WRONG_LOCATION("wrongLocation", Reach.ONE_VALUE),
-        WRONG_TYPE("wrongType", Reach.ONE_VALUE),
-        OUTSIDE_A_BOUND("outsideABound", Reach.ONE_VALUE),
-        BREAK_AN_ENUMERATION("breakAnEnumeration", Reach.ONE_VALUE),
-        BREAK_A_PATTERN("breakAPattern", Reach.ONE_VALUE),
-        BREAK_A_FORMAT("breakAFormat", Reach.ONE_VALUE),
-        SEND_NULL("sendNull", Reach.ONE_VALUE),
-        SEND_EMPTY("sendEmpty", Reach.ONE_VALUE),
-        OVERSIZE("oversize", Reach.ONE_VALUE),
-        WRONG_ROOT("wrongRoot", Reach.THE_WHOLE_BODY),
-        EMPTY_BODY("emptyBody", Reach.THE_WHOLE_BODY),
-        NOT_JSON("notJson", Reach.THE_WHOLE_BODY),
-        WRONG_CONTENT_TYPE("wrongContentType", Reach.THE_WHOLE_BODY),
-        BEYOND_ITS_WIDTH("beyondItsWidth", Reach.ANY_NUMBER);
+        DROP_REQUIRED("dropRequired", Reach.ONE_VALUE, false, MutationSettings::dropRequired),
+        WRONG_LOCATION("wrongLocation", Reach.ONE_VALUE, true, MutationSettings::wrongLocation),
+        WRONG_TYPE("wrongType", Reach.ONE_VALUE, true, MutationSettings::wrongType),
+        OUTSIDE_A_BOUND("outsideABound", Reach.ONE_VALUE, true, MutationSettings::outsideABound),
+        BREAK_AN_ENUMERATION("breakAnEnumeration", Reach.ONE_VALUE, true,
+                MutationSettings::breakAnEnumeration),
+        BREAK_A_PATTERN("breakAPattern", Reach.ONE_VALUE, true, MutationSettings::breakAPattern),
+        BREAK_A_FORMAT("breakAFormat", Reach.ONE_VALUE, true, MutationSettings::breakAFormat),
+        SEND_NULL("sendNull", Reach.ONE_VALUE, true, MutationSettings::sendNull),
+        SEND_EMPTY("sendEmpty", Reach.ONE_VALUE, true, MutationSettings::sendEmpty),
+        OVERSIZE("oversize", Reach.ONE_VALUE, true, MutationSettings::oversize),
+        WRONG_ROOT("wrongRoot", Reach.THE_WHOLE_BODY, true, MutationSettings::wrongRoot),
+        EMPTY_BODY("emptyBody", Reach.THE_WHOLE_BODY, false, MutationSettings::emptyBody),
+        NOT_JSON("notJson", Reach.THE_WHOLE_BODY, false, MutationSettings::notJson),
+        WRONG_CONTENT_TYPE("wrongContentType", Reach.THE_WHOLE_BODY, false,
+                MutationSettings::wrongContentType),
+        BEYOND_ITS_WIDTH("beyondItsWidth", Reach.ANY_NUMBER, true,
+                MutationSettings::beyondItsWidth);
 
         private final String written;
         private final Reach reach;
+        private final boolean judgesTheShape;
+        private final Predicate<MutationSettings> setting;
 
-        Operator(String written, Reach reach) {
+        Operator(String written, Reach reach, boolean judgesTheShape,
+                Predicate<MutationSettings> setting) {
             this.written = written;
             this.reach = reach;
+            this.judgesTheShape = judgesTheShape;
+            this.setting = setting;
         }
 
         /** Its name, as a setting, and as a change records what kind it was. */
@@ -1490,31 +1499,12 @@ final class Mutations {
          * nothing to do with the shape.
          */
         boolean judgesTheShape() {
-            return switch (this) {
-                case DROP_REQUIRED, EMPTY_BODY, NOT_JSON, WRONG_CONTENT_TYPE -> false;
-                default -> true;
-            };
+            return judgesTheShape;
         }
 
         /** Whether it is switched on, and changes to accepted requests are switched on at all. */
         boolean isOn(MutationSettings settings) {
-            return settings.violations() && switch (this) {
-                case DROP_REQUIRED -> settings.dropRequired();
-                case WRONG_LOCATION -> settings.wrongLocation();
-                case WRONG_TYPE -> settings.wrongType();
-                case OUTSIDE_A_BOUND -> settings.outsideABound();
-                case BREAK_AN_ENUMERATION -> settings.breakAnEnumeration();
-                case BREAK_A_PATTERN -> settings.breakAPattern();
-                case BREAK_A_FORMAT -> settings.breakAFormat();
-                case SEND_NULL -> settings.sendNull();
-                case SEND_EMPTY -> settings.sendEmpty();
-                case OVERSIZE -> settings.oversize();
-                case WRONG_ROOT -> settings.wrongRoot();
-                case EMPTY_BODY -> settings.emptyBody();
-                case NOT_JSON -> settings.notJson();
-                case WRONG_CONTENT_TYPE -> settings.wrongContentType();
-                case BEYOND_ITS_WIDTH -> settings.beyondItsWidth();
-            };
+            return settings.violations() && setting.test(settings);
         }
     }
 
