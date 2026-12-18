@@ -22,17 +22,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * An object: named properties, some of them required.
+ * An object: its properties, the names it requires, and what it says of any other property.
  *
- * @param metadata the type-independent facts
- * @param properties the declared properties, in declaration order
- * @param required the names the document marks as required, in declaration order
- * @param additionalProperties the shape of properties beyond those declared, when the document says
- *     anything about them. Absent means the document is silent, which JSON Schema reads as "any
- *     additional property is allowed"; {@link NothingSchema} is how {@code additionalProperties:
- *     false} arrives, and it means the opposite
- * @param minProperties the fewest properties an accepted object may have
- * @param maxProperties the most
+ * @param properties in the document's order
+ * @param required in the document's order; a name need not be among {@code properties}
+ * @param additionalProperties the shape of a property not declared; absent when any is allowed, as
+ *     when the document says nothing or {@code true}, and a {@link NothingSchema} for {@code false}
  */
 public record ObjectSchema(
         SchemaMetadata metadata,
@@ -57,7 +52,6 @@ public record ObjectSchema(
         return of(properties, Set.of());
     }
 
-    /** An object with the given properties and required names. */
     public static ObjectSchema of(Map<String, CanonicalSchema> properties, Set<String> required) {
         return new ObjectSchema(SchemaMetadata.none(), properties, required, Optional.empty(),
                 Optional.empty(), Optional.empty());
@@ -69,28 +63,16 @@ public record ObjectSchema(
                 minProperties, maxProperties);
     }
 
-    /**
-     * Whether the document forbids properties beyond those declared.
-     *
-     * <p>The question a body generator asks before adding one, and the question a response oracle
-     * asks before reporting an undeclared field.
-     */
+    /** Whether a property not declared is refused: {@code additionalProperties: false}. */
     public boolean isClosed() {
         return additionalProperties.orElse(null) instanceof NothingSchema;
     }
 
-    /**
-     * The shape of the named property, if it is declared.
-     *
-     * <p>A name in {@link #required()} need not be declared here. That combination is a mistake in
-     * the document rather than in the model, and it is kept as written so that the parser can report
-     * it and a reader of the report can see what the document actually said.
-     */
+    /** The shape of the named property, if it is declared. */
     public Optional<CanonicalSchema> property(String name) {
         return Optional.ofNullable(properties.get(Objects.requireNonNull(name, "name")));
     }
 
-    /** Whether the named property must be present for an object to be accepted. */
     public boolean isRequired(String name) {
         return required.contains(Objects.requireNonNull(name, "name"));
     }

@@ -20,30 +20,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Bound checks shared by the schema records.
- *
- * <p>What they reject is a deliberate and deliberately narrow line: bounds that contradict each
- * other on their face. {@code minLength: 5, maxLength: 3} describes a value that cannot exist, and
- * {@code minItems: -1} describes nothing at all. Letting either through would mean every generator
- * and every oracle downstream re-discovering the contradiction, or worse, not noticing it.
- *
- * <p>This is not a full check of whether any value could ever satisfy the bounds, and nothing
- * downstream should treat it as one. {@code type: integer, minimum: 1.2, maximum: 1.8} and
- * {@code minimum: 10, maximum: 19, multipleOf: 100} are both accepted here even though no value
- * actually satisfies either; working that out needs a more thorough check elsewhere. The promise
- * here is only that the bounds a simple comparison can catch do not contradict each other.
- *
- * <p>Rejecting a contradiction here does not make the whole specification unusable. RESTest's rule
- * is to never crash on a bad specification: whatever reads the document is meant to catch this
- * rejection, record it as an issue, skip just the affected operation, and read the next one - not to
- * let one bad operation bring the whole run down.
+ * Checks the schema records share: they refuse bounds that contradict each other on their face,
+ * such as {@code minLength: 5} with {@code maxLength: 3}, or {@code minItems: -1}. Bounds that pass
+ * may still allow no value, such as {@code type: integer, minimum: 1.2, maximum: 1.8}.
  */
 final class SchemaChecks {
 
     private SchemaChecks() {
     }
 
-    /** Requires an optional count to be present-and-not-negative, or absent. */
+    /** Refuses a negative count; an absent one passes. */
     static Optional<Integer> nonNegative(Optional<Integer> value, String what) {
         Objects.requireNonNull(value, what);
         value.ifPresent(count -> {
@@ -64,11 +50,8 @@ final class SchemaChecks {
     }
 
     /**
-     * Requires the numeric bounds to leave a range, whichever of the four are present.
-     *
-     * <p>An exclusive bound is compared more strictly than an inclusive one, which is the whole
-     * difference between them: {@code minimum: 5, maximum: 5} accepts exactly one value, while
-     * {@code exclusiveMinimum: 5, maximum: 5} accepts none and is therefore refused.
+     * Refuses bounds that leave no number between them: {@code minimum: 5} with {@code maximum: 5}
+     * passes, and {@code exclusiveMinimum: 5} with {@code maximum: 5} is refused.
      */
     static void numericRange(Optional<BigDecimal> minimum, Optional<BigDecimal> exclusiveMinimum,
             Optional<BigDecimal> maximum, Optional<BigDecimal> exclusiveMaximum) {

@@ -18,20 +18,7 @@ package io.restest.core.schema;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * An array of values that all share one shape.
- *
- * <p>Arrays whose elements each have their own, different declared shape (JSON Schema's tuple form,
- * {@code prefixItems}) are not represented here. A document using that is meant to be read as an
- * {@link UnsupportedSchema}, which says so, rather than being silently misread as an array of just
- * the first element's shape.
- *
- * @param metadata the type-independent facts
- * @param items the shape every element has
- * @param minItems the fewest elements an accepted array may have
- * @param maxItems the most
- * @param uniqueItems whether the API requires the elements to differ from each other
- */
+/** An array of values that all share one shape. */
 public record ArraySchema(
         SchemaMetadata metadata,
         CanonicalSchema items,

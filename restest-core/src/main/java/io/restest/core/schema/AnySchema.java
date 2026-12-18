@@ -17,14 +17,7 @@ package io.restest.core.schema;
 
 import java.util.Objects;
 
-/**
- * A schema that declares no type: any value is accepted.
- *
- * <p>Legal and common - an empty schema, or one carrying only a description. It is a statement about
- * the API, not a failure to read the document, which is what separates it from
- * {@link UnsupportedSchema}: a generator meeting this one is free to send anything, while a
- * generator meeting an unsupported schema knows it is working blind and can say so.
- */
+/** A shape that constrains a value by its {@link SchemaMetadata} alone, such as an empty schema. */
 public record AnySchema(SchemaMetadata metadata) implements CanonicalSchema {
 
     public AnySchema {

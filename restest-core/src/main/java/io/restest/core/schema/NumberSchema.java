@@ -20,29 +20,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A number, whole or not, with the bounds the document states.
+ * A number, whole or not, with the bounds the document states, kept as {@link BigDecimal} so that
+ * none is rounded. A side may have both an inclusive and an exclusive bound, and both apply. An
+ * OpenAPI 3.0 {@code exclusiveMinimum: true} beside {@code minimum: 5} arrives as an exclusive
+ * minimum of 5, and a maximum the same way. Refuses a {@code multipleOf} that is not positive, and
+ * bounds that leave no number between them.
  *
- * <p>{@link BigDecimal} is used instead of {@code double} throughout: a bound is a fact the API will
- * enforce exactly, and one useful way RESTest tests that is by sending precisely the documented limit
- * and precisely one step past it. Rounding the limit on the way in would turn that check into a
- * guess.
- *
- * <p>The exclusive bounds ("must be strictly less/greater than") are stored as numbers, not as a flag
- * next to a plain bound, since that is the shape that loses no information across OpenAPI versions:
- * an older document writing {@code minimum: 5} alongside {@code exclusiveMinimum: true} is converted
- * on reading so that the value moves to {@link #exclusiveMinimum()} and {@link #minimum()} is left
- * empty, and a newer document writing {@code exclusiveMinimum: 5} directly has a natural place to put
- * it too.
- *
- * @param metadata the type-independent facts
- * @param kind whether the value must be whole
- * @param minimum the smallest accepted value, itself accepted
- * @param exclusiveMinimum a value every accepted number must be strictly greater than
- * @param maximum the largest accepted value, itself accepted
- * @param exclusiveMaximum a value every accepted number must be strictly less than
- * @param multipleOf the value every accepted number must be a multiple of, necessarily positive
- * @param format the format name - {@code int32}, {@code int64}, {@code float}, {@code double} -
- *     kept as a string for the same reason as in {@link StringSchema}
+ * @param format such as {@code int32} or {@code double}, as the document writes it
  */
 public record NumberSchema(
         SchemaMetadata metadata,
@@ -85,13 +69,4 @@ public record NumberSchema(
                 Optional.of(Objects.requireNonNull(maximum, "maximum")), Optional.empty(),
                 Optional.empty(), Optional.empty());
     }
-
-    /*
-     * There is deliberately no lowerBound()/upperBound() pair collapsing the four components into
-     * two. A bound without knowing whether it is inclusive or exclusive is the wrong answer to every
-     * question worth asking here, since whether the limit itself is accepted is the whole difference
-     * between the two. Collapsing them would also have to decide what a document stating both an
-     * inclusive and an exclusive bound means, which JSON Schema already answers (the tighter one
-     * wins) and a convenience accessor could easily get wrong.
-     */
 }

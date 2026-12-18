@@ -19,18 +19,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A string, with the length, pattern and format constraints the document states.
+ * A string, with the length, pattern and format the document states.
  *
- * @param metadata the type-independent facts
- * @param minLength the shortest accepted string
- * @param maxLength the longest
- * @param pattern the regular expression an accepted string must match, exactly as the document
- *     wrote it. It is not compiled here: JSON Schema's regular-expression dialect is not quite the
- *     same as Java's, so translating it is left to the code that generates values, and compiling it
- *     here could reject patterns that are perfectly valid in the format being read
- * @param format the format name - {@code date-time}, {@code email}, {@code uuid} and the rest -
- *     kept as a plain string rather than a fixed list, since a document may use a name nobody has
- *     standardised and a fixed list would lose it
+ * @param pattern as the document writes it, not compiled: its dialect, ECMA-262, is not Java's
+ * @param format such as {@code date-time} or {@code uuid}, as written, since a document may use a
+ *     name of its own
  */
 public record StringSchema(
         SchemaMetadata metadata,
