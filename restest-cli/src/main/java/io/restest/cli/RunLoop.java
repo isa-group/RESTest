@@ -171,9 +171,9 @@ final class RunLoop {
         }
     }
 
-    // Does what the scheduler says. Its long and int counts, its flags and refused are touched by
-    // the loop's thread only. The threads of the answers use only shared, whose parts are fields of
-    // Deciding too, and the semaphore of the step.
+    // Does what the scheduler says. Its counts sent, notGenerated, notAssembled, passes,
+    // turnsSentOrSkipped and sentInThisStep, its flags and refused are touched by the loop's thread
+    // only. The threads of the answers use only shared and the semaphore of the step.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -395,8 +395,8 @@ final class RunLoop {
         }
     }
 
-    // What the loop shares with the threads of the answers. send and announce are static, so these
-    // threads reach no field of Deciding.
+    // What the loop shares with the threads of the answers: objects that fields of Deciding hold
+    // too. send and announce are static, so these threads see these objects, not Deciding itself.
     private record SharedWithAnswers(Semaphore slots, Answers answers, EventStream events,
             Scheduler scheduler, Watchers watchers, HttpEngine engine, WaitingClock clock) {
     }
@@ -424,8 +424,9 @@ final class RunLoop {
                                     shared.clock());
                         }
                     });
-                    // Before the slot is given back: the loop this slot lets go on already knows
-                    // the wait this answer asks for, and the engine holds what it has at once.
+                    // Before the slot is given back: unless the announcement threw, the loop this
+                    // slot lets go on already knows the wait this answer asks for, and the engine
+                    // holds what it has at once.
                     if (interaction != null) {
                         Optional<Duration> hold = shared.watchers().waits().settled(
                                 testCase.operation(), interaction);
