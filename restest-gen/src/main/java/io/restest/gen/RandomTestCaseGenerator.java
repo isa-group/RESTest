@@ -544,8 +544,8 @@ public final class RandomTestCaseGenerator {
     }
 
     // One request of a series, filled as the likeliest request is when no source of optional
-    // parameters is given. A later step that draws them brings its own: it is built once an
-    // earlier answer is in, and a draw from the generator's numbers would move the ordinary ones.
+    // parameters is given. A later step that draws them has a source of its own, since drawing
+    // from the generator's numbers when an answer arrives would change the ordinary requests.
     private Optional<TestCase> fillForASeries(Operation operation, ValueProvider values,
             Optional<RandomGenerator> optionalParameters) {
         if (untestable.containsKey(operation.id())) {

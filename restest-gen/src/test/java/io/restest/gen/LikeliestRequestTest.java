@@ -74,8 +74,8 @@ class LikeliestRequestTest {
             .withRequestBody(RequestBodyModel.json(
                     ObjectSchema.of(Map.of("name", sampled("Leo")), Set.of("name")), false));
 
-    // Each requires a value that one source alone can give: a sample, or a stated default. Which of
-    // them can be attempted shows the strategy that answered.
+    // Of a sample and a stated default, each of these has only one to give for its required
+    // value. Which of them can be attempted shows the strategy that answered.
     private static final Operation SAMPLED = Operation.of(HttpMethod.GET, "/sampled", List.of(
             Parameter.of("s", ParameterLocation.QUERY, true, StringSchema.of())
                     .withExamples(List.of(JsonValue.of("a sample")))));
@@ -83,8 +83,8 @@ class LikeliestRequestTest {
     private static final Operation DEFAULTED = Operation.of(HttpMethod.GET, "/defaulted", List.of(
             Parameter.of("d", ParameterLocation.QUERY, true, defaulted("the default"))));
 
-    // Either source can give its value, so its likeliest request is built whichever strategy
-    // answers, and the origin of the value names that strategy.
+    // It has both to give, so its likeliest request is built whichever strategy answers, and the
+    // origin of the value names that strategy.
     private static final Operation EITHER = Operation.of(HttpMethod.GET, "/either", List.of(
             Parameter.of("e", ParameterLocation.QUERY, true, defaulted("the default"))
                     .withExamples(List.of(JsonValue.of("a sample")))));
