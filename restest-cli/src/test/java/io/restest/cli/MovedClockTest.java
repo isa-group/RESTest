@@ -170,6 +170,9 @@ class MovedClockTest {
             assertThatThrownBy(() -> impatient.sleep(millis(1))).isInstanceOf(AssertionError.class)
                     .hasMessageContaining("a listener was busy");
             stuck.countDown();
+            // Closing waits for the listener only as long as the clock's patience, which a slow
+            // machine may pass.
+            open.stream().awaitDelivery(Duration.ofSeconds(10));
         }
     }
 

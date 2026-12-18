@@ -148,18 +148,30 @@ class ARunHasOneClockTest {
     // made again, with twice the budget, only when it sent nothing and its time was up by then: one
     // that sent nothing for any other reason fails here at once.
     private Duration runWithTimeToSend(String document) {
+        warmUp(document);
         Duration budget = BUDGET;
+        int tries = 1;
         run(neverStopped(), document, budget);
         while (sent() == 0 && clock.startingUp().compareTo(budget) >= 0
                 && budget.compareTo(LONGEST_BUDGET) < 0) {
             budget = budget.multipliedBy(2);
+            tries++;
             run(neverStopped(), document, budget);
         }
         assertThat(sent())
                 .describedAs("requests sent by run %s, whose starting up took %s of its budget of "
-                        + "%s: %s%s", runs, clock.startingUp(), budget, screen, problems)
+                        + "%s: %s%s", tries, clock.startingUp(), budget, screen, problems)
                 .isPositive();
         return budget;
+    }
+
+    // A run of one request on the same API, whose result is not read. A cold JVM takes far longer
+    // to send a first request and hear its answer, and a start that ended near the deadline would
+    // not hear it before.
+    private void warmUp(String document) {
+        run(neverStopped(), document, Duration.ofSeconds(30),
+                "--set", "schedule.stopAfterRequests=true",
+                "--set", "schedule.requestsBeforeStopping=1");
     }
 
     // In a directory of its own, and with nothing left of the run before.
