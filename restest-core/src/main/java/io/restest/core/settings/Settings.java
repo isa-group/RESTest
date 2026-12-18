@@ -26,35 +26,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Every number somebody decided about how RESTest behaves, in one place a run can be handed.
+ * The settings of a run, grouped by what they are about. They say how the tool behaves. Which
+ * operations are tested, and where their values come from, is in the plan.
  *
- * <p>These are decisions about the <em>tool</em> - how hard it pushes, how much it keeps, how deep
- * it goes, how long it waits - as against decisions about the API, which live in a plan (see the
- * campaign file). The difference is worth holding on to: a setting would mean the same thing
- * against a different API on the same machine, and a plan would mean the same thing on a different
- * machine against the same API. So settings travel with a machine or with an experiment, and plans
- * travel with an API.
- *
- * <p>Nothing here is read from anywhere. There is no place a part of the tool can reach out and ask
- * what a setting is; the command line builds one of these, once, and hands it to whatever needs it.
- * That is what lets two runs with different settings happen in the same program without either
- * noticing the other, and it is why {@code System.getenv} is forbidden everywhere but the command
- * line.
- *
- * <p>Every value has a name a person can type - {@code engine.maxConcurrency} - and those names are
- * listed in {@link SettingKey}. {@link #from(Map)} turns a set of them into one of these, refusing a
- * name that does not exist and a value that could not be used, and {@link #written(SettingKey)}
- * reads any of them back out as the text a person would have typed.
- *
- * @param engine how requests are sent
- * @param schedule how far ahead of the API the run works
- * @param generation what an invented value may look like
- * @param mutation which changes may be made to requests the API accepted, and how large
- * @param sequences which series of requests may be sent around a thing the run created itself
- * @param memory how much of what the API said is remembered
- * @param document what is accepted when a description is fetched
- * @param checks which checks are made on what the API sends back
- * @param report how much of what was found is written out
+ * <p>Whoever starts a run builds them and passes them on, so two runs in one process can have
+ * different ones.
  */
 public record Settings(
         EngineSettings engine,
@@ -90,15 +66,14 @@ public record Settings(
         Objects.requireNonNull(report, "report");
     }
 
-    /** What RESTest does when nobody has said otherwise, which is a usable run against any API. */
     public static Settings defaults() {
         return DEFAULTS;
     }
 
     /**
      * Builds settings from the values given, with the default for each of the rest. A few of the
-     * rest follow a value given instead: a longer {@code engine.readTimeout} makes
-     * {@code engine.callTimeout} longer.
+     * rest follow a value given instead: with {@code engine.readTimeout} alone, at {@code 2m},
+     * {@code engine.callTimeout} is {@code 4m}.
      *
      * <p>Whether the values are accepted does not depend on the order of the map.
      *
@@ -108,7 +83,7 @@ public record Settings(
      */
     public static Settings from(Map<String, String> given) {
         Objects.requireNonNull(given, "given");
-        given.keySet().forEach(Settings::mustExist);
+        given.keySet().forEach(Settings::checkExists);
         Given typed = new Given(given);
         return new Settings(
                 engineFrom(typed),
@@ -125,32 +100,33 @@ public record Settings(
     private static EngineSettings engineFrom(Given typed) {
         int fewest = typed.wholeNumber("engine.minConcurrency", DEFAULTS.engine.minConcurrency());
         int most = typed.wholeNumber("engine.maxConcurrency", DEFAULTS.engine.maxConcurrency());
-        Optional<Duration> wholeRequestNamed = typed.values().containsKey("engine.callTimeout")
+        Optional<Duration> givenCallTimeout = typed.values().containsKey("engine.callTimeout")
                 ? Optional.of(typed.lengthOfTime("engine.callTimeout",
                         DEFAULTS.engine.callTimeout()))
                 : Optional.empty();
         Duration connect = typed.lengthOfTime("engine.connectTimeout",
-                fitting(DEFAULTS.engine.connectTimeout(), wholeRequestNamed));
+                defaultWait(DEFAULTS.engine.connectTimeout(), givenCallTimeout));
         Duration read = typed.lengthOfTime("engine.readTimeout",
-                fitting(DEFAULTS.engine.readTimeout(), wholeRequestNamed));
+                defaultWait(DEFAULTS.engine.readTimeout(), givenCallTimeout));
         Duration write = typed.lengthOfTime("engine.writeTimeout",
-                fitting(DEFAULTS.engine.writeTimeout(), wholeRequestNamed));
-        Duration wholeRequest =
-                wholeRequestNamed.orElseGet(() -> twiceTheLongest(connect, read, write));
+                defaultWait(DEFAULTS.engine.writeTimeout(), givenCallTimeout));
+        Duration callTimeout =
+                givenCallTimeout.orElseGet(() -> defaultCallTimeout(connect, read, write));
         return group("engine", () -> new EngineSettings(
                 connect,
                 read,
                 write,
-                wholeRequest,
+                callTimeout,
                 fewest,
-                typed.wholeNumber("engine.initialConcurrency", whereToStartWithin(fewest, most)),
+                typed.wholeNumber("engine.initialConcurrency",
+                        defaultInitialConcurrency(fewest, most)),
                 most,
-                typed.yesOrNo("engine.limitTheRate", limitedOnceARateIsNamed(typed.values())),
+                typed.yesOrNo("engine.limitTheRate", defaultRateLimiting(typed.values())),
                 typed.wholeNumber("engine.mostRequestsPerMinute",
                         DEFAULTS.engine.mostRequestsPerMinute()),
                 typed.number("engine.slowdownFactor",
                         BigDecimal.valueOf(DEFAULTS.engine.slowdownFactor())).doubleValue(),
-                typed.count("engine.maxRetainedResponseBytes",
+                typed.wholeNumberAsLong("engine.maxRetainedResponseBytes",
                         DEFAULTS.engine.maxRetainedResponseBytes()),
                 typed.yesOrNo("engine.followRedirects", DEFAULTS.engine.followRedirects()),
                 typed.text("engine.userAgent", DEFAULTS.engine.userAgent())));
@@ -321,7 +297,8 @@ public record Settings(
                 typed.wholeNumber("report.writeUpsPerOperationAndKind",
                         DEFAULTS.report.writeUpsPerOperationAndKind()),
                 typed.wholeNumber("report.writeUpsInTotal", DEFAULTS.report.writeUpsInTotal()),
-                typed.count("report.mostBodyBytesKept", DEFAULTS.report.mostBodyBytesKept()),
+                typed.wholeNumberAsLong("report.mostBodyBytesKept",
+                        DEFAULTS.report.mostBodyBytesKept()),
                 typed.wholeNumber("report.faultsShownOnTheConsole",
                         DEFAULTS.report.faultsShownOnTheConsole()),
                 typed.wholeNumber("report.warningsShownOnTheConsole",
@@ -338,15 +315,9 @@ public record Settings(
     }
 
     /**
-     * Whether a setting nobody names is worked out from others rather than fixed: where the engine
-     * starts, which follows the concurrency range, and how long a whole request may take, which
-     * follows the waits inside it.
-     *
-     * <p>A printed file leaves such a setting to go on following them, unless somebody gave it, so
-     * that changing one of the others in the file moves it the way {@code --set} would.
-     *
-     * @param key the setting
-     * @return whether its value, when nobody names it, comes from other settings
+     * Whether a printed file can leave this setting as a comment, for it to go on following others
+     * while nobody gives it. The waits that {@code callTimeout} shortens, and {@code limitTheRate},
+     * follow others too, but a printed file states them.
      */
     static boolean followsOthers(SettingKey key) {
         return FOLLOWING_OTHERS.contains(key.fullName());
@@ -355,59 +326,25 @@ public record Settings(
     private static final Set<String> FOLLOWING_OTHERS =
             Set.of("engine.initialConcurrency", "engine.callTimeout");
 
-    /**
-     * Whether the rate is limited, when nobody said: yes once somebody named a rate.
-     *
-     * <p>{@code --set engine.mostRequestsPerMinute=300} is the line somebody types to promise an
-     * API's owner a rate, and it has to work as typed. A rate named and then ignored, because the
-     * switch was not named as well, would let the run go as fast as it can while whoever typed it
-     * believes the promise was made. The switch named outright still decides, either way.
-     */
-    private static boolean limitedOnceARateIsNamed(Map<String, String> given) {
+    // --set engine.mostRequestsPerMinute=300 keeps to that rate by itself. A rate given and not
+    // kept to would mislead whoever promised it.
+    private static boolean defaultRateLimiting(Map<String, String> given) {
         return given.containsKey("engine.mostRequestsPerMinute") || DEFAULTS.engine.limitTheRate();
     }
 
-    /**
-     * Where the engine starts, when somebody moved the range and said nothing about the start.
-     *
-     * <p>{@code --set engine.maxConcurrency=1} is the answer to "my API falls over when asked two
-     * things at once", and it has to work as typed. The starting number is where to begin inside
-     * the range rather than a number of its own, so starting outside the range somebody has just
-     * asked for means nothing - and refusing the line would make the simplest thing anybody wants
-     * from these settings take three options instead of one.
-     *
-     * <p>This is a default being worked out, not a value being quietly overruled. A start named
-     * outright and outside the range is still refused, saying what the range is.
-     */
-    private static int whereToStartWithin(int fewest, int most) {
+    // Inside the range given, so that --set engine.maxConcurrency=1 works by itself.
+    private static int defaultInitialConcurrency(int fewest, int most) {
         return Math.max(fewest, Math.min(DEFAULTS.engine.initialConcurrency(), most));
     }
 
-    /**
-     * How long one of the three waits inside a request is, when somebody said how long the whole
-     * request may take and said nothing about that wait.
-     *
-     * <p>{@code --set engine.callTimeout=5s} asks for no request to take longer than five seconds,
-     * and it has to work as typed: refusing it because the read timeout RESTest uses by default is
-     * longer would make the one thing it asks take four options instead of one. So a wait nobody
-     * named is shortened to fit, and recorded as worked out. A wait named outright that is longer
-     * than a whole request somebody also named is still refused, saying which one.
-     */
-    private static Duration fitting(Duration usual, Optional<Duration> wholeRequest) {
-        return wholeRequest.filter(whole -> usual.compareTo(whole) > 0).orElse(usual);
+    // Shortened to fit the callTimeout given, so that --set engine.callTimeout=5s works by itself.
+    private static Duration defaultWait(Duration usual, Optional<Duration> callTimeout) {
+        return callTimeout.filter(limit -> usual.compareTo(limit) > 0).orElse(usual);
     }
 
-    /**
-     * How long a whole request may take, when nobody said: twice the longest of the three waits
-     * inside it, which by default is twice the read timeout.
-     *
-     * <p>A reply that has started arriving gets as long again to finish. Raising the read timeout
-     * for a slow API therefore raises this with it - {@code engine.readTimeout: 2m} works as typed,
-     * rather than being cut short by a limit its author never heard of - and the value is recorded as
-     * worked out. Twice is never more than the engine can wait for: past that, it is the longest
-     * the engine can wait.
-     */
-    private static Duration twiceTheLongest(Duration connect, Duration read, Duration write) {
+    // Twice the longest, to leave a reply time to finish once it has started (ADR-0025), and so
+    // that --set engine.readTimeout=2m works by itself.
+    private static Duration defaultCallTimeout(Duration connect, Duration read, Duration write) {
         Duration longest = Collections.max(List.of(connect, read, write));
         if (longest.compareTo(EngineSettings.LONGEST_WAIT) >= 0) {
             return longest;
@@ -416,12 +353,7 @@ public record Settings(
         return twice.compareTo(EngineSettings.LONGEST_WAIT) > 0 ? EngineSettings.LONGEST_WAIT : twice;
     }
 
-    /**
-     * What one setting's value is here, written the way somebody would have typed it.
-     *
-     * @param key the setting
-     * @return its value, as text
-     */
+    /** The value of a setting, as somebody would type it. */
     public String written(SettingKey key) {
         Objects.requireNonNull(key, "key");
         return switch (key.fullName()) {
@@ -564,91 +496,68 @@ public record Settings(
             case "report.timelineIntervals" -> String.valueOf(report.timelineIntervals());
             case "report.html" -> String.valueOf(report.html());
 
-            // Unreachable while every key in the catalogue is answered above, which a test in this
-            // module checks by asking for every one of them. It is here so that adding a key and
-            // forgetting this switch fails loudly rather than printing nothing.
+            // For a key that SettingKey lists and this switch lacks, which a test looks for, or for
+            // one that SettingKey does not list.
             default -> throw new IllegalStateException("nothing here knows what " + key.fullName()
                     + " is set to, although it is listed as a setting");
         };
     }
 
-    /** These settings with the engine's changed. */
     public Settings withEngine(EngineSettings value) {
         return new Settings(value, schedule, generation, mutation, sequences, memory, document,
                 checks, report);
     }
 
-    /**
-     * How long a run goes on waiting, once its time is up, for the answers to requests that had
-     * already gone out: the longest the engine itself lets one request take, and the schedule's
-     * grace on top of that. The engine gives up on a request by itself at that timeout, so a reply
-     * still trickling in then is answered as a failure of transport rather than left behind; the
-     * grace is for what is still on its way back after that.
-     */
+    /** The longest a run waits, once it stops sending, for the replies it is still owed. */
     public Duration howLongToWaitForStragglers() {
+        // callTimeout and not readTimeout: a reply that is still arriving ends there, as a failure.
         return engine.callTimeout().plus(schedule.stragglerGrace());
     }
 
-    /** These settings with the schedule's changed. */
     public Settings withSchedule(ScheduleSettings value) {
         return new Settings(engine, value, generation, mutation, sequences, memory, document,
                 checks, report);
     }
 
-    /** These settings with generation's changed. */
     public Settings withGeneration(GenerationSettings value) {
         return new Settings(engine, schedule, value, mutation, sequences, memory, document,
                 checks, report);
     }
 
-    /** These settings with what may be changed in accepted requests changed. */
     public Settings withMutation(MutationSettings value) {
         return new Settings(engine, schedule, generation, value, sequences, memory, document,
                 checks, report);
     }
 
-    /** These settings with which series of requests may be sent changed. */
     public Settings withSequences(SequenceSettings value) {
         return new Settings(engine, schedule, generation, mutation, value, memory, document,
                 checks, report);
     }
 
-    /** These settings with the memory's changed. */
     public Settings withMemory(MemorySettings value) {
         return new Settings(engine, schedule, generation, mutation, sequences, value, document,
                 checks, report);
     }
 
-    /** These settings with the document's changed. */
     public Settings withDocument(DocumentSettings value) {
         return new Settings(engine, schedule, generation, mutation, sequences, memory, value,
                 checks, report);
     }
 
-    /** These settings with the report's changed. */
     public Settings withReport(ReportSettings value) {
         return new Settings(engine, schedule, generation, mutation, sequences, memory, document,
                 checks, value);
     }
 
-    /** A number, without the exponent Java would otherwise print for a small or large one. */
     private static String written(double value) {
         return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
-    /**
-     * A number, written the way a person writes one rather than with an exponent.
-     *
-     * <p>Safe to write plainly, and safe to read back, because a number these settings hold has
-     * already had its trailing zeros stripped: {@code 1E+2} and {@code 100} arrive here as one
-     * value, so writing either of them out and reading it again gives that same value.
-     */
     private static String written(BigDecimal value) {
         return value.toPlainString();
     }
 
-
-    private static void mustExist(String name) {
+    private static void checkExists(String name) {
         if (SettingKey.named(name).isEmpty()) {
             throw new SettingsException("there is no setting called '" + name + "'"
                     + SettingKey.nearestTo(name)
@@ -657,13 +566,7 @@ public record Settings(
         }
     }
 
-    /**
-     * One group built, with anything its own compact constructor refuses said in that group's name.
-     *
-     * <p>The group's own refusals are the ones worth printing - they know the range, and they know
-     * which other value the refused one disagrees with - so they are passed on as they are, with
-     * only the group's name put in front of them so a reader knows where to look.
-     */
+    // Puts the group in front of the message: "engine: readTimeout (6s) is longer than ...".
     private static <T> T group(String name, java.util.function.Supplier<T> built) {
         try {
             return built.get();
@@ -672,7 +575,6 @@ public record Settings(
         }
     }
 
-    /** The values somebody named, read as the kinds of thing the settings that take them are. */
     private record Given(Map<String, String> values) {
 
         int wholeNumber(String key, int fallback) {
@@ -687,7 +589,7 @@ public record Settings(
             }
         }
 
-        long count(String key, long fallback) {
+        long wholeNumberAsLong(String key, long fallback) {
             String text = values.get(key);
             if (text == null) {
                 return fallback;
@@ -728,11 +630,11 @@ public record Settings(
             if (text == null) {
                 return fallback;
             }
-            String said = text.trim();
-            if ("true".equalsIgnoreCase(said)) {
+            String trimmed = text.trim();
+            if ("true".equalsIgnoreCase(trimmed)) {
                 return true;
             }
-            if ("false".equalsIgnoreCase(said)) {
+            if ("false".equalsIgnoreCase(trimmed)) {
                 return false;
             }
             throw refuse(key, text, SettingKind.YES_OR_NO);

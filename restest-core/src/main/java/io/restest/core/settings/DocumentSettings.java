@@ -19,18 +19,9 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * What the tool will accept when it goes and fetches the description of an API.
- *
- * <p>A description can be a file on this machine, but it can also be a web address, and then it is
- * something a stranger serves. These two numbers are what keeps that from being a way to stop the
- * run: a server that never answers costs the run the first of them and no more, and a server that
- * answers for ever costs it the second and no more.
- *
- * @param fetchTimeout how long to wait for a description fetched over the network, both to connect
- *     and to answer. Generous, but not unbounded: a hung server must not hang the run that asked
- *     for its document
- * @param mostBytesRead the largest description that is read at all. Far larger than any real one; a
- *     bound against an answer that never ends
+ * Limits on reading the document of an API. {@code fetchTimeout} is for a web address: it applies
+ * separately to connecting and to each read, so a server that sends slowly can take longer in all.
+ * {@code mostBytesRead} is for a file as well.
  */
 public record DocumentSettings(Duration fetchTimeout, int mostBytesRead) {
 
@@ -49,7 +40,6 @@ public record DocumentSettings(Duration fetchTimeout, int mostBytesRead) {
         }
     }
 
-    /** What a run does when nobody has said otherwise. */
     public static DocumentSettings defaults() {
         return DEFAULTS;
     }

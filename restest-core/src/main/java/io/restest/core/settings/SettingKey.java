@@ -23,27 +23,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One thing about the tool that somebody can change, and everything a person needs to know to
- * change it: which group it belongs to, what it is called, what kind of value it takes, and what it
- * does.
+ * A setting that somebody can change. {@link #all()} lists every one.
  *
- * <p>The list of them - {@link #all()} - is the whole of what can be configured. It is what
- * {@code --print-settings} prints, what a misspelt key is measured against when the tool offers the
- * name it thinks was meant, and what a test compares against {@link Settings} itself, so that a
- * number added to the tool without a key here is caught rather than being quietly unreachable.
- *
- * <p>Every key is written the same way everywhere it can be typed. {@code engine.maxConcurrency} in
- * a file and after {@code --set}; {@code RESTEST_ENGINE_MAX_CONCURRENCY} in the environment, where
- * only capitals and underscores are usual. A person learns one name.
- *
- * @param group which part of the tool this belongs to
- * @param name what it is called inside that group
- * @param kind what sort of value it takes
- * @param meaning what it does, in one line, as printed beside it
+ * @param meaning what the setting does, in the one line that {@code --print-settings} prints
  */
 public record SettingKey(String group, String name, SettingKind kind, String meaning) {
 
-    /** How every environment variable naming a setting begins. */
     public static final String ENVIRONMENT_PREFIX = "RESTEST_";
 
     public SettingKey {
@@ -53,20 +38,12 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
         Objects.requireNonNull(meaning, "meaning");
     }
 
-    /** How this key is written in a file and after {@code --set}. */
+    /** As {@code --set} takes it: {@code engine.maxConcurrency}. */
     public String fullName() {
         return group + "." + name;
     }
 
-    /**
-     * How this key is written as an environment variable.
-     *
-     * <p>The same words, in the spelling environments use: capitals, and an underscore wherever the
-     * name has a capital letter of its own. {@code engine.maxConcurrency} becomes
-     * {@code RESTEST_ENGINE_MAX_CONCURRENCY}.
-     *
-     * @return the variable's name
-     */
+    /** As the environment gives it: {@code RESTEST_ENGINE_MAX_CONCURRENCY}. */
     public String environmentName() {
         StringBuilder written = new StringBuilder(ENVIRONMENT_PREFIX)
                 .append(group.toUpperCase(Locale.ROOT))
@@ -81,62 +58,39 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
         return written.toString();
     }
 
-    /** Every setting there is, in the order {@code --print-settings} prints them. */
+    /** Every setting, in the order {@code --print-settings} prints them. */
     public static List<SettingKey> all() {
         return ALL;
     }
 
-    /** The groups there are, in printing order. */
     public static List<String> groups() {
         return List.of("engine", "schedule", "generation", "mutation", "sequences", "memory",
                 "document", "checks", "report");
     }
 
-    /**
-     * The setting with this name.
-     *
-     * @param fullName the name as it is written in a file or after {@code --set}
-     * @return that setting, or nothing if there is none
-     */
     public static Optional<SettingKey> named(String fullName) {
         return Optional.ofNullable(BY_NAME.get(fullName));
     }
 
-    /**
-     * The setting whose name this one most looks like, for telling somebody who misspelt one what
-     * they probably meant.
-     *
-     * <p>Nothing is offered when nothing is close. A suggestion that is wrong is worse than none:
-     * somebody who typed {@code engine.threads} and is told to try {@code report.writeUpsInTotal}
-     * learns that the tool is guessing, and stops reading what it says.
-     *
-     * @param fullName what was typed
-     * @return the nearest real name, when one is near enough to be worth offering
-     */
+    /** The setting whose name is closest to a misspelt one, or empty if none is close. */
     public static Optional<SettingKey> nearestTo(String fullName) {
         String typed = fullName == null ? "" : fullName.trim().toLowerCase(Locale.ROOT);
-        // A quarter of what was typed, so a short name has to be nearly right and a long one may be
-        // a few letters out. Below one, nothing is ever offered for an empty or one-letter guess.
-        int asFarAsIsWorthIt = Math.max(1, typed.length() / 4);
+        // A wrong suggestion is worse than none: a short name has to be nearly right, and a long
+        // one may be a few letters out.
+        int maxEditDistance = Math.max(1, typed.length() / 4);
         SettingKey nearest = null;
         int nearestDistance = Integer.MAX_VALUE;
         for (SettingKey key : ALL) {
-            int distance = distanceBetween(typed, key.fullName().toLowerCase(Locale.ROOT));
+            int distance = editDistance(typed, key.fullName().toLowerCase(Locale.ROOT));
             if (distance < nearestDistance) {
                 nearestDistance = distance;
                 nearest = key;
             }
         }
-        return nearestDistance <= asFarAsIsWorthIt ? Optional.ofNullable(nearest) : Optional.empty();
+        return nearestDistance <= maxEditDistance ? Optional.ofNullable(nearest) : Optional.empty();
     }
 
-    /**
-     * How many single-letter changes turn one piece of text into the other.
-     *
-     * <p>The ordinary edit distance, written out rather than taken from a library, because this is
-     * the only place in the tool that needs one and it is a dozen lines.
-     */
-    private static int distanceBetween(String one, String other) {
+    private static int editDistance(String one, String other) {
         int[] previous = new int[other.length() + 1];
         int[] current = new int[other.length() + 1];
         for (int column = 0; column <= other.length(); column++) {

@@ -17,25 +17,12 @@ package io.restest.core.settings;
 
 import java.io.Serial;
 
-/**
- * What is thrown when somebody asked for a setting that does not exist, or for a value it cannot
- * take.
- *
- * <p>Every one of these carries a message meant to be printed straight to whoever typed the thing
- * it is complaining about: which key, what was wrong with it, and - when the key was misspelt - the
- * real key it most looks like. Nothing catches one of these and carries on: a run configured in a
- * way nobody could work out is worse than a run that did not start.
- */
+/** Refuses settings that somebody gave. The message is written for that person to read. */
 public final class SettingsException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * A refusal to print as it is.
-     *
-     * @param message what to say to whoever typed it
-     */
     public SettingsException(String message) {
         super(message);
     }

@@ -268,6 +268,18 @@ class SettingsInEffectTest {
     }
 
     @Test
+    @DisplayName("callTimeout and initialConcurrency are the only settings a printed file writes "
+            + "as comments, so that what they follow can be changed in the file")
+    void only_call_timeout_and_initial_concurrency_are_written_as_comments() {
+        String printed = SettingsInEffect.of(Settings.defaults()).asAFile();
+
+        assertThat(SettingKey.all())
+                .filteredOn(key -> printed.contains("\n  # " + key.name() + ": "))
+                .extracting(SettingKey::fullName)
+                .containsExactly("engine.callTimeout", "engine.initialConcurrency");
+    }
+
+    @Test
     @DisplayName("a setting that follows others is written as itself once somebody gives it, or "
             + "once its value is one the others would not give it")
     void a_following_setting_is_written_out_when_it_no_longer_follows() {
