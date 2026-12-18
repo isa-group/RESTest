@@ -75,7 +75,6 @@ public record SpecificationIssue(
         }
     }
 
-    /** An operation that is not being tested at all. */
     public static SpecificationIssue skipped(String location, OperationId operation,
             String message) {
         return about(location, operation, message, Effect.OPERATION_SKIPPED);
@@ -91,13 +90,11 @@ public record SpecificationIssue(
         return about(location, operation, message, Effect.DEGRADED);
     }
 
-    /** An operation kept whole, under a name of RESTest's own. */
     public static SpecificationIssue renamed(String location, OperationId operation,
             String message) {
         return about(location, operation, message, Effect.RENAMED);
     }
 
-    /** An operation kept without a part that no request could carry. */
     public static SpecificationIssue leftOut(String location, OperationId operation,
             String message) {
         return about(location, operation, message, Effect.LEFT_OUT);
@@ -109,7 +106,6 @@ public record SpecificationIssue(
                 Optional.of(Objects.requireNonNull(operation, "operation")), effect);
     }
 
-    /** An issue with no operation, of effect {@link Effect#DOCUMENT}. */
     public static SpecificationIssue document(String location, String message) {
         return new SpecificationIssue(location, message, Optional.empty(), Effect.DOCUMENT);
     }

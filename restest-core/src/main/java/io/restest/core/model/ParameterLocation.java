@@ -16,10 +16,11 @@
 package io.restest.core.model;
 
 /**
- * Where a value goes in a request. A parameter is identified by its name and one of the first four:
- * {@code id} in the query and {@code id} in the path are two parameters. {@link #BODY} is for a
- * value asked of a source of values, which must know where the value goes; neither a
- * {@link Parameter} nor a {@link io.restest.core.execution.ParameterValue} takes it.
+ * Where a value goes in a request. A parameter is identified by its name and its location,
+ * {@link #PATH}, {@link #QUERY}, {@link #HEADER} or {@link #COOKIE}: {@code id} in the query and
+ * {@code id} in the path are two parameters. {@link #BODY} is for a value in the body of an
+ * operation, {@link Operation#requestBody()}, such as one a source of values is asked for; neither
+ * a {@link Parameter} nor a {@link io.restest.core.execution.ParameterValue} takes it.
  */
 public enum ParameterLocation {
     /** Inside the path itself, replacing a {@code {name}} template. */

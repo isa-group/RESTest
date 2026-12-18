@@ -26,8 +26,8 @@ import java.util.Set;
  *
  * @param properties in the document's order
  * @param required in the document's order; a name need not be among {@code properties}
- * @param additionalProperties the shape of a property not declared; absent when any is allowed, as
- *     when the document says nothing or {@code true}, and a {@link NothingSchema} for {@code false}
+ * @param additionalProperties the shape of a property not declared; absent when the document says
+ *     nothing or {@code true}, and a {@link NothingSchema} for {@code false}
  */
 public record ObjectSchema(
         SchemaMetadata metadata,

@@ -20,7 +20,7 @@ import io.restest.core.model.ApiModel;
 /**
  * Reads an OpenAPI document into an {@link ApiModel}. A document that cannot be read gives a model
  * with no operations and an issue that says why, and an operation that cannot be read is left out
- * with an issue. Some failures still escape as a {@link RuntimeException}, such as one of the
+ * with an issue. Some failures escape as a {@link RuntimeException}, such as one thrown by the
  * library that reads the document.
  */
 public interface SpecificationParser {

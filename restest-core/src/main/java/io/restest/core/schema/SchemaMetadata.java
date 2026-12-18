@@ -21,7 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What a schema states about a value whatever its type, which every shape carries.
+ * What a schema states about a value whatever its type; every shape carries it.
  *
  * @param nullable whether {@code null} is accepted: {@code nullable: true} in OpenAPI 3.0, or
  *     {@code "null"} among the types in 3.1

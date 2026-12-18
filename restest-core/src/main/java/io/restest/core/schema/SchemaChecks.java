@@ -20,9 +20,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Checks the schema records share: they refuse bounds that contradict each other on their face,
- * such as {@code minLength: 5} with {@code maxLength: 3}, or {@code minItems: -1}. Bounds that pass
- * may still allow no value, such as {@code type: integer, minimum: 1.2, maximum: 1.8}.
+ * Checks the schema records share: they refuse a negative count, such as {@code minItems: -1}, and
+ * bounds that contradict each other on their face, such as {@code minLength: 5} with
+ * {@code maxLength: 3}. Bounds that pass may still allow no value, such as
+ * {@code type: integer, minimum: 1.2, maximum: 1.8}.
  */
 final class SchemaChecks {
 
@@ -55,13 +56,14 @@ final class SchemaChecks {
      */
     static void numericRange(Optional<BigDecimal> minimum, Optional<BigDecimal> exclusiveMinimum,
             Optional<BigDecimal> maximum, Optional<BigDecimal> exclusiveMaximum) {
-        compare(minimum, "minimum", maximum, "maximum", false);
-        compare(exclusiveMinimum, "exclusiveMinimum", maximum, "maximum", true);
-        compare(minimum, "minimum", exclusiveMaximum, "exclusiveMaximum", true);
-        compare(exclusiveMinimum, "exclusiveMinimum", exclusiveMaximum, "exclusiveMaximum", true);
+        requireOrdered(minimum, "minimum", maximum, "maximum", false);
+        requireOrdered(exclusiveMinimum, "exclusiveMinimum", maximum, "maximum", true);
+        requireOrdered(minimum, "minimum", exclusiveMaximum, "exclusiveMaximum", true);
+        requireOrdered(exclusiveMinimum, "exclusiveMinimum", exclusiveMaximum, "exclusiveMaximum",
+                true);
     }
 
-    private static void compare(Optional<BigDecimal> lower, String lowerName,
+    private static void requireOrdered(Optional<BigDecimal> lower, String lowerName,
             Optional<BigDecimal> upper, String upperName, boolean exclusive) {
         if (lower.isEmpty() || upper.isEmpty()) {
             return;

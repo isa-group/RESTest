@@ -46,7 +46,8 @@ public record ApiModel(
         Map<String, SecurityScheme> securitySchemes,
         Optional<SecurityRequirement> security) {
 
-    private static final String RESPONSES_KEY = ".responses.";
+    // Both dots belong to it: the status key of paths./pets.get.responses.404 starts just after it.
+    private static final String RESPONSES_SEGMENT = ".responses.";
 
     public ApiModel {
         Objects.requireNonNull(title, "title");
@@ -119,9 +120,10 @@ public record ApiModel(
 
     /**
      * Whether the operation has a {@link SpecificationIssue.Effect#DEGRADED} issue located at one
-     * of its replies itself, such as {@code paths./pets.get.responses.404}, and not inside one:
-     * where the parser reports a reply it set aside whole. A check of undeclared status codes or
-     * content types cannot trust {@link Operation#responses()} for such an operation.
+     * of its replies, such as {@code paths./pets.get.responses.404}, and not at a place inside one,
+     * such as its headers. The parser reports a reply it set aside whole there, so a check of
+     * undeclared status codes or content types cannot trust {@link Operation#responses()} when this
+     * is true.
      */
     public boolean readInPart(OperationId operation) {
         Objects.requireNonNull(operation, "operation");
@@ -133,8 +135,8 @@ public record ApiModel(
     // A status key holds no dot: a dot after it marks a place inside the reply, such as
     // paths./pets.get.responses.404.headers.X-Rate.
     private static boolean atAReply(String location) {
-        int at = location.lastIndexOf(RESPONSES_KEY);
-        return at >= 0 && location.indexOf('.', at + RESPONSES_KEY.length()) < 0;
+        int at = location.lastIndexOf(RESPONSES_SEGMENT);
+        return at >= 0 && location.indexOf('.', at + RESPONSES_SEGMENT.length()) < 0;
     }
 
     public List<Operation> operations(HttpMethod method) {

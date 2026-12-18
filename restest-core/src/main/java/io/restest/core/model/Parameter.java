@@ -50,14 +50,11 @@ public record Parameter(
         Objects.requireNonNull(description, "description");
         Objects.requireNonNull(examples, "examples");
         examples = List.copyOf(examples);
-        // Normalised as MediaTypes normalises every media type of the model, so that a comparison
-        // with it needs no care for case or parameters.
         mediaType = mediaType.map(MediaTypes::normalise);
         if (name.isBlank()) {
             throw new IllegalArgumentException("a parameter has a name");
         }
-        // ParameterLocation.BODY is for a value asked of a source, not for a parameter: a body is
-        // the operation's RequestBodyModel, and nothing writes a parameter into it.
+        // Refused: the value of a parameter in the body would be sent nowhere.
         if (location == ParameterLocation.BODY) {
             throw new IllegalArgumentException("'" + name + "' is declared in the body, and a body "
                     + "is not a parameter: it is the operation's request body");

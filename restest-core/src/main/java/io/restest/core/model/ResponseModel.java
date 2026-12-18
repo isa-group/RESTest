@@ -27,8 +27,8 @@ import java.util.regex.Pattern;
 /**
  * A reply an operation declares under one status key: a code such as {@code 404}, a range such as
  * {@code 4XX}, or {@code default}. {@link Operation#responseFor(int)} chooses among the replies of
- * an operation. Refuses any other key, two shapes under one media type, and two headers whose names
- * differ only in case.
+ * an operation. Refuses any other key, two different shapes under one media type, and two headers
+ * whose names differ only in case.
  *
  * @param status the key, in capitals for a range and in lower case for {@code default}, whatever
  *     the document wrote
@@ -41,7 +41,7 @@ public record ResponseModel(
         Map<String, HeaderModel> headers,
         Optional<String> description) {
 
-    private static final Pattern STATUS_KEY = Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
+    private static final Pattern A_STATUS_KEY = Pattern.compile("[1-5][0-9]{2}|[1-5]XX|default");
 
     /** The key for everything the document has not named. */
     public static final String DEFAULT = "default";
@@ -99,7 +99,7 @@ public record ResponseModel(
         String candidate = DEFAULT.equalsIgnoreCase(trimmed)
                 ? DEFAULT
                 : trimmed.toUpperCase(Locale.ROOT);
-        if (!STATUS_KEY.matcher(candidate).matches()) {
+        if (!A_STATUS_KEY.matcher(candidate).matches()) {
             throw new IllegalArgumentException("a response is declared for a status code (200), a "
                     + "range (2XX) or 'default', not for '" + status + "'");
         }

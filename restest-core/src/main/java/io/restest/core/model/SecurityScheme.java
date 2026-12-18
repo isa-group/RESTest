@@ -94,7 +94,10 @@ public sealed interface SecurityScheme {
         }
     }
 
-    /** What kind of scheme this is, in the words a sentence about it needs. */
+    /**
+     * A phrase naming the kind of scheme, such as {@code an API key in the header X-API-Key} or
+     * {@code an HTTP bearer credential}.
+     */
     default String described() {
         return switch (this) {
             case ApiKey key -> "an API key in the " + key.location().written() + " " + key.name();

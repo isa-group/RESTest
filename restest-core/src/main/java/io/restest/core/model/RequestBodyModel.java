@@ -25,7 +25,7 @@ import java.util.Set;
 /**
  * The request body of an operation: what it accepts in each media type, keyed by the media type
  * normalised as {@link #contentFor(String)} compares them. Refuses a required body that declares no
- * media type, and two contents under one media type.
+ * media type, and two different contents under one media type.
  */
 public record RequestBodyModel(
         boolean required,

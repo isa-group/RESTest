@@ -30,8 +30,8 @@ import java.util.Optional;
  *     {@code email} in {@code body.owner.email}, {@code tags} in {@code tags[]}
  * @param path the way to the value: {@code ownerId}, {@code body}, {@code body.owner.email}, or
  *     {@code body.tags[].label}, where {@code []} stands for every element of a list
- * @param schema the shape the value must satisfy; a {@link io.restest.core.schema.SchemaReference}
- *     the generator could not follow, such as a name never declared, can reach a source
+ * @param schema can be a {@link io.restest.core.schema.SchemaReference}, such as for a name never
+ *     declared or one that points at another name
  * @param examples those of the parameter, or of the body's media type; empty for a piece
  * @param shape the name of the shape, when the document refers to it by name
  */
@@ -54,7 +54,7 @@ public record ValueRequest(
     /** What separates one step of a path from the next. */
     public static final String STEP = ".";
 
-    /** What a path puts where a list's elements would each have an index, since none is meant. */
+    /** Stands for every element of a list in a path, in place of an index. */
     public static final String EVERY_ELEMENT = "[]";
 
     public ValueRequest {
