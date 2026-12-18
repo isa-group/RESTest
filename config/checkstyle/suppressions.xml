@@ -28,10 +28,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]execution[/\\]TestCase\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]json[/\\]JsonText\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]json[/\\]YamlText\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]ApiModel\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]Operation\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]ResponseModel\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]model[/\\]Server\.java$" id="privateJavadoc"/>
   <!-- restest-gen -->
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]CampaignDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaigns\.java$" id="privateJavadoc"/>

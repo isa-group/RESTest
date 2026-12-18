@@ -23,24 +23,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Media-type names, compared the way HTTP compares them.
- *
- * <p>{@code application/json}, {@code application/json; charset=utf-8} and {@code APPLICATION/JSON}
- * are one media type as far as RFC 9110 is concerned, and documents in the wild write all three.
- * A plain map lookup would treat them as three, so every key and every query goes through
- * {@link #normalise} first: lower-cased, trimmed, and with the parameters after the semicolon
- * dropped.
- *
- * <p>Parameters are dropped rather than compared because they qualify a payload - the charset it
- * uses, the profile it follows - while what the model keys on is which schema applies. Keeping them
- * would split one schema across two keys.
- *
- * <p>Ranges are resolved rather than matched literally, which matters more than it looks.
- * <code>*&#47;*</code> is what a Swagger 2.0 document's default {@code produces} becomes, and it is
- * everywhere in the corpora: a response declared under it, looked up literally by
- * {@code application/json}, would find nothing and an oracle would silently validate no body at all.
- * So a lookup tries the exact type, then {@code type/*}, then <code>*&#47;*</code>, which is the order of
- * specificity HTTP itself uses.
+ * Media types compared without case, parameters or the white space around them, as the model keys a
+ * shape by type and subtype alone: {@code APPLICATION/JSON; charset=utf-8} is
+ * {@code application/json}. A lookup tries the exact type, then {@code type/*}, then
+ * <code>*&#47;*</code>, where a Swagger 2.0 document with no {@code produces} has its replies.
  */
 final class MediaTypes {
 
@@ -50,24 +36,17 @@ final class MediaTypes {
     /** The type and subtype, lower-cased and trimmed, without parameters. */
     static String normalise(String mediaType) {
         Objects.requireNonNull(mediaType, "mediaType");
-        int parameters = mediaType.indexOf(';');
-        String bare = parameters < 0 ? mediaType : mediaType.substring(0, parameters);
+        int semicolon = mediaType.indexOf(';');
+        String bare = semicolon < 0 ? mediaType : mediaType.substring(0, semicolon);
         return bare.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** What the document declares for the given media type: exact, then {@code type/*}, then <code>*&#47;*</code>. */
+    /** The value under the key that {@link #lookupKey} finds. */
     static <T> Optional<T> lookup(Map<String, T> declared, String mediaType) {
         return lookupKey(declared, mediaType).map(declared::get);
     }
 
-    /**
-     * Which of the declared media types covers the given one, by the same order of preference:
-     * exact, then {@code type/*}, then <code>*&#47;*</code>.
-     *
-     * <p>Separate from {@link #lookup} because the answer to "which of these applies" is sometimes
-     * wanted in its own right, not only the value filed under it - an oracle looking the same shape
-     * up in the original document needs to know which key it is looking for.
-     */
+    /** The declared key that covers the given media type, the most specific first. */
     static <T> Optional<String> lookupKey(Map<String, T> declared, String mediaType) {
         String wanted = normalise(mediaType);
         if (declared.containsKey(wanted)) {
@@ -84,14 +63,8 @@ final class MediaTypes {
     }
 
     /**
-     * Keys normalised on the way in, so that a document writing {@code application/json;
-     * charset=utf-8} and a caller asking for {@code application/json} meet.
-     *
-     * <p>Two keys that normalise to the same media type and claim two different shapes for one
-     * payload are a contradiction in the document, and are rejected rather than one silently
-     * winning. Two that claim the same shape - {@code application/json} beside {@code
-     * application/json;charset=UTF-8}, both pointing at one schema, as generated documents often
-     * write it - say the same thing twice, and are kept as one.
+     * Normalises the keys. Two that become one are kept once when their values are equal, and
+     * refused when not.
      */
     static <T> Map<String, T> normaliseKeys(Map<String, T> content, String what) {
         Objects.requireNonNull(content, what);

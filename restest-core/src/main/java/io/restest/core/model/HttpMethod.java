@@ -19,13 +19,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * The HTTP methods (GET, POST, and so on) that an API operation can use.
- *
- * <p>These are the eight methods OpenAPI has always allowed, plus {@code QUERY}, added by OpenAPI
- * 3.2 for requests that carry a body without changing anything on the server. RESTest's current
- * scope does not include OpenAPI 3.2 (too recent for a second parser backend to be worth its
- * upkeep), so no operation actually reaching this model declares {@code QUERY} today; it is modeled
- * anyway so this enum does not need to change the day that scope is revisited.
+ * The method of an operation: the eight of OpenAPI 3.0 and 3.1, and {@code QUERY}, which OpenAPI
+ * 3.2 adds and RESTest does not read, so no document gives it.
  */
 public enum HttpMethod {
     GET,
@@ -36,14 +31,11 @@ public enum HttpMethod {
     HEAD,
     PATCH,
     TRACE,
-    /** Added by OpenAPI 3.2: a safe request that carries a body. Not reachable at the current scope. */
     QUERY;
 
     /**
-     * The method the given name stands for, in any case, or empty if it is not one we know.
-     *
-     * <p>Empty rather than an exception: a document naming a method we do not know is the parser's
-     * to report and skip, not a reason to stop reading the document.
+     * The method of that name, whatever its case and the white space around it; empty for null and
+     * for any other name.
      */
     public static Optional<HttpMethod> named(String name) {
         if (name == null || name.isBlank()) {

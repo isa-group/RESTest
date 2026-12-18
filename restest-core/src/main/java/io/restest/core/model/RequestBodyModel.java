@@ -23,20 +23,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * What an operation accepts in the body of a request.
- *
- * <p>One shape per media type, because an API may take the same resource as JSON, as a form or as
- * XML and describe each differently. Which one to send is a generation decision, not a modelling
- * one, so the model keeps them all.
- *
- * <p>This is also where an OpenAPI 2.0 {@code in: body} or {@code in: formData} parameter arrives,
- * since 2.0 describes a body as a parameter and 3.x does not. {@link ParameterLocation} sets out
- * both conversions.
- *
- * @param required whether the API refuses a request that has no body
- * @param content what is accepted for each media type - the shape, and the samples written beside
- *     it - keyed by the normalised media type
- * @param description what the document says the body is for
+ * The request body of an operation: what it accepts in each media type, keyed by the media type
+ * normalised as {@link #contentFor(String)} compares them. Refuses a required body that declares no
+ * media type, and two contents under one media type.
  */
 public record RequestBodyModel(
         boolean required,
@@ -46,10 +35,7 @@ public record RequestBodyModel(
     public RequestBodyModel {
         Objects.requireNonNull(description, "description");
         content = MediaTypes.normaliseKeys(content, "content");
-        // A body that must be sent and that declares no media type describes a request nobody can
-        // assemble: there is no content type to send it as and no shape to fill in. Refused here so
-        // that the parser reports one operation, rather than the engine failing on every request it
-        // generates for it.
+        // Refused: with no media type there is nothing to send the body as, nor a shape to fill.
         if (required && content.isEmpty()) {
             throw new IllegalArgumentException(
                     "a required request body declares no media type, so no request could be sent");
@@ -62,13 +48,7 @@ public record RequestBodyModel(
                 Optional.empty());
     }
 
-    /**
-     * A body offering these shapes, with no samples written beside any of them.
-     *
-     * @param required whether the API refuses a request that has no body
-     * @param shapes the shape accepted for each media type
-     * @return the body
-     */
+    /** A body offering these shapes, with no examples beside them. */
     public static RequestBodyModel ofShapes(boolean required,
             Map<String, CanonicalSchema> shapes) {
         Map<String, BodyContent> content = new LinkedHashMap<>();
@@ -78,10 +58,8 @@ public record RequestBodyModel(
     }
 
     /**
-     * What is accepted for the given media type: the shape, and the samples written beside it.
-     *
-     * <p>Exact match first, then the ranges the document may have used instead - {@code
-     * application/*}, then <code>*&#47;*</code> - and whatever case and parameters either was written with.
+     * The content for a media type: the exact one first, then {@code type/*}, then
+     * <code>*&#47;*</code>, whatever the case and parameters of either.
      */
     public Optional<BodyContent> contentFor(String mediaType) {
         return MediaTypes.lookup(content, mediaType);
@@ -94,7 +72,7 @@ public record RequestBodyModel(
         return contentFor(mediaType).map(BodyContent::schema);
     }
 
-    /** The media types this body can be sent as, normalised, in declaration order. */
+    /** The media types the body is declared for, normalised, in the document's order. */
     public Set<String> mediaTypes() {
         return content.keySet();
     }
