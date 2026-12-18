@@ -167,7 +167,7 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             return drawsOnTheListToPushWith(sources);
         }
 
-        /** Whether it neither pushes at the API nor changes accepted requests nor sends series. */
+        /** Whether it is ordinary: it does not push, change accepted requests or send series. */
         public boolean isOrdinary() {
             return !pushesAtTheApi() && !mutatesAccepted && !sendsSequences;
         }

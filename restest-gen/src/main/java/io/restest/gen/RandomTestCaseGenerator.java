@@ -264,7 +264,7 @@ public final class RandomTestCaseGenerator {
                         Mutations.awkwardValuesIn(dictionaries));
         // Whether an operation can be tested is asked of an ordinary strategy by preference, never
         // of one that pushes while another does not: awkward values answer for almost anything,
-        // and would count testable an operation that ordinary requests cannot fill.
+        // and would count testable an operation that no value meant to work can fill.
         this.values = this.strategies.stream()
                 .filter(Strategy::isOrdinary)
                 .findFirst()
@@ -272,9 +272,9 @@ public final class RandomTestCaseGenerator {
                         .findFirst())
                 .orElse(this.strategies.get(0))
                 .values();
-        // The likeliest request asks the same strategy, or none when every strategy pushes, its
-        // choices made a ranking. Its numbers come from a copy of the seed: a split of the
-        // generator's own source would move it on and change the ordinary requests after it.
+        // The likeliest request takes its values from the strategy chosen above, or none when every
+        // strategy pushes, each group of sources ranked rather than drawn among. Its numbers come
+        // from a copy of the seed: a split of the generator's own would change what it draws next.
         this.likeliest = campaign.strategies().stream()
                 .filter(Campaign.PlannedStrategy::isOrdinary)
                 .findFirst()
@@ -496,8 +496,8 @@ public final class RandomTestCaseGenerator {
      *
      * <p>Its values come from the strategy {@link #values()} comes from, each from the first source
      * that has one, a group's sources ranked from the closed list of accepted values to invention.
-     * It draws on numbers of its own, so the ordinary requests that follow are the same whether
-     * or not it was asked for.
+     * It draws on numbers of its own, so what {@link #generate} builds after it is the same
+     * whether or not it was asked for.
      *
      * @return the request, or empty if a value the API requires could not be found, the operation
      *     cannot be attempted, or every strategy of the plan pushes at the API
@@ -545,7 +545,7 @@ public final class RandomTestCaseGenerator {
 
     // One request of a series, filled as the likeliest request is when no source of optional
     // parameters is given. A later step that draws them has a source of its own, since drawing
-    // from the generator's numbers when an answer arrives would change the ordinary requests.
+    // from the generator's numbers when an answer arrives would change what it builds next.
     private Optional<TestCase> fillForASeries(Operation operation, ValueProvider values,
             Optional<RandomGenerator> optionalParameters) {
         if (untestable.containsKey(operation.id())) {
@@ -565,7 +565,8 @@ public final class RandomTestCaseGenerator {
     private record Drawn(RandomGenerator decisions) implements Filling {
     }
 
-    // None of the optional parameters, a body wherever one is described, and nothing drawn.
+    // None of the optional parameters, and the body unless the client refuses one; chance
+    // decides neither.
     private record Likeliest() implements Filling {
     }
 
@@ -581,7 +582,7 @@ public final class RandomTestCaseGenerator {
         }
         // Given the count, each optional parameter goes in with the chance of how many are still
         // wanted out of how many are left: every subset of that size is equally likely. With
-        // optionalParametersBySize off, each has a coin of its own. Likeliest draws nothing.
+        // optionalParametersBySize off, each has a coin of its own. Likeliest leaves out every one.
         boolean bySize = settings.generation().optionalParametersBySize();
         int stillToInclude = filling instanceof Drawn(RandomGenerator decisions) && bySize
                 ? howManyOptionalParametersToInclude(optionalRemaining, decisions) : 0;

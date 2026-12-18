@@ -1247,7 +1247,7 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("each kind of change: its switch, whether it is judged by the shape, its place")
+    @DisplayName("each kind of change: its switch, whether it is judged by the shape, its order")
     class EachKind {
 
         @Test

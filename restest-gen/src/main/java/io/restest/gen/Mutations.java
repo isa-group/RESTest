@@ -1468,14 +1468,14 @@ final class Mutations {
         private final String written;
         private final Reach reach;
         private final boolean judgesTheShape;
-        private final Predicate<MutationSettings> setting;
+        private final Predicate<MutationSettings> isSwitchedOn;
 
         Operator(String written, Reach reach, boolean judgesTheShape,
-                Predicate<MutationSettings> setting) {
+                Predicate<MutationSettings> isSwitchedOn) {
             this.written = written;
             this.reach = reach;
             this.judgesTheShape = judgesTheShape;
-            this.setting = setting;
+            this.isSwitchedOn = isSwitchedOn;
         }
 
         /** Its name, as a setting, and as a change records what kind it was. */
@@ -1504,7 +1504,7 @@ final class Mutations {
 
         /** Whether it is switched on, and changes to accepted requests are switched on at all. */
         boolean isOn(MutationSettings settings) {
-            return settings.violations() && setting.test(settings);
+            return settings.violations() && isSwitchedOn.test(settings);
         }
     }
 

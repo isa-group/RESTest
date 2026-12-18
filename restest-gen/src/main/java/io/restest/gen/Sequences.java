@@ -897,7 +897,7 @@ final class Sequences {
                 Optional<RandomGenerator> optionalParameters);
     }
 
-    /** The kinds of series, each with the name of its switch and the setting of that name. */
+    /** The kinds of series, each with its name, its first step and the setting of that name. */
     enum Shape {
 
         READ_AFTER_DELETE("readAfterDelete", "create a thing to read after deleting it",
@@ -914,12 +914,12 @@ final class Sequences {
 
         private final String named;
         private final String firstStep;
-        private final Predicate<SequenceSettings> setting;
+        private final Predicate<SequenceSettings> isSwitchedOn;
 
-        Shape(String named, String firstStep, Predicate<SequenceSettings> setting) {
+        Shape(String named, String firstStep, Predicate<SequenceSettings> isSwitchedOn) {
             this.named = named;
             this.firstStep = firstStep;
-            this.setting = setting;
+            this.isSwitchedOn = isSwitchedOn;
         }
 
         /** The name its switch has, and the one a step records. */
@@ -932,7 +932,7 @@ final class Sequences {
         }
 
         boolean isOn(SequenceSettings settings) {
-            return setting.test(settings);
+            return isSwitchedOn.test(settings);
         }
     }
 

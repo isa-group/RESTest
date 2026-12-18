@@ -555,13 +555,6 @@ class SequencesTest {
         assertThat(generator.generate(ADD_OWNER).orElseThrow().sequence()).isEmpty();
     }
 
-    // --- driving a series ----------------------------------------------------------------------
-
-    /** One step as it was sent, and what came back. */
-    private record Sent(TestCase request, Interaction answer) {
-    }
-
-    /** Every step a series sends against an API that answers as told, until the series is over. */
     @Test
     @DisplayName("each kind of series is switched on by the setting of its own name, and by no "
             + "other")
@@ -587,6 +580,13 @@ class SequencesTest {
                 .containsExactlyElementsOf(SHAPES);
     }
 
+    // --- driving a series ----------------------------------------------------------------------
+
+    /** One step as it was sent, and what came back. */
+    private record Sent(TestCase request, Interaction answer) {
+    }
+
+    /** Every step a series sends against an API that answers as told, until the series is over. */
     private static List<Sent> run(Sequences.Shape shape, Operation creation,
             Function<TestCase, Interaction> api) {
         return run(PET_CLINIC, shape, creation, api);
