@@ -16,7 +16,7 @@
 package io.restest.core.schema;
 
 /**
- * The shape of a value, as the parser reads a JSON Schema of any OpenAPI version: one of eleven
+ * The shape of a value, as the parser reads a JSON Schema of OpenAPI 2.0, 3.0 or 3.1: one of eleven
  * records, each with its {@link SchemaMetadata}. {@link AnySchema} constrains a value by its
  * metadata alone, {@link NothingSchema} accepts no value, and {@link UnsupportedSchema} is a shape
  * RESTest could not represent.

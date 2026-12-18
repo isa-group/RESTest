@@ -19,18 +19,7 @@ import io.restest.core.execution.ValueOrigin;
 import io.restest.core.json.JsonValue;
 import java.util.Objects;
 
-/**
- * A value to put in a request, and where it came from.
- *
- * <p>The second half is not bookkeeping. When a request fails, the first question anybody asks is
- * "where did that value come from" - the document said so, we invented it, or we read it out of an
- * earlier reply - and a run that cannot answer that is a run nobody can learn from. Tying the two
- * together in one value means no way of contributing a value exists that forgets to say where it
- * came from.
- *
- * @param value what to send
- * @param origin where it came from
- */
+/** A value to put in a request, and where it came from. */
 public record GeneratedValue(JsonValue value, ValueOrigin origin) {
 
     public GeneratedValue {
@@ -38,25 +27,14 @@ public record GeneratedValue(JsonValue value, ValueOrigin origin) {
         Objects.requireNonNull(origin, "origin");
     }
 
-    /**
-     * A value the specification itself states.
-     *
-     * @param value what to send
-     * @param statement which of the things a document states this was read from - the value used
-     *     when none is sent, one of the values it allows, or a sample its author wrote down
-     * @return the value and its origin
-     */
+    /** A value the specification states, as a default, an allowed value or an example. */
     public static GeneratedValue declared(JsonValue value,
             ValueOrigin.Declared.Statement statement) {
         return new GeneratedValue(value, ValueOrigin.declared(statement));
     }
 
     /**
-     * A value invented by something that says what it is.
-     *
-     * @param value what to send
-     * @param source what invented it, in a word a person would recognise in a report
-     * @return the value and its origin
+     * A value that a source made up or picked, named as a report prints it, such as {@code random}.
      */
     public static GeneratedValue generatedBy(JsonValue value, String source) {
         return new GeneratedValue(value, new ValueOrigin.Generated(source));

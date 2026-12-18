@@ -177,7 +177,7 @@ public record ApiModel(
     }
 
     // A lookup by identifier, such as operation(OperationId), would find only the first of two. The
-    // parser renames a repeated operationId instead (Effect.RENAMED).
+    // parser gives an operation whose name is taken one of RESTest's own instead (Effect.RENAMED).
     private static void rejectDuplicateIds(List<Operation> operations) {
         Map<OperationId, Operation> seen = new LinkedHashMap<>();
         for (Operation operation : operations) {
