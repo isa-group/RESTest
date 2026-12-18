@@ -25,37 +25,24 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Whether a run has been told to stop from outside, and when; and the wait that follows, until the
- * run has left behind what it found.
- *
- * <p>A run can be stopped from outside at any moment: somebody presses Ctrl-C, a script sends
- * {@code kill}, a container is stopped. Java then begins to end the program, and first gives each
- * part of it that asked a chance to finish - on a thread of its own, while the rest of the program
- * carries on. This is what that thread and the run share. The thread asks the run to stop, and
- * waits. The run, which looks here between one thing and the next, makes no new requests, waits a
- * little for the answers it is still owed, writes what it found, and says it is done. When it is,
- * or when the thread has waited as long as it may, the thread lets Java end the program.
- *
- * <p>A run can also be stopped before it has begun testing, while it is still reading the
- * document. There is nothing to wait for then, and the run must not begin: it has not yet cleared
- * away what an earlier run left in its directory, and whoever stopped it is told that it is still
- * there.
- *
- * <p>{@link StopsFromOutside} is what arranges for that thread; {@link RunLoop} is what looks here.
- * There is one of these per run, so two runs in one program are each stopped on their own.
+ * What a run shares with the thread that hears a stop from outside. That thread calls
+ * {@link #askAndWait}, {@link RunLoop} reads {@link #asked()}, and the run calls
+ * {@link #wrappedUp()} once it has written what it will. A run asked to stop before
+ * {@link #beginTesting()} does not begin. Each run has its own, so that two runs in one program
+ * stop apart.
  */
 final class StopFromOutside {
 
     /** How the wait for a stopped run ended. */
     enum Waited {
 
-        /** The run had not begun testing, and now never will: there was nothing to wait for. */
+        /** The run had not begun testing, and will not. */
         NOTHING_BEGUN,
 
-        /** The run left behind everything it was going to, in time. */
+        /** The run wrapped up in time. */
         DONE,
 
-        /** The time was up first. */
+        /** The time was up first, or the wait was interrupted. */
         NOT_DONE
     }
 
@@ -63,30 +50,24 @@ final class StopFromOutside {
     private final AtomicReference<Instant> askedAt = new AtomicReference<>();
     private final CountDownLatch wrappedUp = new CountDownLatch(1);
 
-    /**
-     * Whether the run has begun testing. Settled together with the order to stop, so that the two
-     * never both think they came first.
-     */
+    // Guarded by this object, which askAndWait holds while it asks: either the run begins and is
+    // waited for, or the stop comes first and the run never begins.
     private boolean testing;
 
-    /** Takes the clock of the run, by which the moment of a stop is noted. */
+    /** Notes the moment of a stop by {@code clock}, the run's. */
     StopFromOutside(InstantSource clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /**
-     * Asks the run to stop. Asking again changes nothing: the run was stopped when it was first
-     * asked.
-     */
+    /** Asks the run to stop. Only the first call counts. */
     void ask() {
         askedAt.compareAndSet(null, clock.instant());
     }
 
     /**
-     * Says the run is about to begin testing, unless it has already been asked to stop - in which
-     * case it must not begin, and must leave its directory as it is.
+     * Marks the run as testing, unless it was asked to stop first.
      *
-     * @return whether the run may begin
+     * @return whether it may begin; when not, it must leave its directory as it is
      */
     synchronized boolean beginTesting() {
         if (asked()) {
@@ -96,40 +77,28 @@ final class StopFromOutside {
         return true;
     }
 
-    /**
-     * Whether the run was asked to stop before it began testing, so that it never did: what it
-     * answers is then the number a program stopped that way ends with, whatever else it found to
-     * say on its way out.
-     */
+    /** Whether the run was asked to stop before it began testing, which it then never does. */
     synchronized boolean stoppedBeforeTesting() {
         return asked() && !testing;
     }
 
-    /** Whether the run has been asked to stop. */
     boolean asked() {
         return askedAt.get() != null;
     }
 
-    /** When the run was first asked to stop, if it has been. */
     Optional<Instant> askedAt() {
         return Optional.ofNullable(askedAt.get());
     }
 
-    /**
-     * Says that the run has left behind everything it was going to - what it prints, its report,
-     * its stored run - whether or not it was ever asked to stop.
-     */
+    /** Says the run has written all it will, whether or not it was asked to stop. */
     void wrappedUp() {
         wrappedUp.countDown();
     }
 
     /**
-     * Asks the run to stop, and waits until it has left behind what it found, but no longer than
-     * this. A run that had not begun testing is not waited for, since it will not begin.
-     *
-     * @param atMost how long to wait at most. However long, it is waited without complaint: a wait
-     *     longer than anybody could sit through is simply waited until the run is done
-     * @return how the wait ended
+     * Asks the run to stop and waits, for {@code atMost} at most, until it has wrapped up. A run
+     * that had not begun testing is not waited for. A wait too long to count in nanoseconds is
+     * waited as the longest one that can be.
      */
     Waited askAndWait(Duration atMost) {
         Objects.requireNonNull(atMost, "atMost");
@@ -148,11 +117,7 @@ final class StopFromOutside {
         }
     }
 
-    /**
-     * A length of time in the unit a wait is given in, never less than none nor more than any. Java's
-     * own conversion fails for a length too long to count that finely; the longest wait there is
-     * stands in for it.
-     */
+    /** In nanoseconds, 0 for a negative length and {@link Long#MAX_VALUE} for one too long. */
     static long nanosIn(Duration length) {
         if (length.isNegative()) {
             return 0;

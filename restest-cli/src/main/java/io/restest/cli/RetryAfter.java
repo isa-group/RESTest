@@ -31,44 +31,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads how long an API asks to be left alone, from the {@code Retry-After} header of its reply.
- *
- * <p>An API that is being asked too much can answer 429, "too many requests", or 503, "not now",
- * and say in that header when to ask again: either as a number of seconds, {@code Retry-After: 30},
- * or as a moment, {@code Retry-After: Thu, 29 Oct 2026 10:00:00 GMT}. {@link ToldToWait} uses what
- * this reads to decide how long an operation, or the whole API, is left alone.
- *
- * <p>A moment is written in one of the three ways the rules of HTTP say a reader must understand,
- * one current and two old. It is measured from the moment the reply itself says it was sent, in its
- * {@code Date} header, when it says so, so that a clock running fast or slow on either side does not
- * lengthen or shorten the wait; otherwise from the moment it is read. A moment already past, or
- * {@code 0}, is a wait of no time at all.
- *
- * <p>What the API says is not trusted to be sensible. A wait longer than the run has left is the
- * whole of what it has left, and anything that cannot be read - a word, a negative number, a moment
- * that does not exist - is as if the header were not there, so that the caller guesses instead.
- * Nothing an API writes in the header can make this fail.
+ * Reads the {@code Retry-After} header of a reply: a number of seconds, or a moment in any of the
+ * three formats HTTP gives, such as {@code Sun, 06 Nov 1994 08:49:37 GMT}. A moment is counted from
+ * the reply's {@code Date} header when that can be read, so that the clocks of the two sides need
+ * not agree, and from the time of reading otherwise. A moment already past, or {@code 0}, is a wait
+ * of no time. A value that cannot be read, such as a word or a negative number, counts as no
+ * header, and nothing the header holds makes this throw.
  */
 final class RetryAfter {
 
-    /** The current way of writing a moment: {@code Sun, 06 Nov 1994 08:49:37 GMT}. */
     private static final DateTimeFormatter IMF_FIXDATE = DateTimeFormatter.RFC_1123_DATE_TIME;
 
-    /**
-     * The name of the day a moment begins with in the current way of writing it, which is left out
-     * before it is read: it says nothing the date does not, and the two old ways are read without
-     * it too, so a wrong one changes nothing in any of the three.
-     */
+    // Removed before IMF_FIXDATE reads a moment, so that a wrong day name is ignored, as the two
+    // old formats ignore it.
     private static final Pattern DAY_NAME = Pattern.compile("^[A-Za-z]{3}, ");
 
-    /** The first of the old ways: {@code Sunday, 06-Nov-94 08:49:37 GMT}, with a two-digit year. */
+    // Sunday, 06-Nov-94 08:49:37 GMT
     private static final Pattern RFC_850 = Pattern.compile(
             "[A-Za-z]+, (\\d{2})-([A-Za-z]{3})-(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2}) GMT");
 
-    /**
-     * The second of the old ways, that of C's {@code asctime}: {@code Sun Nov  6 08:49:37 1994}, a
-     * day of one digit padded with a space.
-     */
+    // Sun Nov  6 08:49:37 1994, a day of one digit padded with a space
     private static final Pattern ASCTIME = Pattern.compile(
             "[A-Za-z]{3} ([A-Za-z]{3}) ([ \\d]\\d) (\\d{2}):(\\d{2}):(\\d{2}) (\\d{4})");
 
@@ -79,24 +61,19 @@ final class RetryAfter {
     }
 
     /**
-     * Until when the reply asks to be left alone, if its {@code Retry-After} can be read. Of several
-     * such headers, the first that can be read counts.
-     *
-     * @param reply what came back
-     * @param now the moment it is read
-     * @param latest the latest moment that counts; a wait that would end after it ends there
-     * @return the moment the wait ends, between {@code now} and {@code latest} unless {@code latest}
-     *     is already past, or nothing when the reply says nothing that can be read
+     * When the wait the reply asks for ends, read from the first of its {@code Retry-After}
+     * headers that can be read: no earlier than {@code now}, and no later than {@code latest}
+     * unless {@code latest} is not after {@code now}. Empty when no such header can be read.
      */
     static Optional<Instant> until(Interaction reply, Instant now, Instant latest) {
         for (String header : reply.responseHeaderValues("Retry-After")) {
             String value = header.strip();
             Optional<Instant> until = readSeconds(value, now, latest);
             if (until.isEmpty()) {
-                Optional<Instant> moment = moment(value, now);
+                Optional<Instant> moment = readMoment(value, now);
                 if (moment.isPresent()) {
                     Instant sent = reply.responseHeaderValues("Date").stream()
-                            .map(date -> moment(date.strip(), now))
+                            .map(date -> readMoment(date.strip(), now))
                             .flatMap(Optional::stream)
                             .findFirst()
                             .orElse(now);
@@ -110,7 +87,6 @@ final class RetryAfter {
         return Optional.empty();
     }
 
-    /** A number of seconds, digits only, however many of them; nothing for anything else. */
     private static Optional<Instant> readSeconds(String value, Instant now, Instant latest) {
         if (value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
             return Optional.empty();
@@ -126,8 +102,8 @@ final class RetryAfter {
     }
 
     /**
-     * {@code now} plus {@code wait}, never before {@code now} and never after {@code latest}, worked
-     * out without ever going beyond what the clock can count.
+     * {@code now} plus {@code wait}, cut at {@code latest}, without overflow. {@code now} when
+     * {@code wait} is negative or {@code latest} is not after {@code now}.
      */
     static Instant after(Instant now, Duration wait, Instant latest) {
         if (wait.isNegative() || !latest.isAfter(now)) {
@@ -136,13 +112,12 @@ final class RetryAfter {
         return wait.compareTo(Duration.between(now, latest)) >= 0 ? latest : now.plus(wait);
     }
 
-    /** A moment written in any of the three ways, or nothing. */
-    private static Optional<Instant> moment(String value, Instant now) {
+    private static Optional<Instant> readMoment(String value, Instant now) {
         try {
             return Optional.of(ZonedDateTime.parse(DAY_NAME.matcher(value).replaceFirst(""),
                     IMF_FIXDATE).toInstant());
         } catch (DateTimeParseException notThisWay) {
-            // One of the old ways, then.
+            // Not IMF-fixdate: one of the two old formats, then.
         }
         Matcher rfc850 = RFC_850.matcher(value);
         if (rfc850.matches()) {
@@ -158,10 +133,7 @@ final class RetryAfter {
         return Optional.empty();
     }
 
-    /**
-     * The year a two-digit year stands for, as the rules of HTTP say: the one in this century,
-     * unless that is more than fifty years ahead, when it is the one a century before.
-     */
+    // As RFC 9110 says: in this century, unless that is more than 50 years ahead.
     private static int twoDigitYear(int digits, Instant now) {
         int thisYear = now.atZone(ZoneOffset.UTC).getYear();
         int year = thisYear - Math.floorMod(thisYear, 100) + digits;

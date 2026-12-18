@@ -21,29 +21,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Says whether the API refused the whole of a run's opening lap, so that the run can stop sending
- * rather than collect the same refusal until its time runs out.
+ * Says whether the API answered 401 to every request of a run's opening lap, so that the run can
+ * stop instead of collecting the same refusal until its time is up. A status other than 401, from
+ * the lap or after it, and a request of the lap with no reply make the answer no, if they come
+ * before it is given: the run can still learn something. A lap that sent nothing is never refused.
  *
- * <p>The opening lap is the first round of a run: every operation sent once, each with the request
- * the API is likeliest to accept. When every one of those requests is answered, and every answer is
- * 401 - "who are you?" - the API is refusing all of itself to this run, for want of a key or because
- * the key is wrong. Left alone, such a run sends thousands of requests a second that all come back
- * the same, and ends as if it had found nothing wrong. {@link RunLoop} asks this, and stops.
- *
- * <p>Anything else rules the stop out for the rest of the run, because it means the run can still
- * learn something: a reply that is not a 401 - an operation anybody may call, a 400 for a value the
- * API checks before it asks who is calling, a 500 - and a request of the lap that got no reply at
- * all: one that never came in time is a fault of its own, and a connection refused or cut may be an
- * API still starting up. So is a 401 the run never
- * hears because its time ran out first: the question is asked once, when the lap is over and every
- * one of its requests has been settled, and never again. A run without an opening lap never asks it.
- *
- * <p>Answers arrive on threads of their own and the question is asked on the thread that decides
- * what to send, so everything is kept behind one lock: each request settles with one call that
- * says what came back and that it settled, and the question reads all of it at once. It is told by
- * the loop directly, the moment an answer arrives, and never by listening to the run's
- * announcements, which reach their listeners later: told that way, it could see a lap settled
- * before it had heard what the last request of it brought back.
+ * <p>Any thread may call it. {@link RunLoop} tells it of each answer on the thread the answer
+ * arrives on, not through the announcements, which reach their listeners later.
  */
 final class RefusedOpeningLap {
 
@@ -56,10 +40,8 @@ final class RefusedOpeningLap {
     private long lapSettled;
     private boolean somethingElseCameBack;
 
-    /**
-     * The answer once it has been given, and nothing until then. Read without the lock, so that what
-     * arrives once it has been given, and the question asked before every request, cost nothing.
-     */
+    // Null until given. Read without the lock: once it is given, lapIsOver, settled and refused
+    // take none.
     private volatile Optional<Unauthorized> answer;
 
     private RefusedOpeningLap(boolean asked, InstantSource clock) {
@@ -68,11 +50,10 @@ final class RefusedOpeningLap {
     }
 
     /**
-     * Watches a run's opening lap.
+     * Watches the opening lap of a run, whose {@code clock} dates the refusal.
      *
-     * @param asked whether the run stops when the API refuses its whole opening lap; off, the
-     *     answer is no from the start
-     * @param clock the clock of the run, by which the moment of a refusal is noted
+     * @param asked whether the run stops when the API refuses its opening lap; if not, the answer
+     *     is no from the start
      */
     static RefusedOpeningLap watching(boolean asked, InstantSource clock) {
         return new RefusedOpeningLap(asked, clock);
@@ -85,10 +66,7 @@ final class RefusedOpeningLap {
         }
     }
 
-    /**
-     * The opening lap has sent everything it will send. Told again at every ordinary request, which
-     * comes only once the lap is over, so that a run whose lap sent nothing has its answer too.
-     */
+    /** The opening lap has sent all it will. Calling it again changes nothing. */
     void lapIsOver() {
         if (answer != null) {
             return;
@@ -98,12 +76,7 @@ final class RefusedOpeningLap {
         }
     }
 
-    /**
-     * A request settled, one way or another: answered, or given up on with nothing to show.
-     *
-     * @param statusCode what the API answered, if it answered at all
-     * @param inTheLap whether the request belonged to the opening lap
-     */
+    /** A request settled, with the status of its reply, or empty when no reply came. */
     void settled(Optional<Integer> statusCode, boolean inTheLap) {
         if (answer != null) {
             return;
@@ -118,8 +91,7 @@ final class RefusedOpeningLap {
             if (statusCode.isPresent() && statusCode.get() != 401) {
                 somethingElseCameBack = true;
             }
-            // From here on the answer can only be no, so it is given now rather than when the lap is
-            // over: what arrives after it then costs nothing.
+            // The answer can only be no now, so it is given at once, not when the lap is over.
             if (somethingElseCameBack && answer == null) {
                 answer = Optional.empty();
             }
@@ -127,11 +99,9 @@ final class RefusedOpeningLap {
     }
 
     /**
-     * Whether the API refused the whole opening lap: answered the first time the lap is over and
-     * every one of its requests has settled, or as soon as something other than a 401 came back.
-     * Until then, and ever after when the answer was no, it says no.
-     *
-     * @return that the API refused the lap, when it did
+     * The refusal, when the API refused the whole opening lap. Empty otherwise, and until the
+     * answer is known: at the first call once the lap is over and every request of it has settled,
+     * or as soon as it can only be no. A given answer never changes.
      */
     Optional<Unauthorized> refused() {
         Optional<Unauthorized> given = answer;
