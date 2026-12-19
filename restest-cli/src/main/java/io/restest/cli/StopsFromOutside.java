@@ -18,27 +18,16 @@ package io.restest.cli;
 import java.util.Objects;
 
 /**
- * Where a run hears that the program it runs in has been told to stop.
- *
- * <p>The order comes from outside the program: Ctrl-C in a terminal, {@code kill} from a script,
- * {@code docker stop} for a container. Java passes it on, before it ends the program, to every part
- * of the program that asked to hear it, each on a thread of its own - which is what
- * {@link #shutdownHook()} asks for. The program ends once all of them are done, so what each one
- * does with its thread is the time a stopped program takes to end. A run uses it to make no new
- * requests and write what it found; see {@link StopFromOutside}.
- *
- * <p>A test hands a run something else in its place, which the test sets off itself at a moment it
- * chooses: a real order to stop, sent to the program running the tests, would end the tests too.
+ * Lets a run hear that the program is told to stop from outside, such as by Ctrl-C, {@code kill}
+ * or {@code docker stop}. A run is given {@link #shutdownHook()}. A test gives it one that the test
+ * sets off itself, since a real signal would end the tests too.
  */
 @FunctionalInterface
 interface StopsFromOutside {
 
     /**
-     * Arranges for this to be run, on a thread of its own, when the program is told to stop - until
-     * the arrangement is undone. The program ends once it returns.
-     *
-     * @param stop what to do before the program ends
-     * @return what undoes the arrangement
+     * Arranges for {@code stop} to run when the program is told to stop, until the arrangement is
+     * closed. Unless the program is killed outright, it ends only once {@code stop} has returned.
      */
     Arrangement whenStopped(Runnable stop);
 
@@ -51,12 +40,11 @@ interface StopsFromOutside {
     }
 
     /**
-     * Java's own way: a thread it runs when it has begun to end the program, whatever told it to.
-     *
-     * <p>Ctrl-C, {@code kill}, {@code docker stop} and a terminal being closed all end the program
-     * this way, and Java ends it afterwards with the number that says which: 130 for Ctrl-C, 143 for
-     * the other two, 129 for a closed terminal. Only {@code kill -9}, a container running out of
-     * memory, and a Java started with {@code -Xrs} end it without running anything first.
+     * Runs {@code stop} as a shutdown hook, on a thread of its own, once Java begins to end the
+     * program: on Ctrl-C, {@code kill}, {@code docker stop} or a closed terminal, for example.
+     * {@code kill -9} ends the program at once, a hook still running included, and so does
+     * {@code docker stop} once its time is up. In a JVM started with {@code -Xrs}, a signal runs no
+     * hook.
      */
     static StopsFromOutside shutdownHook() {
         return stop -> {
@@ -66,17 +54,15 @@ interface StopsFromOutside {
             try {
                 runtime.addShutdownHook(hook);
             } catch (IllegalStateException alreadyEnding) {
-                // Told to stop before there was anything to hear it with. The program is ending
-                // this moment; there is nothing to undo.
+                // Java is already ending the program and takes no new hook: nothing to undo.
                 return () -> { };
             }
             return () -> {
                 try {
                     runtime.removeShutdownHook(hook);
                 } catch (IllegalStateException alreadyEnding) {
-                    // The program has begun to end, and the thread is running or has run: it is
-                    // waiting for the very run that is undoing this, which is how it hears that the
-                    // run is done. Nothing is left to undo.
+                    // Java has begun to end the program and has started the hook, which can no
+                    // longer be removed and needs no undoing.
                 }
             };
         };

@@ -33,7 +33,10 @@ interface WaitingClock extends InstantSource {
 
     void sleep(Duration length) throws InterruptedException;
 
-    /** Takes the permits, as {@link Semaphore#tryAcquire(int, long, TimeUnit)} does. */
+    /**
+     * Takes the permits, as {@link Semaphore#tryAcquire(int, long, TimeUnit)} does. {@code atMost}
+     * must fit in a {@code long} of nanoseconds.
+     */
     boolean tryAcquire(Semaphore semaphore, int permits, Duration atMost)
             throws InterruptedException;
 

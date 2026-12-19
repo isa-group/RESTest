@@ -421,8 +421,7 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
                     clock.instant().plus(BUDGET), clock, events::publish);
-            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+            outcome = RunLoop.run(scheduler, "https://api.example", usualLimits(),
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
@@ -579,9 +578,8 @@ class RunLoopTest {
             });
             Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
                     clock.instant().plus(BUDGET), clock, events::publish);
-            RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
-                    events, clock);
+            RunLoop.run(scheduler, "https://api.example", usualLimits(),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         // The step straight after the list: the creation's body fills its name from the name
@@ -654,9 +652,8 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
                     clock.instant().plus(BUDGET), clock, events::publish);
-            RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
-                    events, clock);
+            RunLoop.run(scheduler, "https://api.example", usualLimits(),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         // Each series by its creation's exchange, which every later step names first.
@@ -782,8 +779,9 @@ class RunLoopTest {
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
                     clock.instant().plusSeconds(30), clock, events::publish);
             // A grace as long as the wait for late answers, for a slot never given back to show.
-            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, 1, NO_CAP, PATIENT,
-                    PATIENT, watchers(stop, scheduler), engine, events, clock);
+            outcome = RunLoop.run(scheduler, "https://api.example",
+                    new RunLoop.Limits(WORK_AHEAD, 1, NO_CAP, PATIENT, PATIENT),
+                    watchers(stop, scheduler), engine, events, clock);
             returnedAt = clock.passed();
         }
 
@@ -888,9 +886,8 @@ class RunLoopTest {
             events.subscribe(heard);
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
                     clock.instant().plusSeconds(30), clock, events::publish);
-            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE, watchers(stop, scheduler),
-                    engine, events, clock);
+            outcome = RunLoop.run(scheduler, "https://api.example", usualLimits(),
+                    watchers(stop, scheduler), engine, events, clock);
             clock.sleep(Duration.ofMillis(1500));
             events.awaitDelivery(PATIENT);
         }
@@ -917,8 +914,8 @@ class RunLoopTest {
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
                     clock.instant().plusSeconds(30), clock, events::publish);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> RunLoop.run(scheduler,
-                    "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT,
-                    GRACE, watchers(new StopFromOutside(clock), scheduler), engine, events, clock))
+                    "https://api.example", usualLimits(),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock))
                     .isInstanceOf(IllegalStateException.class);
             clock.sleep(Duration.ofMillis(1200));
             events.awaitDelivery(PATIENT);
@@ -939,9 +936,9 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator(), WITHOUT_A_FIRST_ROUND,
                     clock.instant().plusMillis(300), clock, events::publish);
-            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, Duration.ofMillis(Long.MAX_VALUE),
-                    Duration.ofMillis(Long.MAX_VALUE),
+            outcome = RunLoop.run(scheduler, "https://api.example",
+                    new RunLoop.Limits(WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
+                            Duration.ofMillis(Long.MAX_VALUE), Duration.ofMillis(Long.MAX_VALUE)),
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
@@ -1151,8 +1148,8 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator(), withPatience(Duration.ZERO),
                     clock.instant().plusSeconds(30), clock, events::publish);
-            outcome = RunLoop.run(scheduler, "https://api.example", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE,
+            outcome = RunLoop.run(scheduler, "https://api.example",
+                    new RunLoop.Limits(WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, lap + 1, PATIENT, GRACE),
                     watchers(new StopFromOutside(clock), scheduler), refusing, events, clock);
         }
 
@@ -1301,8 +1298,7 @@ class RunLoopTest {
                     HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets/7"), 429,
                     List.of(Header.of("Retry-After", "3600")), "[]", clock.instant()));
             // No request can be built on an address that carries a query.
-            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", usualLimits(),
                     new RunLoop.Watchers(new StopFromOutside(clock),
                             RefusedOpeningLap.watching(true, clock), waits),
                     engine, events, clock);
@@ -1350,9 +1346,9 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
                     clock.instant().plus(BUDGET), clock, events::publish);
-            outcome = RunLoop.run(scheduler, "https://api.example", 1, ANNOUNCEMENTS_ALLOWED,
-                    NO_CAP, PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
-                    events, clock);
+            outcome = RunLoop.run(scheduler, "https://api.example",
+                    new RunLoop.Limits(1, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         assertThat(outcome.notGenerated()).describedAs("the premise: %s", outcome).isEqualTo(1);
@@ -1541,9 +1537,8 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator, WITHOUT_A_FIRST_ROUND,
                     clock.instant().plus(BUDGET), clock, events::publish);
-            RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, watchers(new StopFromOutside(clock), scheduler), engine,
-                    events, clock);
+            RunLoop.run(scheduler, "https://api.example", usualLimits(),
+                    watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
         Map<InteractionId, List<Integer>> stepsBySeries = new HashMap<>();
@@ -1587,8 +1582,7 @@ class RunLoopTest {
                     stepsAnswered++;
                 }
             }
-            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+            outcome = RunLoop.run(scheduler, "https://api.example?key=abc", usualLimits(),
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
@@ -1628,9 +1622,8 @@ class RunLoopTest {
             generator.whatListensToTheRun().forEach(events::subscribe);
             Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
                     itsOwn.instant().plus(BUDGET), itsOwn, events::publish);
-            RunLoop.run(scheduler, "https://api.example", WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP,
-                    PATIENT, GRACE, watchers(new StopFromOutside(itsOwn), scheduler, itsOwn), api,
-                    events, itsOwn);
+            RunLoop.run(scheduler, "https://api.example", usualLimits(),
+                    watchers(new StopFromOutside(itsOwn), scheduler, itsOwn), api, events, itsOwn);
         }
         return requests;
     }
@@ -1786,9 +1779,10 @@ class RunLoopTest {
             Scheduler scheduler = new Scheduler(generator(), schedule, clock.instant().plus(budget),
                     clock, events::publish);
             deadline = clock.passed().plus(budget);
-            RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example", workAhead,
-                    announcementsAllowed, mostRequests, PATIENT, GRACE, watchers(stop, scheduler),
-                    engine, events, clock);
+            RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example",
+                    new RunLoop.Limits(workAhead, announcementsAllowed, mostRequests, PATIENT,
+                            GRACE),
+                    watchers(stop, scheduler), engine, events, clock);
             returnedAt = clock.passed();
             return outcome;
         }
@@ -1813,8 +1807,7 @@ class RunLoopTest {
             EventStream events = open.stream();
             Scheduler scheduler = new Scheduler(generator(), schedule,
                     clock.instant().plusSeconds(30), clock, events::publish);
-            RunLoop.Outcome outcome = RunLoop.run(scheduler, baseUrl, WORK_AHEAD,
-                    ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE,
+            RunLoop.Outcome outcome = RunLoop.run(scheduler, baseUrl, usualLimits(),
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
             returnedAt = clock.passed();
             return outcome;
@@ -1852,6 +1845,10 @@ class RunLoopTest {
     private ToldToWait obeying(Scheduler scheduler, WaitingClock runClock) {
         return ToldToWait.watching(Settings.from(Map.of("schedule.waitWhenToldTo",
                 String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), runClock);
+    }
+
+    private static RunLoop.Limits usualLimits() {
+        return new RunLoop.Limits(WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, GRACE);
     }
 
     private RunLoop.Watchers watchers(StopFromOutside stop, Scheduler scheduler) {
@@ -1941,8 +1938,9 @@ class RunLoopTest {
                 events.subscribe(listener);
                 Scheduler scheduler = new Scheduler(generator(), schedule,
                         realClock.instant().plus(budget), realClock, events::publish);
-                RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example", workAhead,
-                        ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT, grace,
+                RunLoop.Outcome outcome = RunLoop.run(scheduler, "https://api.example",
+                        new RunLoop.Limits(workAhead, ANNOUNCEMENTS_ALLOWED, NO_CAP, PATIENT,
+                                grace),
                         watchers(stop, scheduler, realClock), api, events, realClock);
                 long announced = events.published();
                 while (pending.get() > 0) {

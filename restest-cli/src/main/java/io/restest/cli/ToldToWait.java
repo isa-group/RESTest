@@ -30,56 +30,33 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Keeps track of what the API has asked the run to leave alone, and for how long, so that the run
- * obeys an API that asks it to slow down.
- *
- * <p>An API that is being asked too much answers 429, "too many requests", or 503, "not now", with
- * a {@code Retry-After} header saying when to ask again. Which part of the API the limit covers it
- * does not say: one operation can have a quota of its own - so many creations an hour - while the
- * rest answer as usual, or the whole API can be limited at once. So the operation whose request drew
- * the answer is left alone: for as long as the header says, read by {@link RetryAfter}, or, when it
- * says nothing that can be read, for a wait that starts short and doubles each time the same
- * operation is told again, up to a ceiling, and goes back to the start as soon as the operation
- * gives any answer that does not ask it to wait. Every other operation goes on. When a second
- * operation is told to wait while another still waits, the limit is plainly the whole API's:
- * nothing at all is sent until the whole API's own wait is over, which doubles in the same way.
- *
- * <p>Requests are sent several at a time and come back in any order, so an answer is weighed by
- * when its request went out. A request that went before the wait it belongs to was over had not
- * heard of that wait yet: its refusal begins no wait, and only moves the end of one still going
- * later when it says so. Any other answer of it does not shorten the next wait either. Nothing heard
- * once the run's time is up begins or moves a wait: no wait lasts beyond the run, so one that began
- * then would end as it began.
- *
- * <p>{@link RunLoop} tells this the moment each request settles, from the thread its answer arrived
- * on, and asks it from the thread that decides what to send: whether an operation may be sent,
- * whether the whole API waits, and when the soonest wait ends. When the whole API's wait begins or
- * moves later, the answer to that telling is how long the HTTP engine must hold back what it already
- * has - for good, when the wait lasts to the end of the run, so that the loop can have the engine
- * drop what it holds rather than send it once the run's time is up. Everything is kept behind one
- * lock; a run never told to wait pays one read per answer and per request, and nothing an API
- * writes in its answers can make this fail. At the end it says, as {@link Waited}, who was told to
- * wait, how often and for how long.
+ * Keeps the waits an API asks for with 429, or with 503 and a {@code Retry-After} that can be
+ * read. The operation whose request drew the answer waits until the moment the header gives, read
+ * by {@link RetryAfter}, or else for a guess. The guess doubles with each guessed wait, up to a
+ * ceiling, and starts over once a request sent after the wait gets an answer that asks for none.
+ * When a second operation is told to wait while another still waits, the whole API waits too, in
+ * the same way. An answer to a request sent before its wait ended begins none, and can only move
+ * the end of one still going later. Nothing heard once the run stops sending or its time is up
+ * begins or moves a wait. Any thread may call it.
  */
 final class ToldToWait {
 
-    /** How long the engine is held when the whole API waits to the end of the run: for good. */
+    /** The hold {@link #settled} answers when the whole API waits to the end of the run. */
     static final Duration FOR_GOOD = Duration.ofSeconds(Long.MAX_VALUE);
 
-    private final boolean asked;
+    private final boolean waitWhenToldTo;
     private final Duration firstGuess;
     private final Duration longestGuess;
     private final Instant deadline;
     private final InstantSource clock;
     private final Object lock = new Object();
 
-    /** Whether anything has been told to wait yet, read without the lock. */
+    // Read without the lock, so that until something is told to wait, an answer that asks for none
+    // takes no lock.
     private volatile boolean everTold;
 
-    /**
-     * When the latest wait of all ends, read without the lock: once it is past, nothing waits, and
-     * the questions asked before every request are answered without taking the lock.
-     */
+    // When the latest wait of all ends. Read without the lock: once it is past, mayBeSent,
+    // wholeApiWaitsUntil and soonestEnd take none.
     private volatile Instant latestEnd = Instant.MIN;
 
     // Everything below is read and written holding the lock.
@@ -90,7 +67,7 @@ final class ToldToWait {
 
     private ToldToWait(ScheduleSettings settings, Instant deadline, InstantSource clock) {
         Objects.requireNonNull(settings, "settings");
-        this.asked = settings.waitWhenToldTo();
+        this.waitWhenToldTo = settings.waitWhenToldTo();
         this.firstGuess = settings.firstGuessedWait();
         this.longestGuess = settings.longestGuessedWait();
         this.deadline = Objects.requireNonNull(deadline, "deadline");
@@ -99,27 +76,25 @@ final class ToldToWait {
     }
 
     /**
-     * Keeps track of a run's waits.
+     * The waits of a run whose time is up at {@code deadline}, on {@code clock}, the run's. No wait
+     * lasts beyond the deadline.
      *
-     * @param settings whether the run waits when told to, and how long it guesses when the API
-     *     does not say
-     * @param deadline when the run's time is up: no wait lasts beyond it
-     * @param clock the clock of the run, on which the deadline is counted
+     * @param settings whether the run waits when told to, and its first and longest guesses; a run
+     *     that does not wait keeps no wait
      */
     static ToldToWait watching(ScheduleSettings settings, Instant deadline, InstantSource clock) {
         return new ToldToWait(settings, deadline, clock);
     }
 
     /**
-     * A request settled: what came back to it, if anything did.
+     * A request for {@code operation} settled with {@code reply}.
      *
-     * @param operation which operation the request was for
-     * @param reply what came back
-     * @return how long the HTTP engine must hold back every request it already has, when this began
-     *     a wait of the whole API or moved its end later; nothing otherwise
+     * @return how long the HTTP engine must send nothing, when this began or lengthened a wait of
+     *     the whole API that is still going; {@link #FOR_GOOD} when that wait lasts to the end of
+     *     the run
      */
     Optional<Duration> settled(OperationId operation, Interaction reply) {
-        if (!asked) {
+        if (!waitWhenToldTo) {
             return Optional.empty();
         }
         Optional<Integer> status = reply.statusCode();
@@ -135,50 +110,56 @@ final class ToldToWait {
             stated = RetryAfter.until(reply, now, deadline);
         }
         if (code != 429 && stated.isEmpty()) {
-            // An answer that does not ask to wait brings a guess back to the start, once something
-            // has waited: until then it costs one read.
-            if (everTold) {
-                synchronized (lock) {
-                    Waiting waiting = operations.get(operation);
-                    if (waiting != null) {
-                        waiting.answeredWithoutAWait(reply.sentAt());
-                    }
-                    wholeApi.answeredWithoutAWait(reply.sentAt());
-                }
-            }
+            answeredWithoutAWait(operation, reply);
             return Optional.empty();
         }
         Instant sentAt = reply.sentAt();
+        // now is set: the status is 429, or 503 with a Retry-After that can be read.
+        return toldToWait(operation, sentAt, now, stated);
+    }
+
+    private void answeredWithoutAWait(OperationId operation, Interaction reply) {
+        if (everTold) {
+            synchronized (lock) {
+                Waiting waiting = operations.get(operation);
+                if (waiting != null) {
+                    waiting.answeredWithoutAWait(reply.sentAt());
+                }
+                wholeApi.answeredWithoutAWait(reply.sentAt());
+            }
+        }
+    }
+
+    private Optional<Duration> toldToWait(OperationId operation, Instant sentAt, Instant now,
+            Optional<Instant> stated) {
         synchronized (lock) {
-            // No wait lasts beyond the run, so one that began once its time is up would end as it
-            // began: what is heard from then on begins or moves nothing, as once the run has
-            // stopped sending, whenever its request went out.
+            // After the stop no wait counts, and from the deadline on one would end as it began.
             if (stoppedSendingAt != null || !now.isBefore(deadline)) {
                 return Optional.empty();
             }
             everTold = true;
             Waiting waiting = operations.computeIfAbsent(operation, ignored ->
                     new Waiting(firstGuess));
-            boolean began = told(waiting, sentAt, now, stated);
+            boolean began = beginOrExtend(waiting, sentAt, now, stated);
             Instant wholeApiUntil = wholeApi.until;
-            if (began && anotherWaits(operation, now) || wholeApi.heardOfItsWaitAfter(sentAt)) {
-                told(wholeApi, sentAt, now, stated);
+            if (began && anotherWaits(operation, now) || wholeApi.sentBeforeWaitEnd(sentAt)) {
+                beginOrExtend(wholeApi, sentAt, now, stated);
             }
             latestEnd = later(later(latestEnd, waiting.until),
                     wholeApi.until == null ? Instant.MIN : wholeApi.until);
             if (Objects.equals(wholeApi.until, wholeApiUntil) || !wholeApi.waitsAt(now)) {
                 return Optional.empty();
             }
-            // A wait that lasts to the end of the run holds the engine beyond it, so that what it
-            // holds is never sent rather than sent once the run's time is up.
+            // Held for good, so that nothing held is sent once the run's time is up.
             return Optional.of(wholeApi.until.equals(deadline) ? FOR_GOOD
                     : Duration.between(now, wholeApi.until));
         }
     }
 
     /**
-     * Whether a request for this operation may be sent now. When it may not, its turn is counted as
-     * skipped.
+     * Whether {@code operation} has no wait of its own now. A call that answers no counts a turn of
+     * it as skipped, so ask once per turn, after {@link #wholeApiWaitsUntil()}, which is about the
+     * whole API.
      */
     boolean mayBeSent(OperationId operation) {
         Instant now = clock.instant();
@@ -223,7 +204,7 @@ final class ToldToWait {
         }
     }
 
-    /** Some of the run's idle time came while it waited as the API asked. */
+    /** Adds to the idle time spent waiting as the API asked; a negative time adds nothing. */
     void idleWhileWaiting(Duration idleTime) {
         synchronized (lock) {
             idle = idle.plus(idleTime.isNegative() ? Duration.ZERO : idleTime);
@@ -231,8 +212,8 @@ final class ToldToWait {
     }
 
     /**
-     * The run has stopped sending. Nothing heard from here on begins or moves a wait, and every wait
-     * is counted up to this moment. Only the first call counts.
+     * The run has stopped sending. Nothing heard from here on begins or moves a wait, and every
+     * wait is counted up to this moment. Only the first call counts.
      */
     void stoppedSending() {
         synchronized (lock) {
@@ -243,33 +224,31 @@ final class ToldToWait {
     }
 
     /**
-     * Who was told to wait, how often and for how long, up to the moment the run stopped sending.
-     *
-     * @return nothing when the run does not wait when told to
+     * Who was told to wait, how often and for how long, counted up to the moment the run stopped
+     * sending, or up to now before that. Empty when the run does not wait when told to.
      */
     Optional<Waited> summary() {
-        if (!asked) {
+        if (!waitWhenToldTo) {
             return Optional.empty();
         }
         synchronized (lock) {
             Instant end = stoppedSendingAt == null ? clock.instant() : stoppedSendingAt;
             List<Waited.ForOperation> each = new ArrayList<>();
             operations.forEach((operation, waiting) -> each.add(new Waited.ForOperation(operation,
-                    waiting.times, waiting.stated, waiting.waited(end), waiting.turnsSkipped)));
+                    waiting.times, waiting.timesStated, waiting.waited(end),
+                    waiting.turnsSkipped)));
             return Optional.of(new Waited(idle,
                     new Waited.WholeApi(wholeApi.times, wholeApi.waited(end)), each));
         }
     }
 
-    /**
-     * One more refusal for an operation or for the whole API, holding the lock.
-     *
-     * @return whether a wait began, rather than an earlier one being heard of again
-     */
-    private boolean told(Waiting waiting, Instant sentAt, Instant now, Optional<Instant> stated) {
-        if (waiting.heardOfItsWaitAfter(sentAt)) {
-            // Sent before the wait it belongs to was over: it begins nothing. A moment it states
-            // only moves the end of a wait still going, and only later.
+    // Called holding the lock. Answers whether a wait began, rather than the latest one being
+    // heard of again.
+    private boolean beginOrExtend(Waiting waiting, Instant sentAt, Instant now,
+            Optional<Instant> stated) {
+        if (waiting.sentBeforeWaitEnd(sentAt)) {
+            // Sent before the latest wait ended: it begins none, and a moment it states can only
+            // move the end of a wait still going later.
             if (stated.isPresent() && waiting.waitsAt(now)) {
                 waiting.until = later(waiting.until, stated.get());
             }
@@ -298,24 +277,21 @@ final class ToldToWait {
         return other.isAfter(one) ? other : one;
     }
 
-    /** The waits of one operation, or of the whole API. */
+    // The waits of one operation, or of the whole API.
     private static final class Waiting {
 
-        /** How long the first wait the API does not give a length for lasts. */
         private final Duration firstGuess;
-
-        /** How long the next wait the API does not give a length for lasts. */
         private Duration guess;
 
-        /** When the latest wait began and ends; both {@code null} until the first. */
+        // The latest wait; both null until the first.
         private Instant began;
         private Instant until;
 
         private long times;
-        private long stated;
+        private long timesStated;
         private long turnsSkipped;
 
-        /** How long the waits before the latest one lasted, in all. */
+        // The waits before the latest one, in all.
         private Duration waitedBefore = Duration.ZERO;
 
         private Waiting(Duration firstGuess) {
@@ -327,8 +303,7 @@ final class ToldToWait {
             return until != null && now.isBefore(until);
         }
 
-        /** Whether a request sent then went before the latest wait was over. */
-        private boolean heardOfItsWaitAfter(Instant sentAt) {
+        private boolean sentBeforeWaitEnd(Instant sentAt) {
             return until != null && sentAt.isBefore(until);
         }
 
@@ -341,16 +316,13 @@ final class ToldToWait {
             until = end;
             times++;
             if (statedByTheApi) {
-                stated++;
+                timesStated++;
             }
         }
 
-        /**
-         * An answer that does not ask to wait, which brings the guess back to the start if its
-         * request was sent once the last wait was over.
-         */
+        // The guess starts over, unless the request went out before the latest wait ended.
         private void answeredWithoutAWait(Instant sentAt) {
-            if (!heardOfItsWaitAfter(sentAt)) {
+            if (!sentBeforeWaitEnd(sentAt)) {
                 guess = firstGuess;
             }
         }

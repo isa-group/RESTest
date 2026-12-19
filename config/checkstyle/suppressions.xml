@@ -8,16 +8,9 @@
   <!-- restest-cli -->
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]BaseAddress\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]FilesOfArguments\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RefusedOpeningLap\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]Restest\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RetryAfter\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunCommand\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunLoop\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]RunLoop\.java$" checks="ParameterNumber"/>
   <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]SettingsFromEverywhere\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]StopFromOutside\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]ToldToWait\.java$" checks="CyclomaticComplexity"/>
-  <suppress files="[/\\]restest-cli[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]cli[/\\]ToldToWait\.java$" id="privateJavadoc"/>
   <!-- restest-core -->
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]ModelToFillIn\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Placing\.java$" id="privateJavadoc"/>
