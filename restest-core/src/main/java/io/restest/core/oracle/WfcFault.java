@@ -18,29 +18,15 @@ package io.restest.core.oracle;
 import java.util.Optional;
 
 /**
- * The published list of fault kinds RESTest can report, copied from the Web Fuzzing Commons
- * catalogue.
+ * Every kind of fault of the Web Fuzzing Commons catalogue, as it publishes them: the number, the
+ * name and the name of a test that reproduces each are what let a count from RESTest be compared
+ * with one from another tool. A test holds this list to the catalogue's published file.
  *
- * <p>Every entry here is somebody else's wording, not ours, and that is the point. The code, the
- * name, and the name a generated test would carry, are what let a result from RESTest be compared
- * with a result from another tool that uses the same catalogue. A test checks this list against the
- * catalogue's own published file, so the day the two disagree the build says so rather than the
- * comparison quietly stopping being true.
- *
- * <p>The whole catalogue is listed, not only the parts RESTest can currently find. Which faults the
- * tool looks for is decided by which oracles are switched on, and that grows over time; the numbers
- * themselves do not belong to RESTest and are not ours to trim.
- *
- * <p>The 100s are things an API does that HTTP itself forbids, the 200s are things it does that its
- * own specification forbids, and the 300s are security weaknesses. The 900s, which are not listed
- * here, are reserved by the catalogue for codes a tool defines for itself.
- *
- * <p>These numbers move between published versions of the catalogue, and have. A reader comparing
- * two fault counts has to read the version beside them before the numbers mean anything, which is
- * why every report carries it. Each entry here is named by the catalogue's own key for it, which the
- * catalogue gave every kind in its version 0.9.0 and says is meant never to change: a count made
- * under 0.9.0 or a later version can be matched with another by that key, whatever happens to the
- * numbers in between.
+ * <p>The 100s are what HTTP forbids, the 200s what the API's own document forbids, and the 300s
+ * security weaknesses; the 900s, which the catalogue leaves to each tool, are not listed. Numbers
+ * have moved between versions of the catalogue, so a count is read with {@link #CATALOGUE_VERSION}.
+ * Each constant is named by the key the catalogue gave every kind in 0.9.0 and says is meant never
+ * to change.
  */
 public enum WfcFault implements FaultCategory {
 
@@ -116,15 +102,9 @@ public enum WfcFault implements FaultCategory {
     SECURITY_CALL_TIMEOUT(312, "Call Timeout", "callTimeout");
 
     /**
-     * Which published version of the catalogue this list was copied from. Reports say so, because a
-     * fault code only means something next to the version of the list it was taken from.
-     *
-     * <p>This is the version of the fault catalogue itself, which is not the version of the
-     * collection it is published in. Web Fuzzing Commons ships four things together and they started
-     * on one version number and have since drifted apart: the release tagged 0.11.0 carries faults
-     * 0.9.0. Taking the tag would state a version the catalogue never had, and anybody comparing our
-     * count with somebody else's would conclude the two counted under different lists when they did
-     * not.
+     * The version of the fault catalogue this list was copied from, which a report writes beside
+     * its counts. It is not the version of the Web Fuzzing Commons release that publishes it: the
+     * release tagged 0.11.0 carries faults 0.9.0.
      */
     public static final String CATALOGUE_VERSION = "0.9.0";
 
@@ -146,7 +126,7 @@ public enum WfcFault implements FaultCategory {
         return code;
     }
 
-    /** The catalogue's key for this kind, which is the name of the entry: they are written once. */
+    /** The name of the constant, which is the catalogue's key for the kind. */
     @Override
     public String id() {
         return name();

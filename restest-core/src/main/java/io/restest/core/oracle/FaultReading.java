@@ -21,34 +21,17 @@ import java.util.Optional;
 
 /**
  * How RESTest reads a kind of fault for a developer: how serious it is, what to call it, and where
- * to look.
+ * to look. Kinds are told apart by {@link FaultCategory#code()}, and every kind RESTest reports is
+ * listed.
  *
- * <p>Each kind of fault has a number and a name from a catalogue several testing tools share -
- * {@code F200}, "Schema Violation: Received A Response From API With A Structure/Data That Is Not
- * Matching Its Schema" - which is right for putting one tool's count beside another's and wrong for
- * somebody reading a run at the end of the day. This is what that person reads instead:
- *
- * <ul>
- *   <li>a {@link Severity}: an error when the API failed at its job, a warning when the API and its
- *       document disagree and the document may be the one out of date;
- *   <li>a short title in RESTest's own words - "Reply off schema" - which is also, word for word,
- *       the name of the switch that turns the check off ({@code checks.replyOffSchema});
- *   <li>one line on what to look at, and whether the document may be what needs fixing.
- * </ul>
- *
- * <p>Every kind RESTest reports is listed here, in one place. A kind somebody else's rule reports,
- * and which is not listed, is read as an error under its own name - or its number, if it has no
- * name - with nothing to advise: every fault ended a run as a failure before kinds had a severity,
- * and a rule written to report something is presumably meant to.
- *
- * <p>Kinds are told apart by their number, which is what a fault is within the catalogue a run
- * counts by; {@link FaultCategory} describes it.
+ * <p>A title is also, in camel case, the name of the switch that turns its check off, such as
+ * "Reply off schema" and {@code checks.replyOffSchema}.
  *
  * @param severity whether the API failed at its job or answered something its document does not
  *     describe
- * @param title    what the kind is called on the screen and in the report, in a few plain words
- * @param advice   what to look at, and whether the document may be the one to fix; absent for a
- *     kind RESTest does not know
+ * @param title what a report calls the kind, in a few plain words
+ * @param advice what to look at, and whether the document may be the one to fix; empty for a kind
+ *     not listed
  */
 public record FaultReading(Severity severity, String title, Optional<String> advice) {
 
@@ -91,12 +74,8 @@ public record FaultReading(Severity severity, String title, Optional<String> adv
     }
 
     /**
-     * How RESTest reads this kind of fault.
-     *
-     * @param kind the kind, told apart from the others by its number
-     * @return what RESTest calls it, how serious it is and where to look; for a kind it does not
-     *     know, an error under the kind's own name, or its number when it has no name, with no
-     *     advice
+     * How RESTest reads {@code kind}: as listed, or, for a kind not listed, as an error under its
+     * descriptive name, or {@code F} and its number when it has none, with no advice.
      */
     public static FaultReading of(FaultCategory kind) {
         Objects.requireNonNull(kind, "kind");

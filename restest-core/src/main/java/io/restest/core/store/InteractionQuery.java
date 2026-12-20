@@ -21,25 +21,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A question to ask a store of past interactions: which of them do you want back?
+ * A question to a store: which interactions to give back. The conditions given all apply, and a
+ * query with none asks for every interaction. A status code is the one
+ * {@link io.restest.core.execution.Interaction#statusCode()} gives, which a reply broken off after
+ * its status line has too. A method that adds a condition returns a new query.
  *
- * <p>Every part is optional, and the ones given are combined: a query naming an operation and the
- * status code 500 asks for the times that one operation answered with a server error. A query naming
- * nothing asks for everything.
- *
- * <p>The factory methods are named after the questions people actually ask - "what did this
- * operation do", "what came back as a server error", "what never answered at all" - and each returns
- * a new query rather than changing this one, so a query can be kept and reused without anyone else's
- * additions leaking into it.
- *
- * @param operation only interactions belonging to this operation
- * @param statusCode only replies with exactly this status code
- * @param statusClass only replies whose status code starts with this digit: 5 for the server errors,
- *     4 for the requests the API refused, 2 for the ones it accepted
- * @param outcome only interactions that ended this way
- * @param limit at most this many, for a caller that wants a sample rather than a corpus. The store
- *     returns them oldest first, so a limit takes the beginning of the run rather than an arbitrary
- *     handful
+ * @param operation only those of this operation
+ * @param statusCode only those with exactly this status code
+ * @param statusClass only those whose status code starts with this digit, 1 to 5
+ * @param outcome only those that ended this way
+ * @param limit at most this many, the oldest first
  */
 public record InteractionQuery(
         Optional<OperationId> operation,
@@ -48,16 +39,22 @@ public record InteractionQuery(
         Optional<Outcome> outcome,
         Optional<Integer> limit) {
 
-    /** The three ways an attempt can end, as something a query can name. */
+    /**
+     * The three ways an interaction can end, one for each kind of
+     * {@link io.restest.core.execution.InteractionOutcome}.
+     */
     public enum Outcome {
 
-        /** The API answered, whatever it answered. */
+        /** A whole reply came back, whatever it says. */
         ANSWERED,
 
-        /** Something came back, but not a whole reply. */
+        /** Part of a reply came back, but not a whole one. */
         MALFORMED,
 
-        /** Nothing came back at all: refused, timed out, unreachable. */
+        /**
+         * No reply came back, such as when a connection was refused or cut, a time limit ran out,
+         * an address could not be found, or the request was never sent.
+         */
         FAILED
     }
 
@@ -95,22 +92,23 @@ public record InteractionQuery(
         return ALL;
     }
 
-    /** Everything one operation did. */
     public static InteractionQuery forOperation(OperationId operation) {
         return ALL.andOperation(operation);
     }
 
-    /** Every reply with exactly this status code. */
     public static InteractionQuery withStatus(int statusCode) {
         return ALL.andStatus(statusCode);
     }
 
-    /** Every reply the API answered with a server error, which is the first thing anyone asks. */
+    /** Every interaction whose status code is 500 to 599. */
     public static InteractionQuery serverErrors() {
         return ALL.andStatusClass(5);
     }
 
-    /** Every attempt the API never answered: refused, timed out, or cut short. */
+    /**
+     * Every interaction that got no reply, {@link Outcome#FAILED}; a reply broken off is
+     * {@link Outcome#MALFORMED}.
+     */
     public static InteractionQuery neverAnswered() {
         return ALL.andOutcome(Outcome.FAILED);
     }
@@ -133,13 +131,12 @@ public record InteractionQuery(
                 Optional.of(Objects.requireNonNull(value, "value")), limit);
     }
 
-    /** The same question, answered with at most this many interactions. */
     public InteractionQuery limitedTo(int count) {
         return new InteractionQuery(operation, statusCode, statusClass, outcome,
                 Optional.of(count));
     }
 
-    /** Whether this query asks for everything, which a store may be able to answer more cheaply. */
+    /** Whether the query has no condition; a limit is not one. */
     public boolean isUnfiltered() {
         return operation.isEmpty() && statusCode.isEmpty() && statusClass.isEmpty()
                 && outcome.isEmpty();

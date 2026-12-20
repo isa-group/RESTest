@@ -16,17 +16,12 @@
 package io.restest.core.oracle;
 
 /**
- * Why a check could not judge a reply it would otherwise have judged.
+ * Why a check could not judge a reply it would otherwise have judged. A check that cannot tell
+ * reports no fault, and says which of these stopped it, so that a run that found nothing wrong says
+ * how much it could not check.
  *
- * <p>A check that cannot tell whether a reply is right says nothing against the API: guessing
- * would report working APIs as broken. But saying nothing at all made a run that could not check
- * most of what came back look exactly like a run that checked everything and found it fine. So a
- * check that cannot judge a reply says which of these stopped it, and the run counts them, so that
- * a person reading "no faults found" knows how much was looked at.
- *
- * <p>The list is closed. Each entry has a word that {@code report.json} writes and a person can
- * search for, and a phrase the screen prints after it, written so that it reads the same for one
- * reply as for thousands. See {@link CouldNotJudge} for what carries one of these.
+ * <p>Each has a word that {@code report.json} writes, and a phrase the console prints after a count
+ * of replies. {@link CouldNotJudge} carries one.
  */
 public enum WhyNotJudged {
 
@@ -40,7 +35,7 @@ public enum WhyNotJudged {
     CUT_SHORT("cutShort", "the body was longer than RESTest keeps whole "
             + "(engine.maxRetainedResponseBytes)"),
 
-    /** The reply says it is written in a character set other than UTF-8, which JSON is not. */
+    /** The reply names a character set other than UTF-8, the one RFC 8259 gives JSON. */
     NOT_UTF8("notUtf8", "the reply names a character set other than UTF-8"),
 
     /**
@@ -51,8 +46,8 @@ public enum WhyNotJudged {
     SHAPE_UNUSABLE("shapeUnusable", "the document gives a shape RESTest cannot use"),
 
     /**
-     * A key handed over with {@code --auth} came back in the body and was hidden there, and the body
-     * could then no longer be read as JSON - so what is wrong with it may be the hiding's doing.
+     * A key handed over with {@code --auth} came back in the body and was hidden there, after which
+     * the body could not be read as JSON: what is wrong with it may be the hiding's doing.
      */
     KEY_HIDDEN("keyHidden", "a key handed over with --auth was hidden in the body, which could "
             + "then not be read as JSON"),
