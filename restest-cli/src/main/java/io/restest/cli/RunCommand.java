@@ -515,7 +515,7 @@ final class RunCommand implements Callable<Integer> {
         String missing;
         try {
             List<String> found = look.get(
-                    StopFromOutside.nanosIn(schedule.interruptLookingGrace()),
+                    WaitingClock.nanosIn(schedule.interruptLookingGrace()),
                     TimeUnit.NANOSECONDS);
             missing = found.isEmpty() ? "" : ": " + String.join("; ", found);
         } catch (TimeoutException notAnswering) {

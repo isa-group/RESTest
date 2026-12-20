@@ -84,7 +84,8 @@ record RunDirectory(Path path, boolean replacedAKeptRun) {
             }
         } catch (IOException cannotBeUsed) {
             throw new IOException("nothing can be written to " + directory + " ("
-                    + cannotBeUsed.getMessage() + "); choose somewhere else with --out");
+                    + cannotBeUsed.getMessage() + "); choose somewhere else with --out",
+                    cannotBeUsed);
         }
         return new RunDirectory(directory, replacedAKeptRun);
     }

@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class StopFromOutside {
 
     /** How the wait for a stopped run ended. */
-    enum Waited {
+    enum StopResult {
 
         /** The run had not begun testing, and will not. */
         NOTHING_BEGUN,
@@ -100,32 +100,20 @@ final class StopFromOutside {
      * that had not begun testing is not waited for. A wait too long to count in nanoseconds is
      * waited as the longest one that can be.
      */
-    Waited askAndWait(Duration atMost) {
+    StopResult askAndWait(Duration atMost) {
         Objects.requireNonNull(atMost, "atMost");
         synchronized (this) {
             ask();
             if (!testing) {
-                return Waited.NOTHING_BEGUN;
+                return StopResult.NOTHING_BEGUN;
             }
         }
         try {
-            return wrappedUp.await(nanosIn(atMost), TimeUnit.NANOSECONDS)
-                    ? Waited.DONE : Waited.NOT_DONE;
+            return wrappedUp.await(WaitingClock.nanosIn(atMost), TimeUnit.NANOSECONDS)
+                    ? StopResult.DONE : StopResult.NOT_DONE;
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
-            return Waited.NOT_DONE;
-        }
-    }
-
-    /** In nanoseconds, 0 for a negative length and {@link Long#MAX_VALUE} for one too long. */
-    static long nanosIn(Duration length) {
-        if (length.isNegative()) {
-            return 0;
-        }
-        try {
-            return length.toNanos();
-        } catch (ArithmeticException longerThanAnyWait) {
-            return Long.MAX_VALUE;
+            return StopResult.NOT_DONE;
         }
     }
 }
