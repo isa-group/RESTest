@@ -132,8 +132,9 @@ final class Attempts {
     /** This test case, sent, and answered with this status before the reply broke off. */
     static Interaction brokenOff(TestCase testCase, String url, int status) {
         return Interaction.malformedResponse(testCase, request(url),
-                "the reply stopped after 3 bytes", Optional.of(StatusLine.of(status)), List.of(),
-                Optional.empty(), Instant.EPOCH, Duration.ofMillis(11));
+                new InteractionOutcome.MalformedResponse("the reply stopped after 3 bytes",
+                        Optional.of(StatusLine.of(status)), List.of(), Optional.empty()),
+                Instant.EPOCH, Duration.ofMillis(11));
     }
 
     /**

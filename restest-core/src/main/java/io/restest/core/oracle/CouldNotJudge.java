@@ -18,17 +18,13 @@ package io.restest.core.oracle;
 import java.util.Objects;
 
 /**
- * One check saying it could not judge a reply, and why.
+ * One check saying it could not judge a reply, and why: where a {@link Finding} says that a reply
+ * is wrong, this says that the reply was not checked in this way. It is not a fault, and does not
+ * change how a run ends.
  *
- * <p>Where a {@link Finding} says "this reply is wrong", this says "this reply was not looked at in
- * this way": the shape of its body was not compared with the document, say, because the document
- * gives none. It is not a fault and never changes how a run ends; it is what lets a run that found
- * nothing wrong say how much it could not check, rather than seem to have checked it all.
- *
- * @param kind which kind of fault the check would have reported, which is how a report tells the
- *     checks apart: every check reports one kind
- * @param what what the check looks at, as a report writes it before "of 12 replies": {@code the
- *     shape}, {@code the status code}, {@code the content type}
+ * @param kind the kind of fault the check reports, by which a report names the check
+ * @param what what the check looks at, as the console writes it before "of 12 replies":
+ *     {@code the shape}, {@code the status code}
  * @param why why it could not
  */
 public record CouldNotJudge(FaultCategory kind, String what, WhyNotJudged why) {

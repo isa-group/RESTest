@@ -232,9 +232,10 @@ public final class OkHttpEngine implements HttpEngine {
             List<Header> headers = headersOf(response);
             Reply reply = read(response.body());
             if (reply.failure() != null) {
-                return Interaction.malformedResponse(testCase, slot.sent(), reply.failure(),
-                        Optional.of(statusLine), headers, reply.payload(), sentAt,
-                        since(startedAtNanos));
+                return Interaction.malformedResponse(testCase, slot.sent(),
+                        new InteractionOutcome.MalformedResponse(reply.failure(),
+                                Optional.of(statusLine), headers, reply.payload()),
+                        sentAt, since(startedAtNanos));
             }
             return Interaction.answered(testCase, slot.sent(),
                     new HttpResponseRecord(statusLine, headers, reply.payload()), sentAt,

@@ -5,9 +5,6 @@
      rule (ADR-0049, C15). Entries are only removed: a sweep removes those of its module and adds
      none. The file goes once every module is swept. -->
 <suppressions>
-  <!-- restest-core -->
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]execution[/\\]Interaction\.java$" checks="ParameterNumber"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]execution[/\\]TestCase\.java$" id="privateJavadoc"/>
   <!-- restest-gen -->
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]CampaignDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaigns\.java$" id="privateJavadoc"/>

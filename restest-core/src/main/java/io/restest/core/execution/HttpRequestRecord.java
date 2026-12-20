@@ -21,25 +21,17 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A request exactly as it was actually sent to the API: the method, the final URL, and the exact
- * headers and body - with every value already filled in, not the operation's template.
+ * One request with every value filled in: the method, the URL, the headers and the body, as an
+ * engine sent it, or, when it never left, as it was to be sent. Which headers an engine adds, and
+ * which request of a redirect it records, are the engine's.
  *
- * <p>This is the request belonging to whichever {@link Interaction} it is part of. If the HTTP
- * client follows a redirect, it may record each hop as its own interaction, in which case this is
- * that one hop's request, or it may fold a whole redirect chain into a single interaction, in which
- * case this is the first request of the chain. Either way, this record always describes one HTTP
- * request, exactly as it was sent - which is also what letting someone reproduce a request by hand
- * (for example as a {@code curl} command) needs to show.
+ * <p>An engine behind {@link io.restest.core.auth.CredentialedEngine} records a key handed over
+ * with {@code --auth} as sent. In an interaction {@code CredentialedEngine} passes on, text such as
+ * {@code REDACTED-AUTH.api_key} stands in its place, or, when the key could not be picked out,
+ * {@code REDACTED-AUTH} stands for the URL and every header value, and the body is left out.
  *
- * <p>Except for a key the person running the tool handed over. Where one went, in the address, a
- * header or the body, the record holds the text that stands for it, such as
- * {@code REDACTED-AUTH.api_key}, and whoever sends the request again puts the key back there. See
- * {@link io.restest.core.auth.Secrets}.
- *
- * @param method the HTTP method used
- * @param url the exact URL requested, path parameters substituted and the query string appended
- * @param headers the headers sent, in wire order, repeats kept
- * @param body the body sent, absent when the request carried none
+ * @param url the URL, the path parameters filled in and the query string added
+ * @param headers in the order sent, repeats kept
  */
 public record HttpRequestRecord(HttpMethod method, String url, List<Header> headers,
         Optional<Payload> body) {
@@ -60,19 +52,14 @@ public record HttpRequestRecord(HttpMethod method, String url, List<Header> head
         return new HttpRequestRecord(method, url, List.of(), Optional.empty());
     }
 
-    /** Every value sent under the given header name, compared case-insensitively, in wire order. */
+    /** Every value of the header {@code name}, without regard to case, in the order sent. */
     public List<String> headerValues(String name) {
         return Headers.valuesOf(headers, name);
     }
 
     /**
-     * The method, the URL, the *names* of the headers that were sent, and a summary of the body -
-     * but never a header's value. Headers commonly carry credentials such as an {@code Authorization}
-     * token or an API key, so a log line or report that prints an interaction must not repeat one
-     * back by accident.
-     *
-     * <p>This does not protect every kind of secret - a credential placed inside a query string or a
-     * request body is not caught by this alone.
+     * The method, the URL, the names of the headers and a summary of the body. The URL is printed
+     * whole, so a key in it shows; no value of a header and no byte of the body is printed.
      */
     @Override
     public String toString() {

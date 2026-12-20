@@ -22,38 +22,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A record of one real attempt to call the API: which {@link TestCase} was sent, the exact request
- * that went out, and what came back.
+ * One attempt to send a {@link TestCase}: the request, how it ended, when, and how long it took. An
+ * engine gives one back for a test case handed to it, sent or not, unless it is closed or fails
+ * itself; a test case never handed to an engine has none. The oracles judge it, and a store can
+ * keep it. A later test case names it by its identifier when a value is {@link ValueOrigin.Derived}
+ * from it.
  *
- * <p>Every time RESTest actually sends a request to the API being tested, it keeps one of these:
- * the exact bytes sent and received, how long it took, which test case produced the request, and
- * where every value in that request came from. This is meant to be the record that gets saved, that
- * a later check (a "did the API answer correctly?" judgement) is made against, and that can be
- * re-examined afterwards without sending the request again.
- *
- * <p>An {@code Interaction} exists only for a request that was genuinely sent. A {@link TestCase}
- * that was planned but never actually attempted - for example because time ran out first - produces
- * no interaction at all: there is nothing to describe and nothing to report, so none is invented.
- *
- * <p>Nothing here limits how many interactions one {@link TestCase} may end up producing: a retry, a
- * repeated attempt, or a redirect followed by the underlying HTTP client can each become their own
- * interaction. That flexibility is why, when one step's value is read from an earlier response (see
- * {@link ValueOrigin.Derived}), it points at the identifier of that specific interaction rather than
- * at the test case that produced it - it keeps naming the one exchange whose data was actually used,
- * whatever else later happens to the test case.
- *
- * <p>A step that depends on an earlier one (a "stateful" step - for example, creating something and
- * then reading it back) is not a different kind of interaction. It is simply one whose
- * {@link TestCase} happens to use a value read from an earlier interaction. A whole chain of such
- * steps is just a chain of interaction identifiers, not a separate structure this type needs to
- * represent.
- *
- * @param id this interaction's identity, stable across storage and re-analysis
- * @param testCase the test case that produced this attempt
- * @param request the exact request sent
- * @param outcome what happened: a response, a malformed one, or none
- * @param sentAt when the request was sent
- * @param elapsed how long the attempt took, from send to outcome
+ * @param id its identifier, kept when it is stored and read back
+ * @param outcome a whole reply, part of one, or none
+ * @param sentAt when the request went out, or, for one never sent, when the engine gave it up
+ * @param elapsed how long the attempt took, from sending to its outcome
  */
 public record Interaction(
         InteractionId id,
@@ -75,31 +53,32 @@ public record Interaction(
         }
     }
 
-    /** A fresh interaction that received a well-formed response. */
+    /** A fresh interaction that got a whole reply. */
     public static Interaction answered(TestCase testCase, HttpRequestRecord request,
             HttpResponseRecord response, Instant sentAt, Duration elapsed) {
         return new Interaction(InteractionId.generate(), testCase, request,
                 new InteractionOutcome.Answered(response), sentAt, elapsed);
     }
 
-    /** A fresh interaction whose response broke HTTP framing before it could be read as one. */
+    /** A fresh interaction that got part of a reply, as {@code outcome} says. */
     public static Interaction malformedResponse(TestCase testCase, HttpRequestRecord request,
-            String reason, Optional<StatusLine> statusLine, List<Header> headers,
-            Optional<Payload> partial, Instant sentAt, Duration elapsed) {
-        return new Interaction(InteractionId.generate(), testCase, request,
-                new InteractionOutcome.MalformedResponse(reason, statusLine, headers, partial),
-                sentAt, elapsed);
+            InteractionOutcome.MalformedResponse outcome, Instant sentAt, Duration elapsed) {
+        return new Interaction(InteractionId.generate(), testCase, request, outcome, sentAt,
+                elapsed);
     }
 
-    /** A fresh interaction that received no response at all, and not because time ran out. */
+    /**
+     * A fresh interaction that got no reply, and did not end with one of the engine's time limits
+     * running out.
+     */
     public static Interaction transportFailure(TestCase testCase, HttpRequestRecord request,
             String reason, Instant sentAt, Duration elapsed) {
         return transportFailure(testCase, request, reason, Optional.empty(), sentAt, elapsed);
     }
 
     /**
-     * A fresh interaction that received no response at all, saying what RESTest was still waiting
-     * for if it stopped because one of its time limits ran out.
+     * A fresh interaction that got no reply, saying what the engine was still waiting for when one
+     * of its time limits ran out, if one did.
      */
     public static Interaction transportFailure(TestCase testCase, HttpRequestRecord request,
             String reason, Optional<InteractionOutcome.TransportFailure.Wait> timedOutWaitingFor,
@@ -109,24 +88,22 @@ public record Interaction(
                 elapsed);
     }
 
-    /** The response received, if the attempt got a well-formed one. */
+    /** The reply, if it came back whole. */
     public Optional<HttpResponseRecord> response() {
         return outcome instanceof InteractionOutcome.Answered answered
                 ? Optional.of(answered.response())
                 : Optional.empty();
     }
 
-    /** Whether this attempt received a well-formed response. */
+    /** Whether a whole reply came back. */
     public boolean isAnswered() {
         return outcome instanceof InteractionOutcome.Answered;
     }
 
     /**
-     * Whether this attempt was sent on a connection open to the API and got no reply before RESTest
-     * stopped waiting: the API had the request and sat on it.
-     *
-     * <p>Here rather than worked out by each part that asks - the rule that reports such a request,
-     * and the run that counts them to say what its address did.
+     * Whether one of the engine's time limits ran out while it waited for a reply on a connection
+     * open to the API, {@link InteractionOutcome.TransportFailure.Wait#REPLY}: the request had been
+     * sent, or was still being sent.
      */
     public boolean timedOutWaitingForAReply() {
         return outcome instanceof InteractionOutcome.TransportFailure failure
@@ -135,16 +112,8 @@ public record Interaction(
     }
 
     /**
-     * What the API answered with, if it answered with anything at all.
-     *
-     * <p>A reply the tool could not finish reading still has a status code, and it counts. The
-     * status line arrives first and is complete long before the body it precedes, so "the reply
-     * broke off halfway" and "we do not know what it said" are different facts. Anything asking how
-     * an API behaved wants the first one included.
-     *
-     * <p>Here rather than worked out again by each report and the stored run, which is how three
-     * copies of this came to exist and how two of them came to disagree about what a reply with no
-     * status at all should be called.
+     * The status code of the reply, when its status line was read: a broken reply's counts too,
+     * since the status line comes before the body that broke off. Empty when no reply came back.
      */
     public Optional<Integer> statusCode() {
         return switch (outcome) {
@@ -157,12 +126,9 @@ public record Interaction(
     }
 
     /**
-     * Every value the API sent under the given header name, compared without regard to case, in the
-     * order they arrived; none when nothing came back.
-     *
-     * <p>For the same reason as {@link #statusCode()}: the headers arrive with the status line, before
-     * the body, so a reply whose body broke off still said what its headers say - how long to wait
-     * before asking again, for one.
+     * Every value of the header {@code name}, such as {@code Retry-After}, in the reply, without
+     * regard to case and in the order received: a broken reply has the headers that came before its
+     * body, and no reply has none.
      */
     public List<String> responseHeaderValues(String name) {
         Objects.requireNonNull(name, "name");

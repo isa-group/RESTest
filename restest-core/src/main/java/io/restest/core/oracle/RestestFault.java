@@ -17,20 +17,13 @@ package io.restest.core.oracle;
 
 /**
  * The kinds of fault RESTest reports that the shared catalogue has no number for, numbered by
- * RESTest itself.
+ * RESTest from the 900s the catalogue leaves to each tool: an API answering {@code 201} where its
+ * document declares only {@code 200}, or {@code application/problem+json} where it declares
+ * {@code application/json}.
  *
- * <p>Most of what RESTest finds wrong with an API has a number in the published catalogue,
- * {@link WfcFault}, so that a count from RESTest can be set beside a count from another tool. A few
- * things worth telling a developer have none: an API answering {@code 201} where its document
- * promises only {@code 200}, or sending its errors as {@code application/problem+json} where the
- * document says {@code application/json}. The catalogue leaves the numbers from 900 to 999 to each
- * tool for kinds like these, and this is where RESTest keeps its own.
- *
- * <p>The names and labels here are RESTest's own words, not the catalogue's, and the key of each
- * starts with {@code RESTEST_}, so that nobody mistakes one of these for a kind every tool agrees on.
- * Another tool may count the same disagreement under a number of the catalogue's, or under a number
- * of its own in the same range that means something else, so a count of these compares only with a
- * count from RESTest.
+ * <p>Their names are RESTest's own, and their keys start with {@code RESTEST_}, so that none is
+ * taken for a kind of the catalogue. Another tool may count the same disagreement under another
+ * number, so a count of these compares only with a count from RESTest.
  */
 public enum RestestFault implements FaultCategory {
 
@@ -55,8 +48,8 @@ public enum RestestFault implements FaultCategory {
     }
 
     /**
-     * The key of this kind, in words rather than its number: {@code RESTEST_} followed by the name
-     * of the entry, as the catalogue's own keys name what they mean.
+     * {@code RESTEST_} followed by the name of the constant, such as
+     * {@code RESTEST_UNDECLARED_STATUS_CODE}.
      */
     @Override
     public String id() {

@@ -16,60 +16,37 @@
 package io.restest.core.execution;
 
 /**
- * What RESTest expected when it built a {@link TestCase}: that the API would accept it, that the
- * API would turn it away, or nothing in particular.
- *
- * <p>A test is more than a request. The same {@code 400 Bad Request} is the right answer to a
- * request that left out something the API insists on, and the wrong answer to a request that did
- * everything the documentation asks. So each test case says what its builder expected, and anything
- * that later judges the reply - a rule that looks for faults, or a person reading a stored run -
- * can tell which answer would have been the right one.
- *
- * <p>It is a statement about the request, made when the request was built, and it stays true
- * whatever the API answers. Which rules read it, and what they conclude, is decided elsewhere.
- * When the request is one that was made by changing a single thing in a request the API had
- * already accepted, {@link Mutation} says what that one thing was; when it is one step of a series
- * built around a thing the run created itself, {@link SequenceStep} says which series and what came
- * before it.
+ * What was expected of the API when a {@link TestCase} was built: that it accept the request, that
+ * it refuse it, or nothing in particular. The same {@code 400} is a right answer to a request that
+ * broke a rule of the document and a wrong one to a request that kept them all, so whoever judges a
+ * reply needs it. It says how the request was built, whatever the API answers.
  */
 public enum Intent {
 
     /**
      * Every value in it came from something that knows the API, so it is expected to be accepted.
-     *
-     * <p>Nothing builds a request with this intent yet. Telling it apart from {@link #UNKNOWN}
-     * needs to know where every value inside a body came from, and a body records one origin for
-     * the whole of it; claiming this for such a body would sometimes be claiming something false.
+     * RESTest builds no request with it: a body records one origin for the whole of it, so it
+     * cannot show that every value in it came from something that knows the API.
      */
     ACCEPTABLE,
 
     /**
-     * The API is expected to turn it away, for a reason the test case names.
-     *
-     * <p>One of two reasons. Either one thing in a request the API had accepted was changed so that
-     * it breaks what the documentation says, and a {@link Mutation} says what was changed. Or the
-     * request asks about a thing the API itself said, a moment before, that it had deleted, and a
-     * {@link SequenceStep} names that exchange. Either way, an acceptance afterwards can be put down
-     * to that one reason.
+     * The API is expected to refuse it, for a reason the test case names: the {@link Mutation} made
+     * to a request the API had accepted, or the earlier steps a {@link SequenceStep} follows, such
+     * as the deletion of the thing it is about. An acceptance can then be put down to that reason.
      */
     REFUSAL_EXPECTED,
 
     /**
-     * Nothing in particular is expected.
-     *
-     * <p>The honest intent of most requests. A value invented to fit what the documentation
-     * describes may still be refused for a rule it never wrote down, and a thing a series deletes a
-     * second time may be answered that it is not there, or with a success: either answer is a fair
-     * one.
+     * Nothing in particular is expected: a value made up to fit the document may still be refused
+     * for a rule it does not state, and a second deletion of a thing may be answered with a success
+     * or with not found.
      */
     UNKNOWN,
 
     /**
-     * Built from values chosen to be awkward throughout, to see whether the API falls over.
-     *
-     * <p>Neither answer is expected: many APIs accept an empty word or a zero, and a refusal
-     * cannot be put down to any one of the values, since all of them were awkward at once. What
-     * such a request is looking for is the third answer, the API failing.
+     * Built to push at the API, such as with an awkward value, to see whether it fails. Neither
+     * acceptance nor refusal is expected: many APIs accept an empty word or a zero.
      */
     PUSHING
 }

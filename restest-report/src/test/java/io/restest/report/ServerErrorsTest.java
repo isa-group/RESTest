@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.Interaction;
+import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.HttpMethod;
@@ -108,16 +109,19 @@ class ServerErrorsTest {
 
     private static Interaction cutShortAfter(String operation, int status) {
         return Interaction.malformedResponse(testCase(operation), request(),
-                "declared Content-Length exceeds the bytes actually sent",
-                Optional.of(StatusLine.of(status)),
-                List.of(Header.of("Content-Type", "application/json")), Optional.empty(),
+                new InteractionOutcome.MalformedResponse(
+                        "declared Content-Length exceeds the bytes actually sent",
+                        Optional.of(StatusLine.of(status)),
+                        List.of(Header.of("Content-Type", "application/json")), Optional.empty()),
                 Instant.EPOCH, Duration.ofMillis(3));
     }
 
     private static Interaction cutShortWithNoStatus(String operation) {
         return Interaction.malformedResponse(testCase(operation), request(),
-                "nothing that could be read as a status line arrived", Optional.empty(),
-                List.of(), Optional.empty(), Instant.EPOCH, Duration.ofMillis(3));
+                new InteractionOutcome.MalformedResponse(
+                        "nothing that could be read as a status line arrived", Optional.empty(),
+                        List.of(), Optional.empty()),
+                Instant.EPOCH, Duration.ofMillis(3));
     }
 
     private static TestCase testCase(String operation) {

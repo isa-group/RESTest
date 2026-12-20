@@ -21,70 +21,41 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Where everything a run did to an API is kept, so that it can be looked at afterwards.
+ * Keeps the interactions of a run recorded in it, and gives them back by question or by identifier.
+ * Its methods may be called from several threads at once, and several stores may be open in one
+ * process.
  *
- * <p>A test run is an experiment, and an experiment nobody can re-examine is worth very little. So
- * every attempt is written down in full - the request as it was sent, the reply as it came back, how
- * long it took, which test it belonged to, and where each value in it came from - and it stays there
- * when the run ends. That is what lets a person ask "show me everything that returned a server error"
- * hours later, what lets a new way of judging replies be tried against a run that already happened
- * without touching the API again, and what makes a report something that can be regenerated rather
- * than something that had to be captured while the run was alive.
- *
- * <p>A store is opened for a run and used until it ends. It is safe to use from several threads at
- * once, because requests are sent from many at once. Two stores can be open in the same program
- * without either seeing the other's interactions.
- *
- * <p>Everything here can throw {@link InteractionStoreException}, and nothing else does.
+ * <p>A store that cannot write or read its interactions throws {@link InteractionStoreException},
+ * and interactions recorded before and not yet written out may be lost with it.
  */
 public interface InteractionStore extends AutoCloseable {
 
     /**
-     * Writes one interaction down.
-     *
-     * <p>Recording the same interaction twice is not an error: the second one replaces the first,
-     * which is what makes a re-run of the same attempt after a crash produce one row rather than two.
-     *
-     * <p>The writing happens on the calling thread and is finished when this returns, so a caller
-     * that must not wait for a disk - the loop that decides what to send next, above all - should
-     * hand the interaction to something else to record rather than call this from there.
-     *
-     * @param interaction what was tried, sent, and came back. Never {@code null}
+     * Records {@code interaction}, in place of one recorded under the same identifier. A later
+     * {@link #find}, {@link #count} or {@link #byId} sees it, though it may not be written out
+     * until {@link #close()}. It may block, such as on a disk: a caller that must not wait hands
+     * its interactions to another thread.
      */
     void record(Interaction interaction);
 
     /**
-     * Every interaction matching the question, oldest first.
-     *
-     * @param query what to look for; {@link InteractionQuery#all()} for everything
-     * @return the matching interactions, exactly as they were recorded
+     * The interactions {@code query} asks for, oldest first by {@link Interaction#sentAt()}, each
+     * as it was recorded.
      */
     List<Interaction> find(InteractionQuery query);
 
     /**
-     * How many interactions match the question.
-     *
-     * <p>Separate from {@link #find} because counting a hundred thousand interactions should not
-     * mean building a hundred thousand of them in memory first.
-     *
-     * @param query what to count; {@link InteractionQuery#all()} for everything
-     * @return how many there are
+     * How many interactions match the conditions of {@code query}, counted without building them.
      */
     long count(InteractionQuery query);
 
-    /**
-     * One interaction by its identifier.
-     *
-     * @param id the identifier the interaction was recorded under
-     * @return the interaction, or empty if this store has never seen it
-     */
+    /** The interaction recorded under {@code id}, if any. */
     Optional<Interaction> byId(InteractionId id);
 
     /**
-     * Finishes writing and releases the file.
-     *
-     * <p>Closing twice is harmless. Everything recorded before closing is on disk afterwards, which
-     * is the promise the whole interface rests on.
+     * Writes out what is recorded and releases what the store holds. A store kept in a file then
+     * holds every interaction recorded, except those lost to a failure an earlier call threw. A
+     * second call does nothing.
      */
     @Override
     void close();

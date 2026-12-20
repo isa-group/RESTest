@@ -20,17 +20,12 @@ import io.restest.core.model.ParameterLocation;
 import java.util.Objects;
 
 /**
- * The value chosen for one parameter, in one {@link TestCase}.
- *
- * <p>Identified by name and location rather than by holding the {@link io.restest.core.model.Parameter}
- * it fills, for the same reason {@link TestCase} holds an {@link io.restest.core.model.OperationId}
- * rather than an {@link io.restest.core.model.Operation}: a test case has to be buildable, storable
- * and replayable without the model instance that produced it still being in memory.
+ * The value chosen for one parameter of a {@link TestCase}, identified by its name and location
+ * rather than by the {@link io.restest.core.model.Parameter} it fills, so that a stored test case
+ * can be read back without the model of the API.
  *
  * @param name the parameter's name, as the operation declares it
- * @param location where it travels
- * @param value what was chosen
- * @param origin where that value came from
+ * @param location where it is sent; a value for the body is a {@link BodyValue}
  */
 public record ParameterValue(String name, ParameterLocation location, JsonValue value,
         ValueOrigin origin) {
@@ -52,7 +47,6 @@ public record ParameterValue(String name, ParameterLocation location, JsonValue 
         }
     }
 
-    /** The value chosen for a parameter, with its origin. */
     public static ParameterValue of(String name, ParameterLocation location, JsonValue value,
             ValueOrigin origin) {
         return new ParameterValue(name, location, value, origin);

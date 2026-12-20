@@ -16,14 +16,8 @@
 package io.restest.core.store;
 
 /**
- * Thrown when the evidence of a run cannot be written down or read back: the disk is full, the file
- * is not where it was, the database is corrupt.
- *
- * <p>Almost nothing else in RESTest throws. A specification that cannot be read and an API that
- * refuses to answer are the tool's subject matter, and both are reported rather than raised. This is
- * the exception to that, and deliberately so: a run whose evidence is being silently dropped is
- * producing nothing of value, and carrying on quietly would waste the whole budget before anyone
- * noticed.
+ * Thrown when a store cannot write or read the interactions of a run, such as when the disk is full
+ * or the file is corrupt. A store throws it rather than lose an interaction without a word.
  */
 public class InteractionStoreException extends RuntimeException {
 
