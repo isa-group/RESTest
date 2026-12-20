@@ -21,12 +21,9 @@
 
     <dependencies>
         <!--
-          The first of the two third-party libraries this module carries, and only its streaming
-          reader and writer, not the object mapper: RESTest's own JSON values are turned into text
-          and back here, and there is no use for a library that maps Java objects to JSON. It lives
-          in this module because three others need it and none of them may see the other two - the
-          stored run, the report written at the end of a run, and the schema location an oracle
-          hands to the validator. See ADR-0006.
+          Only the streaming reader and writer of Jackson, confined to this module by an
+          architecture rule: gen, oracles, report, spec and store read or write JSON through
+          JsonText (ADR-0006).
         -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
@@ -34,10 +31,8 @@
         </dependency>
 
         <!--
-          The second, and for the same reason as the first. Three files are written by hand for
-          RESTest - a list of values, a plan, and a file of settings - and they are read by three
-          parts of the tool that cannot see one another. One answer to "what does a hand-written
-          file say" is worth more than three. See ADR-0006.
+          SnakeYAML, confined to this module and spec by an architecture rule: YamlText reads the
+          dictionaries and plans in gen and the settings in cli (ADR-0006).
         -->
         <dependency>
             <groupId>org.yaml</groupId>

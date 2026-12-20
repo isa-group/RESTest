@@ -92,9 +92,9 @@ final class KeyReading {
                     value);
         }
         SequencedMap<String, SecurityScheme.ApiKey> keySchemes = keySchemes(model);
-        // A key on its own may end in '=', as one written in Base64 can. An '=' with more after it
-        // is read as the end of a scheme's name, here one the document does not declare: sending
-        // the whole text as the key could send a mistyped name along with it.
+        // A key on its own may end in =, as one written in Base64 can. An = with more after it ends
+        // the name of a scheme, here one the document does not declare: sending the whole text
+        // could send a mistyped name with the key.
         boolean namesAScheme = hasValueAfterEquals(text);
         if (keySchemes.size() == 1 && !namesAScheme) {
             Map.Entry<String, SecurityScheme.ApiKey> only = keySchemes.firstEntry();
@@ -143,8 +143,8 @@ final class KeyReading {
             throw new Refused(named + " gives no key after the '='");
         }
         if (value.chars().allMatch(character -> character == '=')) {
-            // A key written in Base64 can end in '=', and typed without the name it goes under, it
-            // then reads as a name followed by nothing but '='. The name is not repeated: it may be
+            // A key written in Base64 can end in =, and typed without the name it goes under, it
+            // then reads as a name followed by nothing but =. The name is not repeated: it may be
             // the key.
             throw new Refused(named + " gives nothing but '=' after the name it goes under, which "
                     + "is how a key written in Base64 ends: write the name first, as " + prefix
@@ -192,7 +192,7 @@ final class KeyReading {
         return "";
     }
 
-    // A name can hold an '=', so a text can begin with two names exactly: the longest wins. One in
+    // A name can hold an =, so a text can begin with two names exactly: the longest wins. One in
     // other capitals counts only when none matches exactly and it is the only one.
     private static Optional<String> matchSchemePrefix(String text, Collection<String> schemes) {
         Optional<String> exactly = schemes.stream()
@@ -208,7 +208,10 @@ final class KeyReading {
         return otherwise.size() == 1 ? Optional.of(otherwise.get(0)) : Optional.empty();
     }
 
-    /** The API keys the document declares, by the name of their scheme, in its order. */
+    /**
+     * The API keys the document declares, by the name of their scheme, in its order. {@link #read}
+     * and {@link KeyAssignment} ask for them.
+     */
     static SequencedMap<String, SecurityScheme.ApiKey> keySchemes(ApiModel model) {
         SequencedMap<String, SecurityScheme.ApiKey> keySchemes = new LinkedHashMap<>();
         model.securitySchemes().forEach((name, scheme) -> {

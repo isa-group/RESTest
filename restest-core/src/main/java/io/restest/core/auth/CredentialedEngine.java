@@ -26,20 +26,14 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The door requests leave RESTest by when the person running it handed over a key: the key goes into
- * each request as it leaves, and comes out of everything that comes back.
+ * The engine a run sends through when it holds a key: it adds the keys of each operation to each
+ * request as it leaves, so that no test case holds one, and hides the keys in each exchange it
+ * hands back, where and as {@link Secrets} says, before a report, the store, an oracle or the
+ * generator sees it.
  *
- * <p>This stands in front of the HTTP engine that really sends the requests, and does two things. On
- * the way out, it adds to each request the keys that go with its operation, where they go, just as
- * the engine adds the name the tool gives itself - so no test case ever holds a key, and nothing that
- * builds or changes a test case ever sees one. On the way back, before the exchange reaches anything
- * else - the reports, the stored run, the rules that judge the reply, the parts of the tool that
- * learn from what the API said - every appearance of a key in it is hidden, see {@link Secrets}. The
- * hiding is done as each exchange completes, on the engine's own thread, never on the one that
- * decides what to send next.
- *
- * <p>A run handed no key does not use this at all: the requests go straight to the engine, exactly
- * as they did before keys could be handed over.
+ * <p>The hiding runs as the exchange from the engine behind completes: on its thread, or on the
+ * caller when the exchange is already complete, as when the key could not be added. A run whose
+ * plan is empty sends without it.
  */
 public final class CredentialedEngine implements HttpEngine {
 
@@ -48,10 +42,7 @@ public final class CredentialedEngine implements HttpEngine {
     private final Secrets secrets;
 
     /**
-     * A door in front of the given engine.
-     *
-     * @param inner the engine that really sends the requests
-     * @param plan which keys go with which operation, and where
+     * An engine in front of {@code inner}, which sends the requests, with the keys of {@code plan}.
      */
     public CredentialedEngine(HttpEngine inner, CredentialPlan plan) {
         this.inner = Objects.requireNonNull(inner, "inner");
@@ -74,18 +65,15 @@ public final class CredentialedEngine implements HttpEngine {
                             + "not sent: " + couldNotBeAdded.getClass().getSimpleName(),
                     Instant.now(), Duration.ZERO)));
         }
-        // Nothing handed back is passed on as nothing, for the loop to count as lost: hiding a key in
-        // it would fail on the nothing, and the failure would stand in for what really happened.
+        // A null from the engine is passed on as null, which the loop counts as lost: hiding would
+        // fail on it, and that failure would stand in for what really happened.
         return inner.sendAsync(testCase, withTheKeys)
                 .thenApply(interaction -> interaction == null ? null : secrets.hidden(interaction));
     }
 
     /**
-     * A text the run writes itself - an error it prints, say - with every appearance of every key
-     * this door holds hidden, as it is in every exchange.
-     *
-     * @param text what is about to be written
-     * @return the same text, with each key replaced by the text naming it
+     * The text with its keys hidden as in an exchange: for a text the run writes itself, such as an
+     * error it prints.
      */
     public String withTheKeysHidden(String text) {
         return secrets.hidden(Objects.requireNonNull(text, "text"));
@@ -117,8 +105,8 @@ public final class CredentialedEngine implements HttpEngine {
     }
 
     /**
-     * How many exchanges had to be kept without their details because the keys could not be picked
-     * out of them. It should always be nought, and a run says so if it is not.
+     * How many exchanges were passed on with their values, address, bodies, descriptions and
+     * reasons replaced or dropped, since hiding failed on them; a run says so when it is not zero.
      */
     public long hiddenWhole() {
         return secrets.hiddenWhole();
@@ -129,7 +117,7 @@ public final class CredentialedEngine implements HttpEngine {
         return secrets.repliesThatRepeatedAKey();
     }
 
-    /** Closes the engine behind this door. Closing it twice is harmless, as it is for the engine. */
+    /** Closes the engine behind it; a second call does what a second close of that engine does. */
     @Override
     public void close() {
         inner.close();

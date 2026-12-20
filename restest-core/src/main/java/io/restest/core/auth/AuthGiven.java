@@ -18,13 +18,10 @@ package io.restest.core.auth;
 import java.util.Objects;
 
 /**
- * One key exactly as the person running the tool handed it over, and where they handed it over:
- * typed after {@code --auth}, or left in the environment variable {@code RESTEST_AUTH}.
- *
- * <p>The text may say which of the document's schemes the key is for, or where it goes, or be the
- * key alone; {@link CredentialPlan} reads it against the document to find out which. Because the
- * text holds the key, printing one of these never shows it: it says where the key came from, which
- * is also how every message about it names it.
+ * One key as the person running RESTest handed it over: typed after {@code --auth}, or left in
+ * {@code RESTEST_AUTH}, whose line breaks at the end are left off. The text names a scheme or a
+ * place, or is the key alone; {@link CredentialPlan#gather} reads it against the document. Printed,
+ * it says where the key came from and never the key, and messages name it so.
  */
 public final class AuthGiven {
 
@@ -55,9 +52,8 @@ public final class AuthGiven {
     /**
      * A key typed after {@code --auth}.
      *
-     * @param text what was typed after the option
-     * @param position which {@code --auth} it was, counting from one, so a message can name it
-     * @return the key as it was handed over
+     * @param position which {@code --auth} it was, from one, for a message to name it
+     * @throws IllegalArgumentException if {@code position} is less than one
      */
     public static AuthGiven typed(String text, int position) {
         if (position < 1) {
@@ -67,12 +63,8 @@ public final class AuthGiven {
     }
 
     /**
-     * A key left in {@code RESTEST_AUTH}. A variable filled from a file often ends with the file's
-     * last line break, which no key holds and none could be sent with, so any line break at the end
-     * is left off.
-     *
-     * @param text what the variable holds
-     * @return the key as it was handed over
+     * A key left in {@code RESTEST_AUTH}, less every line break at its end, which a variable filled
+     * from a file keeps and no key could be sent with.
      */
     public static AuthGiven fromTheEnvironment(String text) {
         Objects.requireNonNull(text, "text");
@@ -88,19 +80,17 @@ public final class AuthGiven {
         return text.isEmpty();
     }
 
-    /** Exactly what was handed over. Only this package reads it. */
     String text() {
         return text;
     }
 
-    /** Where it was handed over. */
     public Source source() {
         return source;
     }
 
     /**
-     * How a message names this key without repeating it: "the key given with --auth", "the second
-     * --auth", "the key in RESTEST_AUTH".
+     * How a message names this key without repeating it, such as
+     * {@code the key given with the second --auth} or {@code the key in RESTEST_AUTH}.
      */
     public String named() {
         return switch (source) {

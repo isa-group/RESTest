@@ -24,26 +24,22 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Unmodifiable copies that keep the order they were given.
+ * Unmodifiable copies of a map and a set that keep the order of their source.
  *
- * <p>{@link Map#copyOf} and {@link Set#copyOf} would be shorter, and they are wrong here.
- * Their iteration order is deliberately unspecified and, since JDK 9, randomised by a per-JVM salt:
- * the same specification read twice in two processes yields the same properties in a different
- * order. RESTest promises reproducible runs - a seed and a specification must produce the same
- * requests - and property order reaches the wire, through the order values are generated in and the
- * order members are written to a body. A collection whose order changes per JVM would make that
- * promise unkeepable for reasons no one could see.
- *
- * <p>{@link java.util.List#copyOf} has no such problem and is used directly at the call sites.
- *
- * <p>Not exported by {@code module-info.java}: this is our own plumbing, not part of the model.
+ * <p>{@link Map#copyOf} and {@link Set#copyOf} iterate in an unspecified order, which the JDK
+ * changes from one run of the JVM to the next. A seed must give the same requests, and the order of
+ * the properties of a shape reaches them: values are generated, and members written, in that order.
+ * {@link java.util.List#copyOf} keeps order and is used directly. This package is not exported.
  */
 public final class Copies {
 
     private Copies() {
     }
 
-    /** An unmodifiable copy of {@code source} in its iteration order, rejecting null keys and values. */
+    /**
+     * An unmodifiable copy of {@code source} in its iteration order. A null source, key or value
+     * throws a {@link NullPointerException} that names {@code what}.
+     */
     public static <K, V> Map<K, V> orderedMap(Map<K, V> source, String what) {
         Objects.requireNonNull(source, what);
         LinkedHashMap<K, V> copy = new LinkedHashMap<>();
@@ -55,7 +51,10 @@ public final class Copies {
         return Collections.unmodifiableMap(copy);
     }
 
-    /** An unmodifiable copy of {@code source} in its iteration order, rejecting null elements. */
+    /**
+     * An unmodifiable copy of {@code source} in its iteration order. A null source or element
+     * throws a {@link NullPointerException} that names {@code what}.
+     */
     public static <E> Set<E> orderedSet(Collection<E> source, String what) {
         Objects.requireNonNull(source, what);
         LinkedHashSet<E> copy = new LinkedHashSet<>();

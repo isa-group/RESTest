@@ -26,25 +26,23 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Finds where the keys of a run are in a text, and which mask replaces each stretch found.
- *
- * <p>A key is looked for in every way it could have been written: as it is, the way an address or
- * a web form writes it, the way a JSON document or a web page escapes it. Any piece of a key eight
- * characters or longer is found wherever it is, since an API may break a key in two with something
- * in between, and so is what is left of a key cut off at the very end of a text kept only in part,
- * from four characters. Every stretch is found in the text as given, so a key is never looked for
- * inside the mask that replaces another.
+ * Finds the keys of a run in a text, and the mask that replaces each stretch found. A key is looked
+ * for in up to ten spellings, equal ones counted once: as it is, as an address or a web form writes
+ * it, and as a JSON string or a web page escapes it. Any piece of a spelling 8 characters long or
+ * more is found too, for a key broken in two, and in a text that may end halfway, the beginning of
+ * a key it ends with, from 4 characters. Every stretch is found in the text as given, never inside
+ * the mask of another.
  */
 final class KeyFinder {
 
-    // The fewest characters of a key cut off at the end of a text that are taken for it, and the
-    // shortest key a run accepts (Secrets.SHORTEST_KEY). A fact about how much of a key is worth
-    // anything to somebody, not something a run might want to choose (ADR-0025).
+    // The fewest characters taken for a key: the shortest key a run accepts, Secrets.SHORTEST_KEY,
+    // and the shortest beginning of a key at the end of a text cut short. Fewer would match
+    // ordinary text; not something a run might want to choose (ADR-0025).
     static final int SHORTEST_HALF_KEY = 4;
 
-    // Long enough that a piece of a key turning up in ordinary text by chance is next to
-    // impossible, and short enough that a key broken in two leaves little of itself behind: a
-    // safeguard of the same kind as the one above.
+    // Long enough that a piece of a random key turns up in other text by chance next to never; a
+    // key broken in two keeps unhidden each part shorter than this. Not a setting, as above
+    // (ADR-0025).
     private static final int SHORTEST_PIECE = 8;
 
     // The number each character of a piece is weighed by, for the hashes of the pieces.
@@ -53,16 +51,16 @@ final class KeyFinder {
     // BASE to the length of a piece less one: what takes the first character out of a hash.
     private static final long FIRST_WEIGHT = weightOfTheFirst();
 
-    private static final int FOLDED_BITS = 1 << 16;
+    private static final int FOLDED_HASHES = 1 << 16;
 
     private final List<Spelling> spellings;
 
     private final Map<Long, List<Anchor>> pieces;
 
-    // One bit for each folded hash of a piece, a table small enough to stay in a processor's
-    // cache: a window of text whose bit is not set is no piece, and is passed over without a
-    // lookup. Nearly every window of a long text is.
-    private final long[] mightBeAPiece = new long[FOLDED_BITS / Long.SIZE];
+    // One bit for each folded hash of a piece, a table of 8 KiB that stays in the cache of a
+    // processor: a window of text whose bit is not set is no piece, and is passed over without a
+    // lookup.
+    private final long[] mightBeAPiece = new long[FOLDED_HASHES / Long.SIZE];
 
     /** A stretch of a text to replace, from {@code start} to just before {@code end}. */
     record Stretch(int start, int end, String mask) {
@@ -136,7 +134,8 @@ final class KeyFinder {
         }
         List<Span> spans = new ArrayList<>();
         for (Spelling spelling : spellings) {
-            // A way of writing a key shorter than a piece can only be found whole.
+            // A spelling shorter than a piece holds no piece, so it is looked for here, whole;
+            // piecesOfAKey finds the others, whole or in part.
             if (spelling.text().length() >= SHORTEST_PIECE) {
                 continue;
             }
@@ -150,7 +149,7 @@ final class KeyFinder {
         }
         piecesOfAKey(text, spans);
         if (mayEndHalfway) {
-            halfAKeyAtTheEnd(text, spans).ifPresent(spans::add);
+            trailingKeyPrefix(text, spans).ifPresent(spans::add);
         }
         if (spans.isEmpty()) {
             return List.of();
@@ -227,7 +226,7 @@ final class KeyFinder {
     }
 
     private static int folded(long hash) {
-        return (int) (hash ^ (hash >>> 29) ^ (hash >>> 47)) & (FOLDED_BITS - 1);
+        return (int) (hash ^ (hash >>> 29) ^ (hash >>> 47)) & (FOLDED_HASHES - 1);
     }
 
     private static long hashOf(String text, int from) {
@@ -248,11 +247,11 @@ final class KeyFinder {
 
     // The longest beginning of a key, at least SHORTEST_HALF_KEY long, that the text ends with
     // after the last stretch found: what is left of a key in a text cut short in the middle of it.
-    private Optional<Span> halfAKeyAtTheEnd(String text, List<Span> whole) {
-        int lastWholeEnd = whole.stream().mapToInt(Span::end).max().orElse(0);
+    private Optional<Span> trailingKeyPrefix(String text, List<Span> spans) {
+        int foundUpTo = spans.stream().mapToInt(Span::end).max().orElse(0);
         Span longest = null;
         for (Spelling spelling : spellings) {
-            int most = Math.min(spelling.text().length() - 1, text.length() - lastWholeEnd);
+            int most = Math.min(spelling.text().length() - 1, text.length() - foundUpTo);
             for (int length = most; length >= SHORTEST_HALF_KEY; length--) {
                 if (text.endsWith(spelling.text().substring(0, length))) {
                     if (longest == null || length > longest.end() - longest.start()) {

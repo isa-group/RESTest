@@ -19,14 +19,10 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Why a run stopped sending before its time was up: the API answered 401 - "who are you?" - to
- * every request of the run's opening lap, the first round that sends each operation the request it
- * is likeliest to accept.
- *
- * <p>A refusal from every operation at once is a refusal of the whole API, for want of a key or
- * because the key is wrong, and a run that carried on would only collect the same answer until its
- * time ran out. So the run stops, and the {@link RunEvent.RunFinished} that says it is over carries
- * this, for the reports to say why it ended early and to end with a number of its own.
+ * Why a run stopped sending before its time was up: the API answered 401 to every request of its
+ * opening lap, the first round, which sends each operation the request it is likeliest to accept. A
+ * refusal from every operation is one of the whole API, for want of a key or for a wrong one.
+ * {@link RunEvent.RunFinished} carries it, so that the reports say why the run ended early.
  *
  * @param at when the run decided to stop sending
  * @param lapRequests how many requests the opening lap sent, every one of them answered 401

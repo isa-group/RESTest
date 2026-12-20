@@ -41,31 +41,29 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The keys a run was handed, and the one thing done with them after a request has gone out: every
- * appearance of one of them, however it was written and in part as well as whole, replaced by the
- * text that stands for it, such as {@code REDACTED-AUTH.api_key}.
- *
- * <p>Every exchange with the API passes through here before anything shows it, writes it into a
- * report or keeps it: the key is where it was put on the way out and wherever the API repeated it.
- * This must not fail, or the exchange would be lost to every report: if something goes wrong
- * nonetheless, the exchange is passed on with every header value, every body and the address
- * replaced whole, and the number of times that happened is kept so a run can say so.
+ * The keys of a run, and the hiding of them. A key is replaced by its mask, such as
+ * {@code REDACTED-AUTH.api_key}, in the spellings {@code KeyFinder} looks for, whole or in pieces:
+ * in the values, origins and descriptions of a test case, in the address, headers and body of the
+ * request, and in the reason phrase, headers, body and reason of failure of what came back. Names
+ * of inputs and of the members of JSON values stay, as do the media type a test case chose for its
+ * body and names RESTest gives, such as a mutation operator. {@link CredentialedEngine} passes each
+ * exchange through here before anything else sees it. When hiding throws a {@link RuntimeException}
+ * or a {@link StackOverflowError}, the exchange is passed on with its values, address, bodies,
+ * descriptions and reasons replaced or dropped, the names of headers and inputs kept, and counted.
  */
 public final class Secrets {
 
     /**
-     * The text every replacement begins with, so that anything reading what a run kept can tell that
-     * a key was taken out of it: the part of the tool that judges replies against the document, for
-     * one, which does not hold against the API what the replacement may have changed.
+     * The text every mask begins with, so that a reader of what a run kept can tell a key was taken
+     * out: the check of replies against the document passes over what hiding changed.
      */
     public static final String MARKER = "REDACTED-AUTH";
 
     /**
-     * The fewest characters a key handed over can have. Every appearance of a key is hidden, and a
-     * shorter one turns up inside ordinary words and numbers so often that most of what a run
-     * writes would be hidden with it - a key typed without the name it goes under, which leaves an
-     * {@code =} or two to be taken for the key, is one way to arrive at one. As long as the least
-     * of a key recognised at the end of a reply cut short, and for the same reason.
+     * The fewest characters a key may have, also the least of a key taken for its beginning at the
+     * end of a text cut short: a shorter key would be hidden inside ordinary words and numbers too.
+     * With a scheme named {@code abc}, a key {@code abc==} typed alone reads as the key {@code =}
+     * for it, which this length refuses.
      */
     static final int SHORTEST_KEY = KeyFinder.SHORTEST_HALF_KEY;
 
@@ -80,37 +78,37 @@ public final class Secrets {
         this.keys = new KeyFinder(secrets);
     }
 
-    /** Nothing to hide: what a run is when it was handed no key. */
+    /** Nothing to hide, as for a run handed no key. */
     static Secrets none() {
         return new Secrets(List.of());
     }
 
-    /** Whether there is anything to hide at all. */
+    /** Whether there is nothing to hide. */
     boolean isEmpty() {
         return keys.isEmpty();
     }
 
     /**
-     * How many exchanges could not have their keys picked out, and were passed on with everything
-     * that could have held one replaced whole instead. Nothing should ever make this more than
-     * nought; it is counted so that a run can say so if something does.
+     * How many exchanges were passed on with their values, address, bodies, descriptions and
+     * reasons replaced or dropped, since hiding failed on them; a run says so when it is not zero.
      */
     public long hiddenWhole() {
         return hiddenWhole.get();
     }
 
     /**
-     * How many replies repeated a key back - in a header, the body, or the words after the status
-     * code - and had it hidden there. Such a reply is no longer exactly what the API sent, and an
-     * API that hands a key back to whoever sent it is worth knowing about, so a run says how many.
+     * How many replies held a key, in a header, the body or the words after the status code, and
+     * had it hidden there: such a reply is no longer what the API sent.
      */
     public long repliesThatRepeatedAKey() {
         return repliesThatRepeatedAKey.get();
     }
 
     /**
-     * The exchange with every appearance of a key hidden, under the same identity, or the very same
-     * exchange when there was nothing to hide. Never fails: see the class's own description.
+     * The exchange with its keys hidden as the class says, under the same identity; the same
+     * exchange when nothing was hidden. On a {@link RuntimeException} or a
+     * {@link StackOverflowError} of the hiding, {@link #hiddenWhole(Interaction)} gives what is
+     * passed on.
      */
     Interaction hidden(Interaction interaction) {
         Objects.requireNonNull(interaction, "interaction");
@@ -137,7 +135,9 @@ public final class Secrets {
         }
     }
 
-    /** A text with every appearance of a key replaced. */
+    /**
+     * A text with each key in it replaced by its mask, in the spellings and pieces the class names.
+     */
     String hidden(String text) {
         return hidden(text, false);
     }
@@ -157,21 +157,16 @@ public final class Secrets {
         return written.toString();
     }
 
-    /**
-     * Bytes with every appearance of a key replaced, read one byte to one character so that bytes
-     * that are not text come out exactly as they went in. The same array when nothing was there.
-     */
+    // Read one byte to one character, as ISO-8859-1, so that bytes that are not text come out as
+    // they went in; a key is plain ASCII, so it is found in UTF-8 the same.
     private byte[] hidden(byte[] bytes, boolean mayEndHalfway) {
         String read = new String(bytes, StandardCharsets.ISO_8859_1);
         String written = hidden(read, mayEndHalfway);
         return written.equals(read) ? bytes : written.getBytes(StandardCharsets.ISO_8859_1);
     }
 
-    /**
-     * A body with every appearance of a key replaced. One the API stopped sending, or that was kept
-     * only in part, may end halfway through a key; and one kept in part never grows past what was
-     * kept, so that it still says, truthfully, that it is only part of what arrived.
-     */
+    // A body the API stopped sending, or kept in part, may end halfway through a key. One with a
+    // wireLength is cut back to its length, since Payload refuses more content than wireLength.
     private Payload hidden(Payload payload, boolean stoppedEarly) {
         byte[] content = payload.content();
         byte[] written = hidden(content, stoppedEarly || payload.truncated());
@@ -315,9 +310,8 @@ public final class Secrets {
     }
 
     /**
-     * A value with every text in it hidden, and every number whose digits hold a key turned into
-     * the text that replaces it, since a number cannot hold letters. The names of an object's
-     * members are left as they are.
+     * A value with every text in it hidden; a number whose digits hold a key becomes a text, since
+     * a number cannot hold the mask. The names of the members of an object are left as they are.
      */
     JsonValue hidden(JsonValue value) {
         return switch (value) {
@@ -356,9 +350,9 @@ public final class Secrets {
     }
 
     /**
-     * The exchange with everything that could hold a key replaced whole: what is passed on when the
-     * keys could not be picked out of it. It says which operation was tried and what the API
-     * answered with, and nothing else.
+     * The exchange with its values, address, bodies, descriptions and reasons replaced or dropped:
+     * what is passed on when hiding fails. The operation, the method, the status code and the names
+     * of headers and inputs stay.
      */
     static Interaction hiddenWhole(Interaction interaction) {
         TestCase original = interaction.testCase();

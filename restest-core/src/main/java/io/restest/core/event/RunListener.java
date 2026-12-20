@@ -16,22 +16,16 @@
 package io.restest.core.event;
 
 /**
- * Something that wants to be told what a run is doing.
+ * A listener of the events of a run, such as a report, the store or an oracle, subscribed to an
+ * {@link EventStream}.
  *
- * <p>A report printing to the screen, a file being written, a count being kept, an oracle judging
- * each attempt: all of them are one of these, and none of them knows about the others. Whatever a
- * listener does happens away from the sending of requests, so a slow listener delays the report,
- * not the run.
- *
- * <p>A listener is called one event at a time, in the order the events happened, and always on the
- * same thread, so it may keep a running total in an ordinary field without any locking of its own.
- *
- * <p>A listener that throws is not allowed to take the run down with it. The failure is counted and
- * the remaining listeners still hear the event.
+ * <p>It is told one event at a time, on the one thread of the stream, so it may keep a total in a
+ * plain field. A slow listener holds up the requests only where the run waits for the listeners,
+ * such as when too many events have piled up. A {@link RuntimeException}, a {@link LinkageError} or
+ * a {@link StackOverflowError} it throws is counted, and the other listeners still hear the event.
  */
 @FunctionalInterface
 public interface RunListener {
 
-    /** Called once for every event, in the order they happened. */
     void on(RunEvent event);
 }

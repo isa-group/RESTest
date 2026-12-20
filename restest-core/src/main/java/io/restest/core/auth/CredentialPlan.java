@@ -29,15 +29,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The plan for the keys of a run: where those given with {@code --auth}, or left in
- * {@code RESTEST_AUTH}, go, and which ones are missing.
+ * Where the keys of a run go, those given with {@code --auth} or left in {@code RESTEST_AUTH}, and
+ * which keys the document declares that nobody handed over.
  *
- * <p>{@link #gather} reads the keys, keeps one for each place and checks that each can be sent. If
- * none is refused, it assigns those that can be sent to operations.
- *
- * <p>{@link CredentialedEngine} adds the keys to each request as it leaves, and not to a test case.
- * {@link #modelToFillIn(ApiModel)} leaves out the inputs a key fills, except in a form whose shape
- * leads back to itself.
+ * <p>{@link #gather} reads the keys, keeps one for each place and checks that each can be sent; if
+ * none is refused, it assigns them to operations. {@link CredentialedEngine} adds them to each
+ * request as it leaves, never to a test case. {@link #modelToFillIn} leaves out the inputs a key
+ * fills, but for a form behind a choice that leads back to itself or behind more than 32 references
+ * and choices, where the key replaces the field as the request leaves.
  */
 public final class CredentialPlan {
 
@@ -65,9 +64,8 @@ public final class CredentialPlan {
      * Where one key handed over goes.
      *
      * @param named how a message names the key without repeating it
-     * @param mask what everything the run writes shows in the key's place
+     * @param mask what everything the run writes shows in place of the key
      * @param places every place in a request it goes, in the order they were found
-     * @param operations the operations it goes with
      * @param whyWithNone when it goes with none, why not
      */
     public record Placed(String named, String mask, List<Place> places,
@@ -83,13 +81,15 @@ public final class CredentialPlan {
     }
 
     /**
-     * A key the document asks for that nobody handed over.
+     * An API key the document declares that nobody handed over.
      *
      * @param scheme the name the document declares it under
      * @param place where it would go
-     * @param operations the operations that ask for it and got no other key they would take instead
-     * @param askedForNowhere whether the document declares it without asking for it on any operation,
-     *     in which case it would go with every operation that does not say it asks for nothing
+     * @param operations the operations that ask for it in a way made of API keys alone, where no
+     *     way they offer is open to anybody or met by the keys given; when it is asked for nowhere,
+     *     every operation that does not say it asks for nothing
+     * @param askedForNowhere whether neither the document as a whole nor any operation RESTest
+     *     could read asks for it
      */
     public record Missing(String scheme, Place place, Set<OperationId> operations,
             boolean askedForNowhere) {
@@ -101,7 +101,10 @@ public final class CredentialPlan {
         }
     }
 
-    /** What the part of the tool that invents values must leave out for one operation. */
+    /**
+     * What the generator must leave out for one operation: parameters as their location and name,
+     * and fields of a form.
+     */
     record Trim(Set<String> parameters, Set<String> formFields) {
     }
 
@@ -124,7 +127,7 @@ public final class CredentialPlan {
         this.secrets = secrets;
     }
 
-    /** The plan of a run handed no key, for a document asking for none either. */
+    /** The plan of no key, with none missing. */
     public static CredentialPlan none() {
         return NOTHING;
     }
@@ -132,13 +135,10 @@ public final class CredentialPlan {
     /**
      * Reads every key handed over against the document, and works out where each goes.
      *
-     * @param given every key handed over, the ones left in the environment first and then the ones
-     *     typed, in the order they were typed; one typed for the same place as one left in the
-     *     environment wins over it
-     * @param model the API as its document describes it
-     * @param followRedirects whether requests follow a redirection to wherever it points, which a
-     *     key in a header or a cookie would then be carried to
-     * @return the plan, what was refused, and what was left out
+     * @param given every key handed over, those left in the environment first, then those typed in
+     *     their order; one typed for the place of one left in the environment replaces it
+     * @param followRedirects whether requests follow a redirection, which would carry a key in a
+     *     header or a cookie wherever it points
      */
     public static Found gather(List<AuthGiven> given, ApiModel model, boolean followRedirects) {
         Objects.requireNonNull(given, "given");
@@ -181,25 +181,26 @@ public final class CredentialPlan {
         return new Found(plan, refusals, warnings);
     }
 
-    /** Whether there is no key to send: a run that goes exactly as it would with none of this. */
+    /** Whether no key handed over is usable, so that a run goes as it would with none. */
     public boolean isEmpty() {
         return credentials.values().stream().allMatch(List::isEmpty) && placed.isEmpty();
     }
 
-    /** Where each key handed over goes, in the order they were handed over. */
+    /** Where each usable key goes, in the order they were handed over. */
     public List<Placed> placed() {
         return placed;
     }
 
-    /** The keys the document asks for and nobody handed over, in the order it declares them. */
+    /**
+     * The API keys the document declares that nobody handed over, in the order it declares them.
+     */
     public List<Missing> missing() {
         return missing;
     }
 
     /**
-     * The API as the part of the tool that invents values should see it: without the inputs a key
-     * fills, so that nothing is invented for them. The very same model when no key fills any input,
-     * which is what keeps a run handed no key the run it always was.
+     * The model without the inputs a key fills, so that the generator invents nothing for them; the
+     * same model when no key fills any.
      */
     public ApiModel modelToFillIn(ApiModel model) {
         return trims.isEmpty() ? model : ModelToFillIn.without(model, trims);
@@ -221,15 +222,12 @@ public final class CredentialPlan {
     }
 
     /**
-     * How what an HTTP scheme asks for goes anyway, when the person already holds it: in the header
-     * it travels in, given with its place, which sends it with every request. Nothing for a scheme
-     * whose header has to be worked out afresh for every request, as a digest's is.
-     *
-     * <p>Said when a key typed alone cannot be placed, and when a run the API refused was handed
-     * nothing it could have sent.
-     *
-     * @param http the scheme the document declares
-     * @return the option, written as it would be typed, with a placeholder for the token
+     * The option that sends a token the person already holds for an HTTP scheme, in the header it
+     * travels in, with a placeholder for the token: for {@code bearer} and {@code basic} alone,
+     * since a scheme such as {@code digest} is worked out afresh for each request.
+     * {@link KeyReading} gives it when it refuses a key for such a scheme, or a key alone where the
+     * document declares no API key; {@code KeyUsage}, in {@code restest-cli}, after the API refused
+     * the opening lap.
      */
     public static Optional<String> heldAlready(SecurityScheme.Http http) {
         String how = AuthGiven.OPTION + " 'header:Authorization=";
