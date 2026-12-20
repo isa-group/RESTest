@@ -28,9 +28,9 @@ import java.util.Optional;
  * Chooses the address requests go to, and refuses one they could not be sent to, before the run
  * starts rather than once per request. An address given with {@code --url} wins; otherwise the
  * first usable address the document declares. Given without a path of its own, the address keeps
- * the directory the document declares; given with one, that path is used instead. An address with
- * a query string, a fragment, or a user name or password before its host is refused, and so is one
- * that is not {@code http} or {@code https} or names no host.
+ * the directory the document declares; given with one, that path is used instead. An address that
+ * is not {@code http} or {@code https}, names no host, or carries a query string or a fragment is
+ * not used; one given with {@code --url} is refused too when it carries a user name or a password.
  */
 final class BaseAddress {
 
@@ -182,8 +182,8 @@ final class BaseAddress {
         if (address.getPort() != -1) {
             return address.getPort();
         }
-        // A host URI does not read, such as one with an underscore, has its port read as hostOf
-        // reads the host.
+        // When URI reads no host, as with an underscore in the name, the port is read from the
+        // authority, as hostOf reads the host.
         String authority = address.getRawAuthority();
         if (address.getHost() == null && authority != null
                 && authority.matches("[^@:\\[\\]]+:\\d{1,5}")) {

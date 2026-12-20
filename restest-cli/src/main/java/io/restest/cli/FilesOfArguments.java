@@ -30,12 +30,12 @@ import java.util.Set;
  * Reads the files of arguments of a command line: {@code @name} stands for the words the file
  * holds, which may name other files the same way, and {@code @@word} for {@code @word}. Read here
  * rather than by the command-line framework, picocli, so that the words the command looks through
- * for a key are those it acts on, a pipe is read only once, and a file that cannot be read, such
- * as a directory, is a mistake in what was typed rather than a stack trace. The rules are the
- * framework's: spaces and line breaks separate words; a single or double quotation mark keeps a
- * word whole and reads a backslash in it; {@code #} begins a comment to the end of the line; a lone
- * {@code @}, or a name that is no file the program may read, is a word as it is; within one
- * argument a file is read once; files after {@code --} are read too.
+ * for a key are those it acts on, the framework reads no pipe a second time, and a file that cannot
+ * be read, such as a directory, is a mistake in what was typed rather than a stack trace. The rules
+ * are the framework's: spaces and line breaks separate words; a single or double quotation mark
+ * keeps a word whole and reads a backslash in it; {@code #} begins a comment to the end of the
+ * line; a lone {@code @}, or a name that is no file the program may read, is a word as it is;
+ * within one argument a file is read once; files after {@code --} are read too.
  */
 final class FilesOfArguments {
 

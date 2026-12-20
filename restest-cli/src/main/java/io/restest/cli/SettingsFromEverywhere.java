@@ -59,8 +59,9 @@ final class SettingsFromEverywhere {
      *
      * @param environment the variables the tool was started with
      * @param typed what was given after {@code --set}, in the order it was typed
-     * @throws SettingsException if a name is not a setting, a value is not one it can take, or the
-     *     file cannot be read, is too large or holds no settings
+     * @throws SettingsException if a name is not a setting, a value is not one it can take, the
+     *     file cannot be read, is too large or holds anything but settings, or a {@code --set} is
+     *     not {@code group.key=value}
      */
     static SettingsInEffect gather(Optional<Path> file, Map<String, String> environment,
             List<String> typed) {

@@ -33,10 +33,10 @@ import picocli.CommandLine.UnmatchedArgumentException;
 
 /**
  * The {@code restest} command, with {@code run}, {@code version} and {@code help}. Only
- * {@link #main} ends the program, the one place in RESTest that does: {@link #run(String[])}
- * answers the same number without ending anything, for a test or a program that runs RESTest. It
- * answers whatever breaks inside, running out of memory included, since a crash that escaped would
- * end the program with 1, the number of an error found in the API.
+ * {@link #main} ends the program, the one place in RESTest that does. {@link #run(String[])}
+ * answers the same number without ending anything, for a test or a program that runs RESTest, and
+ * answers whatever breaks inside as well, running out of memory included, since a crash that
+ * escaped would end the program with 1, the number of an error found in the API.
  */
 @Command(
         name = "restest",
@@ -82,15 +82,15 @@ public final class Restest {
     }
 
     /**
-     * Runs a command and answers one of the numbers of {@link ExitCode}, without ending anything:
-     * 0, the run found no error in the API, or the command tests nothing, as {@code version}; 1, an
-     * error found, or a warning when warnings fail the run; 2, a wrong command line; 3, nothing
-     * tested; 4, RESTest itself went wrong, also the answer to a failure thrown out of the command,
-     * running out of memory included, whose stack trace goes to the error output; 5, the API
-     * stopped the run; 130, the run was stopped from outside. A program stopped by a signal ends
-     * with Java's number all the same, such as 130 for Ctrl-C or 143 for {@code kill}. After a
-     * failure thrown out, requests already sent may still be finishing, for as long as the engine
-     * waits for a reply.
+     * Runs a command and answers the number the command ends with, without ending anything: 0, the
+     * run found no error in the API, or a command that runs no test, such as {@code version}; 1, an
+     * error found, or a warning when warnings fail the run; 2, a command line, plan, settings file
+     * or key that cannot be used; 3, nothing tested; 4, RESTest itself went wrong, also the answer
+     * to a failure that escapes the command, running out of memory included, whose stack trace goes
+     * to the error output; 5, the API stopped the run; 130, the run was stopped from outside. A
+     * program a signal stops ends with Java's number all the same, such as 130 for Ctrl-C or 143
+     * for {@code kill}. After a failure that escapes, requests already sent may still be finishing,
+     * for as long as the engine waits for a reply.
      *
      * @param arguments what was typed after {@code restest}
      */
@@ -147,9 +147,9 @@ public final class Restest {
         try {
             return answer(arguments, out, err, environment, engines, stops);
         } catch (Throwable failure) {
-            // Whatever escapes, such as an error the framework lets through, running out of memory
-            // say: it would end the program with 1, the number of an error found in the API. Caught
-            // here, not only in main, so that a test or a program running RESTest reads 4 too.
+            // What escapes, such as running out of memory, which the framework lets through, would
+            // end the program with 1, the number of an error found in the API. Caught here, not
+            // only in main, so that a test or a program running RESTest reads 4 too.
             return saysItBroke(failure, err);
         }
     }
@@ -159,7 +159,8 @@ public final class Restest {
             Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
             StopsFromOutside stops) {
         CommandLine restest = commandLine(out, err, environment, engines, stops);
-        // No argument asks for nothing: the choices and 2 say so, where a silent success would not.
+        // No argument is a mistake: the usage and the answer 2 say so, where a silent success
+        // would not.
         if (arguments.length == 0) {
             restest.usage(err);
             return ExitCode.BAD_COMMAND_LINE;
@@ -261,9 +262,9 @@ public final class Restest {
         return options;
     }
 
-    // An argument such as --authKEY, a key typed with no space, that is no option: the framework
-    // would repeat it whole. Words in files count. A -- ends the looking, in a file for the rest of
-    // it only: more than the framework takes for options, so no key it would repeat is missed.
+    // A word such as --authKEY, no option but --auth with a key typed on to it: the framework would
+    // repeat it whole. Words in files count. A -- ends the looking, but one in a file only for the
+    // rest of that file: more than the framework takes as options, so no key it repeats is missed.
     private static boolean hasJoinedAuthKey(List<FilesOfArguments.Given> given,
             List<String> options) {
         String option = AuthGiven.OPTION;
@@ -328,8 +329,8 @@ public final class Restest {
         return command.getCommandSpec().exitCodeOnInvalidInput();
     }
 
-    // Of an unknown option that begins with --auth and runs on, only --auth is said: the rest may
-    // be a key.
+    // Of an unknown option that begins with --auth and runs on, only --auth... is said: the rest
+    // may be a key.
     private static String redactAuthSuffix(String name) {
         String option = AuthGiven.OPTION;
         return name.length() > option.length()

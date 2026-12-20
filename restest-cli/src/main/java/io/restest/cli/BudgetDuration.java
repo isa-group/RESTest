@@ -20,8 +20,8 @@ import java.time.Duration;
 import picocli.CommandLine.ITypeConverter;
 
 /**
- * Reads what was typed after {@code --budget}: a length of time as {@link LengthOfTime} reads every
- * one RESTest accepts, such as {@code 30s}, {@code 5m} or {@code 500ms}, and greater than zero.
+ * Reads what was typed after {@code --budget}: a length of time in any form {@link LengthOfTime}
+ * accepts, such as {@code 30s}, {@code 5m} or {@code 500ms}, that is greater than zero.
  */
 final class BudgetDuration implements ITypeConverter<Duration> {
 

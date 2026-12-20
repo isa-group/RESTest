@@ -273,9 +273,9 @@ final class RunCommand implements Callable<Integer> {
     private final WaitingClock clock;
 
     /**
-     * A command started in {@code environment}, sending through the engine {@code engines} makes
-     * from the engine's settings, hearing a stop from outside from {@code stops}, and counting its
-     * budget on {@code clock}, the run's.
+     * A command started in {@code environment}. {@code engines} makes its engine from the engine's
+     * settings, {@code stops} tells it that the program is to stop, and {@code clock}, the run's,
+     * counts its budget.
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
             StopsFromOutside stops, WaitingClock clock) {
@@ -446,9 +446,9 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    // Runs when the program is told to stop, on the thread of the shutdown hook when Java tells
-    // it. The two graces it waits and the moment it then looks at the directory must fit in the
-    // patience of whoever stopped the run: ten seconds for a container.
+    // Runs once the program is told to stop: on the shutdown hook's thread when Java gives the
+    // order, on whichever thread a test gives it on otherwise. Its two graces and its look at the
+    // directory must fit in the patience of whoever stopped the run: ten seconds for a container.
     private void stoppedFromOutside(StopFromOutside stop, ScheduleSettings schedule,
             List<RunDirectory.ReportFile> reports, PrintWriter err) {
         Duration atMost = schedule.interruptGrace().plus(schedule.interruptWritingGrace());
@@ -728,9 +728,9 @@ final class RunCommand implements Callable<Integer> {
             out.println("  what it sends depends on the API's own replies, so the seed alone does "
                     + "not repeat this run" + (keepTheRun ? "" : "; --store keeps what it sent"));
         }
-        // A variable is invisible in the command typed and in a pasted transcript, so a run whose
-        // settings are not all defaults says so here, and --print-settings, like report.json, lists
-        // each with where it came from.
+        // Settings from a file or the environment show neither in the command typed nor in a pasted
+        // transcript, so the line counts every setting that did not come from the defaults;
+        // --print-settings and report.json list each with where it came from.
         long changed = configuration.rows().stream()
                 .filter(row -> row.source() != io.restest.core.settings.SettingSource.DEFAULT)
                 .count();
@@ -752,9 +752,9 @@ final class RunCommand implements Callable<Integer> {
         out.println();
     }
 
-    // RESTEST_AUTH first, then the keys typed in their order, in which one typed wins over it for
-    // the same place. Empty, or holding only line breaks, it counts as none: an empty variable is
-    // how a shell says it is not there for one command.
+    // RESTEST_AUTH first, then each key typed, in the order typed; a key typed wins over the
+    // variable for the same place. The variable counts as none when empty or holding only line
+    // breaks: an empty variable is how a shell says it is not there for one command.
     private List<AuthGiven> keysGiven() {
         List<AuthGiven> given = new ArrayList<>();
         String left = environment.get(AuthGiven.VARIABLE);

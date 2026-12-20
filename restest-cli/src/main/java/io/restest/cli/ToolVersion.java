@@ -19,9 +19,9 @@ import picocli.CommandLine.IVersionProvider;
 
 /**
  * Answers {@code restest version} and {@code restest --version}: which RESTest this is, and which
- * Java and machine it runs on. The version is the one the jar of this class names, or
- * {@code unknown} when there is none, as with loose classes. The first line is the version alone,
- * for a script that reads one line.
+ * Java and machine it runs on. The version is the one in the manifest of the jar this class was
+ * loaded from, or {@code unknown} when there is none, as with loose classes. The first line is the
+ * version alone, for a script that reads one line.
  */
 final class ToolVersion implements IVersionProvider {
 
