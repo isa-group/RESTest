@@ -31,9 +31,8 @@
         </dependency>
 
         <!--
-          SnakeYAML, confined to this module and restest-spec by an architecture rule: YamlText
-          reads the dictionaries and plans in restest-gen and the settings in restest-cli
-          (ADR-0006).
+          SnakeYAML, confined to this module and spec by an architecture rule: YamlText reads the
+          dictionaries and plans in gen and the settings in cli (ADR-0006).
         -->
         <dependency>
             <groupId>org.yaml</groupId>
