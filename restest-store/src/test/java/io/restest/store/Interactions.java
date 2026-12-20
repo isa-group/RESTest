@@ -20,6 +20,7 @@ import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.HttpResponseRecord;
 import io.restest.core.execution.Interaction;
+import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
@@ -75,11 +76,14 @@ final class Interactions {
         return Interaction.malformedResponse(
                 testCase(operation),
                 HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/widgets"),
-                "the reply stopped after 4 bytes: SocketException",
-                Optional.of(new StatusLine(statusCode, Optional.of("OK"), Optional.of("http/1.1"))),
-                List.of(Header.of("Content-Type", "application/json")),
-                Optional.of(Payload.partial("half".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        "application/json", 100)),
+                new InteractionOutcome.MalformedResponse(
+                        "the reply stopped after 4 bytes: SocketException",
+                        Optional.of(new StatusLine(statusCode, Optional.of("OK"),
+                                Optional.of("http/1.1"))),
+                        List.of(Header.of("Content-Type", "application/json")),
+                        Optional.of(Payload.partial(
+                                "half".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                "application/json", 100))),
                 NOON,
                 Duration.ofMillis(13));
     }

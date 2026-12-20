@@ -17,7 +17,6 @@
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]Secrets\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]codec[/\\]InteractionDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]event[/\\]EventStream\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]execution[/\\]Interaction\.java$" checks="ParameterNumber"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]execution[/\\]TestCase\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]json[/\\]JsonText\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]json[/\\]YamlText\.java$" id="privateJavadoc"/>

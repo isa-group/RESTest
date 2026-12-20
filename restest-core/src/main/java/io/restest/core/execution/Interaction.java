@@ -84,11 +84,9 @@ public record Interaction(
 
     /** A fresh interaction whose response broke HTTP framing before it could be read as one. */
     public static Interaction malformedResponse(TestCase testCase, HttpRequestRecord request,
-            String reason, Optional<StatusLine> statusLine, List<Header> headers,
-            Optional<Payload> partial, Instant sentAt, Duration elapsed) {
-        return new Interaction(InteractionId.generate(), testCase, request,
-                new InteractionOutcome.MalformedResponse(reason, statusLine, headers, partial),
-                sentAt, elapsed);
+            InteractionOutcome.MalformedResponse outcome, Instant sentAt, Duration elapsed) {
+        return new Interaction(InteractionId.generate(), testCase, request, outcome, sentAt,
+                elapsed);
     }
 
     /** A fresh interaction that received no response at all, and not because time ran out. */
