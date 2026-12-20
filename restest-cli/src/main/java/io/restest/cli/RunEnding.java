@@ -96,7 +96,7 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
         }
         sayWhatWasWritten(terminal.out());
         if (exitCode == ExitCode.NOTHING_TO_TEST) {
-            sayWhyNothingWasTested(terminal.err());
+            sayWhyNothingTested(terminal.err());
         }
     }
 
@@ -177,7 +177,7 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
         }
     }
 
-    private void sayWhyNothingWasTested(PrintWriter err) {
+    private void sayWhyNothingTested(PrintWriter err) {
         if (outcome.nothingCouldBeBuilt()) {
             err.println("restest: none of the " + outcome.notGenerated() + " + "
                     + outcome.notAssembled() + " test case(s) this document produced could be "

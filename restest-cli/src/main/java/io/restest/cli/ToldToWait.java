@@ -55,8 +55,8 @@ final class ToldToWait {
     // takes no lock.
     private volatile boolean everTold;
 
-    // When the latest wait of all ends. Read without the lock: once it is past, mayBeSent,
-    // wholeApiWaitsUntil and soonestEnd take none.
+    // When the latest wait of all ends. Read without the lock: once it is past,
+    // ownWaitAllowsSending, wholeApiWaitsUntil and soonestEnd take none.
     private volatile Instant latestEnd = Instant.MIN;
 
     // Everything below is read and written holding the lock.
@@ -161,7 +161,7 @@ final class ToldToWait {
      * it as skipped, so ask once per turn, after {@link #wholeApiWaitsUntil()}, which is about the
      * whole API.
      */
-    boolean mayBeSent(OperationId operation) {
+    boolean ownWaitAllowsSending(OperationId operation) {
         Instant now = clock.instant();
         if (!now.isBefore(latestEnd)) {
             return true;

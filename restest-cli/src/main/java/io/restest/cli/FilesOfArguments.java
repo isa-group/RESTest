@@ -27,26 +27,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Reads every file of arguments on the command line, once, so that the command is handed the words
- * they hold rather than their names.
- *
- * <p>A person can keep a long command in a file and type {@code restest run @its-name}: the file's
- * words are taken as if they had been typed there, and a file may name another one the same way. The
- * command-line framework can do that reading itself, and is told not to, for three reasons. A file
- * it tries to read and cannot - a directory named by mistake - made it fail in a way that reads as
- * RESTest breaking, with a stack trace, where the mistake is in what was typed. The command looks
- * through those words for a key typed where it would be repeated back, and had to read each file a
- * second time to do it - which empties a pipe before the framework gets to it, and could disagree
- * with the framework about what a file says. And one reading, made here, is the only way the words
- * looked through and the words acted on are certain to be the same.
- *
- * <p>The reading follows the framework's own rules exactly, so that a file means what it always
- * meant: words are separated by spaces and line breaks, a quotation mark - single or double - keeps
- * a word whole and understands a backslash inside it, and {@code #} begins a comment to the end of
- * the line. {@code @@} stands for a word that begins with {@code @}, a lone {@code @} is a word like
- * any other, a name that is not a file the program may read is a word as it is, and a file already
- * read for one argument is not read again for it. Files are read wherever they are named, after
- * {@code --} as well.
+ * Reads the files of arguments of a command line: {@code @name} stands for the words the file
+ * holds, which may name other files the same way, and {@code @@word} for {@code @word}. Read here
+ * rather than by the command-line framework, picocli, so that the words the command looks through
+ * for a key are those it acts on, the framework reads no pipe a second time, and a file that cannot
+ * be read, such as a directory, is a mistake in what was typed rather than a stack trace. The rules
+ * are the framework's: spaces and line breaks separate words; a single or double quotation mark
+ * keeps a word whole and reads a backslash in it; {@code #} begins a comment to the end of the
+ * line; a lone {@code @}, or a name that is no file the program may read, is a word as it is;
+ * within one argument a file is read once; files after {@code --} are read too.
  */
 final class FilesOfArguments {
 
@@ -57,11 +46,7 @@ final class FilesOfArguments {
     sealed interface Given permits Word, ReadFrom {
     }
 
-    /**
-     * A word, typed or found in a file.
-     *
-     * @param text the word
-     */
+    /** A word, typed or found in a file. */
     record Word(String text) implements Given {
     }
 
@@ -149,7 +134,7 @@ final class FilesOfArguments {
         return List.of(new ReadFrom(name, holds));
     }
 
-    /** The words of one file, split exactly where the framework splits them. */
+    // Split exactly where the framework splits the words of a file.
     private static List<String> wordsIn(String name, File file) throws CannotBeRead {
         if (file.isDirectory()) {
             throw new CannotBeRead("@" + name + " names a file of arguments, and it is a directory");

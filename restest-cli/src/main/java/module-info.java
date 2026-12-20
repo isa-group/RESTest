@@ -14,15 +14,8 @@
  * limitations under the License.
  */
 /**
- * The command line: {@code restest run <specification> --url <base> --budget <duration>}.
- *
- * <p>This is the only module that ends the program, and the only one that sees every other module
- * at once. The run loop lives here, so that the part of the tool that invents requests never gains
- * a dependency on the part that sends them or on the part that stores what came back.
- *
- * <p>There is no {@code opens} for the command-line framework. The tool runs on the class path, not
- * the module path, because two versions of the specification parser's module cannot sit on a module
- * path together.
+ * The command line, {@code restest}: it builds a run from every other module and drives its
+ * request loop, and it is the only module that reads the environment or ends the program.
  */
 module io.restest.cli {
     requires info.picocli;

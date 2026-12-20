@@ -67,21 +67,12 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /**
- * Tests an API from one command, and says what is wrong with it.
- *
- * <p>This is the whole tool seen from outside. Given an API's description and an address, it reads
- * the description, invents requests from it, sends them for as long as it was given, judges every
- * reply against what the description promised, and prints each disagreement together with a command
- * anybody can paste into a terminal to see it happen again. What it found is left behind as a file
- * describing the faults, for a program to read. Asked to, it also keeps every request and reply, so
- * the run can be examined afterwards without asking the API anything - but only when asked, because
- * a minute against a fast API is hundreds of megabytes that almost nothing reads back. Stopped
- * before its time is up - with Ctrl-C, say - it makes no new requests and still leaves all of that
- * behind, said to be what a run cut short found.
- *
- * <p>It holds no cleverness of its own. Reading, inventing, sending, judging and reporting each
- * belong to a different part of the tool; what is decided here is the order they happen in, how long
- * they are given, and what the answer means to whoever ran the command.
+ * The {@code restest run} command: reads the document, builds the run from the other modules,
+ * hands it to {@link RunLoop} for its budget, and prints how it ended. What the run found goes to
+ * report.json and, unless turned off, report.html; with {@code --store}, run.sqlite keeps the
+ * exchanges as they settle. Stopped from outside once it has begun testing, a run makes no new
+ * request and writes what it found in the time it is given, said to be cut short. What is decided
+ * here is the order of the parts, the time they are given and the number the command answers.
  */
 @Command(
         name = "run",
@@ -145,19 +136,16 @@ import picocli.CommandLine.Spec;
                 "  restest run --print-settings > settings.yaml"})
 final class RunCommand implements Callable<Integer> {
 
-    /** The rate a run keeps to, and the switch that says whether it does. */
     private static final SettingKey RATE = SettingKey.named("engine.mostRequestsPerMinute")
             .orElseThrow();
     private static final SettingKey LIMIT = SettingKey.named("engine.limitTheRate").orElseThrow();
 
-    /** How many unreadable parts of a document to name before saying how many are left. */
     private static final int ISSUES_SHOWN = 5;
 
     @Parameters(
             index = "0",
-            // Not required, so that --print-campaign can answer a question about the tool without
-            // being handed a document it is not going to read. Asked for below instead, in the
-            // words picocli would have used.
+            // Not required, so that --print-campaign and --print-settings need no document. Asked
+            // for below instead, in the words picocli would have used.
             arity = "0..1",
             paramLabel = "<specification>",
             description = "The OpenAPI document describing the API: a file, a web address, or "
@@ -273,36 +261,21 @@ final class RunCommand implements Callable<Integer> {
                     + "against a fast API keeps hundreds of megabytes that almost nothing reads.")
     private boolean keepTheRun;
 
-    /**
-     * The environment the command was started in, read for the settings and for a key left in it.
-     * Handed in rather than read here, so that two commands in one program can be started in two
-     * environments; and held as it was handed over, never copied, because on some systems the
-     * names in it are looked up whatever their capitals, and a copy would not be.
-     */
+    // Read for the settings and for RESTEST_AUTH. Held as handed over, never copied: on some
+    // systems, Windows among them, names are looked up in it whatever their capitals, and not in a
+    // copy.
     private final Map<String, String> environment;
 
-    /**
-     * What sends the requests, made from the engine's settings once they are known. The engine that
-     * talks HTTP, except in a test that needs a run to break where only a real one ever would: on
-     * the thread a request is sent on.
-     */
     private final Function<EngineSettings, HttpEngine> engines;
 
-    /**
-     * Where a run hears that the program has been told to stop from outside. Java's own, except in
-     * a test that stops a run at a moment it chooses.
-     */
     private final StopsFromOutside stops;
 
     private final WaitingClock clock;
 
     /**
-     * A command started in the given environment, sending through the given engine.
-     *
-     * @param environment the variables the command was started with
-     * @param engines what makes the engine requests are sent through, from its settings
-     * @param stops where a run hears that the program has been told to stop
-     * @param clock the clock of the run, on which its budget is counted
+     * A command started in {@code environment}. {@code engines} makes its engine from the engine's
+     * settings, {@code stops} tells it that the program is to stop, and {@code clock}, the run's,
+     * counts its budget.
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
             StopsFromOutside stops, WaitingClock clock) {
@@ -330,20 +303,14 @@ final class RunCommand implements Callable<Integer> {
         }
         if (printTheCampaign && printTheSettings) {
             // Two questions, and printing either answer alone would read as an answer to both.
-            // Unlike --settings, which --print-settings is happy to be given: the settings it
-            // prints are the ones this command would use, file and all, which is the useful
-            // answer. A plan is printed instead of being read, so the two cannot be combined.
+            // --print-settings does take --settings: it prints what this command would use.
             err.println("restest: --print-campaign writes out a plan and --print-settings writes "
                     + "out the settings. Ask for one or the other");
             return ExitCode.BAD_COMMAND_LINE;
         }
-        // Gathered before anything else is decided, and before anything is printed, because
-        // everything after this - how the engine behaves, what an invented value looks like, how
-        // much the report keeps - is read out of it. A settings file or a --set this version cannot
-        // accept ends the command here, with nothing sent and nothing printed: running with
-        // different numbers from the ones somebody asked for would produce a result that answers a
-        // question nobody put, and answering some other question of theirs while ignoring the
-        // mistake would leave them to find it later.
+        // The settings before the document, as all that follows is read out of them. Settings this
+        // version cannot accept end the command with nothing sent: a run on other numbers, or a
+        // plan or settings printed past the mistake, would answer a question nobody put.
         SettingsInEffect configuration;
         try {
             configuration = SettingsFromEverywhere.gather(Optional.ofNullable(settingsFile),
@@ -405,20 +372,14 @@ final class RunCommand implements Callable<Integer> {
         PrintWriter err = terminal.err();
         Settings settings = configuration.settings();
         Instant startedAt = clock.instant();
-        // The engine is built before a single line of the document has been read, and that ordering
-        // is the point rather than an accident. The engine starts its own clock when it is built,
-        // and everything this run reports about how much of its time nothing was happening is
-        // measured against that clock. Reading a large document takes real time, during which the
-        // API is being asked nothing - and a tool that spends its time preparing instead of testing
-        // is exactly what that measurement exists to catch. Start the clock afterwards, and such a
-        // run reports itself as flawless.
+        // The engine first: its clock starts when it is built, and the idle time a run reports is
+        // counted on it. Reading the document asks the API nothing, and an engine built after it
+        // would not count that time as idle.
         try (HttpEngine engine = engines.apply(settings.engine())) {
             ApiModel model = new SwaggerSpecificationParser(settings.document()).parse(specification);
-            // Read against the document as soon as there is one, and before anything else is said
-            // about it. A key typed that cannot be placed ends the command here with nothing sent:
-            // a run of a protected API without the key somebody meant it to have is a run of
-            // refusals, answering a question nobody asked. A document with nothing in it to test is
-            // left to say so in its own words, whatever keys came with it.
+            // Keys are placed as soon as there is a document. One that cannot be placed ends the
+            // command with nothing sent: the run without it would be one of refusals. A document
+            // with no operation says so in its own words, whatever keys came with it.
             CredentialPlan credentials = CredentialPlan.none();
             if (!model.operations().isEmpty()) {
                 CredentialPlan.Found keys = CredentialPlan.gather(keysGiven(), model,
@@ -485,9 +446,9 @@ final class RunCommand implements Callable<Integer> {
         }
     }
 
-    // Runs on a thread of its own once the program is told to stop. The two graces it waits and
-    // the moment it then looks at the directory must fit in the patience of whoever stopped the
-    // run: ten seconds for a container.
+    // Runs once the program is told to stop: on the shutdown hook's thread when Java gives the
+    // order, on whichever thread a test gives it on otherwise. Its two graces and its look at the
+    // directory must fit in the patience of whoever stopped the run: ten seconds for a container.
     private void stoppedFromOutside(StopFromOutside stop, ScheduleSettings schedule,
             List<RunDirectory.ReportFile> reports, PrintWriter err) {
         Duration atMost = schedule.interruptGrace().plus(schedule.interruptWritingGrace());
@@ -510,12 +471,12 @@ final class RunCommand implements Callable<Integer> {
         // time because the directory stopped answering, and a look that waited on it for ever
         // would keep the program from ending, when a second Ctrl-C does nothing.
         FutureTask<List<String>> look = new FutureTask<>(
-                () -> RunDirectory.whatWasNotLeftBehind(outputDirectory, reports, keepTheRun));
+                () -> RunDirectory.unfinishedOutputs(outputDirectory, reports, keepTheRun));
         Thread.ofVirtual().name("restest-looking").start(look);
         String missing;
         try {
             List<String> found = look.get(
-                    StopFromOutside.nanosIn(schedule.interruptLookingGrace()),
+                    WaitingClock.nanosIn(schedule.interruptLookingGrace()),
                     TimeUnit.NANOSECONDS);
             missing = found.isEmpty() ? "" : ": " + String.join("; ", found);
         } catch (TimeoutException notAnswering) {
@@ -713,20 +674,13 @@ final class RunCommand implements Callable<Integer> {
                 + KeyUsage.afterARefusedLap(model, credentials, testable);
     }
 
-    /**
-     * Explains a document nothing can be done with.
-     *
-     * <p>Having nothing to test is not the same as having found nothing wrong, and the two must not
-     * produce the same answer: an empty report that exits successfully reads as "this API is fine".
-     */
     private int nothingToTest(PrintWriter err, ApiModel model, RandomTestCaseGenerator generator) {
         var refused = generator.untestableOperations();
         List<SpecificationIssue> unreadable = model.unreadableOperations();
         int setAside = generator.operationsThePlanSetAside().size();
-        // The plan is asked about first, and only about what could be read: an operation the plan
-        // set aside is one somebody asked to leave alone, and blaming the document for it would
-        // report a plan working exactly as intended as a problem with the API. One that could not
-        // be read is said as well, because the plan had nothing to judge there.
+        // The plan first, when it set aside every operation it judged: blaming the document would
+        // report a plan working as intended as a problem with the API. Those that could not be
+        // read are said too, since the plan never judged them.
         if (refused.isEmpty() && setAside > 0) {
             err.println("restest: the plan keeps this run to no operation at all - the document "
                     + "describes " + setAside + " that could have been tested, and its "
@@ -747,7 +701,7 @@ final class RunCommand implements Callable<Integer> {
                     + (unreadable.isEmpty() ? ""
                             : "; " + unreadable.size() + " more could not be read at all"));
         }
-        report(err, model.issues());
+        listUnreadable(err, model.issues());
         return ExitCode.NOTHING_TO_TEST;
     }
 
@@ -767,18 +721,16 @@ final class RunCommand implements Callable<Integer> {
         if (setAside > 0) {
             out.println("  " + setAside + " left alone by the plan");
         }
-        // The seed has just been printed, and for this plan it promises less than it usually does.
-        // Saying so here rather than leaving somebody to find out by running the same command
-        // twice and getting two different runs. A run that leaves alone what the API asks it to
-        // skips turns when and where the API says, so it is one of those too.
+        // The seed was just printed, and here it does not repeat the run: what is sent depends on
+        // the API's replies, and a run that waits when told to skips turns when the API says.
         if (generator.dependsOnTheApisAnswers()
                 || configuration.settings().schedule().waitWhenToldTo()) {
             out.println("  what it sends depends on the API's own replies, so the seed alone does "
                     + "not repeat this run" + (keepTheRun ? "" : "; --store keeps what it sent"));
         }
-        // An environment variable is invisible in the command somebody typed and in the transcript
-        // they paste into a bug report, so a run configured by one has to say so somewhere a person
-        // will look. All of them are in report.json; this is the line that sends them there.
+        // Settings from a file or the environment show neither in the command typed nor in a pasted
+        // transcript, so the line counts every setting that did not come from the defaults;
+        // --print-settings and report.json list each with where it came from.
         long changed = configuration.rows().stream()
                 .filter(row -> row.source() != io.restest.core.settings.SettingSource.DEFAULT)
                 .count();
@@ -796,16 +748,13 @@ final class RunCommand implements Callable<Integer> {
             out.println("  engine.mostRequestsPerMinute is " + engine.mostRequestsPerMinute()
                     + ", but engine.limitTheRate is false, so no rate is kept to");
         }
-        report(out, model.issues());
+        listUnreadable(out, model.issues());
         out.println();
     }
 
-    /**
-     * Every key handed over: the one left in the environment first, then each one typed, in the
-     * order typed - which is the order in which a key typed wins over one left in the environment
-     * for the same place. An empty variable is how a shell says a variable is not there for one
-     * command, so it counts as none, and so does one holding nothing but a line break.
-     */
+    // RESTEST_AUTH first, then each key typed, in the order typed; a key typed wins over the
+    // variable for the same place. The variable counts as none when empty or holding only line
+    // breaks: an empty variable is how a shell says it is not there for one command.
     private List<AuthGiven> keysGiven() {
         List<AuthGiven> given = new ArrayList<>();
         String left = environment.get(AuthGiven.VARIABLE);
@@ -818,21 +767,15 @@ final class RunCommand implements Callable<Integer> {
         return given;
     }
 
-    /**
-     * Why an operation the document could not be read for is not tested, with where it is.
-     *
-     * <p>Where, because it never became an operation and nothing else about it is known: a document
-     * can give two operations one name, and the place in the document is what tells the one that
-     * could not be read from the one that could. These are counted and named beside the operations
-     * the generator refused, but kept apart from them, because the generator's list is also what it
-     * checks before building a request, and the readable one must not be taken for this.
-     */
+    // With where it is in the document: an operation that could not be read is known by nothing
+    // else, and two may share a name. Kept apart from the generator's list, which it checks before
+    // building a request, so that the readable one is not taken for this one.
     private static String whyNot(SpecificationIssue unreadable) {
         return unreadable.message() + " (" + unreadable.location() + ")";
     }
 
-    /** Names what could not be read, because skipping something silently is the same as losing it. */
-    private static void report(PrintWriter where, List<SpecificationIssue> issues) {
+    // Names what could not be read, since skipping it silently would be losing it.
+    private static void listUnreadable(PrintWriter where, List<SpecificationIssue> issues) {
         if (issues.isEmpty()) {
             return;
         }
