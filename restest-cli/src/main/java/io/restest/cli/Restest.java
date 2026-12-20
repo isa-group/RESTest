@@ -75,8 +75,8 @@ public final class Restest {
             // which takes memory already gone; it is said if it can be.
             escaped.printStackTrace();
         } finally {
-            // With a number RESTest chose, whatever escaped: Java would otherwise end the program
-            // with 1, the number that says an error was found in the API.
+            // RESTest's number, whatever escaped: Java would otherwise end the program with 1, the
+            // number of an error found in the API. A program a signal is ending keeps Java's.
             System.exit(answer);
         }
     }
@@ -218,8 +218,8 @@ public final class Restest {
                 // transcript would carry invisible characters that another would not.
                 .setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF))
                 .setCaseInsensitiveEnumValuesAllowed(true)
-                // Files of arguments are read before the framework is handed anything, once, so
-                // that what the command looks through and what it acts on are the same words.
+                // Files of arguments are read before the framework is handed anything, and not
+                // again by it: what the command looks through and what it acts on are one reading.
                 .setExpandAtFiles(false)
                 .setParameterExceptionHandler(Restest::saysWhatWasWrong)
                 // Anything that reaches here is RESTest going wrong rather than the API under test,

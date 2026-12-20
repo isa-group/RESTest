@@ -69,8 +69,8 @@ import picocli.CommandLine.Spec;
 /**
  * The {@code restest run} command: reads the document, builds the run from the other modules,
  * hands it to {@link RunLoop} for its budget, and prints how it ended. What the run found goes to
- * report.json and, unless turned off, report.html; with {@code --store}, every request and reply
- * goes to run.sqlite as well. Stopped from outside once it has begun testing, a run makes no new
+ * report.json and, unless turned off, report.html; with {@code --store}, run.sqlite keeps the
+ * exchanges as they settle. Stopped from outside once it has begun testing, a run makes no new
  * request and writes what it found in the time it is given, said to be cut short. What is decided
  * here is the order of the parts, the time they are given and the number the command answers.
  */
