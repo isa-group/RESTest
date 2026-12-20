@@ -60,9 +60,9 @@ class StopFromOutsideTest {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         long began = System.nanoTime();
-        StopFromOutside.Waited waited = stop.askAndWait(Duration.ofSeconds(30));
+        StopFromOutside.StopResult waited = stop.askAndWait(Duration.ofSeconds(30));
 
-        assertThat(waited).isEqualTo(StopFromOutside.Waited.NOTHING_BEGUN);
+        assertThat(waited).isEqualTo(StopFromOutside.StopResult.NOTHING_BEGUN);
         assertThat(Duration.ofNanos(System.nanoTime() - began)).isLessThan(Duration.ofSeconds(5));
         assertThat(stop.beginTesting())
                 .describedAs("told it would not begin, it does not, and its directory is untouched")
@@ -76,7 +76,7 @@ class StopFromOutsideTest {
 
         assertThat(stop.beginTesting()).isTrue();
         assertThat(stop.askAndWait(Duration.ofMillis(100)))
-                .isEqualTo(StopFromOutside.Waited.NOT_DONE);
+                .isEqualTo(StopFromOutside.StopResult.NOT_DONE);
     }
 
     @Test
@@ -92,9 +92,9 @@ class StopFromOutsideTest {
         });
 
         long began = System.nanoTime();
-        StopFromOutside.Waited waited = stop.askAndWait(Duration.ofSeconds(30));
+        StopFromOutside.StopResult waited = stop.askAndWait(Duration.ofSeconds(30));
 
-        assertThat(waited).isEqualTo(StopFromOutside.Waited.DONE);
+        assertThat(waited).isEqualTo(StopFromOutside.StopResult.DONE);
         assertThat(Duration.ofNanos(System.nanoTime() - began)).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -105,9 +105,9 @@ class StopFromOutsideTest {
         assertThat(stop.beginTesting()).isTrue();
 
         long began = System.nanoTime();
-        StopFromOutside.Waited waited = stop.askAndWait(Duration.ofMillis(200));
+        StopFromOutside.StopResult waited = stop.askAndWait(Duration.ofMillis(200));
 
-        assertThat(waited).isEqualTo(StopFromOutside.Waited.NOT_DONE);
+        assertThat(waited).isEqualTo(StopFromOutside.StopResult.NOT_DONE);
         assertThat(stop.asked()).describedAs("the run was asked all the same").isTrue();
         assertThat(Duration.ofNanos(System.nanoTime() - began))
                 .isGreaterThanOrEqualTo(Duration.ofMillis(190));
@@ -121,7 +121,7 @@ class StopFromOutsideTest {
         stop.wrappedUp();
 
         assertThat(stop.askAndWait(Duration.ofSeconds(30)))
-                .isEqualTo(StopFromOutside.Waited.DONE);
+                .isEqualTo(StopFromOutside.StopResult.DONE);
     }
 
     @Test
@@ -133,10 +133,10 @@ class StopFromOutsideTest {
 
         assertThat(stop.askAndWait(Duration.ofMillis(Long.MAX_VALUE)))
                 .describedAs("a grace of millions of years, which the settings accept")
-                .isEqualTo(StopFromOutside.Waited.DONE);
-        assertThat(StopFromOutside.nanosIn(Duration.ofMillis(Long.MAX_VALUE)))
+                .isEqualTo(StopFromOutside.StopResult.DONE);
+        assertThat(WaitingClock.nanosIn(Duration.ofMillis(Long.MAX_VALUE)))
                 .isEqualTo(Long.MAX_VALUE);
-        assertThat(StopFromOutside.nanosIn(Duration.ofSeconds(-1))).isZero();
+        assertThat(WaitingClock.nanosIn(Duration.ofSeconds(-1))).isZero();
     }
 
     @Test

@@ -303,7 +303,7 @@ final class RunLoop {
                 return false;
             }
             // Asked only once there is room: the answer that made it may be the one asking to wait.
-            if (watchers.waits().mayBeSent(turn.operation().id())) {
+            if (watchers.waits().ownWaitAllowsSending(turn.operation().id())) {
                 buildAndSend(turn);
             } else {
                 skip(turn);
@@ -486,7 +486,7 @@ final class RunLoop {
             EventStream events, StopFromOutside stop, WaitingClock clock) {
         // The monotonic reading, not the wall clock, which may be set meanwhile. It goes round
         // rather than overflows, so the time left is the end less now, however far off the end is.
-        long giveUpAt = clock.nanoTime() + StopFromOutside.nanosIn(atMost);
+        long giveUpAt = clock.nanoTime() + WaitingClock.nanosIn(atMost);
         try {
             while (!clock.tryAcquire(stepAnswered, sentInThisStep,
                     aLookAtMost(giveUpAt - clock.nanoTime()))) {

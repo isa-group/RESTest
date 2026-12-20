@@ -74,4 +74,16 @@ interface WaitingClock extends InstantSource {
             }
         };
     }
+
+    /** In nanoseconds, 0 for a negative length and {@link Long#MAX_VALUE} for one too long. */
+    static long nanosIn(Duration length) {
+        if (length.isNegative()) {
+            return 0;
+        }
+        try {
+            return length.toNanos();
+        } catch (ArithmeticException longerThanAnyWait) {
+            return Long.MAX_VALUE;
+        }
+    }
 }

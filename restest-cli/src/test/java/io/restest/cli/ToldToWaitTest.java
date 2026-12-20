@@ -66,13 +66,13 @@ class ToldToWaitTest {
 
         assertThat(waits.settled(CREATE, reply(429, START))).isEmpty();
 
-        assertThat(waits.mayBeSent(CREATE)).isFalse();
-        assertThat(waits.mayBeSent(READ)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isFalse();
+        assertThat(waits.ownWaitAllowsSending(READ)).isTrue();
         assertThat(waits.wholeApiWaitsUntil()).isEmpty();
         clock.at(START.plusMillis(999));
-        assertThat(waits.mayBeSent(CREATE)).isFalse();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isFalse();
         clock.at(START.plusSeconds(1));
-        assertThat(waits.mayBeSent(CREATE)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isTrue();
     }
 
     @Test
@@ -177,12 +177,12 @@ class ToldToWaitTest {
         ToldToWait waits = watching(SETTINGS);
 
         waits.settled(CREATE, reply(503, START));
-        assertThat(waits.mayBeSent(CREATE)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isTrue();
         waits.settled(CREATE, reply(503, START, "Retry-After", "soon"));
-        assertThat(waits.mayBeSent(CREATE)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isTrue();
 
         waits.settled(CREATE, reply(503, START, "Retry-After", "5"));
-        assertThat(waits.mayBeSent(CREATE)).isFalse();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isFalse();
         assertThat(waits.soonestEnd()).contains(START.plusSeconds(5));
     }
 
@@ -214,7 +214,7 @@ class ToldToWaitTest {
 
         assertThat(hold).contains(Duration.ofSeconds(1));
         assertThat(waits.wholeApiWaitsUntil()).contains(START.plusMillis(1200));
-        assertThat(waits.mayBeSent(LIST))
+        assertThat(waits.ownWaitAllowsSending(LIST))
                 .describedAs("whether the whole API waits is a question of its own").isTrue();
     }
 
@@ -258,7 +258,7 @@ class ToldToWaitTest {
         waits.settled(CREATE, reply(429, START));
 
         assertThat(waits.settled(READ, reply(200, START))).isEmpty();
-        assertThat(waits.mayBeSent(READ)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(READ)).isTrue();
         assertThat(waits.wholeApiWaitsUntil()).isEmpty();
     }
 
@@ -285,7 +285,7 @@ class ToldToWaitTest {
 
         assertThat(waits.settled(CREATE, reply(429, START, "Retry-After", "30"))).isEmpty();
         assertThat(waits.settled(READ, reply(429, START))).isEmpty();
-        assertThat(waits.mayBeSent(CREATE)).isTrue();
+        assertThat(waits.ownWaitAllowsSending(CREATE)).isTrue();
         assertThat(waits.wholeApiWaitsUntil()).isEmpty();
         assertThat(waits.summary()).isEmpty();
     }
@@ -304,12 +304,12 @@ class ToldToWaitTest {
     void the_summary_counts_up_to_the_stop() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
-        waits.mayBeSent(CREATE);
-        waits.mayBeSent(CREATE);
+        waits.ownWaitAllowsSending(CREATE);
+        waits.ownWaitAllowsSending(CREATE);
         Instant second = START.plusSeconds(1);
         clock.at(second);
         waits.settled(CREATE, reply(429, second, "Retry-After", "10"));
-        waits.mayBeSent(CREATE);
+        waits.ownWaitAllowsSending(CREATE);
         clock.at(second.plusSeconds(3));
         waits.stoppedSending();
         // Heard after sending stopped: counted nowhere.
@@ -330,7 +330,7 @@ class ToldToWaitTest {
     void nothing_heard_once_the_time_is_up_begins_a_wait() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(READ, reply(429, START, "Retry-After", "7200"));
-        assertThat(waits.mayBeSent(READ)).isFalse();
+        assertThat(waits.ownWaitAllowsSending(READ)).isFalse();
 
         // The time is up, and with it the wait. A request sent at that very moment is refused in
         // the same words, and the first refusals of two other operations arrive with it and after.
@@ -382,7 +382,7 @@ class ToldToWaitTest {
         go.countDown();
         // The thread that decides asks all the while, as the run's does.
         for (int i = 0; i < 1_000; i++) {
-            waits.mayBeSent(CREATE);
+            waits.ownWaitAllowsSending(CREATE);
             waits.wholeApiWaitsUntil();
         }
         for (Thread thread : threads) {

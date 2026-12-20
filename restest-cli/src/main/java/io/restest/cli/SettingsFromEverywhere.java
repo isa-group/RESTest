@@ -36,54 +36,32 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Gathers a run's settings from the four places they can be given, and remembers which place each
- * one came from.
- *
- * <p>The four, each winning over the one before it:
- *
- * <ol>
- *   <li>what RESTest does when nobody has said otherwise;
- *   <li>a file named with {@code --settings}, in YAML, grouped the way {@code --print-settings}
- *       prints it;
- *   <li>environment variables, {@code RESTEST_ENGINE_MAX_CONCURRENCY} and the like, which is how a
- *       container is configured;
- *   <li>{@code --set engine.maxConcurrency=8}, repeated as often as wanted.
- * </ol>
- *
- * <p>No file is looked for anywhere unless it was named. Starting the tool with nothing beside it
- * has to behave the same way in every directory, and a file found by accident is a run nobody can
- * explain afterwards.
- *
- * <p>The environment is read once, where the command starts, and handed here; the command-line
- * module is the only part of RESTest that reads it at all, which an architecture test keeps true.
- * This class reads the settings out of it, and the command reads one more thing beside them - a key
- * left in it for the API - which is not a setting and is never printed or recorded as one. Everything
- * else is handed the settings it needs, so two runs in the same program can have different ones
- * without either noticing the other.
+ * Gathers a run's settings and where each value came from. Four sources, each winning over the one
+ * before: what RESTest does by default; a file named with {@code --settings}, in YAML, grouped as
+ * {@code --print-settings} prints it; the environment, {@code RESTEST_ENGINE_MAX_CONCURRENCY} and
+ * the like; {@code --set engine.maxConcurrency=8}, repeated as often as wanted. No file is read
+ * unless named, so that a run does the same in every directory. The environment is handed in, as
+ * read where the command starts; {@code RESTEST_AUTH} in it holds a key, not a setting, and is
+ * not read here.
  */
 final class SettingsFromEverywhere {
 
-    /**
-     * The largest file of settings this will read.
-     *
-     * <p>A fact rather than a decision, which is why it is not itself a setting: the format has a
-     * few dozen lines in it, and a megabyte is a thousand times more than any real one. It is here
-     * so that pointing {@code --settings} at the wrong file - a database, a log, something that
-     * never ends - costs a sentence rather than the machine's memory.
-     */
+    // A fact about the format, not a decision: a file of settings has a few dozen lines, and a
+    // megabyte is a thousand times more than any real one. A wrong file, a log or a stream that
+    // never ends, then costs a sentence rather than the memory.
     private static final int LONGEST_FILE = 1024 * 1024;
 
     private SettingsFromEverywhere() {
     }
 
     /**
-     * The settings this run should use, and where each of their values came from.
+     * The settings of a run, and where each value came from.
      *
-     * @param file a file of settings, if one was named
-     * @param environment the environment the tool was started in
+     * @param environment the variables the tool was started with
      * @param typed what was given after {@code --set}, in the order it was typed
-     * @return the settings, with each value's origin
-     * @throws SettingsException if a name is not a setting, or a value is not one it can take
+     * @throws SettingsException if a name is not a setting, a value is not one it can take, the
+     *     file cannot be read, is too large or holds anything but settings, or a {@code --set} is
+     *     not {@code group.key=value}
      */
     static SettingsInEffect gather(Optional<Path> file, Map<String, String> environment,
             List<String> typed) {
@@ -98,24 +76,14 @@ final class SettingsFromEverywhere {
         take(fromTheEnvironment(environment), SettingSource.ENVIRONMENT, values, sources);
         take(fromTheCommandLine(typed), SettingSource.COMMAND_LINE, values, sources);
         Settings settings = Settings.from(values);
-        noteWhatWasWorkedOut(settings, sources);
+        markWorkedOut(settings, sources);
         return new SettingsInEffect(settings, sources);
     }
 
-    /**
-     * Marks the settings nobody gave and that are not what the tool does by default either.
-     *
-     * <p>Some settings are places inside a range, and moving the range moves them: asking for one
-     * request in flight also moves where the engine starts, without anybody mentioning it. Recorded
-     * as a default, two results directories would carry different values under the same word with
-     * nothing in either to explain the difference.
-     *
-     * <p>Decided here, where what somebody gave is known, rather than by a rule that compares a
-     * value with the default and guesses - a guess would call an embedder's own choices "worked
-     * out" and put that in their report.
-     */
-    private static void noteWhatWasWorkedOut(Settings settings,
-            Map<String, SettingSource> sources) {
+    // A setting nobody gave can still differ from its default, worked out from one that was given:
+    // one request in flight also moves where the engine starts. Marked here, where what was given
+    // is known, so that a report does not call it a default.
+    private static void markWorkedOut(Settings settings, Map<String, SettingSource> sources) {
         SettingKey.all().forEach(key -> {
             if (!sources.containsKey(key.fullName())
                     && !settings.written(key).equals(Settings.defaults().written(key))) {
@@ -132,20 +100,13 @@ final class SettingsFromEverywhere {
         });
     }
 
-    /**
-     * What a file of settings says.
-     *
-     * <p>Two levels: a group, and the settings inside it. That is what {@code --print-settings}
-     * writes, and writing one setting per line as {@code engine.maxConcurrency: 8} is accepted too,
-     * because it is what somebody who has only ever seen the command line will write.
-     */
+    // Groups of settings, as --print-settings writes them, or one setting a line, such as
+    // engine.maxConcurrency: 8, as someone who knows only --set writes it.
     private static Map<String, String> fromTheFile(Path file) {
         String text;
         try (InputStream stream = Files.newInputStream(file)) {
-            // Bounded, like everything else this tool reads from outside itself. One byte past the
-            // bound, so that a file ending and a file being cut short can be told apart. The bound
-            // is not a setting, because it would have to be read out of the file it is bounding:
-            // it is a fact about the format instead, which has a few dozen lines in it.
+            // One byte past the bound, so that a file that ends there and one that goes on can be
+            // told apart. Not a setting: it would be read out of the file it bounds.
             byte[] read = stream.readNBytes(LONGEST_FILE + 1);
             if (read.length > LONGEST_FILE) {
                 throw new SettingsException(file + " is larger than " + LONGEST_FILE + " bytes, "
@@ -184,19 +145,9 @@ final class SettingsFromEverywhere {
         return values;
     }
 
-    /**
-     * One value out of a file, as the text every layer speaks in.
-     *
-     * <p>A file can say {@code maxConcurrency: 8} or {@code maxConcurrency: "8"} and mean the same
-     * thing, so what a reader made of it is turned straight back into text and read again as the
-     * kind of thing the setting takes. That keeps one answer to "what values does this setting
-     * accept", whichever of the four places a value arrived from.
-     *
-     * <p>A number is asked how long it is before it is written out. {@code 1e999999999} is eleven
-     * characters in the file and a thousand million written down, so writing it out to find out
-     * whether it is acceptable is the thing that fills the machine's memory. Every other layer
-     * hands over text that is already as long as it is going to be; this is the one that does not.
-     */
+    // Back to text, which Settings.from reads alike from every source, so that 8 and "8" mean the
+    // same. A number goes through WrittenNumber, which refuses one such as 1e999999999 before
+    // writing out its thousand million digits.
     private static String written(String key, JsonValue value, Path file) {
         return switch (value) {
             case JsonValue.JsonString text -> text.value();
@@ -212,18 +163,9 @@ final class SettingsFromEverywhere {
         };
     }
 
-    /**
-     * The settings named by environment variables.
-     *
-     * <p>Only names that are settings are looked at, and they are looked for rather than scanned
-     * for: the tool asks the environment about each of the settings it has, so a variable that
-     * begins {@code RESTEST_} and is not a setting - one belonging to a wrapper script, or to some
-     * later version of the tool - is left alone rather than refused.
-     *
-     * <p>A variable set to nothing counts as not set. A container's configuration often passes a
-     * variable on from the machine it starts on, and one the machine never set arrives empty; a run
-     * that refused it would fail for something nobody wrote.
-     */
+    // The variable of each setting is looked up, so another RESTEST_ variable, a wrapper's say, is
+    // left alone. A blank one counts as not set: a container passes on, empty, what its machine
+    // never set.
     private static Map<String, String> fromTheEnvironment(Map<String, String> environment) {
         Map<String, String> values = new LinkedHashMap<>();
         SettingKey.all().forEach(key -> {
@@ -235,7 +177,6 @@ final class SettingsFromEverywhere {
         return values;
     }
 
-    /** What was typed after {@code --set}, which is {@code group.key=value}. */
     private static Map<String, String> fromTheCommandLine(List<String> typed) {
         Map<String, String> values = new LinkedHashMap<>();
         for (String said : typed) {
