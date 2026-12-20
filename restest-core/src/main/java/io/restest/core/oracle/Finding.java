@@ -30,7 +30,7 @@ import java.util.Optional;
  * @param category the kind of fault
  * @param context a word that tells apart two findings of the same kind, where one kind covers more
  *     than one way to go wrong; empty when none is needed
- * @param interaction the attempt it was found in
+ * @param interaction the interaction it was found in
  * @param summary one line, in plain words, saying what is wrong
  * @param details the particular disagreements, such as which field of a reply did not match its
  *     shape

@@ -21,19 +21,20 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Keeps the interactions of a run recorded in it, each whole, and gives them back by question or by
- * identifier. Its methods may be called from several threads at once, and several stores may be
- * open in one process.
+ * Keeps the interactions of a run recorded in it, and gives them back by question or by identifier.
+ * Its methods may be called from several threads at once, and several stores may be open in one
+ * process.
  *
- * <p>A store that cannot write or read its interactions throws {@link InteractionStoreException}.
+ * <p>A store that cannot write or read its interactions throws {@link InteractionStoreException},
+ * and interactions recorded before and not yet written out may be lost with it.
  */
 public interface InteractionStore extends AutoCloseable {
 
     /**
-     * Records {@code interaction}, in place of one recorded under the same identifier. It may
-     * return before the interaction is written out, which {@link #close()} completes, and may
-     * block, such as on a disk: a caller that must not wait hands its interactions to another
-     * thread.
+     * Records {@code interaction}, in place of one recorded under the same identifier. A later
+     * {@link #find}, {@link #count} or {@link #byId} sees it, though it may not be written out
+     * until {@link #close()}. It may block, such as on a disk: a caller that must not wait hands
+     * its interactions to another thread.
      */
     void record(Interaction interaction);
 
@@ -52,8 +53,9 @@ public interface InteractionStore extends AutoCloseable {
     Optional<Interaction> byId(InteractionId id);
 
     /**
-     * Writes out every interaction recorded and releases what the store holds; a store kept in a
-     * file holds all of them once this returns. A second call does nothing.
+     * Writes out what is recorded and releases what the store holds. A store kept in a file then
+     * holds every interaction recorded, except those lost to a failure an earlier call threw. A
+     * second call does nothing.
      */
     @Override
     void close();

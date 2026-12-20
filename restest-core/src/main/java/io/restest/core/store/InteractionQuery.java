@@ -21,15 +21,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A question to a store: which interactions to give back. The conditions given all apply, and a
- * query with none asks for every interaction. A status code is the one
+ * A question to a store: which interactions to give back. Its conditions on the operation, the
+ * status code, the status class and the outcome all apply; a query with none asks for every
+ * interaction, and the limit only caps how many. A status code is the one
  * {@link io.restest.core.execution.Interaction#statusCode()} gives, which a reply broken off after
  * its status line has too. A method that adds a condition returns a new query.
  *
- * @param operation only those of this operation
- * @param statusCode only those with exactly this status code
- * @param statusClass only those whose status code starts with this digit, 1 to 5
- * @param outcome only those that ended this way
+ * @param statusClass the first digit of the status code, 1 to 5
  * @param limit at most this many, the oldest first
  */
 public record InteractionQuery(

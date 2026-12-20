@@ -24,8 +24,8 @@ import java.util.Optional;
  * to look. Kinds are told apart by {@link FaultCategory#code()}, and every kind RESTest reports is
  * listed.
  *
- * <p>A title is also, in camel case, the name of the switch that turns its check off, such as
- * "Reply off schema" and {@code checks.replyOffSchema}.
+ * <p>The title of a kind listed is also, in camel case, the name of the switch that turns its check
+ * off, such as "Reply off schema" and {@code checks.replyOffSchema}.
  *
  * @param severity whether the API failed at its job or answered something its document does not
  *     describe

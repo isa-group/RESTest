@@ -114,7 +114,8 @@ public record TestCase(
     }
 
     // What a changed request or a step expects comes from its change or the steps before it: a
-    // refusal or nothing in particular. One request is not both, since each says what it is about.
+    // refusal or nothing in particular. A request is not both a change and a step: each would give
+    // its own reason.
     private static void rejectContradictions(Intent intent, Optional<Mutation> mutation,
             Optional<SequenceStep> sequence) {
         // A step names what came before it only from its second on: the first follows nothing.

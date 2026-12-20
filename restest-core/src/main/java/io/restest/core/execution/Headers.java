@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Finds the values of a header by its name, without regard to case, as RFC 9110 compares field
- * names, in the headers of a request or of a reply.
+ * Finds the values of a header in the headers of a request or a reply, comparing names without
+ * regard to case, as RFC 9110 does.
  */
 final class Headers {
 

@@ -23,9 +23,10 @@ import java.util.Optional;
 
 /**
  * One attempt to send a {@link TestCase}: the request, how it ended, when, and how long it took. An
- * engine gives one back for a test case handed to it, sent or not; a test case never handed to an
- * engine has none. The oracles judge it, and a store can keep it. A later test case names it by its
- * identifier when a value is {@link ValueOrigin.Derived} from it.
+ * engine gives one back for a test case handed to it, sent or not, unless it is closed or fails
+ * itself; a test case never handed to an engine has none. The oracles judge it, and a store can
+ * keep it. A later test case names it by its identifier when a value is {@link ValueOrigin.Derived}
+ * from it.
  *
  * @param id its identifier, kept when it is stored and read back
  * @param outcome a whole reply, part of one, or none
@@ -52,7 +53,7 @@ public record Interaction(
         }
     }
 
-    /** A fresh interaction that received a well-formed response. */
+    /** A fresh interaction that got a whole reply. */
     public static Interaction answered(TestCase testCase, HttpRequestRecord request,
             HttpResponseRecord response, Instant sentAt, Duration elapsed) {
         return new Interaction(InteractionId.generate(), testCase, request,
@@ -87,22 +88,22 @@ public record Interaction(
                 elapsed);
     }
 
-    /** The response received, if the attempt got a well-formed one. */
+    /** The reply, if it came back whole. */
     public Optional<HttpResponseRecord> response() {
         return outcome instanceof InteractionOutcome.Answered answered
                 ? Optional.of(answered.response())
                 : Optional.empty();
     }
 
-    /** Whether this attempt received a well-formed response. */
+    /** Whether a whole reply came back. */
     public boolean isAnswered() {
         return outcome instanceof InteractionOutcome.Answered;
     }
 
     /**
      * Whether one of the engine's time limits ran out while it waited for a reply on a connection
-     * open to the API, {@link InteractionOutcome.TransportFailure.Wait#REPLY}: the API had the
-     * request and kept it.
+     * open to the API, {@link InteractionOutcome.TransportFailure.Wait#REPLY}: the request had been
+     * sent, or was still being sent.
      */
     public boolean timedOutWaitingForAReply() {
         return outcome instanceof InteractionOutcome.TransportFailure failure
@@ -111,8 +112,8 @@ public record Interaction(
     }
 
     /**
-     * The status code of the reply, a broken one included, whose status line came before the body
-     * that broke off; empty with no reply, or with a broken one whose status line did not parse.
+     * The status code of the reply, when its status line was read: a broken reply's counts too,
+     * since the status line comes before the body that broke off. Empty when no reply came back.
      */
     public Optional<Integer> statusCode() {
         return switch (outcome) {

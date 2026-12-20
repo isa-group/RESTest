@@ -22,11 +22,11 @@ import java.util.Optional;
  * name and the name of a test that reproduces each are what let a count from RESTest be compared
  * with one from another tool. A test holds this list to the catalogue's published file.
  *
- * <p>The 100s are what HTTP forbids, the 200s what the API's own document forbids, and the 300s
- * security weaknesses; the 900s, which the catalogue leaves to each tool, are not listed. Numbers
- * have moved between versions of the catalogue, so a count is read with {@link #CATALOGUE_VERSION}.
- * Each constant is named by the key the catalogue gave every kind in 0.9.0 and says is meant never
- * to change.
+ * <p>The 100s are server errors and breaches of HTTP, the 200s disagreements between the API and
+ * its own document, and the 300s security weaknesses; the 900s, which the catalogue leaves to each
+ * tool, are not listed. Numbers have moved between versions of the catalogue, so a count is read
+ * with {@link #CATALOGUE_VERSION}. Each constant is named by the key the catalogue gave every kind
+ * in 0.9.0 and says is meant never to change.
  */
 public enum WfcFault implements FaultCategory {
 
@@ -108,7 +108,6 @@ public enum WfcFault implements FaultCategory {
      */
     public static final String CATALOGUE_VERSION = "0.9.0";
 
-    /** What the catalogue is called, as its own authors write it. */
     public static final String CATALOGUE_NAME = "Web Fuzzing Commons";
 
     private final int code;

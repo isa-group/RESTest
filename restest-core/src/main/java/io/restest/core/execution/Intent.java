@@ -25,8 +25,8 @@ public enum Intent {
 
     /**
      * Every value in it came from something that knows the API, so it is expected to be accepted.
-     * RESTest builds no request with it: a body has one origin for the whole of it, which cannot
-     * show that of every value in it.
+     * RESTest builds no request with it: a body records one origin for the whole of it, so it
+     * cannot show that every value in it came from something that knows the API.
      */
     ACCEPTABLE,
 

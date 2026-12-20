@@ -17,10 +17,10 @@ package io.restest.core.execution;
 
 /**
  * Which status codes say that the API accepted a request, and which that it failed while handling
- * one. The parts of RESTest that ask, such as the oracles, the generator and the reports, ask here,
- * so that they agree. Which replies have a status code is decided by where it is read:
- * {@link Interaction#statusCode()} has one for a reply that broke off after its status line,
- * {@link HttpResponseRecord#statusCode()} only for a reply read whole.
+ * one. The oracles, the generator and the reports ask here, so that they agree; a store answers a
+ * query by class of status code with a range of its own. Which replies have a status code is
+ * decided by where it is read: {@link Interaction#statusCode()} has one for a reply that broke off
+ * after its status line, {@link HttpResponseRecord#statusCode()} only for a reply read whole.
  */
 public final class StatusCodes {
 

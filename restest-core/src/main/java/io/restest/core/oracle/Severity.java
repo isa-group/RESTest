@@ -30,8 +30,7 @@ public enum Severity {
 
     /**
      * The API answered something its document does not describe, and the document may be what is
-     * out of date. A run that finds only these succeeds, unless {@code checks.failOnWarnings} is
-     * on.
+     * out of date. Warnings alone do not fail a run, unless {@code checks.failOnWarnings} is on.
      */
     WARNING("warning");
 

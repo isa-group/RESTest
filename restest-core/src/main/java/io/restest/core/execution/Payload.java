@@ -22,14 +22,14 @@ import java.util.Optional;
 
 /**
  * The bytes of a request or reply body, with the media type they were sent or received under. A
- * reply's body is as the engine delivered it, which may be decompressed. In an interaction, a key
- * handed over with {@code --auth} is replaced by the text that stands for it, so the length may
- * differ from what travelled. When the engine keeps only the first bytes of a large body,
- * {@code wireLength} says how many came; it never says how many a reply declared. The bytes are
+ * reply's body is as the engine delivered it, which may be decompressed. An engine behind
+ * {@link io.restest.core.auth.CredentialedEngine} keeps a key handed over with {@code --auth}; in
+ * an interaction {@code CredentialedEngine} passes on, text that stands for the key replaces it, so
+ * the length may differ from what travelled. When the engine keeps only the first bytes of a large
+ * body, {@code wireLength} says how many came, never how many a reply declared. The bytes are
  * copied in and out, and compared by content.
  *
  * @param content the bytes kept, which may be fewer than those delivered
- * @param mediaType kept as written
  * @param wireLength how many bytes were delivered, when known; never fewer than {@code content}
  */
 public record Payload(byte[] content, String mediaType, Optional<Long> wireLength) {

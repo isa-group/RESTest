@@ -66,7 +66,7 @@ public sealed interface ValueOrigin {
      * Made by something other than the document or an earlier interaction, such as a source of
      * values or a kind of change.
      *
-     * @param source its name, fit to print in a report; core lists no names
+     * @param source its name, fit to print in a report; any text that is not blank
      */
     record Generated(String source) implements ValueOrigin {
         public Generated {

@@ -25,9 +25,10 @@ import java.util.Optional;
  * engine sent it, or, when it never left, as it was to be sent. Which headers an engine adds, and
  * which request of a redirect it records, are the engine's.
  *
- * <p>In an interaction, a key handed over with {@code --auth} is not kept: where it went, in the
- * URL, a header or the body, the record holds the text that stands for it, such as
- * {@code REDACTED-AUTH.api_key}. See {@link io.restest.core.auth.Secrets}.
+ * <p>An engine behind {@link io.restest.core.auth.CredentialedEngine} records a key handed over
+ * with {@code --auth} as sent. In an interaction {@code CredentialedEngine} passes on, text such as
+ * {@code REDACTED-AUTH.api_key} stands in its place, or, when the key could not be picked out,
+ * {@code REDACTED-AUTH} stands for the URL and every header value, and the body is left out.
  *
  * @param url the URL, the path parameters filled in and the query string added
  * @param headers in the order sent, repeats kept
@@ -57,8 +58,8 @@ public record HttpRequestRecord(HttpMethod method, String url, List<Header> head
     }
 
     /**
-     * The method, the URL, the names of the headers and a summary of the body, never the value of a
-     * header nor the bytes of the body, either of which may carry a key; one in the URL is shown.
+     * The method, the URL, the names of the headers and a summary of the body. The URL is printed
+     * whole, so a key in it shows; no value of a header and no byte of the body is printed.
      */
     @Override
     public String toString() {

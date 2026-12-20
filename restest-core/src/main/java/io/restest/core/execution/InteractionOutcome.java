@@ -36,16 +36,15 @@ public sealed interface InteractionOutcome {
 
     /**
      * Part of a reply came back, but not a whole one, such as a body shorter than its declared
-     * length, or a chunked body without its last chunk. The status line is kept whole, since which
-     * failures can happen depends on the protocol: chunked encoding exists only under HTTP/1.1.
-     * {@code partial} says how many bytes came, not how many were declared: {@code Content-Length}
-     * among {@code headers} says that.
+     * length. The status line is kept with its protocol version, when the engine reports one, since
+     * which failures can happen depends on the protocol: chunked encoding exists only under
+     * HTTP/1.1. The length declared is the {@code Content-Length} among {@code headers}.
      *
      * @param reason what was wrong, fit to print in a report, not a stack trace
      * @param statusLine the status line, when it parsed
      * @param headers the headers that parsed, in the order received, repeats kept
-     * @param partial the bytes of the body that came, if any; under
-     *     {@link Payload#UNKNOWN_MEDIA_TYPE} when no {@code Content-Type} said what they were
+     * @param partial the part of the body that came, if any; under
+     *     {@link Payload#UNKNOWN_MEDIA_TYPE} when no {@code Content-Type} said what it was
      */
     record MalformedResponse(String reason, Optional<StatusLine> statusLine, List<Header> headers,
             Optional<Payload> partial) implements InteractionOutcome {
@@ -66,7 +65,8 @@ public sealed interface InteractionOutcome {
      * No reply came back: a connection refused or cut, an address not found, a request never sent,
      * or a time limit of the engine run out. For a time limit, {@code timedOutWaitingFor} says what
      * for: with no connection open, the request never reached the API, as with an address whose
-     * packets go nowhere; with one open and no reply, the API had the request and kept it.
+     * packets go nowhere; with one open and no reply, the request had been sent, or was still being
+     * sent.
      *
      * @param reason what went wrong, fit to print in a report, such as "connection refused", not a
      *     stack trace
