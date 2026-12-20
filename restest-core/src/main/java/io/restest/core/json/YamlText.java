@@ -40,7 +40,8 @@ import org.yaml.snakeyaml.resolver.Resolver;
 /**
  * Reads the YAML of a file written for RESTest, such as a dictionary, a plan or a file of settings,
  * into a {@link JsonValue}. A file may also be written in JSON, which SnakeYAML reads but for a few
- * cases, such as the escape {@code \/} of a slash and a member name of 1,023 characters or more.
+ * cases, such as the escape {@code \/} of a slash and a member whose name, with its quotation marks
+ * and any space before its colon, passes 1,024 characters.
  */
 public final class YamlText {
 
@@ -59,9 +60,10 @@ public final class YamlText {
     /**
      * The value the text holds, an empty text being null. A key written twice is refused, where
      * SnakeYAML by default keeps the second, and so is a list or a map that holds itself, and any
-     * value but the six kinds JSON has, such as a date or a Java object named by a tag. A key is
-     * turned into text, whatever its kind and with no check: {@code 1} and {@code "1"} are one key,
-     * the second kept.
+     * value but the six kinds JSON has, such as a date or a Java object named by a tag. SnakeYAML
+     * builds a key as it builds a value; the key is then turned into text by
+     * {@link String#valueOf(Object)}, whatever its kind: {@code 1} and {@code "1"} are one key, the
+     * second kept, and {@code 1e1} is {@code 1E+1}.
      *
      * @throws JsonException if the text cannot be read so, with a message that begins with
      *     {@code describedAs}

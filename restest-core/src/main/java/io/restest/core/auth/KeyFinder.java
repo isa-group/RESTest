@@ -134,7 +134,7 @@ final class KeyFinder {
         }
         List<Span> spans = new ArrayList<>();
         for (Spelling spelling : spellings) {
-            // A spelling shorter than a piece has none, so it is looked for here, whole;
+            // A spelling shorter than a piece holds no piece, so it is looked for here, whole;
             // piecesOfAKey finds the others, whole or in part.
             if (spelling.text().length() >= SHORTEST_PIECE) {
                 continue;

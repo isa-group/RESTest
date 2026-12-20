@@ -44,12 +44,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * The keys of a run, and the hiding of them. A key is replaced by its mask, such as
  * {@code REDACTED-AUTH.api_key}, in the spellings {@code KeyFinder} looks for, whole or in pieces:
  * in the values, origins and descriptions of a test case, in the address, headers and body of the
- * request, and in the reason phrase, headers, body and reason of failure of what came back. The
- * names of inputs and of the members of JSON values, the media type a test case chose for its body
- * and the names RESTest gives, such as a mutation operator, are left as they are.
- * {@link CredentialedEngine} passes each exchange through here before anything else sees it. When
- * hiding throws a {@link RuntimeException} or a {@link StackOverflowError}, the exchange is passed
- * on with everything that could hold a key replaced or dropped, and counted.
+ * request, and in the reason phrase, headers, body and reason of failure of what came back. Names
+ * of inputs and of the members of JSON values stay, as do the media type a test case chose for its
+ * body and names RESTest gives, such as a mutation operator. {@link CredentialedEngine} passes each
+ * exchange through here before anything else sees it. When hiding throws a {@link RuntimeException}
+ * or a {@link StackOverflowError}, the exchange is passed on with its values, address, bodies,
+ * descriptions and reasons replaced or dropped, the names of headers and inputs kept, and counted.
  */
 public final class Secrets {
 
@@ -89,8 +89,8 @@ public final class Secrets {
     }
 
     /**
-     * How many exchanges were passed on with everything that could hold a key replaced or dropped,
-     * since hiding failed on them; a run says so when it is not zero.
+     * How many exchanges were passed on with their values, address, bodies, descriptions and
+     * reasons replaced or dropped, since hiding failed on them; a run says so when it is not zero.
      */
     public long hiddenWhole() {
         return hiddenWhole.get();
@@ -350,9 +350,9 @@ public final class Secrets {
     }
 
     /**
-     * The exchange with everything that could hold a key replaced or dropped: values, the address,
-     * bodies, descriptions and reasons. It is what is passed on when hiding fails. The operation,
-     * the method, the status code and the names of headers and parameters stay.
+     * The exchange with its values, address, bodies, descriptions and reasons replaced or dropped:
+     * what is passed on when hiding fails. The operation, the method, the status code and the names
+     * of headers and inputs stay.
      */
     static Interaction hiddenWhole(Interaction interaction) {
         TestCase original = interaction.testCase();

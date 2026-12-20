@@ -105,8 +105,8 @@ public final class CredentialedEngine implements HttpEngine {
     }
 
     /**
-     * How many exchanges were passed on with everything that could hold a key replaced or dropped,
-     * since hiding failed on them; a run says so when it is not zero.
+     * How many exchanges were passed on with their values, address, bodies, descriptions and
+     * reasons replaced or dropped, since hiding failed on them; a run says so when it is not zero.
      */
     public long hiddenWhole() {
         return secrets.hiddenWhole();

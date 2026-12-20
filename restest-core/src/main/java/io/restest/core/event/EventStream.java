@@ -36,11 +36,11 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * {@link #publish} never waits for a listener.
  *
  * <p>Listeners are told one event at a time, in the order of publishing, but for the events a
- * listener publishes, which come before the next event queued. A listener that throws a
- * {@link RuntimeException}, a {@link LinkageError} or a {@link StackOverflowError} is counted in
- * {@link #listenerFailures()}, and the others still hear the event; what it did before it threw
- * stands, the events it published included. Any other {@link Error} ends the delivery for the rest
- * of the run.
+ * listener publishes on the thread that delivers, which come before the next event queued. A
+ * listener that throws a {@link RuntimeException}, a {@link LinkageError} or a
+ * {@link StackOverflowError} is counted in {@link #listenerFailures()}, and the others still hear
+ * the event; what it did before it threw stands, the events it published included. Any other
+ * {@link Error} ends the delivery for the rest of the run.
  */
 public final class EventStream implements AutoCloseable {
 
