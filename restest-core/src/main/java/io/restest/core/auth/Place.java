@@ -21,24 +21,17 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Where in a request a key travels: a header, a parameter in the query of the address, a cookie, or
- * a field of a request body written as a web form - and the name it travels under there.
- *
- * <p>Two places are the same when a request could not tell them apart: headers are named without
- * regard to capitals, as HTTP says they are, and everything else is named exactly.
- *
- * @param where which part of the request
- * @param name the name the key goes under in that part
+ * Where in a request a key travels, and the name it goes under there. Two places are the same when
+ * a request could not tell them apart: a header is named without regard to capitals, as RFC 9110
+ * says, and every other place exactly.
  */
 public record Place(Where where, String name) {
 
     /** The parts of a request a key can travel in. */
     public enum Where {
-        /** A header of the request. */
         HEADER("header", "header"),
-        /** A parameter in the query of the address. */
         QUERY("query parameter", "query"),
-        /** A cookie, inside the request's one {@code Cookie} header. */
+        /** A cookie, in the one {@code Cookie} header of the request. */
         COOKIE("cookie", "cookie"),
         /** A field of a body written as a web form. */
         FORM_FIELD("form field", "formField");
@@ -56,7 +49,7 @@ public record Place(Where where, String name) {
             return words;
         }
 
-        /** The one word a report writes for it, the same in every version: "query". */
+        /** The word {@code report.json} writes for it, such as {@code query}. */
         public String reportWord() {
             return reportWord;
         }
@@ -97,7 +90,11 @@ public record Place(Where where, String name) {
         return "the " + where.words() + " " + name;
     }
 
-    /** One key for the place, the same for every two places {@link #sameAs same as} each other. */
+    /**
+     * The place as a text for the key of a map, a header named in lower case. It agrees with
+     * {@link #sameAs} on names in ASCII; on others it may not: {@link #sameAs} takes the long s,
+     * U+017F, for s, and this does not.
+     */
     String identity() {
         return where + " " + (where == Where.HEADER ? name.toLowerCase(Locale.ROOT) : name);
     }

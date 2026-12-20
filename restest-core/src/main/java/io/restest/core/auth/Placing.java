@@ -27,18 +27,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Puts keys into a request that has already been built, in the part of it each one goes in.
+ * Writes keys into a request already built, the only place a key is written into one. A header of
+ * the name of the key is replaced; so is a parameter of that name in the query, the key written as
+ * the generator writes an address; a cookie joins the one {@code Cookie} header as it was given,
+ * since RFC 6265 gives a cookie no encoding; a field goes at the end of a web form.
  *
- * <p>This is the last thing done to a request before it goes out, and the only place a key is ever
- * written into one. A header of the key's name is replaced; a parameter of the key's name in the
- * query is replaced, and the key added in the way the rest of RESTest writes an address; a cookie
- * goes into the request's one {@code Cookie} header, as it was given, since servers read a cookie
- * back exactly as it was sent; and a field of a web form goes at the end of the form.
- *
- * <p>A field is only added to a body that really is a form written from its fields. A body sent as
- * text of its own - one a change to an accepted request broke on purpose, or labelled as a form
- * while holding something else - is sent exactly as that change made it, so that what the test case
- * says it changed is what was changed.
+ * <p>A field is added only to a body that is a form written from its fields. A body sent as a text
+ * of its own, such as one a mutation broke on purpose, is sent as the test case says it was.
  */
 final class Placing {
 
@@ -87,9 +82,9 @@ final class Placing {
     }
 
     /**
-     * The headers with the cookie added to the one {@code Cookie} header, or in one of its own. Every
-     * other cookie stays exactly as it was written, so that what a test case says was sent is what
-     * was sent; only a cookie of the same name goes.
+     * The headers with the cookie added to the one {@code Cookie} header, or in one of its own.
+     * Every other cookie stays exactly as it was written, so that what a test case says was sent is
+     * what was sent; only a cookie of the same name goes.
      */
     static List<Header> withCookie(List<Header> headers, String name, String value) {
         List<Header> written = new ArrayList<>(headers);
@@ -130,7 +125,6 @@ final class Placing {
                 payload.mediaType()));
     }
 
-    /** The pieces of a query or a form, less any piece under the given name. */
     private static List<String> withoutTheName(String written, String name, String separator) {
         List<String> pieces = new ArrayList<>();
         if (written.isEmpty()) {

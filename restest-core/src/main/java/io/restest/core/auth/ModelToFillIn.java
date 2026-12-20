@@ -37,29 +37,21 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The API as the part of RESTest that invents values should see it when a key fills some of its
- * inputs: those inputs are simply not there.
+ * The model as the generator sees it when a key fills some of its inputs: without those inputs, so
+ * that nothing is invented for them and no change to a request picks them.
  *
- * <p>An operation may declare an input under the name its key goes by - LanguageTool asks for
- * {@code apiKey} as a field of the form it takes, the pet shop for {@code api_key} as a header. Left
- * in, the part that invents values would make something up for it, a change to a request could pick
- * it, and the key added as the request leaves would land beside the made-up value or on top of it.
- * Taken out here, nothing is invented for it and nothing can change it, and every other input is
- * filled exactly as before.
- *
- * <p>For a field of a form, what is taken out is the property of the form's shape, the requirement
- * that it be there, and the property inside every sample of a whole form the document writes down;
- * and the smallest and largest number of fields the form allows go down by the fields taken out,
- * since the key's field is added back to every request. A form whose shape is written once and
- * referred to by name gets a copy of that shape without the field, so the name is no longer attached
- * to it.
+ * <p>For a field of a form, the property goes from the shape of the form, from its required ones
+ * and from every sample of a whole form the document states, and its least and most numbers of
+ * properties go down by the fields taken out, since the key is added back to the form as the
+ * request leaves. A named shape reached through a reference is copied without the field, under no
+ * name.
  */
 final class ModelToFillIn {
 
     /** The one kind of body a key can be a field of: a web form. */
     static final String FORM = "application/x-www-form-urlencoded";
 
-    /** How far a chain of named shapes is followed before it is taken to go round in a circle. */
+    // How many references and choices are followed in a row before the rest is left as it is.
     private static final int REFERENCES_FOLLOWED = 32;
 
     private ModelToFillIn() {
@@ -107,7 +99,7 @@ final class ModelToFillIn {
 
     /**
      * The names of the fields a form this operation accepts may have, where it accepts one: the
-     * properties of the form's shape, the shape it names followed, and each of the shapes a choice
+     * properties of the shape of the form, through references and through every shape a choice
      * offers.
      */
     static Set<String> formFields(Operation operation, ApiModel model) {
@@ -141,13 +133,9 @@ final class ModelToFillIn {
         }
     }
 
-    /**
-     * One form's shape being copied without the fields, each named shape it reaches copied once. A
-     * named shape met again while it is still being copied - a choice that leads back to itself -
-     * is left as it is, under its name: going round would never finish, and each time round a
-     * choice of several would multiply the work. The field is still in that shape, so a request
-     * built from it may have one; the key added as the request leaves takes that field's place.
-     */
+    // Copies the shape of a form without the fields, each named shape once. One met again while it
+    // is being copied, through a choice that leads back to itself, stays as it is, field and all:
+    // the key added as the request leaves replaces that field.
     private static final class Trimming {
 
         private final Set<String> fields;
@@ -210,7 +198,6 @@ final class ModelToFillIn {
                 object.maxProperties().map(most -> Math.max(0, most - fewer)));
     }
 
-    /** The samples, default and allowed values a shape writes down, each without the fields. */
     private static SchemaMetadata without(SchemaMetadata metadata, Set<String> fields) {
         SchemaMetadata trimmed = metadata
                 .withEnumeration(metadata.enumeration().stream()
@@ -222,7 +209,6 @@ final class ModelToFillIn {
                 .orElse(trimmed);
     }
 
-    /** A whole form written down, without the fields; anything that is not an object as it is. */
     private static JsonValue without(JsonValue value, Set<String> fields) {
         if (!(value instanceof JsonValue.JsonObject object)
                 || fields.stream().noneMatch(field -> object.members().containsKey(field))) {

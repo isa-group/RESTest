@@ -18,15 +18,8 @@ package io.restest.core.auth;
 import java.util.Objects;
 
 /**
- * One secret value and the one place in a request it goes: what a request has added to it on its
- * way out, so that the API can tell who it comes from.
- *
- * <p>An API key given for a scheme becomes one of these for every operation that asks for the
- * scheme, and one more wherever an operation declares an input under the key's name. Printing one
- * shows the place and the text written in the value's place, never the value.
- *
- * @param place where in the request it goes
- * @param secret what goes there
+ * A key and one place in a request it goes, added to each request of an operation as it leaves.
+ * Printed, it shows the place and the mask, never the key.
  */
 record Credential(Place place, Secret secret) {
 

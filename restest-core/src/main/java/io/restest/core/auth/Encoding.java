@@ -20,13 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * The ways a piece of text is written when it goes inside something else: an address, a web form,
- * a JSON document, a web page.
- *
- * <p>A key put into the query of an address is written with its awkward characters turned into
- * codes, and an API that repeats it back may write it in any of these ways. So the same key is looked
- * for in each of them before anything is written down, and it is put into a request in the first of
- * them - the one the rest of RESTest writes addresses and forms in.
+ * The ways a text is written inside an address, a web form, a JSON string or a web page. An API
+ * that repeats a key back may write it in any of them, so {@code KeyFinder} looks for each.
+ * {@link #percent} is how {@link Placing} writes a key into a query or a form, as the generator
+ * writes an address.
  */
 final class Encoding {
 
@@ -60,8 +57,9 @@ final class Encoding {
     }
 
     /**
-     * The text the way a web form is written by most servers: a space as {@code +}, letters, digits
-     * and {@code . - * _} as they are, and everything else as a percent code.
+     * The text as {@code application/x-www-form-urlencoded} writes it, in the URL Standard of
+     * WHATWG and in {@link java.net.URLEncoder}: a space as {@code +}, letters, digits and
+     * {@code . - * _} as they are, any other byte as a percent code.
      */
     static String formStyle(String text) {
         StringBuilder written = new StringBuilder(text.length());
@@ -118,7 +116,11 @@ final class Encoding {
         return written.toString();
     }
 
-    /** The text inside a web page, its five awkward characters written as entities. */
+    /**
+     * The text inside a web page, with the ampersand, the angle brackets, the quotation mark and
+     * the apostrophe written as entities: the apostrophe as {@code &#x27;} when
+     * {@code numericApostrophe} is true, else as {@code &#39;}.
+     */
     static String html(String text, boolean numericApostrophe) {
         StringBuilder written = new StringBuilder(text.length());
         for (char character : text.toCharArray()) {
@@ -135,9 +137,9 @@ final class Encoding {
     }
 
     /**
-     * A name as written in an address or a form, read back: percent codes decoded, and a {@code +}
-     * as a space. Lenient on purpose - it is used to tell whether two names are the same name, and a
-     * stray percent sign is then simply itself.
+     * A name as written in an address or a form, read back: percent codes decoded and {@code +} as
+     * a space; a percent sign without two hexadecimal digits after it stays as it is. For telling
+     * whether two names are one.
      */
     static String decoded(String written) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(written.length());

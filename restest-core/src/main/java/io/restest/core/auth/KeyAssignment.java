@@ -34,17 +34,12 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Works out where each key goes in the requests of each operation, and which keys are missing.
- *
- * <ul>
- *   <li>A key given with its place goes with every operation.
- *   <li>An operation gets the keys of the first way it offers, if any, that names a scheme and only
- *       schemes whose key was given.
- *   <li>A key for a scheme the document never asks for goes with every operation but those said to
- *       ask for nothing.
- *   <li>A key also fills the inputs declared under its name in the same part of the request, and in
- *       a web form when it goes in the query.
- * </ul>
+ * Works out which keys go with each operation, where, and which keys are missing. A key given with
+ * its place goes with every operation. An operation gets the keys of the first way it offers that
+ * names one scheme or more, all with a key given, and the keys of the schemes that neither the
+ * document as a whole nor any operation RESTest could read asks for, unless it says it asks for
+ * nothing. A key also fills the inputs of its name in the same part of the request, and the field
+ * of its name in a web form when it goes in the query.
  */
 final class KeyAssignment {
 
@@ -82,7 +77,7 @@ final class KeyAssignment {
             Map<String, SecurityScheme.ApiKey> keySchemes) {
         Map<String, Key> keyForScheme = new LinkedHashMap<>();
         keys.forEach(key -> key.scheme().ifPresent(scheme -> keyForScheme.put(scheme, key)));
-        // A key given with the place a scheme's key goes is that scheme's key.
+        // A key given with the place where the key of a scheme goes is the key of that scheme.
         keySchemes.forEach((name, scheme) -> {
             if (!keyForScheme.containsKey(name)) {
                 Place place = Place.of(scheme);
@@ -209,16 +204,17 @@ final class KeyAssignment {
     }
 
     /**
-     * The keys nobody gave that count as missing, in the order the document declares them: those an
-     * operation asks for in a way made of keys alone, unless anybody may call it or the keys given
-     * satisfy it; and those the document never asks for, unless one of these was given.
+     * The API keys nobody gave that count as missing, in the order the document declares them:
+     * those an operation asks for in a way made of API keys alone, unless a way of it is open to
+     * anybody or met by the keys given; and those nothing RESTest read asks for, unless one of
+     * these was given.
      */
     List<CredentialPlan.Missing> missing() {
         Map<String, Set<OperationId>> asking = new LinkedHashMap<>();
         for (Operation operation : model.operations()) {
             Optional<SecurityRequirement> requirement = model.securityFor(operation);
             // Unlike asksForNothing, this also skips an operation with no requirement: it can miss
-            // only a key that the document never asks for, which is added below.
+            // only a key nothing asks for, which is added below.
             if (requirement.isEmpty() || requirement.get().asksForNothing()) {
                 continue;
             }
@@ -285,7 +281,7 @@ final class KeyAssignment {
         return referencedSchemes.contains(scheme);
     }
 
-    // False for an operation with no requirement, its own or the document's.
+    // False for an operation with no requirement, of its own or of the document.
     private boolean asksForNothing(Operation operation) {
         return model.securityFor(operation).map(SecurityRequirement::asksForNothing).orElse(false);
     }

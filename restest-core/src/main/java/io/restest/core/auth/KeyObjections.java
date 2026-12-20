@@ -29,7 +29,7 @@ final class KeyObjections {
 
     // Headers a key cannot go in: they say where the request goes, what its body is, and how it and
     // its reply travel; and Cookie holds the cookies. The HTTP client writes some of them itself.
-    private static final Set<String> WRITTEN_BY_THE_CLIENT = Set.of("host", "content-length",
+    private static final Set<String> RESERVED_HEADERS = Set.of("host", "content-length",
             "content-type", "transfer-encoding", "connection", "keep-alive", "te", "trailer",
             "upgrade", "expect", "proxy-connection", "accept-encoding", "cookie");
 
@@ -107,7 +107,7 @@ final class KeyObjections {
     private static Optional<String> checkClientHeaders(Key key) {
         Place place = key.place();
         if (place.where() == Place.Where.HEADER
-                && WRITTEN_BY_THE_CLIENT.contains(place.name().toLowerCase(Locale.ROOT))) {
+                && RESERVED_HEADERS.contains(place.name().toLowerCase(Locale.ROOT))) {
             return Optional.of(key.given().named() + " goes in " + place.described() + ", which "
                     + "RESTest's HTTP client writes itself"
                     + (place.name().equalsIgnoreCase("cookie")

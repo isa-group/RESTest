@@ -18,12 +18,8 @@ package io.restest.core.auth;
 import java.util.Objects;
 
 /**
- * A value the person running the tool handed over to prove who the requests come from - an API key
- * - together with the text written in its place wherever the run writes anything down.
- *
- * <p>The value is only ever read inside this package, where it is put into the requests on their
- * way out and looked for in everything that comes back. Printing one of these, which a log line or
- * a stack trace does without asking, shows the text written in its place and never the value.
+ * An API key and the mask written in its place in everything a run writes. Only this package reads
+ * the key; printed, it shows the mask.
  */
 final class Secret {
 
@@ -41,12 +37,10 @@ final class Secret {
         }
     }
 
-    /** The value itself, for putting into a request and for looking for in what came back. */
     String value() {
         return value;
     }
 
-    /** What is written wherever the value would otherwise have been. */
     String mask() {
         return mask;
     }
@@ -62,7 +56,7 @@ final class Secret {
         return Objects.hash(value, mask);
     }
 
-    /** The text written in the value's place, never the value. */
+    /** The mask, never the key. */
     @Override
     public String toString() {
         return mask;
