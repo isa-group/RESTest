@@ -30,40 +30,17 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Turns RESTest's own idea of a JSON value into text, and text back into it.
+ * Writes a {@link JsonValue} as JSON text, and reads JSON text back, with jackson-core.
  *
- * <p>RESTest keeps JSON in types of its own rather than a library's, so that everything built on top
- * of it - a generator, an oracle, a report - works in one vocabulary. That choice stops wherever the
- * text itself is needed: writing it out and reading it back needs a real JSON reader and writer, and
- * the escaping and number rules are exactly the sort of thing that looks easy and is not. So this is
- * a thin adapter over a library that does it properly.
- *
- * <p>Several parts of RESTest need it and none of them can see the others: the file a run is stored
- * in, the report written at the end of a run, the schema location an oracle hands to the validator,
- * and the replies an API sends back that a run learns values from. It therefore sits in the one
- * module they all share, so that this project has exactly one answer to "what does this value look
- * like written down".
- *
- * <p>Those are not all the same kind of text, and the difference matters. What RESTest wrote itself
- * is read back whole, however large the person running it chose to let it be. What an API under
- * test sends back is read under limits, because it is written by the very thing being tested and a
- * reply can be shaped to be expensive to read.
- *
- * <p>Numbers keep their exact written form, so an identifier with twenty digits comes back as itself
- * rather than as the nearest number a computer could hold - and they are written the way people
- * write them. A status code of 200 is stored as {@code 200}: the obvious-looking shortcut here
- * produces {@code 2E+2}, which is the same number and is not what anybody reading a stored run
- * expects to see.
+ * <p>{@link #read} sets no limit on the length of a string or a number, so that a body the store
+ * keeps whole reads back, and neither does {@link #checkOneValue}; {@link #readFromAnApi} reads a
+ * reply under limits of depth and of length. A number keeps its exact value, and is written in
+ * plain notation: {@code 200}, not {@code 2E+2}.
  */
 public final class JsonText {
 
-    /**
-     * For text RESTest wrote itself. The reader refuses very long pieces of text by default, as a
-     * defence against hostile input, and that defence is not what is wanted here: what this reads
-     * is a run this tool stored, and the size of a reply body it kept is the user's own setting to
-     * make. Left at the default, a run that kept a twenty-megabyte reply would be written happily
-     * and then be unreadable for ever.
-     */
+    // Lifts the limits of Jackson on the length of a string and of a number, by default 20,000,000
+    // and 1,000 characters: the store keeps bodies and values whole.
     private static final JsonFactory FACTORY = JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder()
                     .maxStringLength(Integer.MAX_VALUE)
@@ -72,34 +49,18 @@ public final class JsonText {
                     .build())
             .build();
 
-    /**
-     * How deeply a reply from an API under test may be nested before it is refused.
-     *
-     * <p>Far deeper than any resource anybody describes - the deepest request body in a corpus of
-     * fifty real specifications is five levels - and far shallower than the depth at which reading
-     * one runs out of room on the stack. The value in between is the whole point: a reply nested
-     * ten thousand levels deep costs nothing to send and would otherwise end the thread reading it.
-     */
+    // Far below the depth, some thousands of levels, at which the recursive reading overflows the
+    // stack of a thread.
     private static final int AS_DEEP_AS_A_REPLY_MAY_BE = 100;
 
     /**
-     * How long a single number in such a reply may be written, in characters. Public so that a
-     * number an API writes as a word is held to the same limit when it is read as a number.
+     * The most characters of a number in a reply {@link #readFromAnApi} reads. Public, to hold a
+     * number that an API writes as a string to the same limit.
      */
     public static final int LONGEST_NUMBER_IN_A_REPLY = 1_000;
 
-    /** How long a single piece of text in such a reply may be, in characters. */
     private static final int LONGEST_TEXT_IN_A_REPLY = 1_024 * 1_024;
 
-    /**
-     * For text an API under test sent back, which is written by the thing being tested.
-     *
-     * <p>Same reader, tight limits. Reading a value builds it piece by piece and one piece inside
-     * another, so a reply that is nothing but ten thousand open brackets - eighteen kilobytes,
-     * costing the API nothing - would run the reading thread out of room. Refusing it is the whole
-     * of the defence, and it costs nothing real, because nothing this shape is a resource anybody
-     * meant to hand back.
-     */
     private static final JsonFactory FROM_AN_API = JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder()
                     .maxStringLength(LONGEST_TEXT_IN_A_REPLY)
@@ -111,12 +72,7 @@ public final class JsonText {
     private JsonText() {
     }
 
-    /**
-     * The value as compact JSON text, on one line.
-     *
-     * @param value what to write
-     * @return the JSON text
-     */
+    /** The value as compact JSON text, on one line. */
     public static String write(JsonValue value) {
         Objects.requireNonNull(value, "value");
         StringWriter text = new StringWriter();
@@ -130,18 +86,11 @@ public final class JsonText {
     }
 
     /**
-     * The value the text describes, and nothing but that value.
+     * The one JSON value the text holds, with no limit on the length of a string or a number. Text
+     * after the value is refused, such as an error page written after a reply: one value followed
+     * by more is not JSON. A value nested some thousands of levels deep overflows the stack before
+     * the limit of 10,000 levels refuses it.
      *
-     * <p>Text left over after the value ends is refused rather than ignored, and the difference
-     * matters more than it looks. One value followed by anything else is not JSON, and the things
-     * that produce it are exactly the breakages worth finding: a handler that writes its payload
-     * twice, an error page appended after a reply that had already begun, a warning printed into
-     * the middle of an answer. Reading only as far as the first value and declaring success would
-     * call every one of those a well-formed reply. It would also let a stored run that had been
-     * damaged read back as intact, which is the one thing this reader exists to notice.
-     *
-     * @param text JSON text, as {@link #write} produces
-     * @return the value it describes
      * @throws JsonException if the text is not one JSON value, or carries anything after it
      */
     public static JsonValue read(String text) {
@@ -167,19 +116,12 @@ public final class JsonText {
     }
 
     /**
-     * The value the text describes, where the text came back from the API being tested.
+     * As {@link #read}, for a reply of the API under test: a value nested more than 100 levels
+     * deep, a number of more than {@link #LONGEST_NUMBER_IN_A_REPLY} characters and a string of
+     * more than 1,048,576 are refused.
      *
-     * <p>The same answer {@link #read} gives, under limits {@link #read} deliberately does not
-     * apply: how deeply the value may be nested, how long one number may be written, and how long
-     * one piece of text may be. A reply exceeding any of them is refused rather than read, which
-     * for whoever is asking means learning nothing from that reply - a good deal cheaper than the
-     * alternative, since this is read on the one thread that carries a run's announcements to
-     * everything listening.
-     *
-     * @param text the reply, as it arrived
-     * @return the value it describes
-     * @throws JsonException if it is not one JSON value, or carries anything after it, or is
-     *     larger or deeper than a reply is allowed to be
+     * @throws JsonException if the text is not one JSON value, carries anything after it, or passes
+     *     a limit
      */
     public static JsonValue readFromAnApi(String text) {
         Objects.requireNonNull(text, "text");
@@ -187,16 +129,9 @@ public final class JsonText {
     }
 
     /**
-     * Checks that the text is one JSON value and nothing else, without building the value.
+     * Checks, without building it, that the text holds one JSON value and nothing after it.
      *
-     * <p>The same question {@link #read} answers, for whoever only wants the answer. Judging a
-     * reply against its declared shape starts by asking whether the reply is JSON at all, and doing
-     * that with {@code read} built a whole value that was thrown away an instant later - on the one
-     * thread that has to keep up with every reply the engine produces, and twice over for every
-     * large body, since whatever judges it parses the text again anyway.
-     *
-     * @param text the text to check
-     * @throws JsonException if it is not one JSON value, or carries anything after it
+     * @throws JsonException if it does not
      */
     public static void checkOneValue(String text) {
         Objects.requireNonNull(text, "text");

@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-/** Holds the domain model of RESTest and the interfaces that its other modules implement. */
+/**
+ * Holds the domain model of RESTest, the interfaces its other modules implement, and code they
+ * share, such as the readers of JSON and YAML and the stream of events of a run.
+ */
 module io.restest.core {
     requires com.fasterxml.jackson.core;
     requires org.yaml.snakeyaml;

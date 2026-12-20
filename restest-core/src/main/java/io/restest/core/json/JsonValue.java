@@ -23,48 +23,23 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A piece of JSON data: a value that is a JSON null, a boolean, a number, a string, an array, or an
- * object - the six things any JSON document is built from, and nothing else.
+ * A JSON value: null, a boolean, a number, a string, an array or an object. It holds the values a
+ * document states, such as a default, an enumeration or an example, and the values of the requests
+ * RESTest sends.
  *
- * <p>RESTest uses this to hold values that come from an API's specification - a field's default
- * value, the fixed set of choices in an {@code enum}, a documented example - and later to build the
- * bodies it sends in requests. Since these values are JSON, they are represented as JSON here
- * instead of as a generic, loosely-typed value.
- *
- * <p>This is a small representation written for this project rather than borrowed from an external
- * library, so that using RESTest never forces a consumer to also depend on some particular JSON
- * library and keep it in sync with their own. The module that reads OpenAPI documents does use such
- * a library, and converts into this type at the boundary.
- *
- * <p>Every variant is immutable, and the two that hold collections (arrays and objects) copy what
- * they are given, so a caller cannot change a value after handing it over.
- *
- * <p>Reading a value means pattern matching, and the interface is sealed so the compiler can tell
- * you when you have missed a case:
- *
- * {@snippet :
- * String rendered = switch (value) {
- *     case JsonValue.JsonNull ignored -> "null";
- *     case JsonValue.JsonBoolean b -> String.valueOf(b.value());
- *     case JsonValue.JsonNumber n -> n.value().toPlainString();
- *     case JsonValue.JsonString s -> s.value();
- *     case JsonValue.JsonArray a -> a.elements().size() + " elements";
- *     case JsonValue.JsonObject o -> o.members().keySet().toString();
- * };
- * }
+ * <p>No type of a JSON library appears in it: {@code restest-spec} converts what its parser gives
+ * at its boundary. Every kind is immutable; an array and an object copy what they are given, and
+ * refuse a null in it.
  */
 public sealed interface JsonValue {
 
-    /** The JSON literal {@code null}. */
     JsonNull NULL = new JsonNull();
 
-    /** The JSON literal {@code true}. */
     JsonBoolean TRUE = new JsonBoolean(true);
 
-    /** The JSON literal {@code false}. */
     JsonBoolean FALSE = new JsonBoolean(false);
 
-    /** {@code null}. A record with no components, so any two instances are equal. */
+    /** The JSON {@code null}; any two instances are equal. */
     record JsonNull() implements JsonValue {
     }
 
@@ -73,16 +48,9 @@ public sealed interface JsonValue {
     }
 
     /**
-     * A number.
-     *
-     * <p>{@link BigDecimal} because JSON does not say how big a number may be or how it is
-     * represented, and {@code double} silently rounds what a specification wrote down. A schema
-     * saying {@code maximum: 9007199254740993} means it.
-     *
-     * <p>The value is normalised with {@link BigDecimal#stripTrailingZeros()} so that equality is
-     * numeric: {@code 1}, {@code 1.0} and {@code 1.00} are the same number in JSON, and are the
-     * same {@code JsonNumber} here. Without that they would be three unequal values, and a test
-     * asserting "the default is 1" would fail against a document that wrote {@code 1.0}.
+     * A number, held as a {@link BigDecimal}: a {@code double} would round
+     * {@code 9007199254740993}. It is stripped of trailing zeros, so that {@code 1}, {@code 1.0}
+     * and {@code 1.00} are one {@code JsonNumber}.
      */
     record JsonNumber(BigDecimal value) implements JsonValue {
         public JsonNumber {
@@ -107,11 +75,8 @@ public sealed interface JsonValue {
     }
 
     /**
-     * An object, in its declared member order.
-     *
-     * <p>Order is kept because it reaches the wire: a body is written in the order its members are
-     * held, and a run that must be reproducible cannot have that order change between JVMs. See
-     * {@link Copies}.
+     * An object, its members in the order given: a body is written in that order, and a seed must
+     * give the same body.
      */
     record JsonObject(Map<String, JsonValue> members) implements JsonValue {
         public JsonObject {
@@ -124,32 +89,26 @@ public sealed interface JsonValue {
         }
     }
 
-    /** {@code true} or {@code false}. */
     static JsonBoolean of(boolean value) {
         return value ? TRUE : FALSE;
     }
 
-    /** A whole number. */
     static JsonNumber of(long value) {
         return new JsonNumber(BigDecimal.valueOf(value));
     }
 
-    /** A number. */
     static JsonNumber of(BigDecimal value) {
         return new JsonNumber(value);
     }
 
-    /** A string. */
     static JsonString of(String value) {
         return new JsonString(value);
     }
 
-    /** An array of the given elements, in order. */
     static JsonArray array(JsonValue... elements) {
         return new JsonArray(List.of(elements));
     }
 
-    /** An array of the given elements, in order. */
     static JsonArray array(List<JsonValue> elements) {
         return new JsonArray(elements);
     }

@@ -16,15 +16,9 @@
 package io.restest.core.json;
 
 /**
- * Thrown when text will not turn into a JSON value, or a JSON value will not turn into text.
- *
- * <p> This is about the writing itself, not about anything an API said. Text that RESTest wrote and
- * cannot read back means a stored run has been damaged; a value that cannot be written means the
- * run being saved is incomplete. Both are worth stopping for, which is why they are raised rather
- * than reported.
- *
- * <p> Whoever catches this usually knows something the reader did not - which stored interaction
- * the damaged text belonged to, say - and is expected to say so while passing the problem on.
+ * Says that a text or a file cannot be read as what was expected of it: one JSON or YAML value, or
+ * a document of RESTest such as a stored interaction, a plan or a dictionary. Also thrown when a
+ * value cannot be written as JSON.
  */
 public class JsonException extends RuntimeException {
 
