@@ -24,48 +24,16 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * One concrete test to run against the API: which operation to call, and what value to send for
- * each of its inputs.
+ * One test to run: the operation to call and the value of each of its inputs. It is data, built
+ * once and never changed, and names its operation by {@link OperationId}, so that a stored test
+ * case can be read back without the model of the API. Besides its values it says what was expected
+ * of the API, and, when it was made by changing a request the API accepted or is a step of a series
+ * about a thing the run created, the change or the step: facts the request does not show.
  *
- * <p>A {@code TestCase} is plain data, not generated program code: it is built once by the part of
- * RESTest that decides what to test, sent to the API unchanged, and saved unchanged afterwards.
- * Nothing about it is regenerated or reinterpreted along the way, which is what lets a saved test
- * case be re-examined, or re-sent, long after the run that created it has ended.
- *
- * <p>It refers to its operation by {@link OperationId} rather than by holding the operation itself,
- * so that a test case can be read back later without needing the whole API description that
- * produced it still in memory - the two are kept independent, the same way a saved interaction stays
- * usable independently of the run that created it.
- *
- * <p>Once built, a test case cannot be changed: there is no method to replace its parameter values or
- * body on an existing instance. Its identifier is meant to stay stable and always point at the same
- * set of values, and allowing it to be attached to different values afterwards would break that
- * guarantee.
- *
- * <p>A "stateful" step - one that depends on an earlier request, such as reading back something just
- * created - is not a different kind of test case. It is simply one whose parameter values or body
- * carry a {@link ValueOrigin.Derived} origin instead of a {@link ValueOrigin.Generated} or
- * {@link ValueOrigin.Declared} one - see {@link ValueOrigin}. When it is one step of a short series a
- * run built around a thing it created itself - create it, delete it, read it again - it also says
- * which series and which step, and names the earlier exchanges it follows - see {@link
- * SequenceStep}. The series itself is those steps and the exchanges they name, not something this
- * type holds as a group.
- *
- * <p>Every test case also says what its builder expected - see {@link Intent} - and, when it was
- * made by changing one thing in a request the API had already accepted, what that one thing was -
- * see {@link Mutation}. Those travel with the values because they are facts about how the request
- * was built, and nothing that sees only the request on the wire could work them out.
- *
- * @param id this test case's identity, stable across generation, execution and storage
- * @param operation which operation this attempts to invoke
- * @param parameterValues the chosen value for each parameter this attempt supplies, in no
- *     particular order beyond what {@link #parameterValues()} returns
- * @param body the chosen request body, absent when the operation takes none or none was supplied
- * @param intent what was expected of the API when this was built
- * @param mutation the one thing changed in an accepted request to make this one, absent when it
- *     was built from nothing
- * @param sequence where this stands in a series of requests built around a thing the run created
- *     itself, absent when it stands alone
+ * @param parameterValues the value of each parameter it supplies, one for a parameter at most
+ * @param body absent when the operation takes none or none was chosen
+ * @param mutation absent when it was not made by changing an accepted request
+ * @param sequence absent when it is no step of a series
  */
 public record TestCase(
         TestCaseId id,
@@ -86,15 +54,15 @@ public record TestCase(
         Objects.requireNonNull(sequence, "sequence");
         parameterValues = List.copyOf(parameterValues);
         rejectDuplicateParameterValues(parameterValues);
-        rejectAnIntentThatCannotBeTrue(intent, mutation, sequence);
+        rejectContradictions(intent, mutation, sequence);
     }
 
-    /** A fresh test case for the given operation, with the given parameter values and no body. */
+    /** A fresh test case with no body, expecting nothing in particular. */
     public static TestCase of(OperationId operation, List<ParameterValue> parameterValues) {
         return of(operation, parameterValues, Optional.empty(), Intent.UNKNOWN);
     }
 
-    /** A fresh test case for the given operation, with the given parameter values and body. */
+    /** A fresh test case with a body, expecting nothing in particular. */
     public static TestCase of(OperationId operation, List<ParameterValue> parameterValues,
             BodyValue body) {
         return of(operation, parameterValues, Optional.of(Objects.requireNonNull(body, "body")),
@@ -102,14 +70,8 @@ public record TestCase(
     }
 
     /**
-     * A fresh test case built from nothing, saying what was expected of it.
-     *
-     * @param operation which operation it attempts
-     * @param parameterValues the value chosen for each parameter it supplies
-     * @param body the body chosen, if any
-     * @param intent what was expected; not {@link Intent#REFUSAL_EXPECTED}, which needs a reason
-     *     the test case names: a change made to an accepted request, or a step of a series
-     * @return the test case
+     * A fresh test case built from nothing; {@code intent} cannot be
+     * {@link Intent#REFUSAL_EXPECTED}, which needs a change or a step to name its reason.
      */
     public static TestCase of(OperationId operation, List<ParameterValue> parameterValues,
             Optional<BodyValue> body, Intent intent) {
@@ -118,15 +80,9 @@ public record TestCase(
     }
 
     /**
-     * A fresh test case made by changing one thing in a request the API had accepted.
-     *
-     * @param operation which operation it attempts, the same as the accepted request's
-     * @param parameterValues the values it supplies, all but the changed one as they were
-     * @param body the body it sends, if any
-     * @param intent {@link Intent#REFUSAL_EXPECTED} when the change breaks what the documentation
-     *     says, {@link Intent#UNKNOWN} when nothing in particular is expected of it
-     * @param mutation what was changed, and in which accepted request
-     * @return the test case
+     * A fresh test case made by changing a request the API had accepted, as {@code mutation} says:
+     * the same operation, with the values of that request but the changed one; {@code intent} is
+     * {@link Intent#REFUSAL_EXPECTED} or {@link Intent#UNKNOWN}.
      */
     public static TestCase changed(OperationId operation, List<ParameterValue> parameterValues,
             Optional<BodyValue> body, Intent intent, Mutation mutation) {
@@ -135,16 +91,9 @@ public record TestCase(
     }
 
     /**
-     * A fresh test case that is one step of a series a run built around a thing it created itself.
-     *
-     * @param operation which operation it attempts
-     * @param parameterValues the values it supplies, the identifier of the thing among them
-     * @param body the body it sends, if any
-     * @param intent {@link Intent#REFUSAL_EXPECTED} when what came before in the series means the
-     *     API should turn it away - the thing it asks about was deleted - and {@link Intent#UNKNOWN}
-     *     otherwise
-     * @param step where it stands in the series, and what came before it
-     * @return the test case
+     * A fresh test case that is {@code step} of a series about a thing the run created;
+     * {@code intent} is {@link Intent#REFUSAL_EXPECTED} when the steps before mean the API should
+     * refuse it, such as after a deletion, or {@link Intent#UNKNOWN}.
      */
     public static TestCase stepOf(OperationId operation, List<ParameterValue> parameterValues,
             Optional<BodyValue> body, Intent intent, SequenceStep step) {
@@ -153,14 +102,8 @@ public record TestCase(
     }
 
     /**
-     * The chosen value for the named parameter in the given location, if this test case supplies
-     * one.
-     *
-     * <p>Matched case-sensitively on the name: unlike an HTTP header, a parameter's name is part of
-     * its identity as OpenAPI declares it, and {@code id} and {@code ID} are two different
-     * parameters if a document were ever to declare both. Contrast
-     * {@link HttpRequestRecord#headerValues(String)}, which is deliberately case-insensitive because
-     * header names are.
+     * The value of the parameter {@code name} in {@code location}, if this test case supplies one.
+     * The name is matched with its case, as OpenAPI declares parameter names case sensitive.
      */
     public Optional<ParameterValue> parameterValue(String name, ParameterLocation location) {
         Objects.requireNonNull(name, "name");
@@ -170,19 +113,9 @@ public record TestCase(
                 .findFirst();
     }
 
-    /**
-     * Expecting a refusal needs a reason the test case names, and two intents are never true of a
-     * request that was changed or that is a step of a series.
-     *
-     * <p>Expecting a refusal is expecting it <em>because</em> of something - a thing that was
-     * broken, or a thing the series deleted just before - and a test case that says so without
-     * naming the reason states an expectation nobody could check. The other way round, a request
-     * made by changing an accepted one, or built around a thing the run created, is never built
-     * from values somebody believes in throughout, nor from values that are all awkward at once.
-     * And a request is either a change to an accepted one or a step of a series, not both: each of
-     * those says what it is about, and the two would say different things.
-     */
-    private static void rejectAnIntentThatCannotBeTrue(Intent intent, Optional<Mutation> mutation,
+    // What a changed request or a step expects comes from its change or the steps before it: a
+    // refusal or nothing in particular. One request is not both, since each says what it is about.
+    private static void rejectContradictions(Intent intent, Optional<Mutation> mutation,
             Optional<SequenceStep> sequence) {
         // A step names what came before it only from its second on: the first follows nothing.
         boolean namesWhatCameBefore = sequence.filter(step -> !step.follows().isEmpty())
@@ -208,12 +141,7 @@ public record TestCase(
         }
     }
 
-    /**
-     * A parameter identified twice in one test case is the same failure
-     * {@link io.restest.core.model.Operation} refuses among its declared parameters, for the same
-     * reason: {@link #parameterValue(String, ParameterLocation)} would otherwise answer with
-     * whichever value was supplied first, silently discarding the other.
-     */
+    // parameterValue would answer only the first of two values given one parameter.
     private static void rejectDuplicateParameterValues(List<ParameterValue> values) {
         Set<String> seen = new HashSet<>();
         for (ParameterValue value : values) {

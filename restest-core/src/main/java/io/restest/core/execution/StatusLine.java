@@ -19,25 +19,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The first line of an HTTP response: the status code, and the two facts that travel with it on
- * the wire.
+ * The status line of a reply: the status code, with the reason phrase and the protocol version that
+ * come with it. They are one record because neither of the other two arrives without the code.
  *
- * <p>Bundled into one type rather than three separate components on each of
- * {@link HttpResponseRecord} and {@link InteractionOutcome.MalformedResponse}, for two reasons.
- * First, the three facts cannot arrive independently on the wire: a reason phrase or a protocol
- * version without a status code is not a shape HTTP parsing can ever produce, and a bundled type
- * makes that shape unconstructable instead of merely undocumented. Second, {@code reasonPhrase} and
- * {@code protocolVersion} are both {@code Optional<String>} - the same type, adjacent - which on two
- * separate constructor parameters is exactly the transposition a caller can make silently and a
- * compiler cannot catch; naming them as components of one small, single-purpose type is what makes a
- * transposition visible in a diff.
- *
- * @param statusCode the status code
- * @param reasonPhrase the reason phrase, when the protocol carries one and it parsed - HTTP/2 and
- *     HTTP/3 do not
- * @param protocolVersion the protocol version, as reported by the HTTP client - {@code "HTTP/1.1"},
- *     {@code "HTTP/2"} - kept as a plain string rather than a fixed set of values, since it is simply
- *     reported as given and is not this record's job to standardise
+ * @param reasonPhrase present when the protocol carries one and it parsed: HTTP/2 and HTTP/3 carry
+ *     none
+ * @param protocolVersion the protocol as the engine names it, such as {@code http/1.1}
  */
 public record StatusLine(int statusCode, Optional<String> reasonPhrase,
         Optional<String> protocolVersion) {

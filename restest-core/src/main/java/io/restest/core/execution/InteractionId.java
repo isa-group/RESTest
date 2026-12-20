@@ -19,15 +19,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Identity for an {@link Interaction}, stable across storage and re-analysis.
- *
- * <p>This is also the value a {@link ValueOrigin.Derived} points at: a stateful value is read out of
- * a specific interaction's response, so a correct generator only ever names one that already exists
- * (see {@link ValueOrigin.Derived} for the full reasoning, and for what keeps that a convention
- * rather than a property the type enforces). Pointing at this identifier, rather than at the
- * {@link TestCaseId} of the step that produced it, is what keeps the dependency unaffected by
- * anything the engine later does with that test case - a retry, a replay, or nothing at all: this
- * identifies the one interaction whose data was actually used, permanently.
+ * The identifier of an {@link Interaction}, under which a store keeps it and by which later records
+ * name it, such as a {@link ValueOrigin.Derived}.
  */
 public record InteractionId(String value) {
 
@@ -38,12 +31,7 @@ public record InteractionId(String value) {
         }
     }
 
-    /**
-     * A fresh identifier.
-     *
-     * <p>Random rather than sequential, for the reason {@link TestCaseId#generate()} gives: two
-     * runs must be able to generate identifiers concurrently without colliding.
-     */
+    /** A new random identifier, a UUID, so that two runs at once do not hand out the same one. */
     public static InteractionId generate() {
         return new InteractionId(UUID.randomUUID().toString());
     }

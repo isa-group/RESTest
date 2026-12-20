@@ -20,19 +20,14 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A well-formed HTTP response, exactly as it was received: the status, headers and body, verbatim.
- *
- * <p>This is what {@link InteractionOutcome.Answered} carries: a response that arrived and could be
- * read as valid HTTP. A response so broken that it could not even be parsed as HTTP is a different
- * type entirely - see {@link InteractionOutcome.MalformedResponse}.
- *
- * <p>The status code is kept exactly as received, with no range check. A server sending a status
- * code outside the normal 100-599 range is itself misbehaving, and that is exactly the kind of fact
- * RESTest exists to catch and report, so this type must be able to hold it rather than reject it.
+ * A reply read whole: its status line, headers and body as the engine delivered them, a compressed
+ * body possibly decompressed. {@link InteractionOutcome.Answered} carries it; a reply that could
+ * not be read whole is an {@link InteractionOutcome.MalformedResponse}. The status code is kept
+ * with no check of range, so that a code outside 100 to 599 can be reported.
  *
  * @param statusLine the status code and whatever else of the status line the engine reports
- * @param headers the headers received, in wire order, repeats kept
- * @param body the body received, absent when the response carried none
+ * @param headers in the order received, repeats kept
+ * @param body the body, absent or empty when the reply carried none
  */
 public record HttpResponseRecord(StatusLine statusLine, List<Header> headers,
         Optional<Payload> body) {
@@ -49,20 +44,16 @@ public record HttpResponseRecord(StatusLine statusLine, List<Header> headers,
         return new HttpResponseRecord(StatusLine.of(statusCode), List.of(), Optional.empty());
     }
 
-    /** The status code received - a shortcut for {@code statusLine().statusCode()}. */
     public int statusCode() {
         return statusLine.statusCode();
     }
 
-    /** Every value received under the given header name, compared case-insensitively, in wire order. */
+    /** Every value of the header {@code name}, without regard to case, in the order received. */
     public List<String> headerValues(String name) {
         return Headers.valuesOf(headers, name);
     }
 
-    /**
-     * The status and the received headers' *names*, never a header's value - see
-     * {@link HttpRequestRecord#toString()} for why.
-     */
+    /** The status line and the names of the headers, never the value of a header. */
     @Override
     public String toString() {
         List<String> names = headers.stream().map(Header::name).toList();

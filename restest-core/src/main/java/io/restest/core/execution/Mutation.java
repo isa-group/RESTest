@@ -19,28 +19,16 @@ import io.restest.core.model.ParameterLocation;
 import java.util.Objects;
 
 /**
- * The one thing that was changed to make a {@link TestCase} out of a request the API had already
- * accepted.
+ * The one change that made a {@link TestCase} out of a request the API had accepted, such as a
+ * required value left out or a number past its bound. The rest of the request is as accepted, so
+ * what the API does can be put down to the change.
  *
- * <p>One way to find the faults hiding behind an API's checks is to take a request it accepted
- * and send it again with exactly one thing wrong: a value it insists on left out, a number one past
- * the largest it allows, a word where it wants a number. Everything else in the request is known
- * to be acceptable, so whatever the API does next can be put down to that one change - and a
- * change that gets past the checks, or makes the API fail, points at the code that handles it.
- *
- * <p>This records which accepted request the change was made to, by the {@link InteractionId} of
- * the exchange that accepted it, and what the change was. The rest is in the test case itself:
- * comparing the two shows the change exactly, and {@link Intent} says what the change was expected
- * to earn - a refusal, for one that breaks what the documentation says.
- *
- * @param of the exchange in which the API accepted the request this was made from
- * @param operator what kind of change it was, by the name a person switches it off with -
- *     {@code dropRequired}, {@code outsideABound}
- * @param location where the changed value is, or was: the path, the query string, a header, a
- *     cookie, or the body. For a value moved somewhere else, where it was declared
- * @param path the way down to it, written as everywhere else in RESTest: the parameter's name, or
- *     {@code body.owner.email} and {@code body.tags[].label} for something inside the body, the
- *     {@code []} standing for an element of a list
+ * @param of the interaction in which the API accepted the request this was made from
+ * @param operator the kind of change, by the name of the switch that turns it off, such as
+ *     {@code dropRequired}
+ * @param location where the changed value is, or, for a value moved, where it was declared
+ * @param path the way to the value: the name of a parameter, or {@code body.owner.email} and
+ *     {@code body.tags[].label} in the body, {@code []} for an element of a list
  * @param description the change in words, for a person reading a stored run
  */
 public record Mutation(InteractionId of, String operator, ParameterLocation location, String path,

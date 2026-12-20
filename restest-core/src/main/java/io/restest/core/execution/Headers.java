@@ -19,22 +19,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Case-insensitive lookup over a list of {@link Header}s, shared by {@link HttpRequestRecord} and
- * {@link HttpResponseRecord}.
- *
- * <p>HTTP header names are case-insensitive, the same fact
- * {@link io.restest.core.model.ResponseModel#header(String)} already accounts for on the declared
- * side; this is its counterpart for what was actually observed on the wire.
- *
- * <p>Package-private: {@code io.restest.core.execution} is exported, but this class is not part of
- * its public surface - plumbing shared between two records in the package, not part of the model.
+ * Finds the values of a header by its name, without regard to case, as RFC 9110 compares field
+ * names, in the headers of a request or of a reply.
  */
 final class Headers {
 
     private Headers() {
     }
 
-    /** Every value declared under the given name, compared case-insensitively, in wire order. */
+    /** Every value under {@code name}, without regard to case, in the order of {@code headers}. */
     static List<String> valuesOf(List<Header> headers, String name) {
         Objects.requireNonNull(name, "name");
         return headers.stream()

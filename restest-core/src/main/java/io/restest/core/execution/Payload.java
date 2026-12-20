@@ -21,60 +21,22 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The exact bytes of a request or response body, together with the media type (such as
- * {@code application/json}) they were sent or received under.
+ * The bytes of a request or reply body, with the media type they were sent or received under. A
+ * reply's body is as the engine delivered it, which may be decompressed. In an interaction, a key
+ * handed over with {@code --auth} is replaced by the text that stands for it, so the length may
+ * differ from what travelled. When the engine keeps only the first bytes of a large body,
+ * {@code wireLength} says how many came; it never says how many a reply declared. The bytes are
+ * copied in and out, and compared by content.
  *
- * <p>When RESTest sends a request to an API or reads its response, it keeps the body exactly as it
- * was on the wire, byte for byte - it does not reinterpret it into some parsed form first. This
- * matters because checking whether a response matches what the API's specification promises needs
- * the bytes actually received, not a version that has already been cleaned up and might hide the
- * very problem being looked for.
- *
- * <p>With one exception: a key the person running the tool handed over is never kept. Wherever one
- * appears in a body, the text that stands for it is kept instead - see
- * {@link io.restest.core.auth.Secrets} - so a body that held one may be a different length from the
- * one that went over the wire.
- *
- * <p>{@code content} and {@code wireLength} always describe the same version of the body - typically
- * already decoded and reassembled by the underlying HTTP client. What matters is that the two are
- * never mixed: a header stating the encoded size cannot be meaningfully compared against a decoded
- * body's length.
- *
- * <p>{@code wireLength} exists because RESTest is meant to be able to keep only part of a very
- * large body, to save space, rather than being forced to keep everything or nothing. When that
- * happens, {@code content} holds less than the API actually sent, and this field records how much
- * was truly delivered - so that a stored body being shorter than expected is never mistaken for the
- * API itself having sent a broken response. That is a separate
- * concern from whether the API's own {@code Content-Length} header matches what it actually sent;
- * that comparison is made using the headers kept alongside this payload, not through this field.
- * {@link #truncated()} answers only "did our own storage cut this short". Bytes that simply stopped
- * arriving, with nothing to compare them against, are recorded as {@code content} with no
- * {@code wireLength} at all: everything that was kept, with no claim about whether more was coming.
- *
- * <p>Code comparing what an API declared against what it delivered should use
- * {@link #deliveredLength()}, not {@link #size()}. {@code size()} is only how many bytes this record
- * itself is holding, which can be smaller than what was truly delivered when storage has trimmed it;
- * comparing that number against a declared length would unfairly blame the API for our own storage
- * choice. {@code deliveredLength()} accounts for that, and is identical to {@code size()} when
- * nothing was trimmed.
- *
- * <p>This is the first place in this module where a value, once built, still contains an array
- * (the raw bytes) that could in principle be changed after the fact from outside. That is guarded
- * against by convention: the bytes are copied on the way in and on the way out, and equality is
- * checked by comparing the bytes themselves rather than by reference - see the overrides below.
- *
- * @param content the exact bytes actually retained, defensively copied on construction and on every
- *     read - not necessarily the whole body; see {@link #wireLength()} and {@link #truncated()}
- * @param mediaType the media type these bytes were declared or observed under, kept as written
- * @param wireLength how many bytes were actually on the wire, when known. Never less than
- *     {@code content.length}: a shorter claim would say bytes were retained that were never sent
+ * @param content the bytes kept, which may be fewer than those delivered
+ * @param mediaType kept as written
+ * @param wireLength how many bytes were delivered, when known; never fewer than {@code content}
  */
 public record Payload(byte[] content, String mediaType, Optional<Long> wireLength) {
 
     /**
-     * The media type to declare for a partial or unknown body when nothing said what it was meant
-     * to be - RFC 2046's standard name for "unknown binary content," not a guess at a
-     * {@code Content-Type} the source may never have sent.
+     * The media type given to a body that nothing names a type for: the one RFC 2046 gives
+     * arbitrary binary data, rather than a guess.
      */
     public static final String UNKNOWN_MEDIA_TYPE = "application/octet-stream";
 
@@ -109,8 +71,8 @@ public record Payload(byte[] content, String mediaType, Optional<Long> wireLengt
     }
 
     /**
-     * A payload holding only a prefix of a body that was larger, with the wire length an oracle
-     * needs to judge the truncation against.
+     * A payload of the first bytes of a body of {@code wireLength} bytes, which is more than
+     * {@code retained} holds.
      */
     public static Payload partial(byte[] retained, String mediaType, long wireLength) {
         if (wireLength <= retained.length) {
@@ -121,46 +83,31 @@ public record Payload(byte[] content, String mediaType, Optional<Long> wireLengt
         return new Payload(retained, mediaType, Optional.of(wireLength));
     }
 
-    /**
-     * A defensive copy of the exact bytes.
-     *
-     * <p>A record's generated accessor would hand back the field itself; overridden here so that a
-     * caller mutating the array it received cannot reach into this payload or into another one built
-     * from the same source array.
-     */
+    /** A copy of the bytes, so that changing it changes no payload. */
     @Override
     public byte[] content() {
         return content.clone();
     }
 
-    /** How many bytes this payload holds - the retained length, not necessarily the wire length. */
+    /** How many bytes this payload keeps, which may be fewer than were delivered. */
     public int size() {
         return content.length;
     }
 
     /**
-     * How many bytes the source actually delivered: {@link #wireLength()} when it is known, the
-     * retained length otherwise. This, not {@link #size()}, is what a declared length like
-     * {@code Content-Length} should be compared against - {@code size()} understates delivery
-     * whenever this payload was itself truncated by our own storage.
+     * How many bytes were delivered: {@code wireLength} when known, {@link #size()} otherwise. A
+     * declared {@code Content-Length} compares with this, not with {@code size()}.
      */
     public long deliveredLength() {
         return wireLength.orElse((long) content.length);
     }
 
-    /** Whether {@code content} is less than what was actually on the wire. */
+    /** Whether this payload keeps fewer bytes than were delivered. */
     public boolean truncated() {
         return wireLength.map(length -> length > content.length).orElse(false);
     }
 
-    /**
-     * Equal when the bytes are equal element-by-element, and the media type and wire length match.
-     *
-     * <p>Overridden because a record's generated {@code equals} compares an array component by
-     * reference ({@code Object.equals}), not by content, which would make two payloads built from
-     * separately-allocated but identical bytes unequal - silently wrong for a store or a test that
-     * expects value semantics.
-     */
+    /** Equal when the bytes, the media type and {@code wireLength} are. */
     @Override
     public boolean equals(Object other) {
         return other instanceof Payload payload
@@ -169,17 +116,12 @@ public record Payload(byte[] content, String mediaType, Optional<Long> wireLengt
                 && wireLength.equals(payload.wireLength);
     }
 
-    /** Consistent with the overridden {@link #equals(Object)}. */
     @Override
     public int hashCode() {
         return Objects.hash(Arrays.hashCode(content), mediaType, wireLength);
     }
 
-    /**
-     * A size, a media type and, when it applies, a note that this is not the whole body - not the
-     * bytes themselves, which may be large or binary and are the one thing about this record not fit
-     * to print.
-     */
+    /** The size, the media type and whether the body was cut short, never the bytes. */
     @Override
     public String toString() {
         String size = truncated()

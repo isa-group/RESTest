@@ -19,17 +19,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Identity for a {@link TestCase}, stable across generation, storage and replay.
- *
- * <p>A test case is built once by the generator, sent by the engine, persisted by the store and
- * possibly re-examined by {@code restest recheck} long after the run that produced it ended. All
- * four have to mean the same test case, so identity is a value the test case carries, not the
- * object's own identity in memory or its position in a list - neither survives being written to
- * SQLite and read back.
- *
- * <p>A wrapper rather than a bare {@code String}, for the same reason as {@link
- * io.restest.core.model.OperationId}: it cannot be passed by mistake where an operation identifier
- * or an {@link InteractionId} is expected.
+ * The identifier of a {@link TestCase}: a value it carries, so that the test case built, the one
+ * sent and the one a store reads back are known as the same. A type of its own, so that it cannot
+ * be passed where another identifier is expected.
  */
 public record TestCaseId(String value) {
 
@@ -41,10 +33,8 @@ public record TestCaseId(String value) {
     }
 
     /**
-     * A fresh identifier.
-     *
-     * <p>Random rather than sequential: two runs generating test cases at the same time - whether two
-     * separate processes or two threads within one - must not race to hand out the same identifier.
+     * A new random identifier, a UUID, so that two runs at once, in one process or in two, do not
+     * hand out the same one.
      */
     public static TestCaseId generate() {
         return new TestCaseId(UUID.randomUUID().toString());
