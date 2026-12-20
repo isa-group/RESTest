@@ -21,21 +21,16 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * How long a run left the API alone because the API asked it to.
+ * How long a run left the API alone because the API asked it to, for the reports.
  *
- * <p>An API that is being asked too much answers 429, "too many requests", or 503 with a
- * {@code Retry-After} header saying when to ask again. A run that hears it leaves the operation
- * that was answered alone for that long - or, when the API does not say, for a wait it doubles each
- * time it is told again - while every other operation goes on. When a second operation is told to
- * wait while another still waits, the limit is the whole API's, and nothing at all is sent until
- * its wait is over. The {@link RunEvent.RunFinished} that says a run is over carries this, for the
- * reports to say who was told to wait, how often and for how long, and how much of the time the run
- * spent sending nothing was the API's doing rather than the tool's.
+ * <p>An operation answered 429, or 503 with a {@code Retry-After} that can be read, waits as long
+ * as the reply says, or for a guess that doubles with each guessed wait, up to a ceiling; the
+ * others go on. When a second operation is told to wait while one still waits, nothing at all is
+ * sent until the wait of the whole API is over.
  *
- * @param idle how much of the run's idle time - the time it had no request in flight - came while
- *     it waited as the API asked: the whole API waiting, or every operation it could send waiting
- * @param wholeApi how often, and for how long, nothing at all was sent
- * @param operations each operation that was told to wait, in the order they first were
+ * @param idle how much of the idle time of the run, with no request in flight, came while it waited
+ *     as the API asked: the whole API, or every operation it could send
+ * @param operations each operation told to wait, in the order they first were
  */
 public record Waited(Duration idle, WholeApi wholeApi, List<ForOperation> operations) {
 

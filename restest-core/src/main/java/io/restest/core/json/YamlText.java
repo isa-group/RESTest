@@ -45,12 +45,12 @@ import org.yaml.snakeyaml.resolver.Resolver;
 public final class YamlText {
 
     /**
-     * The most code points a file may have: SnakeYAML's own limit, checked first so that the
-     * refusal is in RESTest's words.
+     * The most code points a file may have, the default limit of SnakeYAML, checked first so that
+     * the refusal is in the words of RESTest.
      */
     static final int MOST_CHARACTERS = 3 * 1024 * 1024;
 
-    /** How deep one list or map may be inside another: SnakeYAML's own limit. */
+    /** How deep one list or map may be inside another: the default limit of SnakeYAML. */
     static final int DEEPEST = 50;
 
     private YamlText() {
@@ -87,16 +87,16 @@ public final class YamlText {
     }
 
     // Reads an unquoted word as JSON would: only true, false, null and numbers as JSON writes them
-    // are not text. SnakeYAML's defaults would read NO as false, 0x1F as 31 and ~ as null.
+    // are not text. The defaults of SnakeYAML would read NO as false, 0x1F as 31 and ~ as null.
     private static final class OnlyWhatJsonHas extends Resolver {
 
         @Override
         protected void addImplicitResolvers() {
             addImplicitResolver(Tag.BOOL, Pattern.compile("^(?:true|false)$"), "tf");
             addImplicitResolver(Tag.NULL, Pattern.compile("^(?:null)$"), "n");
-            // Under no first character: an empty scalar is looked up under '\0', where nothing is
-            // registered, and SnakeYAML tries this list last for every scalar. Only the empty text
-            // matches.
+            // Under no first character: SnakeYAML looks up an empty scalar under the NUL character,
+            // where nothing is registered, and tries this list last for every scalar. Only the
+            // empty text matches.
             addImplicitResolver(Tag.NULL, Pattern.compile("^$"), null);
             addImplicitResolver(Tag.INT, Pattern.compile("^-?(?:0|[1-9][0-9]*)$"), "-0123456789");
             addImplicitResolver(Tag.FLOAT,

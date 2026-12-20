@@ -52,61 +52,34 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The shape one interaction takes when it is written down, and how it gets back out again.
+ * The JSON form of an {@link Interaction}: the stored run writes and reads it, and
+ * {@code report.json} writes it with each body cut to {@code report.mostBodyBytesKept}, so that the
+ * two describe an attempt the same way.
  *
- * <p>There is deliberately only one of these in the project. A run's stored file and the report
- * written at the end of a run both describe the same attempt, and if each wrote its own version the
- * two would drift, so both come through here. The evidence quoted in a report is therefore the same
- * evidence, byte for byte, as the evidence kept on disk.
- *
- * <p>Everything a run did is stored as a JSON object of this shape - the request as it was sent, the
- * reply as it came back, which test it belonged to and where every value in it came from. Keeping it
- * as JSON rather than spreading it across database columns has two payoffs: the stored run can be
- * read by anything that reads JSON, without RESTest and without knowing its database layout, and a
- * new field in the model does not mean a new column and a migration for every run ever stored.
- *
- * <p>Bodies get the treatment that makes a stored run readable by a person. A body whose bytes are
- * valid text is stored as that text, so a JSON reply in a stored run looks like a JSON reply. A body
- * that is not - an image, a compressed file, a malformed reply - is stored as base64 instead, so
- * nothing is lost or quietly mangled. The two cases are told apart by which name the body is stored
- * under, so nobody has to guess.
- *
- * <p>Times are written the way the rest of the world writes them: an instant as
- * {@code 2026-09-12T16:00:00Z} and a duration as {@code PT0.403S}. Both read plainly and both come
- * back exactly as they went in.
+ * <p>A body that is valid UTF-8 is written as text under {@code text}, any other as base64 under
+ * {@code base64}. An instant is written as {@code 2026-09-12T16:00:00Z} and a duration as
+ * {@code PT0.403S}, and both read back exactly.
  */
 public final class InteractionDocument {
 
-    /** Keep the whole of every body, however long. */
     private static final long EVERYTHING = Long.MAX_VALUE;
 
     private InteractionDocument() {
     }
 
-    /**
-     * The interaction as the JSON object it is stored as.
-     *
-     * @param interaction what was tried, sent and came back
-     * @return the document
-     */
+    /** The interaction as the JSON object the store keeps, every body whole. */
     public static JsonValue of(Interaction interaction) {
         return of(interaction, EVERYTHING);
     }
 
     /**
-     * The same, keeping only the beginning of any body longer than the given number of bytes.
+     * As {@link #of(Interaction)}, keeping at most {@code mostBodyBytes} bytes of each body, cut at
+     * the start of a character. A body cut short says how many bytes arrived under
+     * {@code wireLength}, and the text a body was sent as says its length under
+     * {@code sentAsBytes}.
      *
-     * <p>For somewhere that has to stay small enough to open. A body kept in part says how long the
-     * whole thing was, so nobody mistakes our trimming for the API having sent less than it did.
-     *
-     * <p>Whatever keeps a run for looking at again later should use the other one and keep bodies
-     * whole. Judging a reply against what the specification promised needs the bytes that actually
-     * arrived: half a JSON object is not a smaller fact, it is a false one, and anything re-judging a
-     * trimmed body would report faults that never happened.
-     *
-     * @param interaction what was tried, sent and came back
-     * @param mostBodyBytes how much of any one body to keep
-     * @return the document
+     * <p>A body cut short cannot be judged again against the document: half of a JSON object is not
+     * one. Whatever keeps a run to read again uses {@link #of(Interaction)}.
      */
     public static JsonValue of(Interaction interaction, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -122,12 +95,8 @@ public final class InteractionDocument {
     /**
      * The interaction a stored document describes.
      *
-     * <p>A document that is not one - written by a later version of RESTest, or edited by hand into
-     * something impossible - is reported as a stored interaction that could not be read, rather than
-     * as whatever low-level complaint the mangled part happened to produce.
-     *
-     * @param value the stored document
-     * @return the interaction it describes
+     * @throws JsonException if the document does not describe one, such as one of a later version
+     *     of RESTest; any other {@link RuntimeException} of the reading comes wrapped in one
      */
     public static Interaction toInteraction(JsonValue value) {
         JsonValue.JsonObject document = object(value, "the interaction");
@@ -147,7 +116,6 @@ public final class InteractionDocument {
         }
     }
 
-    // --- the test case -------------------------------------------------------------------------
 
     private static JsonValue of(TestCase testCase, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -162,13 +130,8 @@ public final class InteractionDocument {
         return JsonValue.object(document);
     }
 
-    /**
-     * A test case read back. One stored before RESTest recorded what it expected, what it changed,
-     * or which series it was a step of, has none of those members, and reads back as expecting
-     * nothing in particular, changing nothing and standing alone. The last two are true of every
-     * request built then; the first is the most that can be said of one whose expectation nobody
-     * wrote down, a request that pushed at the API included.
-     */
+    // A missing intent, as in a test case stored before intents were kept, reads as Intent.UNKNOWN;
+    // a missing mutation or sequence reads as none.
     private static TestCase toTestCase(JsonValue value) {
         JsonValue.JsonObject document = object(value, "the test case");
         List<ParameterValue> parameters = array(document, "parameters").stream()
@@ -185,10 +148,8 @@ public final class InteractionDocument {
                 document.member("sequence").map(InteractionDocument::toSequenceStep));
     }
 
-    /**
-     * How an intent is written. Spelled out rather than taken from the names in the code, so that
-     * renaming one there cannot quietly change what every stored run says.
-     */
+    // Spelled out, not taken from the names of the constants, so that renaming one does not change
+    // what a stored run says.
     private static String written(Intent intent) {
         return switch (intent) {
             case ACCEPTABLE -> "acceptable";
@@ -267,11 +228,8 @@ public final class InteractionDocument {
                 toOrigin(member(document, "origin")));
     }
 
-    /**
-     * A body as it was chosen. The exact text it was sent as, when it has one, is kept only as far
-     * as the other bodies are, for the same reason and in the same way - it is the text the request
-     * carried, and can be as long - and says how long the whole of it was when it is cut.
-     */
+    // The text a body was sent as is cut as the other bodies are, and then gives its whole length
+    // in bytes under sentAsBytes.
     private static JsonValue of(BodyValue body, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
         document.put("mediaType", JsonValue.of(body.mediaType()));
@@ -289,10 +247,8 @@ public final class InteractionDocument {
         return JsonValue.object(document);
     }
 
-    /**
-     * A body read back. One sent as its value written out, which is every body stored before a body
-     * could be sent as anything else, has no {@code sentAs}.
-     */
+    // No sentAs: the body was sent as its value written out, as every body stored before sentAs
+    // was.
     private static BodyValue toBodyValue(JsonValue value) {
         JsonValue.JsonObject document = object(value, "the body that was sent");
         return new BodyValue(string(document, "mediaType"), member(document, "value"),
@@ -300,15 +256,8 @@ public final class InteractionDocument {
                 document.member("sentAs").map(text -> text(text, "sentAs")));
     }
 
-    /**
-     * Where a value came from: the document said so, something invented it, or it was taken out of an
-     * earlier reply. The last of those is what makes a run explainable afterwards - it says which
-     * request handed this one the identifier it used.
-     *
-     * <p>A value the document stated also says which of the things a document states it was read
-     * from, under {@code stated}. That member is left out rather than guessed at for a run recorded
-     * before RESTest kept the three apart, so an older file still reads.
-     */
+    // stated is written only when the origin knows which statement of the document the value came
+    // from; one read without it, as from a run stored before stated was, is ValueOrigin.DECLARED.
     private static JsonValue of(ValueOrigin origin) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
         switch (origin) {
@@ -330,7 +279,6 @@ public final class InteractionDocument {
         return JsonValue.object(document);
     }
 
-    /** Which of the things a document states a stored value was read from. */
     private static ValueOrigin.Declared.Statement toStatement(String stated) {
         return switch (stated) {
             case "default" -> ValueOrigin.Declared.Statement.DEFAULT;
@@ -357,7 +305,6 @@ public final class InteractionDocument {
         };
     }
 
-    // --- the request and the reply -------------------------------------------------------------
 
     private static JsonValue of(HttpRequestRecord request, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -400,8 +347,8 @@ public final class InteractionDocument {
             case InteractionOutcome.TransportFailure failure -> {
                 document.put("kind", JsonValue.of("failed"));
                 document.put("reason", JsonValue.of(failure.reason()));
-                // Only when time ran out, so that a failure of any other kind reads as it did
-                // before there was anything to say here.
+                // Written only when time ran out, so that a failure of any other kind is stored as
+                // before.
                 failure.timedOutWaitingFor().ifPresent(wait ->
                         document.put("timedOutWaitingFor", JsonValue.of(written(wait))));
             }
@@ -409,7 +356,7 @@ public final class InteractionDocument {
         return JsonValue.object(document);
     }
 
-    /** How a wait is written, spelled out for the reason {@link #written(Intent)} gives. */
+    // Spelled out for the reason given above written(Intent).
     private static String written(InteractionOutcome.TransportFailure.Wait wait) {
         return switch (wait) {
             case CONNECTION -> "connection";
@@ -471,9 +418,8 @@ public final class InteractionDocument {
     }
 
     private static JsonValue of(Header header) {
-        // Written member by member, not built from a map literal: the order of a small map literal
-        // is scrambled differently in every run of the program, and a stored run that came out
-        // byte-different every time would be impossible to compare with itself.
+        // A LinkedHashMap, not Map.of, whose order changes from one run of the JVM to the next: the
+        // same interaction would be stored differently each time.
         Map<String, JsonValue> document = new LinkedHashMap<>();
         document.put("name", JsonValue.of(header.name()));
         document.put("value", JsonValue.of(header.value()));
@@ -489,7 +435,6 @@ public final class InteractionDocument {
         return headers;
     }
 
-    // --- bodies --------------------------------------------------------------------------------
 
     private static JsonValue of(Payload payload, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -515,13 +460,7 @@ public final class InteractionDocument {
                 .map(length -> number(length, "wireLength").longValueExact()));
     }
 
-    /**
-     * The body, kept only as far as allowed.
-     *
-     * <p>Cut on a whole character rather than in the middle of one, so that what is kept is still
-     * text and can be read. A body already shorter than the limit is handed back untouched, so
-     * nothing is copied for nothing in the ordinary case.
-     */
+    // Cut at the start of a character, so that a body that was valid UTF-8 still is.
     private static Payload trimmed(Payload payload, long mostBodyBytes) {
         if (payload.size() <= mostBodyBytes) {
             return payload;
@@ -537,13 +476,8 @@ public final class InteractionDocument {
                 payload.deliveredLength());
     }
 
-    /**
-     * The bytes as text, if they really are text.
-     *
-     * <p>Strictly decoded on purpose: a decoder that quietly replaces the bytes it does not
-     * understand would turn "this reply was not valid text" - which is a finding - into a body full
-     * of question marks that came back different from how it went in.
-     */
+    // Strict: a decoder that replaced bad bytes would store a body that reads back different from
+    // what arrived.
     private static Optional<String> asText(byte[] content) {
         try {
             CharBuffer decoded = StandardCharsets.UTF_8.newDecoder()
@@ -556,7 +490,6 @@ public final class InteractionDocument {
         }
     }
 
-    // --- reading the document ------------------------------------------------------------------
 
     private static JsonValue.JsonObject object(JsonValue value, String what) {
         if (value instanceof JsonValue.JsonObject object) {
