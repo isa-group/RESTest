@@ -21,13 +21,8 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
 /**
- * The {@code restest version} command: says which RESTest this is, and which Java it is running on,
- * and tests nothing.
- *
- * <p>It prints exactly what {@code restest --version} prints, from the same {@link ToolVersion}. It
- * is there as a command of its own because that is where people look first - the list of commands
- * {@code restest --help} shows - and because it is the line somebody pastes at the top of a report
- * of something that went wrong.
+ * The {@code restest version} command: prints what {@code restest --version} prints, from the same
+ * {@link ToolVersion}, and tests nothing.
  */
 @Command(
         name = "version",

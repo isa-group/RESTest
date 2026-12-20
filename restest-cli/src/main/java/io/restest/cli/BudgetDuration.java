@@ -20,17 +20,8 @@ import java.time.Duration;
 import picocli.CommandLine.ITypeConverter;
 
 /**
- * Reads the length of time a person typed after {@code --budget}.
- *
- * <p>How long to spend testing an API is the one number every run needs, and it is written the way
- * people write lengths of time: {@code 30s}, {@code 5m}, {@code 2h}, {@code 500ms}. That spelling
- * is not this class's own - it is {@link LengthOfTime}, which reads every length of time RESTest
- * accepts anywhere, so that a timeout somebody sets and a budget somebody types are written the
- * same way and neither has to be explained twice.
- *
- * <p>What is this class's own is the one thing a budget asks that a length of time does not: it
- * cannot be zero or negative. A run that is over before it starts sends nothing, and silently
- * accepting that would produce an empty report rather than an explanation.
+ * Reads what was typed after {@code --budget}: a length of time as {@link LengthOfTime} reads every
+ * one RESTest accepts, such as {@code 30s}, {@code 5m} or {@code 500ms}, and greater than zero.
  */
 final class BudgetDuration implements ITypeConverter<Duration> {
 
@@ -40,11 +31,9 @@ final class BudgetDuration implements ITypeConverter<Duration> {
     }
 
     /**
-     * The length of time the text describes, which has to be one a run can be given.
+     * The length of time {@code value} describes.
      *
-     * @param value what was typed, for instance {@code 30s}
-     * @return that length of time
-     * @throws IllegalArgumentException if the text is not a length of time, or is not a positive one
+     * @throws IllegalArgumentException if it is not a length of time, or not one greater than zero
      */
     static Duration parse(String value) {
         Duration parsed = LengthOfTime.parse(value);

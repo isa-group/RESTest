@@ -65,7 +65,7 @@ record RunDirectory(Path path, boolean replacedAKeptRun) {
      * Makes the directory and removes from it the files an earlier run wrote, and nothing else.
      *
      * @throws IOException when the directory cannot be made, written to or cleared, with a message
-     *     that names it and says to choose another with {@code --out}
+     *     that names it and says to choose another with {@code --out}, and what failed as its cause
      */
     static RunDirectory prepare(Path directory) throws IOException {
         boolean replacedAKeptRun = false;
@@ -96,13 +96,12 @@ record RunDirectory(Path path, boolean replacedAKeptRun) {
     }
 
     /**
-     * What a run stopped from outside has not left in {@code directory}, one clause each: every
+     * What a run stopped from outside has not finished in {@code directory}, one clause each: every
      * report not yet given its name, which it is given only once written whole, and, for a run
      * being kept, a store that was not closed. Takes the path, not a {@code RunDirectory}: the stop
      * is heard on another thread, possibly while the directory is still being prepared.
      */
-    static List<String> whatWasNotLeftBehind(Path directory, List<ReportFile> reports,
-            boolean kept) {
+    static List<String> unfinishedOutputs(Path directory, List<ReportFile> reports, boolean kept) {
         List<String> missing = new ArrayList<>();
         for (ReportFile report : reports) {
             if (!Files.exists(directory.resolve(report.name()))) {

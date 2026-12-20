@@ -510,7 +510,7 @@ final class RunCommand implements Callable<Integer> {
         // time because the directory stopped answering, and a look that waited on it for ever
         // would keep the program from ending, when a second Ctrl-C does nothing.
         FutureTask<List<String>> look = new FutureTask<>(
-                () -> RunDirectory.whatWasNotLeftBehind(outputDirectory, reports, keepTheRun));
+                () -> RunDirectory.unfinishedOutputs(outputDirectory, reports, keepTheRun));
         Thread.ofVirtual().name("restest-looking").start(look);
         String missing;
         try {

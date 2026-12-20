@@ -19,20 +19,9 @@ import picocli.CommandLine.IVersionProvider;
 
 /**
  * Answers {@code restest version} and {@code restest --version}: which RESTest this is, and which
- * Java it is running on.
- *
- * <p>The version is read off the packaged file the program was started from, which is the same place
- * a run's report reads it when it records which RESTest produced it. One source, so the two can
- * never disagree - and comparing the results of two versions is only possible if a report can name
- * the version that wrote it.
- *
- * <p>Started from loose compiled classes rather than a packaged file, there is nothing to read and
- * the answer is {@code unknown}. That is the honest answer, and it is also a hint: a report from
- * such a run says {@code unknown} too.
- *
- * <p>The second line names the Java and the machine, because those are the first two questions
- * about anything that behaves differently on somebody else's computer. The first line stays the
- * version alone, so that a script reading one line reads the same line it always did.
+ * Java and machine it runs on. The version is the one the jar of this class names, or
+ * {@code unknown} when there is none, as with loose classes. The first line is the version alone,
+ * for a script that reads one line.
  */
 final class ToolVersion implements IVersionProvider {
 

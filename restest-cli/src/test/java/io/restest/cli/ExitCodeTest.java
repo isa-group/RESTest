@@ -41,14 +41,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * What number a finished run leaves behind, for each way a run can finish.
- *
- * <p>This is the part of RESTest other people's scripts depend on, so every one of the answers is
- * pinned here rather than being inferred from a run that happened to go a particular way. The order
- * the questions are asked in is the whole of the meaning, and the cases where two things went wrong
- * at once are what prove that order is real.
- */
 class ExitCodeTest {
 
     private static final RunLoop.Outcome A_REAL_RUN = outcome(120, 120);
