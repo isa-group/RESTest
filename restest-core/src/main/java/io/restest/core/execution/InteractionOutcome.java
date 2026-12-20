@@ -21,9 +21,9 @@ import java.util.Optional;
 
 /**
  * How an attempt to send a {@link TestCase} ended: with a whole reply, with part of one, or with
- * none. Most checks need a whole reply. Part of one is the API's doing, such as a body shorter than
- * its declared length; no reply is mostly a fact of the attempt, such as a refused connection or a
- * request never sent.
+ * none. Most checks need a whole reply. Part of one is mostly the API's doing, such as a body
+ * shorter than its declared length; no reply is mostly a fact of the attempt, such as a refused
+ * connection or a request never sent.
  */
 public sealed interface InteractionOutcome {
 

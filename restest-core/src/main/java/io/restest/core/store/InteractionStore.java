@@ -21,9 +21,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Keeps every interaction of a run whole, and gives them back by question or by identifier. Its
- * methods may be called from several threads at once, and several stores may be open in one
- * process.
+ * Keeps the interactions of a run recorded in it, each whole, and gives them back by question or by
+ * identifier. Its methods may be called from several threads at once, and several stores may be
+ * open in one process.
  *
  * <p>A store that cannot write or read its interactions throws {@link InteractionStoreException}.
  */

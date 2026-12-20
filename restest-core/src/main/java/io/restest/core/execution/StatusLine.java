@@ -20,7 +20,9 @@ import java.util.Optional;
 
 /**
  * The status line of a reply: the status code, with the reason phrase and the protocol version that
- * come with it. They are one record because neither of the other two arrives without the code.
+ * come with it. They are one record because neither of the other two arrives without the code, and
+ * so that the records that take one, a reply's and a broken reply's, do not take two
+ * {@code Optional<String>} side by side, which a caller could swap unseen.
  *
  * @param reasonPhrase present when the protocol carries one and it parsed: HTTP/2 and HTTP/3 carry
  *     none
