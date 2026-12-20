@@ -50,7 +50,7 @@ final class KeyObjections {
                 .or(() -> checkOuterSpaces(key))
                 .or(() -> checkCookieValue(key))
                 .or(() -> checkName(key))
-                .or(() -> checkClientHeaders(key))
+                .or(() -> checkReservedHeaders(key))
                 .or(() -> checkRedirects(key, followRedirects))
                 .or(() -> checkMasks(key, keys));
     }
@@ -104,7 +104,7 @@ final class KeyObjections {
                         ? KeyReading.HOW_TO_SAY_WHERE : "write it as " + what + ":<name>=<key>"));
     }
 
-    private static Optional<String> checkClientHeaders(Key key) {
+    private static Optional<String> checkReservedHeaders(Key key) {
         Place place = key.place();
         if (place.where() == Place.Where.HEADER
                 && RESERVED_HEADERS.contains(place.name().toLowerCase(Locale.ROOT))) {

@@ -41,12 +41,15 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The keys of a run, and the hiding of them: every appearance of a key in an exchange or a text, in
- * the spellings {@code KeyFinder} looks for and in part as well as whole, replaced by its mask,
- * such as {@code REDACTED-AUTH.api_key}. {@link CredentialedEngine} passes each exchange through
- * here before anything else sees it. When hiding throws a {@link RuntimeException} or a
- * {@link StackOverflowError}, the exchange is passed on with everything that could hold a key
- * replaced or dropped, and counted.
+ * The keys of a run, and the hiding of them. A key is replaced by its mask, such as
+ * {@code REDACTED-AUTH.api_key}, in the spellings {@code KeyFinder} looks for, whole or in pieces:
+ * in the values, origins and descriptions of a test case, in the address, headers and body of the
+ * request, and in the reason phrase, headers, body and reason of failure of what came back. The
+ * names of inputs and of the members of JSON values, the media type a test case chose for its body
+ * and the names RESTest gives, such as a mutation operator, are left as they are.
+ * {@link CredentialedEngine} passes each exchange through here before anything else sees it. When
+ * hiding throws a {@link RuntimeException} or a {@link StackOverflowError}, the exchange is passed
+ * on with everything that could hold a key replaced or dropped, and counted.
  */
 public final class Secrets {
 
@@ -59,7 +62,8 @@ public final class Secrets {
     /**
      * The fewest characters a key may have, also the least of a key taken for its beginning at the
      * end of a text cut short: a shorter key would be hidden inside ordinary words and numbers too.
-     * A key typed without the name it goes under can leave an {@code =} or two to be read as one.
+     * With a scheme named {@code abc}, a key {@code abc==} typed alone reads as the key {@code =}
+     * for it, which this length refuses.
      */
     static final int SHORTEST_KEY = KeyFinder.SHORTEST_HALF_KEY;
 
@@ -101,9 +105,10 @@ public final class Secrets {
     }
 
     /**
-     * The exchange with every key hidden, under the same identity; the same exchange when nothing
-     * was hidden. On a {@link RuntimeException} or a {@link StackOverflowError} of the hiding,
-     * {@link #hiddenWhole(Interaction)} gives what is passed on.
+     * The exchange with its keys hidden as the class says, under the same identity; the same
+     * exchange when nothing was hidden. On a {@link RuntimeException} or a
+     * {@link StackOverflowError} of the hiding, {@link #hiddenWhole(Interaction)} gives what is
+     * passed on.
      */
     Interaction hidden(Interaction interaction) {
         Objects.requireNonNull(interaction, "interaction");
@@ -130,7 +135,9 @@ public final class Secrets {
         }
     }
 
-    /** A text with every appearance of a key replaced. */
+    /**
+     * A text with each key in it replaced by its mask, in the spellings and pieces the class names.
+     */
     String hidden(String text) {
         return hidden(text, false);
     }

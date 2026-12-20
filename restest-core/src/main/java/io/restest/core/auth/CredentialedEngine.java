@@ -27,8 +27,9 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * The engine a run sends through when it holds a key: it adds the keys of each operation to each
- * request as it leaves, so that no test case holds one, and hides every key in each exchange it
- * hands back, with {@link Secrets}, before a report, the store, an oracle or the generator sees it.
+ * request as it leaves, so that no test case holds one, and hides the keys in each exchange it
+ * hands back, where and as {@link Secrets} says, before a report, the store, an oracle or the
+ * generator sees it.
  *
  * <p>The hiding runs as the exchange from the engine behind completes: on its thread, or on the
  * caller when the exchange is already complete, as when the key could not be added. A run whose
@@ -71,8 +72,8 @@ public final class CredentialedEngine implements HttpEngine {
     }
 
     /**
-     * The text with every key in it hidden, as in an exchange: for a text the run writes itself,
-     * such as an error it prints.
+     * The text with its keys hidden as in an exchange: for a text the run writes itself, such as an
+     * error it prints.
      */
     public String withTheKeysHidden(String text) {
         return secrets.hidden(Objects.requireNonNull(text, "text"));

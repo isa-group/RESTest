@@ -27,16 +27,17 @@ import java.util.Optional;
 
 /**
  * Finds the keys of a run in a text, and the mask that replaces each stretch found. A key is looked
- * for in ten spellings: as it is, as an address or a web form writes it, and as a JSON string or a
- * web page escapes it. Any piece of a spelling 8 characters long or more is found too, for a key
- * broken in two, and in a text that may end halfway, the beginning of a key it ends with, from 4
- * characters. Every stretch is found in the text as given, never inside the mask of another.
+ * for in up to ten spellings, equal ones counted once: as it is, as an address or a web form writes
+ * it, and as a JSON string or a web page escapes it. Any piece of a spelling 8 characters long or
+ * more is found too, for a key broken in two, and in a text that may end halfway, the beginning of
+ * a key it ends with, from 4 characters. Every stretch is found in the text as given, never inside
+ * the mask of another.
  */
 final class KeyFinder {
 
-    // The fewest characters of a key cut off at the end of a text that are taken for it, and the
-    // shortest key a run accepts (Secrets.SHORTEST_KEY). A fact about how much of a key is worth
-    // anything to somebody, not something a run might want to choose (ADR-0025).
+    // The fewest characters taken for a key: the shortest key a run accepts, Secrets.SHORTEST_KEY,
+    // and the shortest beginning of a key at the end of a text cut short. Fewer would match
+    // ordinary text; not something a run might want to choose (ADR-0025).
     static final int SHORTEST_HALF_KEY = 4;
 
     // Long enough that a piece of a random key turns up in other text by chance next to never; a
@@ -133,7 +134,8 @@ final class KeyFinder {
         }
         List<Span> spans = new ArrayList<>();
         for (Spelling spelling : spellings) {
-            // A way of writing a key shorter than a piece can only be found whole.
+            // A spelling shorter than a piece has none, so it is looked for here, whole;
+            // piecesOfAKey finds the others, whole or in part.
             if (spelling.text().length() >= SHORTEST_PIECE) {
                 continue;
             }

@@ -75,7 +75,7 @@ public final class InteractionDocument {
     /**
      * As {@link #of(Interaction)}, keeping at most {@code mostBodyBytes} bytes of each body, cut at
      * the start of a character. A body cut short says how many bytes arrived under
-     * {@code wireLength}, and the text a body was sent as says its length under
+     * {@code wireLength}, and the text a body was sent as, when cut, says its whole length under
      * {@code sentAsBytes}.
      *
      * <p>A body cut short cannot be judged again against the document: half of a JSON object is not
@@ -115,7 +115,6 @@ public final class InteractionDocument {
                     + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
         }
     }
-
 
     private static JsonValue of(TestCase testCase, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -228,8 +227,8 @@ public final class InteractionDocument {
                 toOrigin(member(document, "origin")));
     }
 
-    // The text a body was sent as is cut as the other bodies are, and then gives its whole length
-    // in bytes under sentAsBytes.
+    // The text a body was sent as is cut as the other bodies are; when it is cut, sentAsBytes gives
+    // its whole length in bytes.
     private static JsonValue of(BodyValue body, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
         document.put("mediaType", JsonValue.of(body.mediaType()));
@@ -304,7 +303,6 @@ public final class InteractionDocument {
                     "A value came from '" + kind + "', which is not something this version knows");
         };
     }
-
 
     private static JsonValue of(HttpRequestRecord request, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
@@ -435,7 +433,6 @@ public final class InteractionDocument {
         return headers;
     }
 
-
     private static JsonValue of(Payload payload, long mostBodyBytes) {
         Map<String, JsonValue> document = new LinkedHashMap<>();
         document.put("mediaType", JsonValue.of(payload.mediaType()));
@@ -489,7 +486,6 @@ public final class InteractionDocument {
             return Optional.empty();
         }
     }
-
 
     private static JsonValue.JsonObject object(JsonValue value, String what) {
         if (value instanceof JsonValue.JsonObject object) {

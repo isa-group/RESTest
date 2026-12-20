@@ -39,8 +39,8 @@ import org.yaml.snakeyaml.resolver.Resolver;
 
 /**
  * Reads the YAML of a file written for RESTest, such as a dictionary, a plan or a file of settings,
- * into a {@link JsonValue}. A file may also be written in JSON, which SnakeYAML reads, but for the
- * escape {@code \/} of a slash, which it refuses.
+ * into a {@link JsonValue}. A file may also be written in JSON, which SnakeYAML reads but for a few
+ * cases, such as the escape {@code \/} of a slash and a member name of 1,023 characters or more.
  */
 public final class YamlText {
 
@@ -58,8 +58,10 @@ public final class YamlText {
 
     /**
      * The value the text holds, an empty text being null. A key written twice is refused, where
-     * YAML would keep the second, and so is a list or a map that holds itself, and any value but
-     * the six kinds JSON has, such as a date or a Java object named by a tag.
+     * SnakeYAML by default keeps the second, and so is a list or a map that holds itself, and any
+     * value but the six kinds JSON has, such as a date or a Java object named by a tag. A key is
+     * turned into text, whatever its kind and with no check: {@code 1} and {@code "1"} are one key,
+     * the second kept.
      *
      * @throws JsonException if the text cannot be read so, with a message that begins with
      *     {@code describedAs}
@@ -118,8 +120,9 @@ public final class YamlText {
                     try {
                         return new BigDecimal(written);
                     } catch (NumberFormatException notANumber) {
-                        // Reachable only when the file tags a value as a number itself, since
-                        // nothing else is read as one. `!!float .inf` is the way in.
+                        // Reached by a word tagged as a float that is no decimal number, such as
+                        // !!float .inf, and by a number whose exponent BigDecimal cannot hold, such
+                        // as 1e99999999999 or 1.5e-2147483647.
                         throw new JsonException(describedAs + " holds '" + written
                                 + "' where a number belongs, and that is not a number a request "
                                 + "could carry");

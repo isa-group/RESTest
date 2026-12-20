@@ -35,16 +35,17 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * The events of one run, delivered to its listeners on a platform thread of their own, so that
  * {@link #publish} never waits for a listener.
  *
- * <p>Listeners are told one event at a time, in the order of publishing, but for an event a
- * listener publishes: it is delivered right after the one it was told. A listener that throws a
+ * <p>Listeners are told one event at a time, in the order of publishing, but for the events a
+ * listener publishes, which come before the next event queued. A listener that throws a
  * {@link RuntimeException}, a {@link LinkageError} or a {@link StackOverflowError} is counted in
- * {@link #listenerFailures()}, and the others still hear the event; nothing it did is undone. Any
- * other {@link Error} ends the delivery for the rest of the run.
+ * {@link #listenerFailures()}, and the others still hear the event; what it did before it threw
+ * stands, the events it published included. Any other {@link Error} ends the delivery for the rest
+ * of the run.
  */
 public final class EventStream implements AutoCloseable {
 
-    // How long close() waits for the listeners, so that one that stopped cannot hold a finished run
-    // open; what it did not deliver counts in undelivered().
+    // How long close() waits for the listeners, so that one that never returns cannot hold a
+    // finished run open; what is not delivered by then counts in undelivered().
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(30);
 
     private static final Object END = new Object();
@@ -95,10 +96,12 @@ public final class EventStream implements AutoCloseable {
     }
 
     /**
-     * Queues the event for the listeners, without waiting for them. A listener may still publish
-     * after {@link #close()}, so that a fault found in an event still queued is delivered.
+     * Queues the event for the listeners, without waiting for them. On the thread that delivers, a
+     * listener may still publish after {@link #close()}, so that a fault found in an event still
+     * queued is delivered.
      *
-     * @throws IllegalStateException if the stream is closed and the caller is not a listener
+     * @throws IllegalStateException if the stream is closed and the caller is not the thread that
+     *     delivers
      */
     public void publish(RunEvent event) {
         Objects.requireNonNull(event, "event");
@@ -136,8 +139,9 @@ public final class EventStream implements AutoCloseable {
     }
 
     /**
-     * {@link #published()} less {@link #delivered()}, read one after the other: while a listener
-     * publishes, the difference can be zero, or less, with an event still to deliver.
+     * {@link #published()} less {@link #delivered()}, read one after the other: an event published
+     * between the two reads is not counted, so the answer can be zero, or less, with an event still
+     * to deliver.
      */
     public long undelivered() {
         return published.get() - delivered.get();
@@ -149,12 +153,13 @@ public final class EventStream implements AutoCloseable {
 
     /**
      * Waits, at most {@code atMost}, until every event published before the call has been
-     * delivered, and every event the listeners published in reply to them, which a look at
-     * {@link #undelivered()} can miss. Once the stream is closed it answers at once, whether
-     * {@link #undelivered()} is zero.
+     * delivered, and every event the listeners published in reply to them; {@link #undelivered()}
+     * can read zero while one of those is still to come. Once the stream is closed it does not
+     * wait: it answers whether {@link #undelivered()} is zero.
      *
      * @return whether that happened in time; false when the wait is interrupted
-     * @throws IllegalStateException if a listener calls it, since it would wait for itself
+     * @throws IllegalStateException if called on the thread that delivers, which would wait for
+     *     itself
      */
     public boolean awaitDelivery(Duration atMost) {
         Objects.requireNonNull(atMost, "atMost");
@@ -194,7 +199,7 @@ public final class EventStream implements AutoCloseable {
     /**
      * Refuses further events but those of listeners, and waits up to 30 seconds for the listeners
      * to be told what is queued; then interrupts the thread that delivers, if it still runs. A
-     * second call does nothing. Called by a listener, it only refuses further events.
+     * second call does nothing. Called on the thread that delivers, it only refuses further events.
      */
     @Override
     public void close() {
