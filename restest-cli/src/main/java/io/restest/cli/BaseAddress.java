@@ -25,23 +25,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Works out where to send the requests, and refuses anything the run could not send them to.
- *
- * <p>A person can say where the API lives, and if they do that is the answer. Otherwise the answer
- * comes from the document, which usually names one or more addresses the API is served from. Neither
- * source can be trusted blindly: a document may name a template nobody filled in, an address that is
- * only a path, or nothing at all, and a person may paste an address with a query string on the end.
- *
- * <p>The two sources are not quite either-or. Plenty of APIs are served from under a directory -
- * {@code http://localhost:9966/petclinic/api} - and somebody who says the API has moved to another
- * machine is telling us the machine, not that the directory has gone away. So an address given
- * without a path of its own keeps the one the document declares, and an address given with a path
- * replaces it entirely, because then the person has said what they mean.
- *
- * <p>The point of checking here is *when* the complaint arrives. Without it, an unusable address is
- * discovered once per request, deep inside the part that assembles them, after the run has opened
- * its files and started announcing itself - so a single mistake becomes hundreds of identical
- * failures in a report instead of one sentence before anything happened.
+ * Chooses the address requests go to, and refuses one they could not be sent to, before the run
+ * starts rather than once per request. An address given with {@code --url} wins; otherwise the
+ * first usable address the document declares. Given without a path of its own, the address keeps
+ * the directory the document declares; given with one, that path is used instead. An address with
+ * a query string, a fragment, or a user name or password before its host is refused, and so is one
+ * that is not {@code http} or {@code https} or names no host.
  */
 final class BaseAddress {
 
@@ -51,12 +40,13 @@ final class BaseAddress {
     /**
      * The address requests will be sent to.
      *
-     * @param given what the person typed, or {@code null} if they said nothing
-     * @param model the API as the document describes it, whose declared addresses are the fallback
-     *     and whose declared directory is kept when the address given names none
-     * @return the address, with any trailing slash left as it was written unless a directory was
-     *     added after it
-     * @throws IllegalArgumentException if what was given cannot be used, or nothing usable was found
+     * @param given what was typed after {@code --url}; {@code null} or blank when nothing was
+     * @param model the API as its document describes it: its declared addresses are the fallback,
+     *     and its declared directory is kept when {@code given} names none
+     * @return the address, with a trailing slash left as written unless a directory was added
+     *     after it
+     * @throws IllegalArgumentException if {@code given} cannot be used, or no usable address was
+     *     found
      */
     static String resolve(String given, ApiModel model) {
         Objects.requireNonNull(model, "model");
@@ -80,7 +70,7 @@ final class BaseAddress {
                     + "up to its path, such as http://localhost:8080/api/v3, and a key the API asks "
                     + "for in the query with --auth query:<name>=<key>");
         }
-        if (carriesAUserNameOrAPassword(address)) {
+        if (hasUserInfo(address)) {
             // Not repeated either: what stands before the @ is a password as often as not, and an
             // address is printed by the run, written into its report and put in front of every
             // curl command it quotes.
@@ -111,59 +101,26 @@ final class BaseAddress {
         return machine + directory;
     }
 
-    /**
-     * Whether the address says only which machine to talk to, and nothing about where under it the
-     * API lives.
-     *
-     * <p>Slashes and nothing else count as nothing. Somebody typing a trailing slash is finishing an
-     * address, not saying the API sits at the very top of the server - and if the number of slashes
-     * decided it, the difference between keeping a directory and losing one would come down to a
-     * typing habit.
-     */
+    // A path of slashes alone names no directory: a trailing slash finishes an address, and does
+    // not say that the API sits at the root.
     private static boolean namesNoDirectory(String address) {
         String path = pathWithin(address);
         return path.chars().allMatch(slash -> slash == '/');
     }
 
-    /**
-     * The directory the document says the API is served from, or nothing if it says none.
-     *
-     * <p>Three readings, in this order, and the order is the whole of the rule.
-     *
-     * <p>If the document describes the very machine somebody has pointed us at, it has already
-     * answered the question and its answer is used - including when the answer is "no directory".
-     * A document that lists a production address under a directory and a local one at the root is
-     * saying something precise about each, and somebody testing the local one should not have
-     * production's directory bolted on. Only addresses that can be read at all are considered, here
-     * as everywhere below, so a declared address this class would refuse cannot decide anything by
-     * being listed first. It can only recognise a machine in an address that is written out whole:
-     * one carrying a blank the document never filled in, or anything else no parser will take,
-     * names no machine that could be compared, so it never matches, and what the document says
-     * about it is used only if nothing else answers.
-     *
-     * <p>Otherwise the directory comes from the first address requests could actually be sent to,
-     * now that somebody has said which machine the API is on. That is the address the run would
-     * have used had nobody said anything, with one difference: an address that is only a path, such
-     * as {@code /v3}, means that path on whichever machine serves the API, and the machine has just
-     * been given. If that first address names no directory then there is none, whatever a later
-     * address says - an API that moves to another machine must not also appear to move into a
-     * directory it was never in.
-     *
-     * <p>Only a document with no usable address at all is read further, and then the first
-     * directory that can be read from any of its addresses is taken. Such a document cannot start a
-     * run without somebody saying where the API is, so there is no second reading to disagree with,
-     * and what it says about the directory is all there is to go on.
-     */
+    // The first of three readings that applies decides, even when it finds no directory: a
+    // declared address on the machine given, then the one the run would use without --url, then
+    // any directory a declared address names.
     private static String declaredDirectory(String given, ApiModel model) {
-        // Every declared address that can be read at all, with the document's own defaults filled
-        // in. Not only the ones with nothing left to fill: an address still carrying a blank cannot
-        // be sent to, which is what the readings below turn on, and the directory beside the blank
-        // may still be plain.
+        // Every declared address that can be read, defaults filled in, blanks or not: one with a
+        // blank names no machine to match and cannot be sent to, but its directory may be plain.
         List<String> readable = model.servers().stream()
                 .map(Server::resolvedUrl)
                 .filter(BaseAddress::readable)
                 .toList();
 
+        // A document may list a production address under a directory and a local one at the root:
+        // the one on the machine given says what holds there.
         Optional<String> theSameMachine = readable.stream()
                 .filter(address -> namesTheSameMachine(address, given))
                 .findFirst();
@@ -171,10 +128,9 @@ final class BaseAddress {
             return directoryWithin(theSameMachine.get());
         }
 
-        // What the fallback above picks when nobody says anything, written the same way so that
-        // the two cannot drift apart, except that an address that is only a path counts too: it
-        // could not be used then, for want of a machine, and it can now. An address with a blank
-        // left in it is never usable, but saying so twice is cheaper than depending on it.
+        // Chosen as resolve chooses, so that the two do not drift apart, but an address that is
+        // only a path counts too: it lacked a machine, and has one now. Moved to another machine,
+        // an API does not move into a directory: no directory here means none.
         Optional<String> wouldHaveBeenUsed = model.servers().stream()
                 .filter(Server::isResolved)
                 .map(Server::resolvedUrl)
@@ -184,6 +140,7 @@ final class BaseAddress {
             return directoryWithin(wouldHaveBeenUsed.get());
         }
 
+        // No address the run could use: the first directory a readable address names.
         for (String address : readable) {
             String directory = directoryWithin(address);
             if (!directory.isEmpty()) {
@@ -193,15 +150,8 @@ final class BaseAddress {
         return "";
     }
 
-    /**
-     * Whether a declared address is nothing but a path, such as {@code /v3}, which means that path
-     * on whichever machine serves the API.
-     *
-     * <p>An address that starts with two slashes is not one: {@code //api.example.com/v2} names a
-     * machine of its own, which is not the machine somebody pointed the run at. Nor is a path that
-     * could not be sent as it is written, since it would answer the question with a directory
-     * nobody could use.
-     */
+    // A path alone, such as /v3, means that path on the machine given. Not //api.example.com/v2,
+    // which names a machine of its own, nor a path that could not be sent as it is written.
     private static boolean isOnlyAPath(String declared) {
         if (!declared.startsWith("/") || declared.startsWith("//") || !readable(declared)) {
             return false;
@@ -214,7 +164,6 @@ final class BaseAddress {
         }
     }
 
-    /** Whether two addresses name the same machine: same protocol, same host, same port. */
     private static boolean namesTheSameMachine(String declared, String given) {
         try {
             URI one = new URI(declared);
@@ -229,11 +178,12 @@ final class BaseAddress {
         }
     }
 
-    /** The port an address names, or the one its protocol implies when it names none. */
     private static int portOf(URI address) {
         if (address.getPort() != -1) {
             return address.getPort();
         }
+        // A host URI does not read, such as one with an underscore, has its port read as hostOf
+        // reads the host.
         String authority = address.getRawAuthority();
         if (address.getHost() == null && authority != null
                 && authority.matches("[^@:\\[\\]]+:\\d{1,5}")) {
@@ -242,14 +192,9 @@ final class BaseAddress {
         return "https".equalsIgnoreCase(address.getScheme()) ? 443 : 80;
     }
 
-    /**
-     * The machine an address names.
-     *
-     * <p>{@link URI} names no host when the name has an underscore in it, which is how Docker
-     * Compose service names are often written, although requests are sent to such a name without
-     * any trouble. So when it names none, the host is read from the part between the protocol and
-     * the path, provided that part holds nothing but a name and perhaps a port.
-     */
+    // URI reads no host in a name with an underscore, as Docker Compose services are often named,
+    // though requests reach it: the host is then read from the authority, when that holds only a
+    // name and perhaps a port.
     private static Optional<String> hostOf(URI address) {
         if (address.getHost() != null) {
             return Optional.of(address.getHost());
@@ -262,20 +207,9 @@ final class BaseAddress {
         return Optional.of(port == -1 ? authority : authority.substring(0, port));
     }
 
-    /**
-     * Whether a declared address can be trusted to say where the API lives, even though requests
-     * could not be sent to it as it stands.
-     *
-     * <p>Two shapes are meant here, and both are ordinary. An address that names no protocol -
-     * {@code /api/v3}, or the {@code //api.example.com/v2} that reading an older document without
-     * one produces - names no machine either, which is why a run cannot start from it, and says
-     * perfectly clearly which directory it means. An address with a blank the document never filled
-     * in is the same: nobody can send a request to it, and the directory in it may still be plain.
-     *
-     * <p>What is refused is an address served over something other than the web, since nothing
-     * would be sent there anyway, and one carrying a query or a fragment, because this same class
-     * refuses those when a person types them and reading half of one would be inconsistent.
-     */
+    // Whether a declared address can say where the API lives, though it may not be sent to: one
+    // with no protocol, such as /api/v3, or with a blank may. Not one with a protocol other than
+    // http or https, nor one with a query or a fragment, which a typed address may not carry.
     private static boolean readable(String declared) {
         if (declared.isBlank() || declared.indexOf('?') >= 0 || declared.indexOf('#') >= 0) {
             return false;
@@ -293,15 +227,8 @@ final class BaseAddress {
         return declared.regionMatches(true, protocol.length(), "://", 0, 3);
     }
 
-    /**
-     * The protocol an address names, in lower case, or nothing when it names none.
-     *
-     * <p>Read without a parser, and it has to be: an address may carry a blank the document never
-     * filled in, and one written {@code http:/example.com} with a slash missing still names a
-     * protocol even though what follows is not a machine. Whatever comes before the first colon is
-     * the protocol, unless a slash comes first, in which case the address begins with a path or
-     * with a machine's name and names no protocol at all.
-     */
+    // Read without a parser, which refuses an address with a blank: the protocol is what comes
+    // before the first colon, unless a slash comes first.
     private static String protocolOf(String address) {
         int colon = address.indexOf(':');
         int slash = address.indexOf('/');
@@ -309,16 +236,8 @@ final class BaseAddress {
                 ? address.substring(0, colon).toLowerCase(Locale.ROOT) : "";
     }
 
-    /**
-     * The directory an address names, or nothing when it names none that could be used as one.
-     *
-     * <p>A path that does not start at the root is refused, since {@code api.example/v2} may mean a
-     * machine or a directory and reading it as a directory would splice a machine's name into every
-     * request. So is anything that would not be a legal path on its own: a blank nobody filled in,
-     * a space, a half-written escape. Asking a server for one of those gets exactly the same
-     * nothing as asking it for the wrong path, which is the mistake this whole check exists to
-     * prevent.
-     */
+    // No directory from a path that does not start at the root, such as api.example/v2, which may
+    // be a machine; nor from one URI refuses, with a blank, a space or a half-written escape.
     private static String directoryWithin(String address) {
         String path = pathWithin(address);
         if (!path.startsWith("/")) {
@@ -335,20 +254,9 @@ final class BaseAddress {
         return path;
     }
 
-    /**
-     * The path part of an address, exactly as it was written, or nothing when it has none.
-     *
-     * <p>As it was written, and not as a parser would spell it out: a path may contain characters
-     * written in the {@code %2F} form, and turning those back into the characters they stand for
-     * would change which resource the address names, or bolt a query string onto an address that
-     * had none.
-     *
-     * <p>An address no parser will accept is read by hand rather than given up on. A document may
-     * leave a blank for somebody to fill - {@code https://{customer}.example.com/v2} - and while
-     * nothing can be sent to that as it stands, the directory in it starts where the machine's name
-     * ends, exactly as in any other address. Where the machine's name begins is what the two forms
-     * below say, and everything before its first slash belongs to it, not to the path.
-     */
+    // As written: decoding %2F or %3F would change the resource named, or add a query. An address
+    // URI refuses, such as https://{customer}.example.com/v2, is read by hand: after :// or //,
+    // the path begins at the first slash.
     private static String pathWithin(String address) {
         try {
             String path = new URI(address).getRawPath();
@@ -366,8 +274,7 @@ final class BaseAddress {
         }
     }
 
-    /** Whether the address has something before an {@code @} in front of its host. */
-    private static boolean carriesAUserNameOrAPassword(String address) {
+    private static boolean hasUserInfo(String address) {
         try {
             return new URI(address).getRawUserInfo() != null;
         } catch (URISyntaxException notAnAddress) {
@@ -375,9 +282,8 @@ final class BaseAddress {
         }
     }
 
-    // Each refusal has been seen in a real document or on a real command line. Asking for a host
-    // refuses the lone "/" that reading a document with no declared address produces, and a query
-    // string or a fragment is refused because every request adds its own.
+    // A host is required, which refuses the lone "/" a document with no declared address is read
+    // as; a query or a fragment is refused, since each request adds its path and query after it.
     private static boolean isUsable(String address) {
         URI parsed;
         try {
