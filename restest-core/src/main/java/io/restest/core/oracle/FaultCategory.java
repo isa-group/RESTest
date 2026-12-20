@@ -16,38 +16,27 @@
 package io.restest.core.oracle;
 
 /**
- * One kind of thing that can be wrong with an API, named by a number everybody agrees on.
+ * One kind of fault an API can have, named by a number of the Web Fuzzing Commons catalogue, which
+ * several testing tools share so that their counts can be compared. Since its version 0.9.0 the
+ * catalogue also gives each kind a key in words, such as {@code HTTP_STATUS_500}, which it says is
+ * meant never to change, and would change only in a new major version; its numbers have changed
+ * once.
  *
- * <p>When a testing tool says it found forty faults, that number means nothing on its own: forty of
- * what, counted how? The Web Fuzzing Commons catalogue exists to answer that. It gives each kind of
- * fault a code and a name - {@code F100}, "HTTP Status 500" - and several tools use the same ones,
- * so a count from RESTest and a count from another tool are counting the same things and can
- * honestly be put side by side. Since its version 0.9.0 it also gives each kind a key written in
- * words, {@code HTTP_STATUS_500}, which it says is meant never to change, and would change only in a
- * new major version, because the numbers have been changed once already.
- *
- * <p>This is an interface rather than a plain list for one reason: the catalogue reserves the 900s
- * for codes a tool defines for itself, for the kinds of fault nobody has agreed a shared name for
- * yet. {@link WfcFault} is the published list, and {@link RestestFault} the kinds RESTest numbers
- * itself, beside it; a report counts and writes both the same way.
+ * <p>The catalogue leaves the numbers 900 to 999 to each tool, for kinds of its own:
+ * {@link WfcFault} lists the catalogue, and {@link RestestFault} the kinds RESTest numbers itself.
  */
 public interface FaultCategory {
 
     /**
-     * The catalogue number, for example {@code 100}, or, from 900 to 999, a number a tool gives a
-     * kind of its own. Within one version of the catalogue this is what tells one kind of fault from
-     * another, and what a person reads and writes.
+     * The number of the kind in the catalogue, such as {@code 100}, or, from 900 to 999, one a tool
+     * gives a kind of its own. Within one version of the catalogue, it tells the kinds apart.
      */
     int code();
 
     /**
-     * The catalogue's key for this kind, for example {@code HTTP_STATUS_500}. Unlike the number, it
-     * is meant never to change, so it is what lets a count made under one version of the catalogue
-     * be matched with a count made under another.
-     *
-     * <p>A kind a tool defines for itself, in the 900s the catalogue leaves to tools, has no key in
-     * the catalogue. Unless it says otherwise, its key is {@code RESTEST_} followed by its number,
-     * {@code RESTEST_950}, which no key of the catalogue can be mistaken for.
+     * The catalogue's key for this kind, such as {@code HTTP_STATUS_500}, on which counts made
+     * under two versions of the catalogue are matched. A kind of a tool's own has no key in the
+     * catalogue; by default, its key is {@code RESTEST_} and its number, {@code RESTEST_950}.
      */
     default String id() {
         return "RESTEST_" + code();
@@ -60,10 +49,9 @@ public interface FaultCategory {
     String descriptiveName();
 
     /**
-     * The name the catalogue suggests for a generated test that reproduces this fault, for example
-     * {@code causes500_internalServerError}, or the tool's for a kind of its own. RESTest does not
-     * generate test code as its way of running tests, but it does export it as a report, and the
-     * exported name should be the one other tools use.
+     * The name the catalogue suggests for a test that reproduces this fault, such as
+     * {@code causes500_internalServerError}, or the tool's own for a kind of its own.
+     * {@code report.json} writes it.
      */
     String testCaseLabel();
 

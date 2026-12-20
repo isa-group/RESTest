@@ -51,8 +51,10 @@ class InteractionTest {
     @DisplayName("a malformed response carries no well-formed response, and is not a transport failure")
     void a_malformed_response_is_a_third_outcome() {
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "chunked encoding ended without a final zero-length chunk", Optional.empty(),
-                List.of(), Optional.empty(), Instant.now(), Duration.ofMillis(50));
+                new InteractionOutcome.MalformedResponse(
+                        "chunked encoding ended without a final zero-length chunk",
+                        Optional.empty(), List.of(), Optional.empty()),
+                Instant.now(), Duration.ofMillis(50));
 
         assertThat(interaction.isAnswered()).isFalse();
         assertThat(interaction.response()).isEmpty();
@@ -66,12 +68,15 @@ class InteractionTest {
                 new HttpResponseRecord(StatusLine.of(503), List.of(), Optional.empty()),
                 Instant.now(), Duration.ZERO);
         Interaction cutShort = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "declared Content-Length exceeds the bytes actually sent",
-                Optional.of(StatusLine.of(500)), List.of(), Optional.empty(),
+                new InteractionOutcome.MalformedResponse(
+                        "declared Content-Length exceeds the bytes actually sent",
+                        Optional.of(StatusLine.of(500)), List.of(), Optional.empty()),
                 Instant.now(), Duration.ZERO);
         Interaction unreadable = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "nothing that could be read as a status line arrived", Optional.empty(),
-                List.of(), Optional.empty(), Instant.now(), Duration.ZERO);
+                new InteractionOutcome.MalformedResponse(
+                        "nothing that could be read as a status line arrived", Optional.empty(),
+                        List.of(), Optional.empty()),
+                Instant.now(), Duration.ZERO);
         Interaction nothing = Interaction.transportFailure(TEST_CASE, REQUEST,
                 "connection refused", Instant.now(), Duration.ZERO);
 
@@ -94,9 +99,11 @@ class InteractionTest {
                         Optional.empty()),
                 Instant.now(), Duration.ZERO);
         Interaction cutShort = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "declared Content-Length exceeds the bytes actually sent",
-                Optional.of(StatusLine.of(503)), List.of(Header.of("RETRY-AFTER", "5")),
-                Optional.empty(), Instant.now(), Duration.ZERO);
+                new InteractionOutcome.MalformedResponse(
+                        "declared Content-Length exceeds the bytes actually sent",
+                        Optional.of(StatusLine.of(503)), List.of(Header.of("RETRY-AFTER", "5")),
+                        Optional.empty()),
+                Instant.now(), Duration.ZERO);
         Interaction nothing = Interaction.transportFailure(TEST_CASE, REQUEST,
                 "connection refused", Instant.now(), Duration.ZERO);
 
@@ -112,9 +119,10 @@ class InteractionTest {
         StatusLine statusLine = new StatusLine(200, Optional.of("OK"), Optional.of("HTTP/1.1"));
 
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "declared Content-Length exceeds the bytes actually sent",
-                Optional.of(statusLine),
-                List.of(Header.of("Content-Type", "application/json")), Optional.empty(),
+                new InteractionOutcome.MalformedResponse(
+                        "declared Content-Length exceeds the bytes actually sent",
+                        Optional.of(statusLine),
+                        List.of(Header.of("Content-Type", "application/json")), Optional.empty()),
                 Instant.now(), Duration.ZERO);
 
         InteractionOutcome.MalformedResponse outcome =
@@ -136,10 +144,11 @@ class InteractionTest {
         Payload partial = Payload.of(new byte[] {1, 2, 3}, Payload.UNKNOWN_MEDIA_TYPE);
 
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
-                "declared Content-Length (10) exceeds the bytes actually sent (3)",
-                Optional.of(new StatusLine(200, Optional.empty(), Optional.empty())),
-                List.of(Header.of("Content-Length", "10")), Optional.of(partial), Instant.now(),
-                Duration.ZERO);
+                new InteractionOutcome.MalformedResponse(
+                        "declared Content-Length (10) exceeds the bytes actually sent (3)",
+                        Optional.of(new StatusLine(200, Optional.empty(), Optional.empty())),
+                        List.of(Header.of("Content-Length", "10")), Optional.of(partial)),
+                Instant.now(), Duration.ZERO);
 
         InteractionOutcome.MalformedResponse outcome =
                 (InteractionOutcome.MalformedResponse) interaction.outcome();
@@ -153,7 +162,9 @@ class InteractionTest {
     @DisplayName("a malformed response must say what was wrong with it")
     void a_malformed_response_requires_a_reason() {
         assertThatIllegalArgumentException().isThrownBy(() -> Interaction.malformedResponse(
-                TEST_CASE, REQUEST, " ", Optional.empty(), List.of(), Optional.empty(),
+                TEST_CASE, REQUEST,
+                new InteractionOutcome.MalformedResponse(" ", Optional.empty(), List.of(),
+                        Optional.empty()),
                 Instant.now(), Duration.ZERO));
     }
 

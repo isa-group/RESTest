@@ -16,31 +16,21 @@
 package io.restest.core.oracle;
 
 /**
- * How sure RESTest is that the API itself is what needs fixing, for a kind of fault.
- *
- * <p>Not every fault means the same thing. A reply of 500 says the API fell over, and nothing its
- * document says could excuse that: the API is wrong. A reply with a status code the document never
- * mentions says only that the API and its document disagree, and very often it is the document
- * that is out of date - it lists what goes well and leaves out the ways a request is refused. A
- * developer acts on the first at once and on the second when there is time, and a build should go
- * red for the first and not, unless somebody asks, for the second.
- *
- * <p>So every kind of fault is one of two: an error or a warning. Which one is decided for each
- * kind by {@link FaultReading}, the screen and the report file say it beside every fault, and how a
+ * How sure RESTest is that the API itself needs fixing, for a kind of fault: an error or a warning.
+ * {@link FaultReading} decides it for each kind, a report writes it beside every fault, and how a
  * run ends depends on it.
  */
 public enum Severity {
 
     /**
-     * The API failed at its job: it fell over, never answered, or accepted what its own document
-     * forbids. A run that finds one ends saying so.
+     * The API failed at its job, such as by falling over, never answering, or accepting what its
+     * document forbids. A run that finds one fails.
      */
     ERROR("error"),
 
     /**
-     * The API answered something its document does not describe, and the document may be the one
-     * that is out of date. A run that finds only these ends as one that found nothing wrong, unless
-     * it is told to treat them as errors.
+     * The API answered something its document does not describe, and the document may be what is
+     * out of date. Warnings alone do not fail a run, unless {@code checks.failOnWarnings} is on.
      */
     WARNING("warning");
 

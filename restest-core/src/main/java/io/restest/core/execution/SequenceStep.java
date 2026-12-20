@@ -19,29 +19,16 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Where a {@link TestCase} stands in a short series of requests a run built around a thing it
- * created itself.
+ * Where a {@link TestCase} stands in a short series of requests about a thing the run created, such
+ * as read it, delete it and read it again, each built once the reply to the one before has come.
+ * Some faults show only across requests, such as a thing still there after the API said it deleted
+ * it. A series is its steps and the interactions they name; nothing records it whole.
  *
- * <p>Some faults only show across several requests: a thing still there after the API said it had
- * deleted it, a second deletion of the same thing that makes the API fail, something added under a
- * thing that no longer exists, the same creation sent twice, a change that leaves a different result
- * when it is repeated. To look for them, a run creates something of its own and sends a short, fixed
- * series of requests about it - read it, delete it, read it again - each one built only once the
- * answer to the one before has arrived, with the identifier the API gave the thing.
- *
- * <p>This records which kind of series a request belongs to, which step of it the request is, and
- * the earlier exchanges of the same series it was built from or should be compared with: the
- * creation whose identifier it carries, the deletion it follows, the read whose answer it should
- * repeat. What each kind of series expects of each of its steps is fixed by the kind, so a stored run
- * keeps everything needed to judge it later. Nothing records the series as a whole: its steps, and
- * the exchanges each one names, are the series.
- *
- * @param shape the kind of series, by the name a person switches it off with - {@code
- *     readAfterDelete}, {@code createTwice}
- * @param step which step this is, counting the creation as the first
- * @param follows the earlier exchanges of the same series this step was built from or should be
- *     compared with, in the order they happened; empty for the first step, which follows nothing
- * @param description what the step does and what it should show, for a person reading a stored run
+ * @param shape the kind of series, by the name of the switch that turns it off, such as
+ *     {@code readAfterDelete}
+ * @param step which step this is, the creation being the first
+ * @param follows the earlier interactions of the series that this step was built from or is
+ *     compared with, in the order they happened; empty for the first step
  */
 public record SequenceStep(String shape, int step, List<InteractionId> follows,
         String description) {
@@ -68,13 +55,7 @@ public record SequenceStep(String shape, int step, List<InteractionId> follows,
         }
     }
 
-    /**
-     * The first step of a series: the creation, which follows nothing.
-     *
-     * @param shape the kind of series
-     * @param description what the step does
-     * @return the step
-     */
+    /** The first step of a series, the creation, which follows nothing. */
     public static SequenceStep first(String shape, String description) {
         return new SequenceStep(shape, 1, List.of(), description);
     }

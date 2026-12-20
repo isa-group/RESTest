@@ -21,6 +21,7 @@ import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.HttpResponseRecord;
 import io.restest.core.execution.Interaction;
+import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.HttpMethod;
@@ -159,8 +160,10 @@ class RetryAfterTest {
     void a_reply_cut_short_is_read() {
         Interaction cutShort = Interaction.malformedResponse(testCase(),
                 HttpRequestRecord.of(HttpMethod.GET, "http://localhost/pets"),
-                "the reply stopped after 3 bytes", Optional.of(StatusLine.of(503)),
-                List.of(Header.of("Retry-After", "5")), Optional.empty(), NOW, Duration.ZERO);
+                new InteractionOutcome.MalformedResponse("the reply stopped after 3 bytes",
+                        Optional.of(StatusLine.of(503)), List.of(Header.of("Retry-After", "5")),
+                        Optional.empty()),
+                NOW, Duration.ZERO);
 
         assertThat(RetryAfter.until(cutShort, NOW, LATEST)).contains(NOW.plusSeconds(5));
     }

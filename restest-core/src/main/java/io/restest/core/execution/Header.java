@@ -18,15 +18,10 @@ package io.restest.core.execution;
 import java.util.Objects;
 
 /**
- * One header on the wire, as it was actually sent or received: a name and a value, nothing folded
- * together.
+ * One header of a request or a reply: a name and a value. A list of them keeps a header that
+ * repeats, such as {@code Set-Cookie}, which a map would fold into one.
  *
- * <p>Kept as a list rather than a map on {@link HttpRequestRecord} and {@link HttpResponseRecord}:
- * HTTP allows a header to repeat ({@code Set-Cookie} routinely does), which a {@code Map<String,
- * String>} cannot represent without silently keeping only one of them.
- *
- * @param name the header's name, in whatever case it was sent or received with
- * @param value the header's value
+ * @param name the name, in the case it was given or received in
  */
 public record Header(String name, String value) {
 
@@ -38,7 +33,6 @@ public record Header(String name, String value) {
         }
     }
 
-    /** A header with the given name and value. */
     public static Header of(String name, String value) {
         return new Header(name, value);
     }

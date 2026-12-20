@@ -241,10 +241,11 @@ class SecretsTest {
         void reasons_are_hidden() {
             Interaction broken = Interaction.malformedResponse(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets?key=" + KEY),
-                    "the reply stopped after 3 bytes: " + KEY,
-                    Optional.of(new StatusLine(200, Optional.of(KEY), Optional.empty())),
-                    List.of(Header.of("X-Echo", KEY)),
-                    Optional.of(Payload.text("ok " + KEY.substring(0, 8), "text/plain")),
+                    new InteractionOutcome.MalformedResponse(
+                            "the reply stopped after 3 bytes: " + KEY,
+                            Optional.of(new StatusLine(200, Optional.of(KEY), Optional.empty())),
+                            List.of(Header.of("X-Echo", KEY)),
+                            Optional.of(Payload.text("ok " + KEY.substring(0, 8), "text/plain"))),
                     Instant.now(), Duration.ZERO);
             Interaction unanswered = Interaction.transportFailure(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
@@ -410,9 +411,10 @@ class SecretsTest {
         @DisplayName("a reply that stopped halfway hides the half key it stopped in")
         void a_reply_that_stopped_halfway() {
             Interaction stopped = Interaction.malformedResponse(testCaseCarrying("nothing"),
-                    HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"), "stopped",
-                    Optional.empty(), List.of(),
-                    Optional.of(Payload.text("{\"key\":\"" + KEY.substring(0, 9), "text/plain")),
+                    HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
+                    new InteractionOutcome.MalformedResponse("stopped", Optional.empty(),
+                            List.of(), Optional.of(Payload.text(
+                                    "{\"key\":\"" + KEY.substring(0, 9), "text/plain"))),
                     Instant.now(), Duration.ZERO);
 
             assertThat(writtenOut(secrets.hidden(stopped))).contains("{\"key\":\"" + MASK)
