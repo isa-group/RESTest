@@ -787,8 +787,8 @@ public final class RandomValueProvider implements ValueProvider {
         }
 
         private static boolean namesAnExistingThing(String name) {
-            return ObservedValues.looksLikeAnIdentifier(name)
-                    || ObservedValues.looksLikeSeveralIdentifiers(name);
+            return ResourceNames.looksLikeAnIdentifier(name)
+                    || ResourceNames.looksLikeSeveralIdentifiers(name);
         }
     }
 }

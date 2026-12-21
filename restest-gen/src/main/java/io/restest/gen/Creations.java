@@ -108,7 +108,7 @@ final class Creations {
     }
 
     private static Creation creationOf(Operation creation, List<Operation> operations) {
-        List<String> theirs = partsOf(creation.path());
+        List<String> theirs = ResourceNames.partsOf(creation.path());
         if (!theirs.isEmpty() && gapNamed(theirs.get(theirs.size() - 1)).isPresent()) {
             return new Creation(creation, List.of(), List.of(), Optional.empty());
         }
@@ -116,7 +116,7 @@ final class Creations {
         // Its address with one more gap first: that is where the creation says the thing goes,
         // and the gaps before it are the ones the creation itself was sent.
         addressAt(theirs, operations).ifPresent(own::add);
-        ObservedValues.kindOfThingAt(creation.path()).ifPresent(kind ->
+        ResourceNames.kindOfThingAt(creation.path()).ifPresent(kind ->
                 own.addAll(addressesOfKind(kind, own, operations)));
         List<Under> under = new ArrayList<>();
         for (Operation operation : operations) {
@@ -147,7 +147,7 @@ final class Creations {
         String path = null;
         Map<String, String> shared = new LinkedHashMap<>();
         for (Operation operation : operations) {
-            List<String> parts = partsOf(operation.path());
+            List<String> parts = ResourceNames.partsOf(operation.path());
             if (parts.size() != creation.size() + 1 || !sameShape(parts, creation)) {
                 continue;
             }
@@ -160,7 +160,7 @@ final class Creations {
                 path = operation.path();
                 gap = last.get();
                 shared.putAll(sharedGaps(parts, creation, creation.size()));
-            } else if (!partsOf(path).equals(parts)) {
+            } else if (!ResourceNames.partsOf(path).equals(parts)) {
                 // Another spelling of the same address - {id} here, {ownerId} there - is the
                 // same place, but its gap names differ; only the first spelling is kept, so that
                 // every operation kept here fills the same gap.
@@ -186,12 +186,12 @@ final class Creations {
                     || already.stream().anyMatch(own -> own.path().equals(operation.path()))) {
                 continue;
             }
-            List<String> parts = partsOf(operation.path());
+            List<String> parts = ResourceNames.partsOf(operation.path());
             if (parts.isEmpty()) {
                 continue;
             }
             Optional<String> last = gapNamed(parts.get(parts.size() - 1));
-            if (last.isEmpty() || !ObservedValues.looksLikeAnIdentifier(last.get())
+            if (last.isEmpty() || !ResourceNames.looksLikeAnIdentifier(last.get())
                     || !kindOfThingFor(operation.path(), last.get()).filter(kind::equals)
                             .isPresent()) {
                 continue;
@@ -212,8 +212,8 @@ final class Creations {
      * wins because it is the address's own word for what it holds; a gap's name is often shorter.
      */
     private static Optional<String> kindOfThingFor(String path, String gap) {
-        return ObservedValues.kindOfThingBefore(path, gap)
-                .or(() -> ObservedValues.kindOfThingInTheName(gap));
+        return ResourceNames.kindOfThingBefore(path, gap)
+                .or(() -> ResourceNames.kindOfThingInTheName(gap));
     }
 
     /**
@@ -225,8 +225,8 @@ final class Creations {
      */
     private static Optional<Under> under(Operation operation, Address address,
             List<String> creation) {
-        List<String> parts = partsOf(operation.path());
-        List<String> own = partsOf(address.path());
+        List<String> parts = ResourceNames.partsOf(operation.path());
+        List<String> own = ResourceNames.partsOf(address.path());
         if (parts.size() <= own.size() || !sameShape(parts, own)) {
             return Optional.empty();
         }
@@ -277,10 +277,6 @@ final class Creations {
         return part.length() > 2 && part.startsWith("{") && part.endsWith("}")
                 && part.indexOf('{', 1) < 0
                 ? Optional.of(part.substring(1, part.length() - 1)) : Optional.empty();
-    }
-
-    static List<String> partsOf(String path) {
-        return Arrays.stream(path.split("/")).filter(part -> !part.isEmpty()).toList();
     }
 
     /**

@@ -188,23 +188,23 @@ public final class ObservedValueProvider implements ValueProvider {
     private List<Kind> kindsOfThingFor(ValueRequest request) {
         List<Kind> kinds = new ArrayList<>();
         if (namedLikeAName(request)) {
-            ObservedValues.nameWithoutTheNameEnding(request.name())
-                    .ifPresent(written -> ObservedValues.kindOfThingNamed(written)
+            ResourceNames.nameWithoutTheNameEnding(request.name())
+                    .ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                             .ifPresent(kept -> kinds.add(new Kind(kept, written, false))));
             if (!kinds.isEmpty()) {
                 return kinds;
             }
         }
         model.operation(request.operation())
-                .flatMap(operation -> ObservedValues.fixedPartBefore(operation.path(),
+                .flatMap(operation -> ResourceNames.fixedPartBefore(operation.path(),
                         request.name()))
-                .ifPresent(written -> ObservedValues.kindOfThingNamed(written)
+                .ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                         .ifPresent(kept -> kinds.add(new Kind(kept, written, true))));
-        Optional<String> inTheName = ObservedValues.nameWithoutTheIdentifierEnding(request.name());
+        Optional<String> inTheName = ResourceNames.nameWithoutTheIdentifierEnding(request.name());
         if (inTheName.isEmpty() && seen.settings().pluralIdentifiers()) {
-            inTheName = ObservedValues.nameWithoutThePluralIdentifierEnding(request.name());
+            inTheName = ResourceNames.nameWithoutThePluralIdentifierEnding(request.name());
         }
-        inTheName.ifPresent(written -> ObservedValues.kindOfThingNamed(written)
+        inTheName.ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                 .filter(kept -> kinds.stream().noneMatch(kind -> kind.kept().equals(kept)))
                 .ifPresent(kept -> kinds.add(new Kind(kept, written, false))));
         return kinds;
@@ -216,9 +216,9 @@ public final class ObservedValueProvider implements ValueProvider {
      * {@code /persons/{ids}} is filled exactly as {@code {id}} would be, with one identifier.
      */
     private boolean namedLikeAnIdentifier(ValueRequest request) {
-        return ObservedValues.looksLikeAnIdentifier(request.name())
+        return ResourceNames.looksLikeAnIdentifier(request.name())
                 || seen.settings().pluralIdentifiers()
-                        && ObservedValues.looksLikeSeveralIdentifiers(request.name());
+                        && ResourceNames.looksLikeSeveralIdentifiers(request.name());
     }
 
     /**
@@ -227,8 +227,8 @@ public final class ObservedValueProvider implements ValueProvider {
      */
     private boolean namedLikeAName(ValueRequest request) {
         return seen.settings().namesByResource()
-                && !ObservedValues.looksLikeAnIdentifier(request.name())
-                && ObservedValues.looksLikeAName(request.name());
+                && !ResourceNames.looksLikeAnIdentifier(request.name())
+                && ResourceNames.looksLikeAName(request.name());
     }
 
     /** How sure a property of a thing is to be that thing's identifier. */
@@ -285,12 +285,12 @@ public final class ObservedValueProvider implements ValueProvider {
             if (likeness == Likeness.CONVINCING) {
                 steps.add(name -> name.equals(request.name()));
                 if (namedLikeAnIdentifier) {
-                    steps.add(name -> ObservedValues.isTheIdentifierOf(name, kind.kept()));
+                    steps.add(name -> ResourceNames.isTheIdentifierOf(name, kind.kept()));
                 }
             } else if (namedLikeAName) {
-                steps.add(name -> ObservedValues.isTheNameOf(name, kind.kept()));
+                steps.add(name -> ResourceNames.isTheNameOf(name, kind.kept()));
             } else {
-                steps.add(ObservedValues::looksLikeAnIdentifier);
+                steps.add(ResourceNames::looksLikeAnIdentifier);
             }
             for (PropertyMatch step : steps) {
                 List<Sendable> usable = new ArrayList<>();

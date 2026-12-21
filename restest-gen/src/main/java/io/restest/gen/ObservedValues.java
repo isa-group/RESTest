@@ -32,7 +32,6 @@ import io.restest.core.json.JsonText;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.HttpMethod;
-import io.restest.core.model.Operation;
 import io.restest.core.model.OperationId;
 import io.restest.core.schema.ArraySchema;
 import io.restest.core.schema.CanonicalSchema;
@@ -40,7 +39,6 @@ import io.restest.core.schema.SchemaReference;
 import io.restest.core.settings.MemorySettings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -287,7 +285,7 @@ public final class ObservedValues implements RunListener {
     private Optional<String> kindOfThingReturnedBy(OperationId operation) {
         return model.operation(operation)
                 .filter(known -> known.method() != HttpMethod.DELETE)
-                .flatMap(known -> kindOfThingAt(known.path()));
+                .flatMap(known -> ResourceNames.kindOfThingAt(known.path()));
     }
 
     /**
@@ -349,262 +347,26 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    /**
-     * Whether a property tells an object that carries it is a thing rather than a wrapper around
-     * things: one written like an identifier, or - while things are known by their names too - one
-     * called {@code name}. A product configuration with a {@code name} and no identifier is a
-     * configuration, and the features listed inside it are not configurations.
-     */
+    // A name marks a thing as an identifier does: a product configuration with a name and no
+    // identifier is a configuration, and the features listed inside it are not configurations.
     private boolean marksAThing(String property) {
-        return looksLikeAnIdentifier(property)
-                || settings.namesByResource() && property.equalsIgnoreCase(A_THINGS_NAME);
+        return ResourceNames.looksLikeAnIdentifier(property)
+                || settings.namesByResource()
+                        && property.equalsIgnoreCase(ResourceNames.A_THINGS_NAME);
     }
 
-    /**
-     * Keeps one word of a list that is nothing but words as a thing of this kind with that word
-     * for its name.
-     *
-     * <p>Some APIs list their things by name and nothing else: {@code GET /products} answering
-     * {@code ["car", "bike"]}. Those words are the names of two products, and a later address
-     * asking for a product's name - {@code /products/{productName}} - is asking for one of them.
-     * Kept as a thing whose only property is {@code name}, it is offered exactly as a product the
-     * API wrote out in full would be, and never where an identifier is wanted, since {@code name}
-     * is not written like one.
-     */
+    // Some APIs list their things by name alone: GET /products answering ["car", "bike"]. A thing
+    // whose only property is name is offered where a product's name is asked for, as a product
+    // written out in full would be, and never where an identifier is: name is not written like one.
     private void rememberTheNamedThing(JsonValue word, String kind, InteractionId from) {
         if (smallEnoughToSend(word)) {
             underTheKindOfThingTheyAre.remember(kind,
-                    new JsonValue.JsonObject(Map.of(A_THINGS_NAME, word)), from);
+                    new JsonValue.JsonObject(Map.of(ResourceNames.A_THINGS_NAME, word)), from);
         }
     }
 
     private static boolean isAWordOrANumber(JsonValue value) {
         return value instanceof JsonValue.JsonString || value instanceof JsonValue.JsonNumber;
-    }
-
-    /** What a thing known only by a word in a list is taken to call that word. */
-    static final String A_THINGS_NAME = "name";
-
-    /**
-     * The kind of thing an address is about: the last fixed part of it, once the gaps at its end
-     * are left off. {@code /owners/{ownerId}/pets/{petId}} and {@code /pets} are both about pets.
-     */
-    static Optional<String> kindOfThingAt(String path) {
-        List<String> parts = partsOf(path);
-        for (int at = parts.size() - 1; at >= 0; at--) {
-            if (!isAGap(parts.get(at))) {
-                return kindOfThingNamed(parts.get(at));
-            }
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * The fixed part of an address just before a gap, as the document writes it: {@code pettypes}
-     * before {@code {petTypeId}} in {@code /pettypes/{petTypeId}}. Nothing when the gap comes
-     * first or follows another gap.
-     */
-    static Optional<String> fixedPartBefore(String path, String gap) {
-        List<String> parts = partsOf(path);
-        int at = parts.indexOf(Operation.placeOf(gap));
-        return at > 0 && !isAGap(parts.get(at - 1)) ? Optional.of(parts.get(at - 1))
-                : Optional.empty();
-    }
-
-    /**
-     * The kind of thing whose identifier goes in a gap of an address: what the fixed part just
-     * before the gap names. {@code {petTypeId}} in {@code /pettypes/{petTypeId}} is a pet type's.
-     */
-    static Optional<String> kindOfThingBefore(String path, String gap) {
-        return fixedPartBefore(path, gap).flatMap(ObservedValues::kindOfThingNamed);
-    }
-
-    /**
-     * A name with the ending identifiers are written with taken off: {@code pet} out of
-     * {@code petId}, {@code hospital} out of {@code hospital_id}. Nothing for a name that does not
-     * end that way, or that is nothing but the ending.
-     */
-    static Optional<String> nameWithoutTheIdentifierEnding(String name) {
-        return withoutTheEnding(name, IDENTIFIER_ENDINGS);
-    }
-
-    /**
-     * The kind of thing a gap's own name says it is the identifier of: {@code petId} is a pet's.
-     * Nothing for a name that does not end in one of the ways identifiers are written.
-     */
-    static Optional<String> kindOfThingInTheName(String gap) {
-        return nameWithoutTheIdentifierEnding(gap).flatMap(ObservedValues::kindOfThingNamed);
-    }
-
-    /**
-     * One spelling for a kind of thing, whichever way it was written: capitals ignored, anything
-     * but letters and digits left out, and plural and singular brought to the same word -
-     * {@code pet-types}, {@code PetTypes} and {@code pettype} are all one kind, and so are
-     * {@code movies} and {@code movie}, {@code boxes} and {@code box}, {@code statuses} and
-     * {@code status}.
-     *
-     * <p>The word it comes to is not always an English word - {@code movies} becomes
-     * {@code movy} - and does not have to be: it is only ever compared with another word that went
-     * through the same rules. A word in another language may keep its plural, as {@code hospitais}
-     * does, and every address that says {@code hospitais} still becomes the same thing.
-     */
-    static Optional<String> kindOfThingNamed(String written) {
-        StringBuilder kept = new StringBuilder();
-        written.toLowerCase(Locale.ROOT).codePoints()
-                .filter(Character::isLetterOrDigit)
-                .forEach(kept::appendCodePoint);
-        String word = singular(kept.toString());
-        return word.isEmpty() ? Optional.empty() : Optional.of(word);
-    }
-
-    /**
-     * The plural and the singular of one word brought to the same spelling, by the few rules
-     * English plurals mostly follow. Both sides of any comparison go through this, so what
-     * matters is that {@code movies} and {@code movie} agree, not what either becomes.
-     */
-    private static String singular(String word) {
-        if (word.length() > 3 && word.endsWith("ies")) {
-            return word.substring(0, word.length() - 3) + "y";
-        }
-        for (String ending : PLURALS_ENDING_IN_ES) {
-            if (word.length() > ending.length() && word.endsWith(ending)) {
-                return word.substring(0, word.length() - 2);
-            }
-        }
-        String without = word;
-        if (word.length() > 1 && word.endsWith("s") && !word.endsWith("ss")
-                && !word.endsWith("us") && !word.endsWith("is")) {
-            without = word.substring(0, word.length() - 1);
-        }
-        if (without.length() > 2 && without.endsWith("ie")) {
-            return without.substring(0, without.length() - 2) + "y";
-        }
-        return without;
-    }
-
-    /** The endings after which a plural adds -es rather than -s: addresses, boxes, statuses. */
-    private static final List<String> PLURALS_ENDING_IN_ES =
-            List.of("sses", "xes", "zes", "ches", "shes", "uses");
-
-    /**
-     * Whether a name is written the way identifiers are: {@code id} or {@code _id}, or ending in
-     * {@code Id}, {@code ID}, {@code _id}, {@code -id}, {@code _ID} or {@code -ID}.
-     */
-    static boolean looksLikeAnIdentifier(String name) {
-        return isABareIdentifier(name) || nameWithoutTheIdentifierEnding(name).isPresent();
-    }
-
-    /**
-     * Whether a property is named the way the identifier of this kind of thing is: {@code id} or
-     * {@code _id}, or the kind followed by id - {@code petId}, {@code pet_id} or {@code petID} for
-     * a pet.
-     */
-    static boolean isTheIdentifierOf(String property, String kind) {
-        return isABareIdentifier(property)
-                || kindOfThingInTheName(property).filter(kind::equals).isPresent();
-    }
-
-    static boolean isABareIdentifier(String name) {
-        return name.equalsIgnoreCase("id") || name.equalsIgnoreCase("_id");
-    }
-
-    /** How identifiers are written at the end of a name. A fact about spelling, not a choice. */
-    private static final List<String> IDENTIFIER_ENDINGS =
-            List.of("Id", "ID", "_id", "-id", "_ID", "-ID");
-
-    /**
-     * Whether a name is written the way several identifiers are: {@code ids} or {@code _ids}, or
-     * ending in {@code Ids}, {@code IDs}, {@code IDS}, {@code _ids}, {@code -ids}, {@code _IDs},
-     * {@code _IDS}, {@code -IDs} or {@code -IDS}.
-     *
-     * <p>Asked only of a gap in an address, which is filled with one of them. Never of what a
-     * reply carries: whether an object there has an identifier is what decides if it is a thing or
-     * a wrapper around things, and a pet with a list of its owners' identifiers is still a pet.
-     */
-    static boolean looksLikeSeveralIdentifiers(String name) {
-        return name.equalsIgnoreCase("ids") || name.equalsIgnoreCase("_ids")
-                || nameWithoutThePluralIdentifierEnding(name).isPresent();
-    }
-
-    /**
-     * A name with the ending several identifiers are written with taken off: {@code pet} out of
-     * {@code petIds}. Nothing for a name that does not end that way, or that is nothing but the
-     * ending.
-     */
-    static Optional<String> nameWithoutThePluralIdentifierEnding(String name) {
-        return withoutTheEnding(name, PLURAL_IDENTIFIER_ENDINGS);
-    }
-
-    /**
-     * How several identifiers are written at the end of a name. A fact about spelling, too. The
-     * ones that begin with {@code _} or {@code -} come first, so that what is left of
-     * {@code pet_IDS} is {@code pet} rather than {@code pet_}.
-     */
-    private static final List<String> PLURAL_IDENTIFIER_ENDINGS =
-            List.of("_ids", "-ids", "_IDs", "_IDS", "-IDs", "-IDS", "Ids", "IDs", "IDS");
-
-    /**
-     * Whether a name is written the way a thing's name is: ending in {@code Name}, {@code _name},
-     * {@code -name}, {@code NAME}, {@code _NAME} or {@code -NAME}, with something before it -
-     * {@code productName}, {@code topic_name}. Not {@code username} or {@code filename} in lower
-     * case, where "name" is part of one word, nor {@code name} on its own, which names no kind of
-     * thing.
-     */
-    static boolean looksLikeAName(String name) {
-        return nameWithoutTheNameEnding(name).isPresent();
-    }
-
-    /**
-     * The kind of thing a gap's name says it is the name of: {@code productName} is a product's,
-     * {@code secret_name} a secret's. Nothing for a name that does not end the way names are
-     * written.
-     */
-    static Optional<String> kindOfThingWhoseNameThisIs(String gap) {
-        return nameWithoutTheNameEnding(gap).flatMap(ObservedValues::kindOfThingNamed);
-    }
-
-    /**
-     * A name with the ending a thing's name is written with taken off: {@code product} out of
-     * {@code productName}, {@code topic} out of {@code topic_name}.
-     */
-    static Optional<String> nameWithoutTheNameEnding(String name) {
-        return withoutTheEnding(name, NAME_ENDINGS);
-    }
-
-    /**
-     * Whether a property is named the way the name of this kind of thing is: {@code name}, in any
-     * capitals, or the kind followed by name - {@code productName} or {@code product_name} for a
-     * product.
-     */
-    static boolean isTheNameOf(String property, String kind) {
-        return property.equalsIgnoreCase(A_THINGS_NAME)
-                || kindOfThingWhoseNameThisIs(property).filter(kind::equals).isPresent();
-    }
-
-    /**
-     * How a thing's name is written at the end of a longer name. A fact about spelling, not a
-     * choice; a lower-case "name" run into the word before it is left out, because it is part of
-     * that word more often than not. The ones that begin with {@code _} or {@code -} come first,
-     * as with several identifiers.
-     */
-    private static final List<String> NAME_ENDINGS =
-            List.of("_name", "-name", "_NAME", "-NAME", "Name", "NAME");
-
-    private static Optional<String> withoutTheEnding(String name, List<String> endings) {
-        for (String ending : endings) {
-            if (name.endsWith(ending) && name.length() > ending.length()) {
-                return Optional.of(name.substring(0, name.length() - ending.length()));
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static List<String> partsOf(String path) {
-        return Arrays.stream(path.split("/")).filter(part -> !part.isEmpty()).toList();
-    }
-
-    private static boolean isAGap(String part) {
-        return part.contains("{");
     }
 
     /**
