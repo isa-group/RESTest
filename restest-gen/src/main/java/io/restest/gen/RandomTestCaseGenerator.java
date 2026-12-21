@@ -256,9 +256,12 @@ public final class RandomTestCaseGenerator {
         this.values = valuesThatDecideWhatIsTestable();
         this.likeliest = likeliestRequest(ingredients);
         Testability operations = testability();
-        this.setAsideByThePlan = operations.setAside();
-        this.testable = operations.testable();
-        this.untestable = operations.untestable();
+        this.setAsideByThePlan = List.copyOf(operations.setAside());
+        this.testable = List.copyOf(operations.testable());
+        // Not Map.copyOf, whose order is randomised per process: the command line quotes the first
+        // operation that cannot be tested, and the same command would name another on each run.
+        // Wrapping keeps document order without a second copy.
+        this.untestable = Collections.unmodifiableMap(operations.untestable());
         Series series = series(ingredients);
         this.sequences = series.sequences();
         this.laterSteps = series.laterSteps();
@@ -326,13 +329,7 @@ public final class RandomTestCaseGenerator {
                 canBeTried.add(operation);
             }
         }
-        // Not Map.copyOf. That one's iteration order is randomised per process, so the same
-        // document would list the operations it cannot test in a different order every run - and
-        // the command line quotes the first of them as the example of what went wrong, meaning the
-        // same command would explain itself differently each time it was run. The map is built here
-        // and never handed anywhere else, so wrapping it keeps document order without a second copy.
-        return new Testability(List.copyOf(canBeTried), Collections.unmodifiableMap(cannot),
-                List.copyOf(setAside));
+        return new Testability(canBeTried, cannot, setAside);
     }
 
     private Series series(PlannedSources.Ingredients ingredients) {
