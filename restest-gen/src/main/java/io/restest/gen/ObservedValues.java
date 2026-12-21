@@ -38,18 +38,13 @@ import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.SchemaReference;
 import io.restest.core.settings.MemorySettings;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 
 /**
@@ -614,16 +609,9 @@ public final class ObservedValues implements RunListener {
     }
 
     /**
-     * One of the two lists, and the only part of this that anything else asks questions of.
-     *
-     * <p>Written to by whichever thread is carrying announcements out to the listeners, and read by
-     * the one building the next request. The list under a name is replaced whole rather than added
-     * to, so a reader always sees one complete list and never waits for a writer: a request is
-     * never held up by a reply arriving.
-     *
-     * <p>When as many names are kept as it may hold, a new one makes room by letting go of the name
-     * heard of longest ago, rather than being turned away: an API's first replies are not a better
-     * guide to what will be asked for than its last ones.
+     * The values kept under their names, or under the names of their shapes, as a
+     * {@link Dictionary}. Written by the thread that carries announcements out to the listeners,
+     * and read by the one that builds requests, which a reply arriving never holds up.
      */
     static final class Remembered implements Dictionary {
 
@@ -642,13 +630,12 @@ public final class ObservedValues implements RunListener {
         }
 
         private final Under under;
-        private final MemorySettings settings;
-        private final ConcurrentMap<String, List<Observation>> byKey = new ConcurrentHashMap<>();
-        private final LastHeard lastHeard = new LastHeard();
+        private final RecentByKey<Observation> byKey;
 
         Remembered(Under under, MemorySettings settings) {
             this.under = under;
-            this.settings = settings;
+            this.byKey = new RecentByKey<>(settings.mostNames(), settings.mostValuesUnderOneName(),
+                    Observation::value);
         }
 
         void remember(String key, JsonValue value, InteractionId from) {
@@ -656,29 +643,14 @@ public final class ObservedValues implements RunListener {
         }
 
         void remember(String key, JsonValue value, String heardAs, Learned learned) {
-            // One thread writes here: the one the run's announcements are carried out on. That is
-            // what lets the cap be read and then acted on, and it is why nothing here locks.
-            if (!lastHeard.makeRoomFor(key, byKey, settings.mostNames())) {
-                return;
-            }
-            byKey.compute(key, (ignored, kept) -> {
-                List<Observation> latest =
-                        new ArrayList<>(kept == null ? List.of() : kept);
-                latest.removeIf(seen -> seen.value().equals(value));
-                latest.add(new Observation(value, heardAs, learned.heardIn(), learned.sentTo(),
-                        learned.from()));
-                while (latest.size() > settings.mostValuesUnderOneName()) {
-                    latest.remove(0);
-                }
-                return List.copyOf(latest);
-            });
+            byKey.keep(key, new Observation(value, heardAs, learned.heardIn(), learned.sentTo(),
+                    learned.from()));
         }
 
         /** What was seen for this value, most recently seen last. */
         List<Observation> observationsFor(ValueRequest request) {
             Objects.requireNonNull(request, "request");
-            return keyFor(request).map(key -> byKey.getOrDefault(key, List.of()))
-                    .orElse(List.of());
+            return keyFor(request).map(byKey::under).orElse(List.of());
         }
 
         private Optional<String> keyFor(ValueRequest request) {
@@ -714,37 +686,25 @@ public final class ObservedValues implements RunListener {
      * The things the API returned, kept under the kind of thing each is: pets under "pet".
      *
      * <p>Only the words and numbers of each thing are kept, since only a word or a number can fill
-     * a gap in a web address. Bounded exactly as the lists under a name are, and read and written
-     * the same way: one thread writes, and a reader always gets one complete list.
+     * a gap in a web address. Bounded, written and read as {@link Remembered} is.
      */
     static final class Resources {
 
-        private final MemorySettings settings;
-        private final ConcurrentMap<String, List<Observation>> byKind = new ConcurrentHashMap<>();
-        private final LastHeard lastHeard = new LastHeard();
+        private final RecentByKey<Observation> byKind;
 
         Resources(MemorySettings settings) {
-            this.settings = settings;
+            this.byKind = new RecentByKey<>(settings.mostNames(),
+                    settings.mostValuesUnderOneName(), Observation::value);
         }
 
         void remember(String kind, JsonValue.JsonObject thing, InteractionId from) {
-            if (!lastHeard.makeRoomFor(kind, byKind, settings.mostNames())) {
-                return;
-            }
-            byKind.compute(kind, (ignored, kept) -> {
-                List<Observation> latest = new ArrayList<>(kept == null ? List.of() : kept);
-                latest.removeIf(seen -> seen.value().equals(thing));
-                latest.add(new Observation(thing, kind, HeardIn.REPLY, Optional.empty(), from));
-                while (latest.size() > settings.mostValuesUnderOneName()) {
-                    latest.remove(0);
-                }
-                return List.copyOf(latest);
-            });
+            byKind.keep(kind,
+                    new Observation(thing, kind, HeardIn.REPLY, Optional.empty(), from));
         }
 
         /** The things of this kind, most recently seen last, each a {@code JsonObject}. */
         List<Observation> thingsOfKind(String kind) {
-            return byKind.getOrDefault(Objects.requireNonNull(kind, "kind"), List.of());
+            return byKind.under(Objects.requireNonNull(kind, "kind"));
         }
 
         /** How many kinds of thing this holds anything for. */
@@ -755,42 +715,6 @@ public final class ObservedValues implements RunListener {
         @Override
         public String toString() {
             return "what this run has seen, by the kind of thing (" + byKind.size() + " so far)";
-        }
-    }
-
-    /**
-     * The order names were last heard in, kept so that a full memory can let the oldest go.
-     *
-     * <p>Only the thread that writes to the memory touches this, which is why it needs no lock;
-     * readers never see it. "Heard" means kept: a name asked for often and heard of long ago goes
-     * before one heard a moment ago, because asking happens on the thread building requests, and
-     * that thread is never made to write anything down.
-     */
-    private static final class LastHeard {
-
-        private final Set<String> oldestFirst = new LinkedHashSet<>();
-
-        /**
-         * Makes room for one name, by letting the name heard of longest ago go when as many are
-         * kept as may be, and marks it as heard now.
-         *
-         * @return whether it may be kept at all, which is only not so when nothing may be
-         */
-        boolean makeRoomFor(String key, ConcurrentMap<String, ?> kept, int most) {
-            if (most <= 0) {
-                return false;
-            }
-            // As many times as it takes, so that a name the order holds and the memory does not -
-            // which an error halfway through keeping one would leave behind - cannot let the memory
-            // grow past its limit for the rest of the run.
-            Iterator<String> eldest = oldestFirst.iterator();
-            while (!kept.containsKey(key) && kept.size() >= most && eldest.hasNext()) {
-                kept.remove(eldest.next());
-                eldest.remove();
-            }
-            oldestFirst.remove(key);
-            oldestFirst.add(key);
-            return true;
         }
     }
 }
