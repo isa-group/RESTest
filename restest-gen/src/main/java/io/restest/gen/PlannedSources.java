@@ -43,7 +43,8 @@ final class PlannedSources {
      * @param random the source of the numbers every provider built from these draws on
      * @param observed what the API has returned so far, or {@code null} when the plan never asks
      *     for it
-     * @param inventing the settings that say what an invented value may look like
+     * @param inventing the generation settings: what an invented value may look like, and how
+     *     many times the observed source asks for a fresh value to put into a remembered thing
      */
     record Ingredients(List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
             ObservedValues observed, GenerationSettings inventing) {
@@ -63,18 +64,19 @@ final class PlannedSources {
     }
 
     /**
-     * One working strategy per strategy of the plan, in its order. A strategy that pushes at the
-     * API is left out when the run lacks {@link FuzzingList}, RESTest's own list of awkward values.
-     * Strategies that name the same sources share one provider.
+     * One working strategy for each strategy of the plan that is kept, in the plan's order. A
+     * strategy that pushes at the API is left out when the run lacks {@link FuzzingList}, RESTest's
+     * own list of awkward values. Strategies with the same entries, in the same order and with the
+     * same weights, share one provider.
      *
-     * @throws IllegalArgumentException if a strategy names no source the run holds, or if every
-     *     strategy is left out
+     * @throws IllegalArgumentException if a strategy that is kept names no source the run holds, or
+     *     if every strategy is left out
      */
     static List<Strategy> strategiesFor(Campaign campaign, Ingredients ingredients) {
         List<Strategy> ways = new ArrayList<>();
-        // Reading a spelling rule for the first time draws numbers, so two providers of the same
-        // sources would draw apart, and switching off what makes a strategy different would not
-        // give back the plan without it.
+        // Each provider remembers the spelling rules it has read, and reading one for the first
+        // time draws numbers. Two providers for the same entries would draw apart, so a strategy
+        // with its extra behaviour switched off would not build what its twin builds.
         Map<List<Campaign.Entry>, ValueProvider> built = new LinkedHashMap<>();
         for (Campaign.PlannedStrategy planned : campaign.strategies()) {
             if (pushesWithNothingToPushWith(planned, ingredients.dictionaries())) {
@@ -93,7 +95,7 @@ final class PlannedSources {
                     values, planned.mutatesAccepted(), planned.sendsSequences()));
         }
         if (ways.isEmpty()) {
-            // Running another plan instead would tell the person, in the summary, that they got the
+            // Falling back on another plan would make the summary claim that the person got the
             // plan they asked for.
             throw new IllegalArgumentException("every strategy in this plan pushes at the API, "
                     + "and this run holds no list of values to push with, so there is nothing for "
@@ -151,7 +153,11 @@ final class PlannedSources {
         };
     }
 
-    /** Where one strategy's values come from, drawing on the numbers of these ingredients. */
+    /**
+     * Where one strategy's values come from, drawing on the numbers of these ingredients. The
+     * answer is a {@link ValueProviderChain} with no provider when the run holds none of the
+     * sources the strategy names; each caller decides what that means.
+     */
     static ValueProvider valuesFor(Campaign.PlannedStrategy planned, Ingredients ingredients) {
         // Invention asks the rest of the strategy about everything nested in a value, so the
         // strategy is built without it first, then again with it where the plan put it.
