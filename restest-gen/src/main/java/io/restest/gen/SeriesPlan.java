@@ -226,10 +226,10 @@ final class SeriesPlan {
      * @param operation the operation it sends
      * @param gap the gap in its address the thing's identifier goes in; nothing for the list the
      *     thing joins, and for a step that repeats the creation
-     * @param shared the gaps that are sent what the creation was sent, by the name each has here and
-     *     the name it has in the creation's address
-     * @param aboutTheThingItself whether it is at one of the thing's own addresses, rather than under
-     *     one, so that a body's {@code id} is the thing's own
+     * @param shared the gaps that are sent what the creation was sent, by the name each has here
+     *     and the name it has in the creation's address
+     * @param aboutTheThingItself whether it is at one of the thing's own addresses, rather than
+     *     under one, so that a body's {@code id} is the thing's own
      */
     record Target(Operation operation, Optional<String> gap, Map<String, String> shared,
             boolean aboutTheThingItself) {
