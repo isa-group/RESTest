@@ -80,46 +80,46 @@ class IdentifiersByResourceTest {
         @Test
         @DisplayName("is the last fixed part of the address, with the gaps after it left off")
         void is_the_last_fixed_part() {
-            assertThat(ObservedValues.kindOfThingAt("/pets")).contains("pet");
-            assertThat(ObservedValues.kindOfThingAt("/pets/{petId}")).contains("pet");
-            assertThat(ObservedValues.kindOfThingAt("/owners/{ownerId}/pets/{petId}"))
+            assertThat(ResourceNames.kindOfThingAt("/pets")).contains("pet");
+            assertThat(ResourceNames.kindOfThingAt("/pets/{petId}")).contains("pet");
+            assertThat(ResourceNames.kindOfThingAt("/owners/{ownerId}/pets/{petId}"))
                     .contains("pet");
-            assertThat(ObservedValues.kindOfThingAt("/v1/hospitais/"))
+            assertThat(ResourceNames.kindOfThingAt("/v1/hospitais/"))
                     .describedAs("a trailing slash is not a part of its own, and a plural in "
                             + "another language is kept as it is, the same way every time")
                     .contains("hospitais");
-            assertThat(ObservedValues.kindOfThingAt("/{anything}")).isEmpty();
+            assertThat(ResourceNames.kindOfThingAt("/{anything}")).isEmpty();
         }
 
         @Test
         @DisplayName("is one word however it is spelt, plural or singular")
         void is_one_word_however_it_is_spelt() {
-            assertThat(ObservedValues.kindOfThingNamed("pet-types")).contains("pettype");
-            assertThat(ObservedValues.kindOfThingNamed("PetTypes")).contains("pettype");
-            assertThat(ObservedValues.kindOfThingNamed("pettype")).contains("pettype");
+            assertThat(ResourceNames.kindOfThingNamed("pet-types")).contains("pettype");
+            assertThat(ResourceNames.kindOfThingNamed("PetTypes")).contains("pettype");
+            assertThat(ResourceNames.kindOfThingNamed("pettype")).contains("pettype");
             for (List<String> both : List.of(List.of("movies", "movie"),
                     List.of("specialties", "specialty"), List.of("boxes", "box"),
                     List.of("addresses", "address"), List.of("statuses", "status"),
                     List.of("classes", "class"), List.of("pets", "pet"))) {
-                assertThat(ObservedValues.kindOfThingNamed(both.get(0)))
+                assertThat(ResourceNames.kindOfThingNamed(both.get(0)))
                         .describedAs("%s and %s are one kind of thing", both.get(0), both.get(1))
-                        .isEqualTo(ObservedValues.kindOfThingNamed(both.get(1)));
+                        .isEqualTo(ResourceNames.kindOfThingNamed(both.get(1)));
             }
         }
 
         @Test
         @DisplayName("of a gap, is what the fixed part before it names, or else what its name names")
         void of_a_gap() {
-            assertThat(ObservedValues.kindOfThingBefore("/pettypes/{petTypeId}", "petTypeId"))
+            assertThat(ResourceNames.kindOfThingBefore("/pettypes/{petTypeId}", "petTypeId"))
                     .contains("pettype");
-            assertThat(ObservedValues.kindOfThingBefore("/{petId}", "petId")).isEmpty();
-            assertThat(ObservedValues.kindOfThingInTheName("petId")).contains("pet");
-            assertThat(ObservedValues.kindOfThingInTheName("movieId"))
-                    .isEqualTo(ObservedValues.kindOfThingAt("/movies"));
-            assertThat(ObservedValues.kindOfThingInTheName("hospital_id")).contains("hospital");
-            assertThat(ObservedValues.kindOfThingInTheName("vetID")).contains("vet");
-            assertThat(ObservedValues.kindOfThingInTheName("name")).isEmpty();
-            assertThat(ObservedValues.kindOfThingInTheName("id"))
+            assertThat(ResourceNames.kindOfThingBefore("/{petId}", "petId")).isEmpty();
+            assertThat(ResourceNames.kindOfThingInTheName("petId")).contains("pet");
+            assertThat(ResourceNames.kindOfThingInTheName("movieId"))
+                    .isEqualTo(ResourceNames.kindOfThingAt("/movies"));
+            assertThat(ResourceNames.kindOfThingInTheName("hospital_id")).contains("hospital");
+            assertThat(ResourceNames.kindOfThingInTheName("vetID")).contains("vet");
+            assertThat(ResourceNames.kindOfThingInTheName("name")).isEmpty();
+            assertThat(ResourceNames.kindOfThingInTheName("id"))
                     .describedAs("a bare id names no kind of thing")
                     .isEmpty();
         }
@@ -128,13 +128,13 @@ class IdentifiersByResourceTest {
         @DisplayName("an identifier is recognised however it is spelt, _id included")
         void an_identifier_however_it_is_spelt() {
             assertThat(List.of("id", "ID", "_id", "petId", "pet_id", "petID", "pet-id", "PET_ID"))
-                    .allMatch(ObservedValues::looksLikeAnIdentifier);
+                    .allMatch(ResourceNames::looksLikeAnIdentifier);
             assertThat(List.of("name", "valid", "uuid", "kind", "Id_"))
-                    .noneMatch(ObservedValues::looksLikeAnIdentifier);
-            assertThat(ObservedValues.isTheIdentifierOf("_id", "pet")).isTrue();
-            assertThat(ObservedValues.isTheIdentifierOf("movieId",
-                    ObservedValues.kindOfThingNamed("movies").orElseThrow())).isTrue();
-            assertThat(ObservedValues.isTheIdentifierOf("ownerId", "pet")).isFalse();
+                    .noneMatch(ResourceNames::looksLikeAnIdentifier);
+            assertThat(ResourceNames.isTheIdentifierOf("_id", "pet")).isTrue();
+            assertThat(ResourceNames.isTheIdentifierOf("movieId",
+                    ResourceNames.kindOfThingNamed("movies").orElseThrow())).isTrue();
+            assertThat(ResourceNames.isTheIdentifierOf("ownerId", "pet")).isFalse();
         }
     }
 
@@ -440,16 +440,16 @@ class IdentifiersByResourceTest {
         void is_recognised_however_it_is_spelt() {
             assertThat(List.of("ids", "IDs", "_ids", "petIds", "petIDs", "PET_IDS", "pet_ids",
                     "pet-ids", "pet_IDs", "pet-IDS"))
-                    .allMatch(ObservedValues::looksLikeSeveralIdentifiers);
+                    .allMatch(ResourceNames::looksLikeSeveralIdentifiers);
             assertThat(List.of("id", "petId", "kids", "valids", "Ids_", "idsOfPets"))
-                    .noneMatch(ObservedValues::looksLikeSeveralIdentifiers);
+                    .noneMatch(ResourceNames::looksLikeSeveralIdentifiers);
             assertThat(kindInThePluralName("petIds")).contains("pet");
             assertThat(kindInThePluralName("user_ids")).contains("user");
             assertThat(kindInThePluralName("PET_IDS")).contains("pet");
             assertThat(kindInThePluralName("ids"))
                     .describedAs("a bare ids names no kind of thing")
                     .isEmpty();
-            assertThat(ObservedValues.looksLikeAnIdentifier("petIds"))
+            assertThat(ResourceNames.looksLikeAnIdentifier("petIds"))
                     .describedAs("what a reply carries is judged by the singular alone, because "
                             + "that is what tells a thing from a wrapper around things")
                     .isFalse();
@@ -533,20 +533,20 @@ class IdentifiersByResourceTest {
         void is_recognised_by_how_names_are_written() {
             assertThat(List.of("productName", "topic_name", "secret-name", "PRODUCT_NAME",
                     "configurationNAME", "repo-NAME"))
-                    .allMatch(ObservedValues::looksLikeAName);
+                    .allMatch(ResourceNames::looksLikeAName);
             assertThat(List.of("name", "Name", "_name", "username", "filename", "hostname",
                     "nameOfProduct"))
-                    .noneMatch(ObservedValues::looksLikeAName);
-            assertThat(ObservedValues.kindOfThingWhoseNameThisIs("productName"))
+                    .noneMatch(ResourceNames::looksLikeAName);
+            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("productName"))
                     .contains("product");
-            assertThat(ObservedValues.kindOfThingWhoseNameThisIs("secret_name"))
+            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("secret_name"))
                     .contains("secret");
-            assertThat(ObservedValues.kindOfThingWhoseNameThisIs("configurations_NAME"))
-                    .isEqualTo(ObservedValues.kindOfThingNamed("configuration"));
+            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("configurations_NAME"))
+                    .isEqualTo(ResourceNames.kindOfThingNamed("configuration"));
             assertThat(List.of("name", "NAME", "Name", "productName", "product_name"))
-                    .allMatch(property -> ObservedValues.isTheNameOf(property, "product"));
+                    .allMatch(property -> ResourceNames.isTheNameOf(property, "product"));
             assertThat(List.of("storeName", "id", "title", "_name"))
-                    .noneMatch(property -> ObservedValues.isTheNameOf(property, "product"));
+                    .noneMatch(property -> ResourceNames.isTheNameOf(property, "product"));
         }
 
         @Test
@@ -853,7 +853,7 @@ class IdentifiersByResourceTest {
     }
 
     private static Optional<String> kindInThePluralName(String gap) {
-        return ObservedValues.nameWithoutThePluralIdentifierEnding(gap)
-                .flatMap(ObservedValues::kindOfThingNamed);
+        return ResourceNames.nameWithoutThePluralIdentifierEnding(gap)
+                .flatMap(ResourceNames::kindOfThingNamed);
     }
 }

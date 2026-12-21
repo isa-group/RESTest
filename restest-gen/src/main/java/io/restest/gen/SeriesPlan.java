@@ -214,7 +214,7 @@ final class SeriesPlan {
     // The list the thing joins: its gaps are the creation's own, sent what the creation was sent.
     private static Target theListOf(Creations.Creation creation, Operation list) {
         Map<String, String> same = new LinkedHashMap<>();
-        for (String part : Creations.partsOf(creation.creation().path())) {
+        for (String part : ResourceNames.partsOf(creation.creation().path())) {
             Creations.gapNamed(part).ifPresent(gap -> same.put(gap, gap));
         }
         return new Target(list, Optional.empty(), same, false);

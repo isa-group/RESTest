@@ -444,11 +444,11 @@ final class Sequences {
         Set<String> gaps = new LinkedHashSet<>();
         gaps.add(gap);
         open.creation.own().forEach(address -> gaps.add(address.gap()));
-        Optional<String> kind = ObservedValues.kindOfThingAt(open.creation.creation().path());
+        Optional<String> kind = ResourceNames.kindOfThingAt(open.creation.creation().path());
         List<Predicate<String>> rules = List.of(
                 gaps::contains,
-                ObservedValues::isABareIdentifier,
-                name -> kind.isPresent() && ObservedValues.kindOfThingInTheName(name)
+                ResourceNames::isABareIdentifier,
+                name -> kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
                         .filter(kind.get()::equals).isPresent());
         for (Predicate<String> rule : rules) {
             for (Map<String, JsonValue> thing : reply.things()) {
@@ -525,7 +525,7 @@ final class Sequences {
             }
         });
         found.add(Collections.unmodifiableMap(kept));
-        if (thing.members().keySet().stream().noneMatch(ObservedValues::looksLikeAnIdentifier)) {
+        if (thing.members().keySet().stream().noneMatch(ResourceNames::looksLikeAnIdentifier)) {
             for (JsonValue inside : thing.members().values()) {
                 if (inside instanceof JsonValue.JsonObject wrapped) {
                     collectTheThingsIn(wrapped, found);
@@ -564,7 +564,7 @@ final class Sequences {
             return Optional.empty();
         }
         List<String> parts = new ArrayList<>();
-        for (String written : Creations.partsOf(path)) {
+        for (String written : ResourceNames.partsOf(path)) {
             Optional<String> part = unescaped(written);
             if (part.isEmpty()) {
                 return Optional.empty();
@@ -572,7 +572,7 @@ final class Sequences {
             parts.add(part.get());
         }
         for (Creations.Address own : creation.own()) {
-            List<String> template = Creations.partsOf(own.path());
+            List<String> template = ResourceNames.partsOf(own.path());
             if (parts.size() < template.size() || template.isEmpty()) {
                 continue;
             }
@@ -632,7 +632,7 @@ final class Sequences {
             }
         }
         if (value instanceof JsonValue.JsonNumber number && wanted instanceof StringSchema
-                && ObservedValues.looksLikeAnIdentifier(place)
+                && ResourceNames.looksLikeAnIdentifier(place)
                 && ObservedValues.smallEnoughToSend(number, longest)) {
             candidates.add(JsonValue.of(number.value().toPlainString()));
         }
@@ -668,12 +668,12 @@ final class Sequences {
             return body;
         }
         String gap = target.gap().orElseThrow();
-        Optional<String> kind = ObservedValues.kindOfThingAt(open.creation.creation().path());
+        Optional<String> kind = ResourceNames.kindOfThingAt(open.creation.creation().path());
         for (Map.Entry<String, CanonicalSchema> property : shape.properties().entrySet()) {
             String name = property.getKey();
             boolean itsIdentifier = name.equals(gap)
-                    || target.aboutTheThingItself() && ObservedValues.isABareIdentifier(name)
-                    || kind.isPresent() && ObservedValues.kindOfThingInTheName(name)
+                    || target.aboutTheThingItself() && ResourceNames.isABareIdentifier(name)
+                    || kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
                             .filter(kind.get()::equals).isPresent();
             if (!itsIdentifier || Shapes.onlyEverReturned(model, property.getValue(), hops)) {
                 continue;

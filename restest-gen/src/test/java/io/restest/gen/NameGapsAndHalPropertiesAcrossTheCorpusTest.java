@@ -76,11 +76,11 @@ class NameGapsAndHalPropertiesAcrossTheCorpusTest {
                         continue;
                     }
                     gaps++;
-                    if (ObservedValues.looksLikeSeveralIdentifiers(parameter.name())) {
+                    if (ResourceNames.looksLikeSeveralIdentifiers(parameter.name())) {
                         plural++;
                     }
-                    if (ObservedValues.looksLikeAName(parameter.name())
-                            || parameter.name().equalsIgnoreCase(ObservedValues.A_THINGS_NAME)) {
+                    if (ResourceNames.looksLikeAName(parameter.name())
+                            || parameter.name().equalsIgnoreCase(ResourceNames.A_THINGS_NAME)) {
                         namesByApi.merge(api, 1, Integer::sum);
                     }
                 }

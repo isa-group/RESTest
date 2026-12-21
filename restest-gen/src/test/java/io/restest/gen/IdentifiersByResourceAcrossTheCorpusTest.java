@@ -119,7 +119,7 @@ class IdentifiersByResourceAcrossTheCorpusTest {
             for (Operation operation : model.operations()) {
                 Optional<String> kind = operation.method() == HttpMethod.DELETE
                         ? Optional.empty()
-                        : ObservedValues.kindOfThingAt(operation.path());
+                        : ResourceNames.kindOfThingAt(operation.path());
                 for (ResponseModel response : operation.responses()) {
                     if (!response.status().startsWith("2")) {
                         continue;
@@ -161,8 +161,8 @@ class IdentifiersByResourceAcrossTheCorpusTest {
 
     /** The convincing steps the tool takes, in the words it takes them in. */
     private static boolean fillsTheGap(String property, String kind, String gap) {
-        return property.equals(gap) || (ObservedValues.looksLikeAnIdentifier(gap)
-                && ObservedValues.isTheIdentifierOf(property, kind));
+        return property.equals(gap) || (ResourceNames.looksLikeAnIdentifier(gap)
+                && ResourceNames.isTheIdentifierOf(property, kind));
     }
 
     /**
@@ -207,8 +207,8 @@ class IdentifiersByResourceAcrossTheCorpusTest {
     /** The kinds of thing a gap may be the identifier of, as the tool works them out. */
     private static List<String> kindsFor(String path, String gap) {
         List<String> kinds = new ArrayList<>();
-        ObservedValues.kindOfThingBefore(path, gap).ifPresent(kinds::add);
-        ObservedValues.kindOfThingInTheName(gap).filter(kind -> !kinds.contains(kind))
+        ResourceNames.kindOfThingBefore(path, gap).ifPresent(kinds::add);
+        ResourceNames.kindOfThingInTheName(gap).filter(kind -> !kinds.contains(kind))
                 .ifPresent(kinds::add);
         return kinds;
     }
@@ -251,7 +251,7 @@ class IdentifiersByResourceAcrossTheCorpusTest {
             case ObjectSchema object -> {
                 into.add(object.properties());
                 if (object.properties().keySet().stream()
-                        .noneMatch(ObservedValues::looksLikeAnIdentifier)) {
+                        .noneMatch(ResourceNames::looksLikeAnIdentifier)) {
                     object.properties().values().forEach(inside -> things(inside, model,
                             depth + 1, new LinkedHashSet<>(following), into));
                 }
