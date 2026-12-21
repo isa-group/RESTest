@@ -92,8 +92,8 @@ class MutationKindsRunTest {
             new Campaign.PlannedStrategy("mutation", 60, INVENTED, true)),
             WhichOperations.everything());
 
-    // The longest number a change sends inside a body has as many digits as an oversized word: 60
-    // keeps the lines of the kept file short.
+    // Inside a body, beyondItsWidth also sends a number as many digits long as an oversized word:
+    // 60 keeps those lines of the kept file short.
     private static final Settings SETTINGS = Settings.from(Map.of(
             "mutation.oversizedLength", "60"));
 
