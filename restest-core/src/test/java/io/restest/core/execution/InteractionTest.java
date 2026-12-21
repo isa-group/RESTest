@@ -220,10 +220,10 @@ class InteractionTest {
         Interaction answered = Interaction.answered(TEST_CASE, REQUEST,
                 HttpResponseRecord.of(200), Instant.now(), Duration.ofSeconds(29));
 
-        assertThat(satOn.timedOutWaitingForAReply()).isTrue();
-        assertThat(neverConnected.timedOutWaitingForAReply()).isFalse();
-        assertThat(refused.timedOutWaitingForAReply()).isFalse();
-        assertThat(answered.timedOutWaitingForAReply()).isFalse();
+        assertThat(satOn.isReplyTimeout()).isTrue();
+        assertThat(neverConnected.isReplyTimeout()).isFalse();
+        assertThat(refused.isReplyTimeout()).isFalse();
+        assertThat(answered.isReplyTimeout()).isFalse();
     }
 
     @Test

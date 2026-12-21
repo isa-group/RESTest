@@ -223,7 +223,7 @@ class SecretsTest {
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets?key=" + KEY),
                     "could not reach http://api/pets?key=" + KEY, Instant.now(), Duration.ZERO));
 
-            assertThat(counting.repliesThatRepeatedAKey()).isZero();
+            assertThat(counting.repliesWithEchoedKey()).isZero();
 
             counting.hidden(answeredWith(Payload.text("{\"echo\":\"" + KEY + "\"}",
                     "application/json")));
@@ -233,7 +233,7 @@ class SecretsTest {
                             List.of(Header.of("Location", "/pets?key=" + KEY)), Optional.empty()),
                     Instant.now(), Duration.ZERO));
 
-            assertThat(counting.repliesThatRepeatedAKey()).isEqualTo(2);
+            assertThat(counting.repliesWithEchoedKey()).isEqualTo(2);
         }
 
         @Test

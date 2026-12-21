@@ -303,7 +303,7 @@ class EngineFaultsTest {
                 assertThat(interaction.outcome())
                         .isInstanceOf(InteractionOutcome.MalformedResponse.class);
                 assertThat(interaction.statusCode()).contains(200);
-                assertThat(interaction.timedOutWaitingForAReply()).isFalse();
+                assertThat(interaction.isReplyTimeout()).isFalse();
             }
             server.join(Duration.ofSeconds(5));
         }

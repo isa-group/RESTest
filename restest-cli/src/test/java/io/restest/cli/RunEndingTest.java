@@ -57,7 +57,7 @@ class RunEndingTest {
     private OurOwnFailures ours = new OurOwnFailures(0, 0, 0, 0);
     private boolean runKept;
     private boolean replacedAKeptRun;
-    private long repliesRepeatingAKey;
+    private long repliesWithEchoedKey;
     private UnaryOperator<String> hidingKeys = UnaryOperator.identity();
     private Optional<Duration> stoppedAfter = Optional.empty();
     private Optional<String> refusedLap = Optional.empty();
@@ -233,7 +233,7 @@ class RunEndingTest {
     @Test
     @DisplayName("one reply that repeated a key is said in the singular")
     void one_reply_repeated_a_key() {
-        repliesRepeatingAKey = 1;
+        repliesWithEchoedKey = 1;
 
         print(ending());
 
@@ -245,7 +245,7 @@ class RunEndingTest {
     @Test
     @DisplayName("several replies that repeated a key are said in the plural")
     void several_replies_repeated_a_key() {
-        repliesRepeatingAKey = 2;
+        repliesWithEchoedKey = 2;
 
         print(ending());
 
@@ -392,7 +392,7 @@ class RunEndingTest {
         notGenerated = 1;
         stillOwed = 4;
         lost = 1;
-        repliesRepeatingAKey = 2;
+        repliesWithEchoedKey = 2;
         ours = new OurOwnFailures(0, 40, 2, 0);
         stoppedAfter = Optional.of(Duration.ofSeconds(9));
         refusedLap = Optional.of("restest: the API answered 401");
@@ -445,7 +445,7 @@ class RunEndingTest {
         return new RunEnding(exitCode, outcome, ADDRESS,
                 new RunDirectory(directory, replacedAKeptRun),
                 List.of(RunDirectory.THE_REPORT, RunDirectory.THE_PAGE), Duration.ofMinutes(5),
-                Duration.ofMillis(1500), runKept, ours, repliesRepeatingAKey, hidingKeys,
+                Duration.ofMillis(1500), runKept, ours, repliesWithEchoedKey, hidingKeys,
                 stoppedAfter, refusedLap);
     }
 

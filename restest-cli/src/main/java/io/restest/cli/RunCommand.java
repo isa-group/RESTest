@@ -604,7 +604,7 @@ final class RunCommand implements Callable<Integer> {
                             settings.schedule().stopAfterRequests()
                                     ? settings.schedule().requestsBeforeStopping()
                                     : Long.MAX_VALUE,
-                            settings.howLongToWaitForStragglers(),
+                            settings.stragglerTimeout(),
                             settings.schedule().interruptGrace()),
                     new RunLoop.Watchers(stop,
                             RefusedOpeningLap.watching(
@@ -647,8 +647,8 @@ final class RunCommand implements Callable<Integer> {
 
     private RunEnding gatherEnding(PreparedRun run, int exitCode, RunLoop.Outcome outcome,
             RunEnding.OurOwnFailures ours, HttpEngine sending, StopFromOutside stop) {
-        long repliesRepeatingAKey = sending instanceof CredentialedEngine door
-                ? door.repliesThatRepeatedAKey() : 0;
+        long repliesWithEchoedKey = sending instanceof CredentialedEngine door
+                ? door.repliesWithEchoedKey() : 0;
         UnaryOperator<String> hidingKeys = sending instanceof CredentialedEngine door
                 ? door::withTheKeysHidden : UnaryOperator.identity();
         Optional<Duration> stoppedAfter = outcome.cutShort()
@@ -658,7 +658,7 @@ final class RunCommand implements Callable<Integer> {
                 run.startedAt(), run.model(), run.credentials(), run.testable()));
         return new RunEnding(exitCode, outcome, run.address(), run.directory(),
                 RunDirectory.reportsOf(run.settings()), budget,
-                run.settings().schedule().interruptGrace(), keepTheRun, ours, repliesRepeatingAKey,
+                run.settings().schedule().interruptGrace(), keepTheRun, ours, repliesWithEchoedKey,
                 hidingKeys, stoppedAfter, refusedLap);
     }
 

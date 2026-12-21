@@ -509,7 +509,7 @@ public record Settings(
     }
 
     /** The longest a run waits, once it stops sending, for the replies it is still owed. */
-    public Duration howLongToWaitForStragglers() {
+    public Duration stragglerTimeout() {
         // callTimeout and not readTimeout: a reply that is still arriving ends there, as a failure.
         return engine.callTimeout().plus(schedule.stragglerGrace());
     }
