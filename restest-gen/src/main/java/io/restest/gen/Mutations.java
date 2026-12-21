@@ -142,7 +142,7 @@ final class Mutations {
     private final GenerationSettings generation;
     private final RandomGenerator random;
     private final WrongValues wrongValues;
-    /** The number far past every width, built the first time it is wanted; see {@link #farPast}. */
+    // The number as many digits long as an oversized word, built the first time it is wanted.
     private BigDecimal farPast;
 
     /**
@@ -379,7 +379,7 @@ final class Mutations {
     // --- what a change is ------------------------------------------------------------------------
 
     // Empty when applies() let the change through and the place still has nothing to send: no
-    // word off the list, no variation the pattern refuses, no text that is not JSON.
+    // value off the list, no variation the pattern refuses, no text that is not JSON.
     private Optional<Edit> edit(Operator operator, Place place, Operation operation) {
         return switch (operator) {
             case DROP_REQUIRED -> Optional.of(new Edit.Remove("left out the required "
