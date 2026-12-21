@@ -508,7 +508,10 @@ public record Settings(
                 checks, report);
     }
 
-    /** The longest a run waits, once it stops sending, for the replies it is still owed. */
+    /**
+     * The longest a run waits, once it stops sending, for the replies it is still owed: the
+     * engine's call timeout plus the straggler grace.
+     */
     public Duration stragglerTimeout() {
         // callTimeout and not readTimeout: a reply that is still arriving ends there, as a failure.
         return engine.callTimeout().plus(schedule.stragglerGrace());
