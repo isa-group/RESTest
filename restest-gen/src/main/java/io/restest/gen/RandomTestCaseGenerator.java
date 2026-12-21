@@ -36,11 +36,9 @@ import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.NothingSchema;
 import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.UnsupportedSchema;
-import io.restest.core.settings.GenerationSettings;
 import io.restest.core.settings.Settings;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,9 +63,8 @@ import java.util.random.RandomGenerator;
  * sources are asked, in what order, which of them are chosen among rather than ranked, how much of
  * the run goes on requests meant to work as against requests meant to push at the API, and which of
  * the API's operations may be touched at all. A run given no plan of its own follows the one
- * RESTest carries. Everything this class does with a plan is turn its names into the things that
- * answer: a list of values somebody wrote, the samples in the document, a value invented to fit the
- * shape.
+ * RESTest carries. {@code PlannedSources} turns the names in a plan into the things that answer: a
+ * list of values somebody wrote, the samples in the document, a value invented to fit the shape.
  *
  * <p>Operations that take a body get one: the shape the document declares is filled in the same way
  * every other value is, so creating and updating things is tested rather than skipped. The body is
@@ -247,10 +244,11 @@ public final class RandomTestCaseGenerator {
         this.campaign = campaign;
         // Only when the plan asks for it. A run whose plan says nothing about what the API has
         // returned does not listen to its own replies at all, and stays repeatable from its seed.
-        this.observed = namesWhatTheApiReturns(campaign)
+        this.observed = PlannedSources.namesWhatTheApiReturns(campaign)
                 ? new ObservedValues(model, settings.memory()) : null;
-        this.strategies = strategiesFor(campaign, dictionaries, model, random, observed,
-                settings.generation());
+        PlannedSources.Ingredients ingredients = new PlannedSources.Ingredients(dictionaries, model,
+                random, observed, settings.generation());
+        this.strategies = PlannedSources.strategiesFor(campaign, ingredients);
         this.sharesInTotal = this.strategies.stream().mapToInt(Strategy::share).sum();
         // Only when the plan has a way of building requests that changes accepted ones, and the
         // settings leave at least one kind of change switched on. Otherwise
@@ -282,9 +280,8 @@ public final class RandomTestCaseGenerator {
                         .filter(planned -> !planned.pushesAtTheApi())
                         .findFirst())
                 .map(planned -> new Strategy(planned.name(), planned.share(), false,
-                        valuesFor(askedInTurn(planned), dictionaries, model,
-                                new SplittableRandom(seed).split(), observed,
-                                settings.generation())))
+                        PlannedSources.valuesFor(PlannedSources.askedInTurn(planned),
+                                ingredients.drawingOn(new SplittableRandom(seed).split()))))
                 .orElse(null);
 
         List<Operation> canBeTried = new ArrayList<>();
@@ -330,8 +327,8 @@ public final class RandomTestCaseGenerator {
             Map<String, ValueProvider> byStrategy = new LinkedHashMap<>();
             for (Campaign.PlannedStrategy planned : campaign.strategies()) {
                 if (planned.sendsSequences()) {
-                    byStrategy.put(planned.name(), valuesFor(planned, dictionaries, model, steps,
-                            observed, settings.generation()));
+                    byStrategy.put(planned.name(),
+                            PlannedSources.valuesFor(planned, ingredients.drawingOn(steps)));
                 }
             }
             // Every request a run may keep awaiting an answer, and as many again answered and not
@@ -842,229 +839,6 @@ public final class RandomTestCaseGenerator {
                     + "name");
         }
         return Optional.of("no value could be found for the request body this operation requires");
-    }
-
-    /**
-     * Whether this plan asks anywhere for what the API has already sent back.
-     *
-     * <p>Asked before anything is built, because the answer decides whether this run listens to its
-     * own replies at all - and a run that does not is one that can be repeated from its starting
-     * number.
-     */
-    private static boolean namesWhatTheApiReturns(Campaign campaign) {
-        return campaign.strategies().stream()
-                .flatMap(strategy -> strategy.sources().stream())
-                .flatMap(entry -> entry.sources().stream())
-                .anyMatch(source -> source instanceof Campaign.Source.Builtin builtin
-                        && builtin.which() == Campaign.Builtin.OBSERVED);
-    }
-
-    /**
-     * One working strategy per strategy the plan describes.
-     *
-     * <p>This is where a plan stops being a document and starts being the thing that fills in
-     * requests: each source it names by word is found, each list it names by name is looked up
-     * among the ones this run was handed, and the arrangement it wrote them in is built.
-     */
-    private static List<Strategy> strategiesFor(Campaign campaign, List<Dictionary> dictionaries,
-            ApiModel model, RandomGenerator random, ObservedValues observed,
-            GenerationSettings inventing) {
-        List<Strategy> ways = new ArrayList<>();
-        // One set of sources for every strategy that names the same ones. Built twice, each would
-        // keep its own memory of the spelling rules it has read, and reading a rule for the first
-        // time draws numbers - so a strategy that falls back on the sources another one has would
-        // not build what that one builds from the same numbers, and switching off what makes it
-        // different would not give back the plan without it.
-        Map<List<Campaign.Entry>, ValueProvider> built = new LinkedHashMap<>();
-        for (Campaign.PlannedStrategy planned : campaign.strategies()) {
-            if (pushesWithNothingToPushWith(planned, dictionaries)) {
-                continue;
-            }
-            ValueProvider values = built.computeIfAbsent(planned.sources(), same ->
-                    valuesFor(planned, dictionaries, model, random, observed, inventing));
-            if (values instanceof ValueProviderChain chain && chain.providers().isEmpty()) {
-                // Every source this strategy names turned out to be a list nobody handed over, so
-                // it has nothing at all to fill a value with. It would still be drawn for its
-                // share of the requests, and every one of them would be abandoned unbuilt - the
-                // operation counted among those under test and sending nothing.
-                throw new IllegalArgumentException("the strategy called '" + planned.name()
-                        + "' names no source that this run has, so it could not fill in a single "
-                        + "value");
-            }
-            ways.add(new Strategy(planned.name(), planned.share(), planned.pushesAtTheApi(),
-                    values, planned.mutatesAccepted(), planned.sendsSequences()));
-        }
-        if (ways.isEmpty()) {
-            // Every strategy in the plan pushes, and there is nothing to push with. Running some
-            // other plan instead is what a review taught this code not to do: the person asked
-            // for something specific and would be told, in the summary, that they got it.
-            throw new IllegalArgumentException("every strategy in this plan pushes at the API, "
-                    + "and this run holds no list of values to push with, so there is nothing for "
-                    + "the run to do");
-        }
-        // The shares are counted against each other rather than out of a hundred, so dropping one
-        // strategy leaves the rest in the same proportion to one another as the plan wrote them.
-        return List.copyOf(ways);
-    }
-
-    // Without RESTest's own list, a strategy that pushes has none of the awkward values it is for,
-    // only its other sources, so the run leaves it out. A missing dictionary of another name
-    // leaves no strategy out.
-    private static boolean pushesWithNothingToPushWith(Campaign.PlannedStrategy planned,
-            List<Dictionary> dictionaries) {
-        return planned.pushesAtTheApi() && dictionaries.stream()
-                .noneMatch(held -> held.name().equals(FuzzingList.NAME));
-    }
-
-    /**
-     * The same strategy with every group in it asked in turn rather than chosen among, the source
-     * likeliest to give a value the API will accept first.
-     *
-     * <p>Choosing among sources is right for a run that sends thousands of requests, because a
-     * value pinned to one source for a whole run stops being varied. It is wrong for one request
-     * that has one chance, which should simply carry the best value there is. Sources asked on
-     * their own keep the place the plan gave them: the plan's order says what it trusts.
-     */
-    private static Campaign.PlannedStrategy askedInTurn(Campaign.PlannedStrategy planned) {
-        List<Campaign.Entry> inTurn = new ArrayList<>();
-        for (Campaign.Entry entry : planned.sources()) {
-            switch (entry) {
-                case Campaign.Entry.Single single -> inTurn.add(single);
-                case Campaign.Entry.Group group -> group.among().stream()
-                        .map(Campaign.Share::source)
-                        .sorted(Comparator.comparingInt(RandomTestCaseGenerator::trustedFirst))
-                        .forEach(source -> inTurn.add(new Campaign.Entry.Single(source)));
-            }
-        }
-        return new Campaign.PlannedStrategy(planned.name(), planned.share(), inTurn,
-                planned.mutatesAccepted(), planned.sendsSequences());
-    }
-
-    /**
-     * Where a source comes in the ranking of the likeliest request, lowest first.
-     *
-     * <p>A closed list of accepted values first, because nothing outside it may be sent at all.
-     * Then a value the API itself has handed back, because it names something that exists - an
-     * identifier the API generated when it started, which no document can know, is the case this
-     * ranking exists for. Then a list somebody wrote for this API, then the sample the
-     * document's author wrote down, then the default, and last a value invented to fit the shape.
-     */
-    private static int trustedFirst(Campaign.Source source) {
-        return switch (source) {
-            case Campaign.Source.Builtin builtin -> switch (builtin.which()) {
-                case ENUM -> 0;
-                case OBSERVED -> 1;
-                case EXAMPLE -> 3;
-                case DEFAULT -> 4;
-                case RANDOM -> 5;
-            };
-            case Campaign.Source.OneList ignored -> 2;
-            case Campaign.Source.EveryListGiven ignored -> 2;
-        };
-    }
-
-    /**
-     * Where one strategy's values come from.
-     *
-     * <p>Built twice, because invention is the one source that needs the others. Putting a value
-     * together from its shape means asking about everything nested inside it, and what should
-     * answer those questions is the rest of this same strategy - so the strategy without invention
-     * is built first, handed to invention, and then the whole thing is built again with invention
-     * in the place the plan put it.
-     */
-    private static ValueProvider valuesFor(Campaign.PlannedStrategy planned,
-            List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
-            ObservedValues observed, GenerationSettings inventing) {
-        ValueProvider knownValues = asPlanned(planned, dictionaries, model, random, observed,
-                inventing, null);
-        ValueProvider invention =
-                new RandomValueProvider(model, random, knownValues, inventing);
-        return asPlanned(planned, dictionaries, model, random, observed, inventing,
-                new Assembled(invention, ValueProviderChain.of(knownValues, invention)));
-    }
-
-    /**
-     * The two sources that cannot exist until the rest of a strategy does.
-     *
-     * @param invention what fills a value from its shape alone
-     * @param everythingThisStrategyKnows the whole strategy, the document's own statements first
-     *     and invention last. What a source needs when it has to fill in one value of its own -
-     *     asking invention outright would send a value where the document states the closed list
-     *     it accepts, since fitting the shape and being on that list are different things
-     */
-    private record Assembled(ValueProvider invention, ValueProvider everythingThisStrategyKnows) {
-    }
-
-    /**
-     * The sources of one strategy, in the arrangement the plan wrote.
-     *
-     * @param assembled the sources that need the rest of the strategy to exist first, or
-     *     {@code null} to leave those steps out - which is how the list invention itself consults
-     *     is built
-     */
-    private static ValueProvider asPlanned(Campaign.PlannedStrategy planned,
-            List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
-            ObservedValues observed, GenerationSettings inventing, Assembled assembled) {
-        List<ValueProvider> asked = new ArrayList<>();
-        for (Campaign.Entry entry : planned.sources()) {
-            switch (entry) {
-                case Campaign.Entry.Single single -> built(single.source(), dictionaries, model,
-                        random, observed, inventing, assembled).ifPresent(asked::add);
-                case Campaign.Entry.Group group -> {
-                    List<WeightedGroup.Weighted> among = new ArrayList<>();
-                    for (Campaign.Share share : group.among()) {
-                        built(share.source(), dictionaries, model, random, observed, inventing,
-                                assembled)
-                                .ifPresent(source -> among.add(
-                                        new WeightedGroup.Weighted(source, share.weight())));
-                    }
-                    // A group whose sources all turned out to be absent is no group at all, and one
-                    // with a single source left is simply that source: there is nothing to choose
-                    // between. Both happen for ordinary reasons - a plan naming a list nobody
-                    // handed over, or the group that invention itself is being built without.
-                    if (among.size() == 1) {
-                        asked.add(among.get(0).source());
-                    } else if (!among.isEmpty()) {
-                        asked.add(new WeightedGroup(among, random));
-                    }
-                }
-            }
-        }
-        return ValueProviderChain.of(asked);
-    }
-
-    // One provider even for several dictionaries, which it asks in turn: a source in a group has
-    // one weight, and a provider for each dictionary would give the source that weight each time.
-    private static Optional<ValueProvider> built(Campaign.Source source,
-            List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
-            ObservedValues observed, GenerationSettings inventing, Assembled assembled) {
-        return switch (source) {
-            case Campaign.Source.Builtin builtin -> switch (builtin.which()) {
-                case ENUM -> Optional.of(DeclaredValueProvider.onlyTheAcceptedList(random));
-                case EXAMPLE -> Optional.of(new ExampleValueProvider(random));
-                case DEFAULT -> Optional.of(DeclaredValueProvider.onlyTheStatedDefault(random));
-                case OBSERVED -> Optional.ofNullable(observed).map(memory ->
-                        new ObservedValueProvider(model, memory, random, assembled == null
-                                ? null : assembled.everythingThisStrategyKnows(),
-                                inventing.changedValueAttempts()));
-                case RANDOM -> Optional.ofNullable(assembled).map(Assembled::invention);
-            };
-            case Campaign.Source.OneList list -> asOne(dictionaries.stream()
-                    .filter(held -> held.name().equals(list.name())).toList(), random);
-            // Every dictionary of the run except RESTest's own list, whose values are there to push
-            // at the API. A strategy of kind fuzzing draws on that list through a OneList source.
-            case Campaign.Source.EveryListGiven ignored -> asOne(dictionaries.stream()
-                    .filter(held -> !held.name().equals(FuzzingList.NAME)).toList(), random);
-        };
-    }
-
-    /** Several lists as one answerer, asked in the order given, or nothing when there are none. */
-    private static Optional<ValueProvider> asOne(List<Dictionary> lists, RandomGenerator random) {
-        if (lists.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(ValueProviderChain.of(lists.stream()
-                .map(held -> (ValueProvider) new DictionaryValueProvider(held, random)).toList()));
     }
 
     /**
