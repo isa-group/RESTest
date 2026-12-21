@@ -682,9 +682,11 @@ class SequencesTest {
     void the_write_under_a_deleted_thing_draws_once_or_not_at_all() {
         Creations creations = Creations.among(PET_CLINIC.operations());
         Operation addPet = operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets");
-        assertThat(writesUnder(creations, addPet)).containsExactly(
-                "POST /owners/{ownerId}/pets/{petId}/visits");
-        assertThat(writesUnder(creations, ADD_OWNER)).hasSizeGreaterThan(1);
+        assertThat(SeriesPlan.writesUnder(creations.of(addPet).orElseThrow()))
+                .extracting(under -> under.operation().method() + " " + under.operation().path())
+                .containsExactly("POST /owners/{ownerId}/pets/{petId}/visits");
+        assertThat(SeriesPlan.writesUnder(creations.of(ADD_OWNER).orElseThrow()))
+                .hasSizeGreaterThan(1);
         CountingDraws shapes = new CountingDraws(SEED);
         Sequences series = new Sequences(PET_CLINIC, creations,
                 only(Sequences.Shape.WRITE_UNDER_DELETED), 8, 16, shapes,
@@ -709,11 +711,11 @@ class SequencesTest {
     private record Sent(TestCase request, Interaction answer) {
     }
 
-    /** One step as it was sent, how many steps its series planned, and what came back, if any. */
+    // planned: how many steps its series plans, asked while the step awaits its answer.
     private record Step(TestCase request, int planned, Optional<Interaction> answer) {
     }
 
-    /** Each step a series sends against an API that answers every step with a success. */
+    // Every step answered with a success.
     private static List<String> lines(ApiModel model, Sequences.Shape shape, Operation creation) {
         return lines(model, drive(generatorFor(model, shape), creation, request -> Optional.of(
                 switch (model.operation(request.operation()).orElseThrow().method()) {
@@ -723,10 +725,8 @@ class SequencesTest {
                 })));
     }
 
-    /**
-     * Each step as one line: its number and the plan's size, its operation, the steps whose
-     * exchanges it follows, its intent and its description.
-     */
+    // Each step as its number and the plan's size, operation, the steps whose exchanges it follows,
+    // intent and description.
     private static List<String> lines(ApiModel model, List<Step> steps) {
         Map<InteractionId, Integer> stepOf = new HashMap<>();
         for (Step step : steps) {
@@ -745,7 +745,6 @@ class SequencesTest {
         return lines;
     }
 
-    /** Every step a series sends, until it is over, asking the plan's size before each answer. */
     private static List<Step> drive(RandomTestCaseGenerator generator, Operation creation,
             Function<TestCase, Optional<Interaction>> api) {
         Sequences series = generator.sequences().orElseThrow();
@@ -775,17 +774,6 @@ class SequencesTest {
                 Settings.defaults().withSequences(only(shape)));
     }
 
-    /** The additions, changes and deletions under what a creation makes. */
-    private static List<String> writesUnder(Creations creations, Operation creation) {
-        return creations.of(creation).orElseThrow().under().stream()
-                .map(Creations.Under::operation)
-                .filter(operation -> operation.method() != HttpMethod.GET
-                        && operation.method() != HttpMethod.HEAD)
-                .map(operation -> operation.method() + " " + operation.path())
-                .toList();
-    }
-
-    /** Numbers that count how often they are drawn. */
     private static final class CountingDraws implements RandomGenerator {
 
         private final SplittableRandom numbers;
@@ -814,10 +802,8 @@ class SequencesTest {
         }
     }
 
-    /**
-     * A small API of notes, whose read takes an optional parameter, whose address also answers
-     * {@code HEAD}, and whose list is read beside the creation.
-     */
+    // A read that takes an optional parameter, a HEAD at the same address, and a list beside the
+    // creation: every step a safeGet can plan.
     private static ApiModel notes() {
         Parameter noteId = Parameter.of("noteId", ParameterLocation.PATH, true, ANY_WHOLE_NUMBER);
         return ApiModel.of("Notes", "1.0", List.of(
@@ -853,25 +839,9 @@ class SequencesTest {
     /** The same, for a generator made to the test's own taste. */
     private static List<Sent> run(RandomTestCaseGenerator generator, Operation creation,
             Function<TestCase, Interaction> api) {
-        Sequences series = generator.sequences().orElseThrow();
-        List<Sent> sent = new ArrayList<>();
-        TestCase step = firstStepOf(generator, creation);
-        while (true) {
-            Interaction answer = api.apply(step);
-            sent.add(new Sent(step, answer));
-            Optional<Sequences.Next> next = series.heard(step, Optional.of(answer));
-            Optional<TestCase> built = Optional.empty();
-            while (next.isPresent() && built.isEmpty()) {
-                built = series.build(next.get());
-                if (built.isEmpty()) {
-                    next = series.notBuilt(next.get());
-                }
-            }
-            if (built.isEmpty()) {
-                return sent;
-            }
-            step = built.get();
-        }
+        return drive(generator, creation, request -> Optional.of(api.apply(request))).stream()
+                .map(step -> new Sent(step.request(), step.answer().orElseThrow()))
+                .toList();
     }
 
     private static TestCase firstStepOf(RandomTestCaseGenerator generator, Operation creation) {

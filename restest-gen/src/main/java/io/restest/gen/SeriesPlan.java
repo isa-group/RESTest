@@ -31,8 +31,8 @@ import java.util.random.RandomGenerator;
  * <p>Each kind has a method, which returns the steps in order: the one at index {@code i} is step
  * {@code i + 2}, the creation being step {@link #CREATION}. A step names the steps it follows, and
  * the one it sends again, by the number the plan returned when it added them. A method expects a
- * creation its kind can be asked of, and throws {@link java.util.NoSuchElementException} for one
- * without the address a step goes to.
+ * creation its kind can be asked of, judged from the creation's addresses by whatever draws the
+ * kind, and throws an unchecked exception for any other.
  */
 final class SeriesPlan {
 
@@ -78,8 +78,11 @@ final class SeriesPlan {
     }
 
     /**
-     * The steps of a write under a deleted thing, the write drawn from {@code shapes} before any
-     * step is added when the creation has several, and nothing drawn when it has one.
+     * The steps of a write under a deleted thing, for a creation with one write under it at least.
+     *
+     * @param shapes the numbers the kind of series was drawn from, so that the draws keep their
+     *     order: the write is drawn from them before any step is added when the creation has
+     *     several, and nothing is drawn when it has one
      */
     static List<Planned> writeUnderDeleted(Creations.Creation creation, RandomGenerator shapes) {
         Target delete = onTheThing(creation.first(HttpMethod.DELETE).orElseThrow());
@@ -175,10 +178,10 @@ final class SeriesPlan {
 
     // An earlier step sent again unchanged, to that step's target, left out when that one was
     // never sent.
-    private int again(int step, Intent intent, String description, int... follows) {
-        earlier(step);
-        Target target = step == CREATION ? creation : steps.get(step - 2).target();
-        return add(new Planned(target, step, false, false, earlier(follows), intent,
+    private int again(int copyOf, Intent intent, String description, int... follows) {
+        requireEarlier(copyOf);
+        Target target = copyOf == CREATION ? creation : steps.get(copyOf - 2).target();
+        return add(new Planned(target, copyOf, false, false, earlier(follows), intent,
                 description));
     }
 
@@ -190,13 +193,17 @@ final class SeriesPlan {
     private List<Integer> earlier(int... numbers) {
         List<Integer> named = new ArrayList<>();
         for (int number : numbers) {
-            if (number < CREATION || number > steps.size() + 1) {
-                throw new IllegalArgumentException("step " + (steps.size() + 2)
-                        + " can only name an earlier step, not " + number);
-            }
+            requireEarlier(number);
             named.add(number);
         }
         return List.copyOf(named);
+    }
+
+    private void requireEarlier(int number) {
+        if (number < CREATION || number > steps.size() + 1) {
+            throw new IllegalArgumentException("step " + (steps.size() + 2)
+                    + " can only name an earlier step, not " + number);
+        }
     }
 
     private List<Planned> steps() {

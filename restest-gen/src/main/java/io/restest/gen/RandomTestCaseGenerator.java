@@ -250,41 +250,43 @@ public final class RandomTestCaseGenerator {
                 random, observed, settings.generation());
         this.strategies = PlannedSources.strategiesFor(campaign, ingredients);
         this.sharesInTotal = this.strategies.stream().mapToInt(Strategy::share).sum();
-        Changes changes = changes(dictionaries);
-        this.accepted = changes.accepted();
-        this.mutations = changes.mutations();
-        this.values = valuesThatDecideWhatIsTestable();
-        this.likeliest = likeliestRequest(ingredients);
-        Testability operations = testability();
-        this.setAsideByThePlan = List.copyOf(operations.setAside());
-        this.testable = List.copyOf(operations.testable());
+        // Each phase reads what the ones before it set, and they run in the order of the draws on
+        // random and the splits of seed, on which the requests of a seed depend.
+        MutationSetup mutation = mutationSetup(dictionaries);
+        this.accepted = mutation.accepted();
+        this.mutations = mutation.mutations();
+        this.values = valuesForTestability();
+        this.likeliest = strategyForTheLikeliestRequest(ingredients);
+        Testability testability = testability();
+        this.setAsideByThePlan = List.copyOf(testability.setAside());
+        this.testable = List.copyOf(testability.testable());
         // Not Map.copyOf, whose order is randomised per process: the command line quotes the first
         // operation that cannot be tested, and the same command would name another on each run.
         // Wrapping keeps document order without a second copy.
-        this.untestable = Collections.unmodifiableMap(operations.untestable());
-        Series series = series(ingredients);
+        this.untestable = Collections.unmodifiableMap(testability.untestable());
+        SeriesSetup series = seriesSetup(ingredients, this.testable);
         this.sequences = series.sequences();
         this.laterSteps = series.laterSteps();
     }
 
-    private Changes changes(List<Dictionary> dictionaries) {
+    private MutationSetup mutationSetup(List<Dictionary> dictionaries) {
         // Only when the plan has a way of building requests that changes accepted ones, and the
         // settings leave at least one kind of change switched on. Otherwise
         // nothing listens for accepted requests, and such a strategy builds its requests exactly as
         // an ordinary one with the same sources would, drawing the same numbers.
         if (this.strategies.stream().noneMatch(Strategy::mutatesAccepted)
                 || !Mutations.anythingSwitchedOn(settings.mutation())) {
-            return new Changes(null, null);
+            return new MutationSetup(null, null);
         }
-        return new Changes(new AcceptedRequests(model, settings.mutation()),
+        return new MutationSetup(new AcceptedRequests(model, settings.mutation()),
                 new Mutations(model, settings.mutation(), settings.generation(), random,
                         Mutations.awkwardValuesIn(dictionaries)));
     }
 
-    private ValueProvider valuesThatDecideWhatIsTestable() {
-        // Whether an operation can be tested is asked of an ordinary strategy by preference, never
-        // of one that pushes while another does not: awkward values answer for almost anything,
-        // and would count testable an operation that no value meant to work can fill.
+    private ValueProvider valuesForTestability() {
+        // The provider values() returns, and the one asked whether an operation can be tested: an
+        // ordinary strategy's by preference, never one that pushes while another does not, since
+        // awkward values answer for almost anything, even where no value meant to work does.
         return this.strategies.stream()
                 .filter(Strategy::isOrdinary)
                 .findFirst()
@@ -294,10 +296,10 @@ public final class RandomTestCaseGenerator {
                 .values();
     }
 
-    private Strategy likeliestRequest(PlannedSources.Ingredients ingredients) {
-        // The likeliest request takes its values from the strategy chosen above, or none when every
-        // strategy pushes, each group of sources ranked rather than drawn among. Its numbers come
-        // from a copy of the seed: a split of the generator's own would change what it draws next.
+    private Strategy strategyForTheLikeliestRequest(PlannedSources.Ingredients ingredients) {
+        // The plan's strategy that valuesForTestability picks, chosen by the same rule, or none
+        // when every strategy pushes; its groups of sources ranked rather than drawn among. Its
+        // numbers come from a copy of the seed, since a split of the generator's own moves it on.
         return campaign.strategies().stream()
                 .filter(Campaign.PlannedStrategy::isOrdinary)
                 .findFirst()
@@ -332,7 +334,8 @@ public final class RandomTestCaseGenerator {
         return new Testability(canBeTried, cannot, setAside);
     }
 
-    private Series series(PlannedSources.Ingredients ingredients) {
+    private SeriesSetup seriesSetup(PlannedSources.Ingredients ingredients,
+            List<Operation> testable) {
         // Series only where the plan sends them, some are switched on, and some creation can start
         // one. Their numbers come from copies of the seed split after the one the likeliest request
         // draws on: one for choosing which series a creation starts, one for the steps after it. A
@@ -340,7 +343,7 @@ public final class RandomTestCaseGenerator {
         // would give the likeliest request's own numbers over again.
         if (this.strategies.stream().noneMatch(Strategy::sendsSequences)
                 || !settings.sequences().anyOn()) {
-            return new Series(null, Map.of());
+            return new SeriesSetup(null, Map.of());
         }
         SplittableRandom root = new SplittableRandom(seed);
         root.split();
@@ -357,22 +360,22 @@ public final class RandomTestCaseGenerator {
         // yet read: the most steps that can be waiting at once.
         int mostAwaited = (int) Math.min(Integer.MAX_VALUE, 2L
                 * settings.schedule().workAheadFactor() * settings.engine().maxConcurrency());
-        Sequences possible = new Sequences(model, Creations.among(this.testable),
+        Sequences possible = new Sequences(model, Creations.among(testable),
                 settings.sequences(), settings.generation().hardNestingDepth(),
                 Math.max(1, mostAwaited), shapes, steps, this::fillForASeries);
         return possible.startsAny()
-                ? new Series(possible, Collections.unmodifiableMap(byStrategy))
-                : new Series(null, Map.of());
+                ? new SeriesSetup(possible, Collections.unmodifiableMap(byStrategy))
+                : new SeriesSetup(null, Map.of());
     }
 
-    private record Changes(AcceptedRequests accepted, Mutations mutations) {
+    private record MutationSetup(AcceptedRequests accepted, Mutations mutations) {
     }
 
     private record Testability(List<Operation> testable,
             Map<OperationId, String> untestable, List<OperationId> setAside) {
     }
 
-    private record Series(Sequences sequences, Map<String, ValueProvider> laterSteps) {
+    private record SeriesSetup(Sequences sequences, Map<String, ValueProvider> laterSteps) {
     }
 
     /**
