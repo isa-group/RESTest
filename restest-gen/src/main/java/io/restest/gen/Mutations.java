@@ -127,74 +127,6 @@ final class Mutations {
     /** What a header's or a cookie's name may be made of. */
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
 
-    /**
-     * Beyond this many characters, variations of a value are not held against its spelling rule;
-     * only short fixed words are. A rule is a program the document wrote, and a badly written one -
-     * a repetition inside a repetition - can take longer than a run lasts on an input a few dozen
-     * characters long, on the very thread that builds requests. Sixteen keeps the worst case to a
-     * few tens of thousands of steps. A safeguard rather than a decision about the API, like the
-     * limits inside the part of the tool that builds a word to fit such a rule.
-     */
-    private static final int LONGEST_HELD_AGAINST_A_PATTERN = 16;
-
-    /** What is sent where a number or a yes-or-no is declared: plainly neither. */
-    private static final String NEITHER_A_NUMBER_NOR_A_YES_OR_NO = "abc";
-
-    /**
-     * Values of one kind to send where another is declared, besides the awkward values the run
-     * holds: a word, a number and a yes-or-no; a number with a fraction, which no whole number is;
-     * a number and a yes-or-no written as words; an empty object; and lists holding nothing, empty
-     * lists, or an empty object.
-     */
-    private static final List<JsonValue> OF_OTHER_KINDS = List.of(
-            JsonValue.of(NEITHER_A_NUMBER_NOR_A_YES_OR_NO), JsonValue.of(1), JsonValue.TRUE,
-            JsonValue.of(new BigDecimal("1.5")), JsonValue.of(new BigDecimal("0.5")),
-            JsonValue.of("1"), JsonValue.of("1.5"), JsonValue.of("true"),
-            JsonValue.object(Map.of()), JsonValue.array(List.of()),
-            JsonValue.array(JsonValue.array(List.of())),
-            JsonValue.array(JsonValue.array(List.of()), JsonValue.array(List.of())),
-            JsonValue.array(JsonValue.object(Map.of())));
-
-    /**
-     * Words to send where a parameter is declared a number or a yes-or-no, besides the awkward
-     * words the run holds: plainly neither, a number with a fraction, one written with an exponent,
-     * with a space before or after it, in hexadecimal or with a comma for its point, what a reader
-     * of numbers calls not a number and infinity, a lone sign, and the yes-or-no a person might
-     * write. Only the ones that are not what the parameter is declared to be are sent.
-     */
-    private static final List<String> NEITHER_WRITTEN_AS_DECLARED = List.of(
-            NEITHER_A_NUMBER_NOR_A_YES_OR_NO, "1.5", "1e3", " 1", "1 ", "0x1A", "1,5", "NaN",
-            "Infinity", "-", "true", "yes", "1");
-
-    /** A number as a document's text writes one. */
-    private static final Pattern ANY_NUMBER = Pattern.compile(
-            "-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
-
-    /**
-     * Words that look like the kind of word a format names and are not one of them, for each format
-     * whose rules are fixed and widely known: a day a month does not have, a month past twelve, an
-     * hour past twenty-three, a date written another way; an address with nothing after its last
-     * dot or two signs where one goes; an identifier too short, or with a letter no hexadecimal
-     * number has; a web address without its colon; an internet address with a part past 255, or one
-     * part too few or too many.
-     */
-    private static final Map<String, List<String>> NOT_QUITE = Map.of(
-            "date", List.of("2021-02-30", "2021-13-01", "2021-00-10", "2021-1-5", "2021/01/05"),
-            "date-time", List.of("2021-02-30T10:00:00Z", "2021-01-01T25:00:00Z",
-                    "2021-01-01T10:61:00Z", "2021-01-01T10:00:00", "2021-01-01 10:00:00Z"),
-            "time", List.of("25:00:00Z", "10:61:00Z", "10:00:61Z", "10.00.00Z"),
-            "email", List.of("a@b.", "@example.com", "user@", "a@@example.com",
-                    "user.example.com", "user@exa mple.com"),
-            "uuid", List.of("123e4567-e89b-12d3-a456", "123e4567-e89b-12d3-a456-42661417400g",
-                    "123e4567e89b12d3a456426614174000x"),
-            "uri", List.of("http//example.com", "://example.com", "http://exa mple.com"),
-            "ipv4", List.of("256.1.1.1", "1.2.3", "1.2.3.4.5"),
-            "ipv6", List.of("2001:db8::g", ":::1", "2001:db8:::1"),
-            "hostname", List.of("-example.com", "exa_mple.com", "example..com"));
-
-    /** Formats that are another name for one above. */
-    private static final Map<String, String> ALSO_CALLED = Map.of("url", "uri");
-
     /** The kinds of value the lists of awkward values are asked about. */
     private static final List<CanonicalSchema> EVERY_KIND = List.of(StringSchema.of(),
             NumberSchema.of(NumberKind.INTEGER), NumberSchema.of(NumberKind.NUMBER),
@@ -234,7 +166,7 @@ final class Mutations {
     private final MutationSettings settings;
     private final GenerationSettings generation;
     private final RandomGenerator random;
-    private final List<JsonValue> ofOtherKinds;
+    private final WrongValues wrongValues;
     /** The number far past every width, built the first time it is wanted; see {@link #farPast}. */
     private BigDecimal farPast;
 
@@ -246,8 +178,8 @@ final class Mutations {
      * @param generation how deep inside a body a change may go, and the longest word and list a
      *     change one past a limit may build
      * @param random where every choice comes from
-     * @param awkward the awkward values the run holds, from {@link #awkwardValuesIn}, which values
-     *     of the wrong kind are drawn from as well as a few of this class's own
+     * @param awkward the awkward values the run holds, from {@link #awkwardValuesIn}, among which
+     *     values of the wrong kind are drawn
      */
     Mutations(ApiModel model, MutationSettings settings, GenerationSettings generation,
             RandomGenerator random, List<JsonValue> awkward) {
@@ -255,13 +187,8 @@ final class Mutations {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.generation = Objects.requireNonNull(generation, "generation");
         this.random = Objects.requireNonNull(random, "random");
-        Set<JsonValue> kinds = new LinkedHashSet<>(OF_OTHER_KINDS);
-        for (JsonValue value : Objects.requireNonNull(awkward, "awkward")) {
-            if (!(value instanceof JsonValue.JsonNull)) {
-                kinds.add(value);
-            }
-        }
-        this.ofOtherKinds = List.copyOf(kinds);
+        this.wrongValues = new WrongValues(model, generation.hardNestingDepth(), awkward,
+                settings.oversizedLength());
     }
 
     /**
@@ -437,7 +364,8 @@ final class Mutations {
         }
     }
 
-    /** Whether a kind of change has somewhere to go at this place. Cheap: nothing is built. */
+    // Asked of every kind of change at every place: it may list what a change would draw from, but
+    // it builds no change.
     private boolean applies(Operator operator, Place place, Operation operation) {
         if (!operator.goesTo(place) || writtenOverByTheClient(place)) {
             return false;
@@ -452,13 +380,14 @@ final class Mutations {
             case WRONG_LOCATION -> !place.inTheBody() && place.required()
                     && canBeLeftOutOrMoved(place) && !destinations(place, operation).isEmpty();
             case WRONG_TYPE -> place.inTheBody()
-                    ? !kindsItIsNot(place).isEmpty()
-                    : !wordsItIsNot(place).isEmpty();
+                    ? !wrongValues.kindsItIsNot(place.declared()).isEmpty()
+                    : !wrongValues.wordsItIsNot(place.shape(), place.location()).isEmpty();
             case OUTSIDE_A_BOUND -> !stepsPastALimit(place).isEmpty();
             case BREAK_AN_ENUMERATION -> !acceptedList(place).isEmpty();
             case BREAK_A_PATTERN -> place.shape() instanceof StringSchema text
                     && text.pattern().isPresent() && place.value() instanceof JsonValue.JsonString;
-            case BREAK_A_FORMAT -> !notQuite(place).isEmpty();
+            case BREAK_A_FORMAT -> !WrongValues.notQuite(place.shape(), place.value(),
+                    acceptedList(place)).isEmpty();
             case SEND_NULL -> place.inTheBody() && !(place.value() instanceof JsonValue.JsonNull)
                     && !mayBeNull(place);
             case SEND_EMPTY -> canBeEmptied(place) && emptyIsForbidden(place);
@@ -473,7 +402,7 @@ final class Mutations {
 
     // --- what a change is ------------------------------------------------------------------------
 
-    /** The change itself, or nothing when it turns out not to be possible at this place. */
+    // Nothing where a change that applies() let through has nothing to send here after all.
     private Optional<Edit> edit(Operator operator, Place place, Operation operation) {
         return switch (operator) {
             case DROP_REQUIRED -> Optional.of(new Edit.Remove("left out the required "
@@ -487,7 +416,8 @@ final class Mutations {
             case WRONG_TYPE -> {
                 JsonValue with;
                 List<JsonValue> kinds = place.inTheBody()
-                        ? kindsItIsNot(place) : wordsItIsNot(place);
+                        ? wrongValues.kindsItIsNot(place.declared())
+                        : wrongValues.wordsItIsNot(place.shape(), place.location());
                 with = kinds.get(random.nextInt(kinds.size()));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " for "
                         + place.described() + ", declared as " + kindOf(place.shape())));
@@ -499,16 +429,18 @@ final class Mutations {
             case BREAK_AN_ENUMERATION -> outsideTheList(place).map(with -> new Edit.Replace(with,
                     "sent " + quoted(with) + " for " + place.described()
                             + ", which is not on its list of accepted values"));
-            case BREAK_A_PATTERN -> refusedByThePattern(place).map(with -> new Edit.Replace(with,
-                    "sent " + quoted(with) + " for " + place.described() + ", which its pattern "
+            case BREAK_A_PATTERN -> WrongValues.refusedByThePattern(place.shape(), place.value())
+                    .map(with -> new Edit.Replace(with, "sent " + quoted(with) + " for "
+                            + place.described() + ", which its pattern "
                             + ((StringSchema) place.shape()).pattern().orElseThrow()
                             + " refuses"));
             case BREAK_A_FORMAT -> {
-                List<String> words = notQuite(place);
+                List<String> words = WrongValues.notQuite(place.shape(), place.value(),
+                        acceptedList(place));
                 JsonValue with = JsonValue.of(words.get(random.nextInt(words.size())));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " for "
                         + place.described() + ", which is not a valid "
-                        + formatOf(place).orElseThrow()));
+                        + WrongValues.formatOf(place.shape()).orElseThrow()));
             }
             case SEND_NULL -> Optional.of(new Edit.Replace(JsonValue.NULL, "sent null for "
                     + place.described() + ", which may not be null"));
@@ -681,73 +613,6 @@ final class Mutations {
 
     // --- the wrong kind of value -----------------------------------------------------------------
 
-    /**
-     * Values of other kinds than the one the shape declares, for a place inside a body: every one
-     * of the run's values of the wrong kind that is not of the kind declared there - a number with
-     * a fraction is not a whole number, a number written as a word is a word. Never {@code null},
-     * which is a change of its own. A value of the declared kind that breaks a limit or a closed
-     * list is left to the changes that break those.
-     */
-    private List<JsonValue> kindsItIsNot(Place place) {
-        List<JsonValue> others = new ArrayList<>();
-        for (JsonValue candidate : ofOtherKinds) {
-            if (!Shapes.ofTheKind(model, candidate, place.declared(), hops())) {
-                others.add(candidate);
-            }
-        }
-        return others;
-    }
-
-    /**
-     * Words that are not what this parameter is declared to be, where it is declared a number or a
-     * yes-or-no: this class's own and every word among the run's values of the wrong kind, except
-     * the ones that read as such a number, or as {@code true} or {@code false}. And only words that
-     * arrive as written: not the empty word, which is a change of its own; not one that cannot
-     * travel where this parameter goes; not, in a header, one with spaces at either end, which the
-     * client that sends requests takes off, so that {@code " 1"} would arrive as {@code 1}; and not
-     * one as long as an oversized word, which in a web address or a header makes the request too
-     * long to arrive at all - a refusal, but of the length rather than the kind.
-     */
-    private List<JsonValue> wordsItIsNot(Place place) {
-        if (!(place.shape() instanceof NumberSchema) && !(place.shape() instanceof BooleanSchema)) {
-            return List.of();
-        }
-        Set<String> words = new LinkedHashSet<>(NEITHER_WRITTEN_AS_DECLARED);
-        for (JsonValue candidate : ofOtherKinds) {
-            if (candidate instanceof JsonValue.JsonString word) {
-                words.add(word.value());
-            }
-        }
-        List<JsonValue> others = new ArrayList<>();
-        for (String word : words) {
-            JsonValue value = JsonValue.of(word);
-            boolean arrivesAsWritten = !word.isEmpty()
-                    && word.codePointCount(0, word.length()) < settings.oversizedLength()
-                    && RequestBuilder.canBeSentFrom(value, place.location())
-                    && (place.location() != ParameterLocation.HEADER
-                            || word.equals(word.strip()));
-            if (arrivesAsWritten && !readsAsDeclared(word, place.shape())) {
-                others.add(value);
-            }
-        }
-        return others;
-    }
-
-    /**
-     * Whether a word is how this parameter's declared kind is written: a number as the document's
-     * own text writes one, and a whole number where its value is one however it is written - as a
-     * value in a body is judged, so that {@code 1e3} is a whole number in either place.
-     */
-    private static boolean readsAsDeclared(String word, CanonicalSchema shape) {
-        return switch (shape) {
-            case NumberSchema number -> ANY_NUMBER.matcher(word).matches()
-                    && (number.kind() != NumberKind.INTEGER
-                            || new BigDecimal(word).stripTrailingZeros().scale() <= 0);
-            case BooleanSchema ignored -> word.equals("true") || word.equals("false");
-            default -> true;
-        };
-    }
-
     private static boolean sameKind(JsonValue one, JsonValue other) {
         return one.getClass() == other.getClass();
     }
@@ -879,62 +744,6 @@ final class Mutations {
         word.codePoints().forEach(point -> turned.appendCodePoint(Character.isUpperCase(point)
                 ? Character.toLowerCase(point) : Character.toUpperCase(point)));
         return turned.toString();
-    }
-
-    // --- against the spelling rule ---------------------------------------------------------------
-
-    /**
-     * A word close to this one that its stated pattern refuses: the first of a few short
-     * variations the rule turns down. Nothing when the rule accepts all of them, or cannot be read.
-     */
-    private static Optional<JsonValue> refusedByThePattern(Place place) {
-        StringSchema text = (StringSchema) place.shape();
-        String word = ((JsonValue.JsonString) place.value()).value();
-        List<String> variations = new ArrayList<>();
-        if (word.length() <= LONGEST_HELD_AGAINST_A_PATTERN) {
-            if (!word.isEmpty()) {
-                variations.add("!" + word.substring(word.offsetByCodePoints(0, 1)));
-                int middle = word.offsetByCodePoints(0, word.codePointCount(0, word.length()) / 2);
-                variations.add(word.substring(0, middle) + " " + word.substring(middle));
-            }
-            variations.add(word + "!");
-        }
-        variations.add("!");
-        variations.add("!!!");
-        for (String variation : variations) {
-            if (!MatchingStrings.allows(text.pattern(), variation)) {
-                return Optional.of(JsonValue.of(variation));
-            }
-        }
-        return Optional.empty();
-    }
-
-    // --- not quite the format --------------------------------------------------------------------
-
-    /** The format this place's word is declared to have, in lower case, when it names one. */
-    private static Optional<String> formatOf(Place place) {
-        return place.shape() instanceof StringSchema text
-                ? text.format().map(format -> format.toLowerCase(Locale.ROOT))
-                : Optional.empty();
-    }
-
-    /**
-     * Words that look like this place's format and are not of it, other than the one accepted: only
-     * for a word whose declared format has fixed rules, and not where the document also states a
-     * closed list of accepted words, which breaking is a change of its own.
-     */
-    private static List<String> notQuite(Place place) {
-        if (!(place.value() instanceof JsonValue.JsonString accepted)
-                || !acceptedList(place).isEmpty()) {
-            return List.of();
-        }
-        return formatOf(place)
-                .map(format -> NOT_QUITE.getOrDefault(ALSO_CALLED.getOrDefault(format, format),
-                        List.of()))
-                .orElse(List.of())
-                .stream()
-                .filter(word -> !word.equals(accepted.value()))
-                .toList();
     }
 
     // --- nothing ---------------------------------------------------------------------------------
@@ -1082,7 +891,7 @@ final class Mutations {
         } else {
             candidates.add(JsonValue.array(List.of(place.value())));
         }
-        candidates.addAll(List.of(JsonValue.of(NEITHER_A_NUMBER_NOR_A_YES_OR_NO), JsonValue.of(1),
+        candidates.addAll(List.of(JsonValue.of(WrongValues.NEITHER_A_NUMBER_NOR_A_YES_OR_NO), JsonValue.of(1),
                 JsonValue.TRUE));
         List<JsonValue> others = new ArrayList<>();
         for (JsonValue candidate : candidates) {
