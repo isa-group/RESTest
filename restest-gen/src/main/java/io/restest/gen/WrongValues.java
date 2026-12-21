@@ -42,7 +42,10 @@ import java.util.regex.Pattern;
  */
 final class WrongValues {
 
-    /** What is sent where a number or a yes-or-no is declared: plainly neither. */
+    /**
+     * A word that is plainly neither a number nor a yes-or-no: sent where either is declared, and
+     * by {@link BodyBreakage} as a body of the wrong kind.
+     */
     static final String NEITHER_A_NUMBER_NOR_A_YES_OR_NO = "abc";
 
     // Besides the awkward values of the run: a word, a number and true; numbers with a fraction,
@@ -87,10 +90,9 @@ final class WrongValues {
 
     private static final Map<String, String> ALSO_CALLED = Map.of("url", "uri");
 
-    // Longer words are not held against a pattern: a badly written one, a repetition inside a
+    // Variations of a longer word are not tried: a badly written pattern, a repetition inside a
     // repetition, can outlast a run on a few dozen characters, on the thread that builds requests.
-    // Sixteen keeps the worst case to tens of thousands of steps: a safeguard, not a decision
-    // about the API.
+    // Sixteen keeps the worst case to tens of thousands of steps; a safeguard, not a decision.
     private static final int LONGEST_HELD_AGAINST_A_PATTERN = 16;
 
     private final ApiModel model;
@@ -105,8 +107,8 @@ final class WrongValues {
      * @param hops how many names for shapes are followed at most
      * @param awkward the awkward values the run holds, which follow a few of this class's own
      *     among the values of the wrong kind, {@code null} left out
-     * @param oversizedLength how many characters an oversized word has: a word as long is not sent
-     *     as one of the wrong kind
+     * @param oversizedLength how many characters an oversized word has: a word as long is left out
+     *     of the words a number or a yes-or-no parameter is sent as
      */
     WrongValues(ApiModel model, int hops, List<JsonValue> awkward, int oversizedLength) {
         this.model = model;

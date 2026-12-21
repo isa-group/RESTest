@@ -342,8 +342,9 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    // A name marks a thing as an identifier does: a product configuration with a name and no
-    // identifier is a configuration, and the features listed inside it are not configurations.
+    // Besides an identifier, a property called name marks a thing while things are known by their
+    // names too (namesByResource): a product configuration with a name and no identifier is a
+    // configuration, and the features listed inside it are not.
     private boolean marksAThing(String property) {
         return ResourceNames.looksLikeAnIdentifier(property)
                 || settings.namesByResource()
@@ -670,7 +671,7 @@ public final class ObservedValues implements RunListener {
             return NAME;
         }
 
-        /** How many different names or shapes this holds anything for. */
+        /** How many different names or shapes are held. */
         int size() {
             return byKey.size();
         }
@@ -707,7 +708,7 @@ public final class ObservedValues implements RunListener {
             return byKind.under(Objects.requireNonNull(kind, "kind"));
         }
 
-        /** How many kinds of thing this holds anything for. */
+        /** How many kinds of thing are held. */
         int size() {
             return byKind.size();
         }

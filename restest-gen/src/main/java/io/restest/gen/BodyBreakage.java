@@ -158,6 +158,7 @@ final class BodyBreakage {
         }
     }
 
+    // The same wording as Mutations.characters, which this class cannot call.
     private static String characters(int howMany) {
         return howMany + (howMany == 1 ? " character" : " characters");
     }

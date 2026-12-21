@@ -86,11 +86,12 @@ final class RecentByKey<V> {
         return byKey.getOrDefault(key, List.of());
     }
 
-    /** How many keys this holds anything for. */
+    /** How many keys are held. */
     int size() {
         return byKey.size();
     }
 
+    // False only when no key may be kept at all.
     private boolean makeRoomFor(String key) {
         if (mostKeys <= 0) {
             return false;

@@ -172,7 +172,7 @@ final class Mutations {
      */
     private BigDecimal farPast() {
         if (farPast == null) {
-            farPast = NumberWidths.digits(settings.oversizedLength());
+            farPast = NumberWidths.ofDigits(settings.oversizedLength());
         }
         return farPast;
     }
@@ -339,8 +339,8 @@ final class Mutations {
         }
     }
 
-    // Asked of every kind of change at every place: it may list what a change would draw from, but
-    // it builds no change.
+    // Asked of each switched-on kind of change at each place: it may list what a change would draw
+    // from, but builds no change.
     private boolean applies(Operator operator, Place place, Operation operation) {
         if (!operator.goesTo(place) || writtenOverByTheClient(place)) {
             return false;
@@ -378,7 +378,8 @@ final class Mutations {
 
     // --- what a change is ------------------------------------------------------------------------
 
-    // Nothing where a change that applies() let through has nothing to send here after all.
+    // Empty when applies() let the change through and the place still has nothing to send: no
+    // word off the list, no variation the pattern refuses, no text that is not JSON.
     private Optional<Edit> edit(Operator operator, Place place, Operation operation) {
         return switch (operator) {
             case DROP_REQUIRED -> Optional.of(new Edit.Remove("left out the required "
@@ -436,7 +437,7 @@ final class Mutations {
             case EMPTY_BODY -> Optional.of(new Edit.Rewrite("", "sent a body of no bytes at all, "
                     + "where a body is required"));
             case NOT_JSON -> {
-                List<Edit.Rewrite> ways = notJson(place);
+                List<Edit.Rewrite> ways = notJsonRewrites(place);
                 yield ways.isEmpty()
                         ? Optional.empty() : Optional.of(ways.get(random.nextInt(ways.size())));
             }
@@ -458,8 +459,8 @@ final class Mutations {
         };
     }
 
-    // In the order BodyBreakage lists them, which the change draws from.
-    private static List<Edit.Rewrite> notJson(Place place) {
+    // The ways BodyBreakage.notJson lists, as edits and in its order, which the draw picks from.
+    private static List<Edit.Rewrite> notJsonRewrites(Place place) {
         return BodyBreakage.notJson(place.value()).stream()
                 .map(way -> new Edit.Rewrite(way.text(), way.description()))
                 .toList();
@@ -594,8 +595,6 @@ final class Mutations {
             case BODY -> "the body";
         };
     }
-
-    // --- the wrong kind of value -----------------------------------------------------------------
 
     private static String kindOf(CanonicalSchema shape) {
         return switch (shape) {

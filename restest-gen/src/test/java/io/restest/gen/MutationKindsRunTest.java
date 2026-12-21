@@ -97,13 +97,12 @@ class MutationKindsRunTest {
     private static final Settings SETTINGS = Settings.from(Map.of(
             "mutation.oversizedLength", "60"));
 
-    // Thirty full rounds show every kind of change counted below, and forty still break no date;
-    // fifty break a date as well as an email.
+    // Enough rounds for a date to be broken as well as an email.
     private static final int FULL_ROUNDS = 50;
 
     @Test
-    @DisplayName("a run that makes the kinds of change the other kept runs never show sends what "
-            + "it always sent")
+    @DisplayName("a run with a change of each kind that the other kept runs leave out or show "
+            + "seldom sends what it always sent")
     void the_kinds_no_other_kept_run_shows() throws IOException {
         SeededRunsTest.Run run = SeededRunsTest.Run.following(API, PLAN, SETTINGS, FULL_ROUNDS);
         List<String> lines = described(run);
@@ -125,6 +124,11 @@ class MutationKindsRunTest {
                         Map.entry("wrongContentType BODY", 9L),
                         Map.entry("beyondItsWidth QUERY", 4L),
                         Map.entry("beyondItsWidth BODY", 3L)));
+        assertThat(run.sent.stream().flatMap(request -> request.mutation().stream())
+                        .filter(change -> change.operator().equals("breakAFormat")
+                                && change.path().equals("since")))
+                .describedAs("dates broken")
+                .hasSize(1);
     }
 
     // In this order every time: the order of Map.of changes from one JVM to the next.
@@ -148,6 +152,7 @@ class MutationKindsRunTest {
         List<String> lines = new ArrayList<>();
         Iterator<TestCase> sent = run.sent.iterator();
         for (String line : run.lines) {
+            // A line for a request that could not be built has no entry in sent.
             if (line.equals(RunOrderTest.written(Optional.empty()))) {
                 lines.add(line);
                 continue;

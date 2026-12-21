@@ -44,24 +44,24 @@ final class NumberWidths {
     }
 
     /**
-     * The numbers past what the kind of number this shape's format names can hold, in their order:
-     * past its largest, past its smallest and, inside a body, far past it. Except one the document
-     * lets through anyway, with a bound past that kind's edge or a closed list naming it, since a
-     * document that contradicts itself has not forbidden that number.
+     * The numbers at the edges of the kind of number this shape's format names, in their order:
+     * past its largest, past its smallest and, inside a body, one as many digits long as an
+     * oversized word. Except one the document lets through anyway, with a bound past that kind's
+     * edge or a closed list naming it: a document that contradicts itself has not forbidden it.
      *
      * @param listed the closed list of values the document accepts, or none
      * @param inTheBody whether the number is inside a body: in a web address, a number that long
      *     makes the address too long to arrive, which is a different refusal
      * @param farPast the number as many digits long as an oversized word, asked for only inside a
-     *     body and when the format names a width
+     *     body and when the format names a width; past the width only when it has more digits
      */
     static List<Extreme> beyondTheWidth(NumberSchema number, List<JsonValue> listed,
             boolean inTheBody, Supplier<BigDecimal> farPast) {
         List<Extreme> beyond = new ArrayList<>();
         widthNamed(number).ifPresent(width -> {
             List<Extreme> extremes = new ArrayList<>(width.beyond());
-            // Past what a reader of numbers agrees to read at all, which is a limit of its own and
-            // a check of its own.
+            // A number that long may be past what a reader of numbers agrees to read at all, which
+            // is a limit of its own and a check of its own.
             if (inTheBody) {
                 extremes.add(new Extreme(farPast.get(), "far past what " + width.named()
                         + " can hold"));
@@ -79,7 +79,7 @@ final class NumberWidths {
      * A whole number of exactly this many digits, counting down from nine and round again, with no
      * zero in it: a number ending in zeros could be written shorter, and would not be this long.
      */
-    static BigDecimal digits(int howMany) {
+    static BigDecimal ofDigits(int howMany) {
         StringBuilder written = new StringBuilder(howMany);
         for (int at = 0; at < howMany; at++) {
             written.append((char) ('9' - at % 9));
@@ -115,8 +115,8 @@ final class NumberWidths {
     record Extreme(BigDecimal value, String what) {
     }
 
-    // How a description names it, such as "an int32", the numbers at its edges, and whether it
-    // holds whole numbers only.
+    // What a format names: how a description calls it, such as "an int32", the numbers at its
+    // edges, and whether it holds whole numbers only.
     private record Width(String named, BigDecimal smallest, BigDecimal largest, boolean whole) {
 
         static Width whole(String named, long smallest, long largest) {
