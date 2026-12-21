@@ -71,7 +71,7 @@ public final class Secrets {
 
     private final AtomicLong hiddenWhole = new AtomicLong();
 
-    private final AtomicLong repliesThatRepeatedAKey = new AtomicLong();
+    private final AtomicLong repliesWithEchoedKey = new AtomicLong();
 
     Secrets(Collection<Secret> secrets) {
         Objects.requireNonNull(secrets, "secrets");
@@ -100,8 +100,8 @@ public final class Secrets {
      * How many replies held a key, in a header, the body or the words after the status code, and
      * had it hidden there: such a reply is no longer what the API sent.
      */
-    public long repliesThatRepeatedAKey() {
-        return repliesThatRepeatedAKey.get();
+    public long repliesWithEchoedKey() {
+        return repliesWithEchoedKey.get();
     }
 
     /**
@@ -125,7 +125,7 @@ public final class Secrets {
             }
             if (outcome != interaction.outcome()
                     && !(outcome instanceof InteractionOutcome.TransportFailure)) {
-                repliesThatRepeatedAKey.incrementAndGet();
+                repliesWithEchoedKey.incrementAndGet();
             }
             return new Interaction(interaction.id(), testCase, request, outcome,
                     interaction.sentAt(), interaction.elapsed());

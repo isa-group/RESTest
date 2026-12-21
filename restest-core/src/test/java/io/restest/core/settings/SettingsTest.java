@@ -119,7 +119,7 @@ class SettingsTest {
         @DisplayName("the wait for stragglers outlasts the engine's own timeout for one request, "
                 + "so a reply the engine would still turn into an answer is not left behind")
         void the_wait_for_stragglers_outlasts_the_call_timeout() {
-            assertThat(Settings.defaults().howLongToWaitForStragglers())
+            assertThat(Settings.defaults().stragglerTimeout())
                     .describedAs("a minute for the engine, plus the grace")
                     .isEqualTo(Duration.ofSeconds(70));
 
@@ -127,7 +127,7 @@ class SettingsTest {
                     "engine.callTimeout", "5s",
                     "schedule.stragglerGrace", "1s"));
 
-            assertThat(shorter.howLongToWaitForStragglers()).isEqualTo(Duration.ofSeconds(6));
+            assertThat(shorter.stragglerTimeout()).isEqualTo(Duration.ofSeconds(6));
         }
     }
 

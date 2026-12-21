@@ -107,7 +107,7 @@ final class RunLoop {
             throw new IllegalArgumentException("a run that may send no request at all tests "
                     + "nothing: " + limits.mostRequests());
         }
-        Objects.requireNonNull(limits.howLongToWaitForStragglers(), "howLongToWaitForStragglers");
+        Objects.requireNonNull(limits.stragglerTimeout(), "stragglerTimeout");
         Objects.requireNonNull(limits.interruptGrace(), "interruptGrace");
         Objects.requireNonNull(watchers, "watchers");
         Objects.requireNonNull(engine, "engine");
@@ -133,7 +133,7 @@ final class RunLoop {
         // Stopping ends new requests, not the answers to those sent. They are evidence, and
         // without them the stored run would disagree with the number of requests sent.
         waitForStragglers(deciding.slots, limits.workAhead(),
-                clock.instant().plus(limits.howLongToWaitForStragglers()), limits.interruptGrace(),
+                clock.instant().plus(limits.stragglerTimeout()), limits.interruptGrace(),
                 watchers.stop(), clock);
         long settled = deciding.answers.stopListening();
         // Asked only now, so that a stop during that wait counts.
@@ -152,13 +152,12 @@ final class RunLoop {
      * @param announcementsAllowedToPileUp how many announcements may wait for the reports before
      *     the loop pauses for them
      * @param mostRequests how many requests it may send; {@link Long#MAX_VALUE} for no limit
-     * @param howLongToWaitForStragglers how long it waits for the answers still owed once it stops
-     *     sending
+     * @param stragglerTimeout how long it waits for the answers still owed once it stops sending
      * @param interruptGrace how long after a stop from outside it still waits for them, if that
      *     ends sooner
      */
     record Limits(int workAhead, int announcementsAllowedToPileUp, long mostRequests,
-            Duration howLongToWaitForStragglers, Duration interruptGrace) {
+            Duration stragglerTimeout, Duration interruptGrace) {
     }
 
     /** What ends a run before its time or holds its requests back, each reading the run's clock. */
@@ -646,7 +645,7 @@ final class RunLoop {
                 answered.incrementAndGet();
             } else {
                 unanswered.incrementAndGet();
-                if (interaction.timedOutWaitingForAReply()) {
+                if (interaction.isReplyTimeout()) {
                     noReplyInTime.incrementAndGet();
                 }
             }

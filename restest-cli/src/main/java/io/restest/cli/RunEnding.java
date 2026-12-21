@@ -33,14 +33,14 @@ import java.util.function.UnaryOperator;
  * @param exitCode the exit code of the run, as {@code ExitCode.of} answered it; only with
  *     {@link ExitCode#NOTHING_TO_TEST} do the lines say why nothing was tested
  * @param runKept whether {@code --store} kept the run in its directory
- * @param repliesRepeatingAKey how many replies held a key the run was handed
+ * @param repliesWithEchoedKey how many replies held a key the run was handed
  * @param hidingKeys gives a text with every key the run was handed hidden
  * @param stoppedAfter how far into the run it was stopped from outside, when it was
  * @param refusedLap the line about an opening lap the API refused, when it did
  */
 record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirectory directory,
         List<RunDirectory.ReportFile> reports, Duration budget, Duration interruptGrace,
-        boolean runKept, OurOwnFailures ours, long repliesRepeatingAKey,
+        boolean runKept, OurOwnFailures ours, long repliesWithEchoedKey,
         UnaryOperator<String> hidingKeys, Optional<Duration> stoppedAfter,
         Optional<String> refusedLap) {
 
@@ -140,9 +140,9 @@ record RunEnding(int exitCode, RunLoop.Outcome outcome, String address, RunDirec
     }
 
     private void sayWhatToDoubt(Terminal terminal) {
-        if (repliesRepeatingAKey > 0) {
-            terminal.out().println(repliesRepeatingAKey
-                    + (repliesRepeatingAKey == 1 ? " reply" : " replies")
+        if (repliesWithEchoedKey > 0) {
+            terminal.out().println(repliesWithEchoedKey
+                    + (repliesWithEchoedKey == 1 ? " reply" : " replies")
                     + " repeated a key back; it is hidden there too, and the check of replies "
                     + "against the document passes over whatever the hiding changed");
         }

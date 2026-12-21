@@ -105,7 +105,7 @@ public record Interaction(
      * open to the API, {@link InteractionOutcome.TransportFailure.Wait#REPLY}: the request had been
      * sent, or was still being sent.
      */
-    public boolean timedOutWaitingForAReply() {
+    public boolean isReplyTimeout() {
         return outcome instanceof InteractionOutcome.TransportFailure failure
                 && failure.timedOutWaitingFor().orElse(null)
                         == InteractionOutcome.TransportFailure.Wait.REPLY;
