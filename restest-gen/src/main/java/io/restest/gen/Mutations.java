@@ -22,14 +22,12 @@ import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.ValueOrigin;
 import io.restest.core.gen.ValueRequest;
-import io.restest.core.json.JsonException;
 import io.restest.core.json.JsonText;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
-import io.restest.core.model.RequestBodyModel;
 import io.restest.core.schema.AnySchema;
 import io.restest.core.schema.ArraySchema;
 import io.restest.core.schema.BooleanSchema;
@@ -136,22 +134,8 @@ final class Mutations {
     /** What the lists are asked on behalf of: no operation in particular. */
     private static final OperationId NO_OPERATION_IN_PARTICULAR = OperationId.of("any");
 
-    /** What is written after a body to make it something more than JSON. */
-    private static final String TRAILING_WORD = "bla";
-
     /** How much of a value a description quotes before it stops. */
     private static final int QUOTED_AT_MOST = 40;
-
-    /** What is sent as a body that is not JSON and was never going to be. */
-    private static final String PLAINLY_NOT_JSON = "this is not JSON";
-
-    /**
-     * The media types a body is sent under when it is sent under the wrong one: text, a structured
-     * kind the API may try to read, and the fields of a form - three different ways for an API to
-     * be told it has been handed something it did not ask for.
-     */
-    private static final List<String> OTHER_MEDIA_TYPES = List.of("text/plain", "application/xml",
-            "application/x-www-form-urlencoded");
 
     private final ApiModel model;
     private final MutationSettings settings;
@@ -383,10 +367,11 @@ final class Mutations {
                     && !mayBeNull(place);
             case SEND_EMPTY -> canBeEmptied(place) && emptyIsForbidden(place);
             case OVERSIZE -> statedMost(place).filter(most -> most < oversized(place)).isPresent();
-            case WRONG_ROOT -> !rootsItIsNot(place).isEmpty();
+            case WRONG_ROOT -> !BodyBreakage.rootsItIsNot(place.value(), place.declared(), model,
+                    hops()).isEmpty();
             case EMPTY_BODY -> place.required();
             case NOT_JSON -> true;
-            case WRONG_CONTENT_TYPE -> !otherMediaTypes(operation).isEmpty();
+            case WRONG_CONTENT_TYPE -> !BodyBreakage.otherMediaTypes(operation).isEmpty();
             case BEYOND_ITS_WIDTH -> !beyondItsWidth(place).isEmpty();
         };
     }
@@ -442,7 +427,8 @@ final class Mutations {
                     + size(place, oversized(place)) + " for " + place.described()
                     + ", where the most allowed is " + statedMost(place).orElseThrow()));
             case WRONG_ROOT -> {
-                List<JsonValue> roots = rootsItIsNot(place);
+                List<JsonValue> roots = BodyBreakage.rootsItIsNot(place.value(), place.declared(),
+                        model, hops());
                 JsonValue with = roots.get(random.nextInt(roots.size()));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " as the body, "
                         + "declared as " + kindOf(place.shape())));
@@ -455,7 +441,7 @@ final class Mutations {
                         ? Optional.empty() : Optional.of(ways.get(random.nextInt(ways.size())));
             }
             case WRONG_CONTENT_TYPE -> {
-                List<String> others = otherMediaTypes(operation);
+                List<String> others = BodyBreakage.otherMediaTypes(operation);
                 String chosen = others.get(random.nextInt(others.size()));
                 yield Optional.of(new Edit.Relabel(chosen, "sent the body as it was under the "
                         + "media type " + chosen + ", which the description does not offer for it"));
@@ -470,6 +456,13 @@ final class Mutations {
                         + " for " + place.described() + ", " + chosen.what()));
             }
         };
+    }
+
+    // In the order BodyBreakage lists them, which the change draws from.
+    private static List<Edit.Rewrite> notJson(Place place) {
+        return BodyBreakage.notJson(place.value()).stream()
+                .map(way -> new Edit.Rewrite(way.text(), way.description()))
+                .toList();
     }
 
     /** The accepted request with the change made to it, or nothing if it could not be sent. */
@@ -603,10 +596,6 @@ final class Mutations {
     }
 
     // --- the wrong kind of value -----------------------------------------------------------------
-
-    private static boolean sameKind(JsonValue one, JsonValue other) {
-        return one.getClass() == other.getClass();
-    }
 
     private static String kindOf(CanonicalSchema shape) {
         return switch (shape) {
@@ -864,131 +853,6 @@ final class Mutations {
 
     private static String size(Place place, int howMany) {
         return place.shape() instanceof ArraySchema ? items(howMany) : characters(howMany);
-    }
-
-    // --- the body as a whole ----------------------------------------------------------------------
-
-    /**
-     * Bodies of other kinds than the one declared, which the declared shape does not accept: the
-     * accepted body inside a list, where it is not one - the mix-up between one thing and several -
-     * or the first of its items, where it is; and a word, a number or {@code true}. Never
-     * {@code null}, which an API reads as no body at all.
-     */
-    private List<JsonValue> rootsItIsNot(Place place) {
-        List<JsonValue> candidates = new ArrayList<>();
-        if (place.value() instanceof JsonValue.JsonArray list) {
-            candidates.add(list.elements().isEmpty()
-                    ? JsonValue.object(Map.of()) : list.elements().get(0));
-        } else {
-            candidates.add(JsonValue.array(List.of(place.value())));
-        }
-        candidates.addAll(List.of(JsonValue.of(WrongValues.NEITHER_A_NUMBER_NOR_A_YES_OR_NO), JsonValue.of(1),
-                JsonValue.TRUE));
-        List<JsonValue> others = new ArrayList<>();
-        for (JsonValue candidate : candidates) {
-            if (!sameKind(candidate, place.value()) && !others.contains(candidate)
-                    && !Shapes.couldSatisfy(model, candidate, place.declared(), hops())) {
-                others.add(candidate);
-            }
-        }
-        return others;
-    }
-
-    /**
-     * The ways of sending the accepted body as text that is not JSON: cut off halfway, which is how
-     * a body arrives when whatever sent it stopped early; plain words; the body with a word after
-     * it; with a line break written raw inside its first piece of text, where JSON wants it
-     * escaped; with the colon after its first property's name left out; and with a comma after its
-     * last item. Each is a different mistake a reader of JSON stops at, and says something
-     * different about. A way whose result still reads as JSON - half of {@code 12} is {@code 1} -
-     * is not one, and nor is one the body has nothing for: a number has no text to break a line in.
-     */
-    private static List<Edit.Rewrite> notJson(Place place) {
-        List<Edit.Rewrite> ways = new ArrayList<>();
-        String whole = JsonText.write(place.value());
-        int length = whole.codePointCount(0, whole.length());
-        if (length >= 2) {
-            String half = whole.substring(0, whole.offsetByCodePoints(0, length / 2));
-            if (!isJson(half)) {
-                ways.add(new Edit.Rewrite(half, "sent the body cut off after " + characters(
-                        length / 2) + " of its " + length + ", which is not JSON"));
-            }
-        }
-        ways.add(new Edit.Rewrite(PLAINLY_NOT_JSON, "sent the words '" + PLAINLY_NOT_JSON
-                + "' as the body, which is not JSON"));
-        notJsonEither(ways, whole + TRAILING_WORD, "sent the body followed by the word '"
-                + TRAILING_WORD + "', which is not JSON");
-        // Written out without spaces, the first quotation mark in the text opens its first word.
-        int quote = whole.indexOf('"');
-        if (quote >= 0) {
-            notJsonEither(ways, whole.substring(0, quote + 1) + "\n" + whole.substring(quote + 1),
-                    "sent the body with a line break written raw inside its first piece of text, "
-                            + "which is not JSON");
-        }
-        if (place.value() instanceof JsonValue.JsonObject object && !object.members().isEmpty()) {
-            notJsonEither(ways, withoutTheFirstColon(object), "sent the body with the colon after "
-                    + "its first property's name left out, which is not JSON");
-        }
-        boolean hasItems = place.value() instanceof JsonValue.JsonObject object
-                        && !object.members().isEmpty()
-                || place.value() instanceof JsonValue.JsonArray list && !list.elements().isEmpty();
-        if (hasItems) {
-            notJsonEither(ways, whole.substring(0, whole.length() - 1) + ","
-                            + whole.substring(whole.length() - 1),
-                    "sent the body with a comma after its last item, which is not JSON");
-        }
-        return ways;
-    }
-
-    /** Adds this way of sending a body that is not JSON, provided it indeed is not. */
-    private static void notJsonEither(List<Edit.Rewrite> ways, String text, String description) {
-        if (!isJson(text)) {
-            ways.add(new Edit.Rewrite(text, description));
-        }
-    }
-
-    /** An object written out with no colon between its first property's name and its value. */
-    private static String withoutTheFirstColon(JsonValue.JsonObject object) {
-        StringBuilder written = new StringBuilder("{");
-        boolean first = true;
-        for (Map.Entry<String, JsonValue> member : object.members().entrySet()) {
-            if (!first) {
-                written.append(',');
-            }
-            written.append(JsonText.write(JsonValue.of(member.getKey())))
-                    .append(first ? " " : ":")
-                    .append(JsonText.write(member.getValue()));
-            first = false;
-        }
-        return written.append('}').toString();
-    }
-
-    private static boolean isJson(String text) {
-        try {
-            JsonText.checkOneValue(text);
-            return true;
-        } catch (JsonException notJson) {
-            return false;
-        }
-    }
-
-    /**
-     * The media types this body could be sent under that the operation does not take: not one it
-     * offers, and not one a range it offers covers. None at all where the document declares a
-     * {@code Content-Type} of its own: the request would then carry two answers to what its body
-     * is, the one chosen for that header and the one changed, and which of them reaches the API
-     * would be the client's to decide rather than the change's.
-     */
-    private static List<String> otherMediaTypes(Operation operation) {
-        boolean declaresItsOwn = operation.parameters(ParameterLocation.HEADER).stream()
-                .anyMatch(header -> header.name().equalsIgnoreCase("Content-Type"));
-        if (declaresItsOwn || operation.requestBody().isEmpty()) {
-            return List.of();
-        }
-        RequestBodyModel body = operation.requestBody().orElseThrow();
-        return OTHER_MEDIA_TYPES.stream()
-                .filter(candidate -> body.contentFor(candidate).isEmpty())
-                .toList();
     }
 
     // --- the edges of a kind of number -----------------------------------------------------------
