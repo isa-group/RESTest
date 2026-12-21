@@ -45,6 +45,7 @@ import io.restest.core.schema.StringSchema;
 import io.restest.core.schema.UnsupportedSchema;
 import io.restest.core.settings.GenerationSettings;
 import io.restest.core.settings.MutationSettings;
+import io.restest.gen.NumberWidths.Extreme;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -152,16 +153,6 @@ final class Mutations {
     private static final List<String> OTHER_MEDIA_TYPES = List.of("text/plain", "application/xml",
             "application/x-www-form-urlencoded");
 
-    /**
-     * The formats that name how large a number may be, with the largest and smallest each holds,
-     * written the shortest way that reads back as exactly that number.
-     */
-    private static final Map<String, Width> WIDTHS = Map.of(
-            "int32", Width.whole("an int32", Integer.MIN_VALUE, Integer.MAX_VALUE),
-            "int64", Width.whole("an int64", Long.MIN_VALUE, Long.MAX_VALUE),
-            "float", Width.fractional("a float", Float.toString(Float.MAX_VALUE)),
-            "double", Width.fractional("a double", Double.toString(Double.MAX_VALUE)));
-
     private final ApiModel model;
     private final MutationSettings settings;
     private final GenerationSettings generation;
@@ -197,7 +188,7 @@ final class Mutations {
      */
     private BigDecimal farPast() {
         if (farPast == null) {
-            farPast = digits(settings.oversizedLength());
+            farPast = NumberWidths.digits(settings.oversizedLength());
         }
         return farPast;
     }
@@ -1002,68 +993,13 @@ final class Mutations {
 
     // --- the edges of a kind of number -----------------------------------------------------------
 
-    /**
-     * The numbers past what the kind of number this place's format names can hold - except one
-     * the document itself lets through anyway, with a bound past that kind's edge or a closed list
-     * naming it, since a document that contradicts itself has not forbidden that number.
-     */
     private List<Extreme> beyondItsWidth(Place place) {
         if (!(place.shape() instanceof NumberSchema number)
                 || !(place.value() instanceof JsonValue.JsonNumber)) {
             return List.of();
         }
-        List<Extreme> beyond = new ArrayList<>();
-        widthNamed(place).ifPresent(width -> {
-            List<Extreme> extremes = new ArrayList<>(width.beyond());
-            // And one far past it, as long as an oversized word: past what a reader of numbers
-            // agrees to read at all, which is a limit of its own and a check of its own. Only
-            // inside a body, since in a web address a number that long makes the address too long
-            // to arrive, which is a different refusal.
-            if (place.inTheBody()) {
-                extremes.add(new Extreme(farPast(), "far past what " + width.named()
-                        + " can hold"));
-            }
-            for (Extreme extreme : extremes) {
-                if (!letThrough(number, acceptedList(place), extreme.value())) {
-                    beyond.add(extreme);
-                }
-            }
-        });
-        return beyond;
-    }
-
-    /**
-     * A whole number of exactly this many digits, counting down from nine and round again, with no
-     * zero in it: a number ending in zeros could be written shorter, and would not be this long.
-     */
-    private static BigDecimal digits(int howMany) {
-        StringBuilder written = new StringBuilder(howMany);
-        for (int at = 0; at < howMany; at++) {
-            written.append((char) ('9' - at % 9));
-        }
-        return new BigDecimal(written.toString());
-    }
-
-    /** Whether the document's own bounds, on the side of this number, or its closed list admit it. */
-    private static boolean letThrough(NumberSchema number, List<JsonValue> listed, BigDecimal value) {
-        if (listed.contains(JsonValue.of(value))) {
-            return true;
-        }
-        if (value.signum() > 0) {
-            return number.maximum().filter(most -> value.compareTo(most) <= 0).isPresent()
-                    || number.exclusiveMaximum().filter(bound -> value.compareTo(bound) < 0)
-                            .isPresent();
-        }
-        return number.minimum().filter(least -> value.compareTo(least) >= 0).isPresent()
-                || number.exclusiveMinimum().filter(bound -> value.compareTo(bound) > 0)
-                        .isPresent();
-    }
-
-    /** The kind of number this place's format names, when it names one whose edges are known. */
-    private static Optional<Width> widthNamed(Place place) {
-        return place.shape() instanceof NumberSchema number
-                ? number.format().map(format -> WIDTHS.get(format.toLowerCase(Locale.ROOT)))
-                : Optional.empty();
+        return NumberWidths.beyondTheWidth(number, acceptedList(place), place.inTheBody(),
+                this::farPast);
     }
 
     // --- building --------------------------------------------------------------------------------
@@ -1200,53 +1136,6 @@ final class Mutations {
         /** Sends the body as it was, under another media type. */
         record Relabel(String mediaType, String description) implements Edit {
         }
-    }
-
-    /**
-     * A kind of number a format names, and the numbers at its edges.
-     *
-     * @param named how a description names it: "an int32"
-     * @param smallest the most negative number it holds
-     * @param largest the largest
-     * @param whole whether it holds whole numbers only
-     */
-    private record Width(String named, BigDecimal smallest, BigDecimal largest, boolean whole) {
-
-        static Width whole(String named, long smallest, long largest) {
-            return new Width(named, BigDecimal.valueOf(smallest), BigDecimal.valueOf(largest),
-                    true);
-        }
-
-        static Width fractional(String named, String largest) {
-            BigDecimal most = new BigDecimal(largest);
-            return new Width(named, most.negate(), most, false);
-        }
-
-        /**
-         * Past its largest and past its smallest: by one for whole numbers, and ten times over for
-         * the others, since one more than the largest a float can hold is, to a float, the same
-         * number.
-         */
-        List<Extreme> beyond() {
-            return whole
-                    ? List.of(new Extreme(largest.add(BigDecimal.ONE), "one past the largest "
-                                    + named + " can hold"),
-                            new Extreme(smallest.subtract(BigDecimal.ONE), "one past the smallest "
-                                    + named + " can hold"))
-                    : List.of(new Extreme(largest.scaleByPowerOfTen(1), "ten times the largest "
-                                    + named + " can hold"),
-                            new Extreme(smallest.scaleByPowerOfTen(1), "ten times the smallest "
-                                    + named + " can hold"));
-        }
-    }
-
-    /**
-     * A number at an edge, and which edge it is in words.
-     *
-     * @param value the number
-     * @param what the edge: "one past the largest an int32 can hold"
-     */
-    private record Extreme(BigDecimal value, String what) {
     }
 
     /**
