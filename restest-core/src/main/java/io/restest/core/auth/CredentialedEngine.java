@@ -113,8 +113,8 @@ public final class CredentialedEngine implements HttpEngine {
     }
 
     /** How many replies repeated a key back, and had it hidden there. */
-    public long repliesThatRepeatedAKey() {
-        return secrets.repliesThatRepeatedAKey();
+    public long repliesWithEchoedKey() {
+        return secrets.repliesWithEchoedKey();
     }
 
     /** Closes the engine behind it; a second call does what a second close of that engine does. */

@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Reports an attempt that {@linkplain Interaction#timedOutWaitingForAReply() timed out waiting
+ * Reports an attempt that {@linkplain Interaction#isReplyTimeout() timed out waiting
  * for a reply}, as {@link WfcFault#SECURITY_CALL_TIMEOUT}: the request went out on a connection
  * open to the API, and no status line came back. A reply whose status line arrived, however long
  * the rest took, and a connection not made in time are left alone.
@@ -47,7 +47,7 @@ public final class NoReplyInTimeOracle implements Oracle {
 
     @Override
     public List<Finding> judge(Interaction interaction, ApiModel api) {
-        if (interaction.timedOutWaitingForAReply()) {
+        if (interaction.isReplyTimeout()) {
             return List.of(Finding.of(WfcFault.SECURITY_CALL_TIMEOUT, interaction,
                     "no reply within " + elapsedText(interaction) + ": a connection to the API was "
                             + "open, and RESTest stopped waiting before a reply's status line and "
