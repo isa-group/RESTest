@@ -250,11 +250,11 @@ public final class RandomTestCaseGenerator {
                 random, observed, settings.generation());
         this.strategies = PlannedSources.strategiesFor(campaign, ingredients);
         this.sharesInTotal = this.strategies.stream().mapToInt(Strategy::share).sum();
-        // Each phase reads what the ones before it set, and they run in the order of the draws on
-        // random and the splits of seed, on which the requests of a seed depend.
         MutationSetup mutation = mutationSetup(dictionaries);
         this.accepted = mutation.accepted();
         this.mutations = mutation.mutations();
+        // testability() asks the values chosen on the next line, and seriesSetup the operations
+        // testability() finds testable, so these three keep this order.
         this.values = valuesForTestability();
         this.likeliest = strategyForTheLikeliestRequest(ingredients);
         Testability testability = testability();
