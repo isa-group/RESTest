@@ -156,8 +156,8 @@ public final class Dictionaries {
 
     /**
      * Reads the fuzzing list RESTest carries and the dictionaries at these locations, and reports
-     * what is wrong with them, such as entries no request would use or two dictionaries with one
-     * name.
+     * what is wrong with them, such as entries for an operation or a place the API does not have,
+     * or two dictionaries with one name.
      *
      * @param locations files and directories, read in this order
      * @param model the API the entries are checked against
@@ -183,7 +183,7 @@ public final class Dictionaries {
         List<ValueDictionary> fromTheUser = new ArrayList<>();
         // Pairs rather than a map keyed by dictionary, so that two files never become one entry,
         // whatever equals a dictionary has.
-        List<ReadFromAFile> read = new ArrayList<>();
+        List<ReadFromAFile> fromFiles = new ArrayList<>();
         for (Path location : locations) {
             for (Path file : filesUnder(location, problems, refused)) {
                 read(file, problems, refused).ifPresent(dictionary -> {
@@ -194,15 +194,15 @@ public final class Dictionaries {
                     ValueDictionary named =
                             normalizeOperationKeys(dictionary, model, file, problems);
                     fromTheUser.add(named);
-                    read.add(new ReadFromAFile(named, file));
+                    fromFiles.add(new ReadFromAFile(named, file));
                     readFrom.add(new Read(named.name(), file.toString()));
                 });
             }
         }
-        // After every file is read: a whole body given in one file makes the pieces in another
-        // unused.
+        // After every file is read, since a whole body given in one file is the reason reported for
+        // its pieces in any file.
         Set<String> givenAWholeBody = operationsGivenAWholeBody(fromTheUser);
-        read.forEach(held ->
+        fromFiles.forEach(held ->
                 reportUnusedEntries(held.dictionary(), model, held.file(), givenAWholeBody,
                         problems));
         reportNamesUsedTwice(fromTheUser, problems);
@@ -360,13 +360,13 @@ public final class Dictionaries {
                                 .add(place + " in " + named.getKey()));
                 continue;
             }
-            WhereAValueCanGo places = WhereAValueCanGo.in(operation, model);
+            WhereAValueCanGo entryPlaces = WhereAValueCanGo.in(operation, model);
             // On a GET or a HEAD the reason given is the method, not the whole body, which is not
             // sent either.
-            boolean usesWholeBody = givenAWholeBody.contains(named.getKey())
-                    && !places.noBodyIsSent();
+            boolean wholeBodyIsSupplied = givenAWholeBody.contains(named.getKey())
+                    && !entryPlaces.noBodyIsSent();
             for (String place : named.getValue().keySet()) {
-                unusedEntryReason(place, places, usesWholeBody).ifPresent(why ->
+                unusedEntryReason(place, entryPlaces, wholeBodyIsSupplied).ifPresent(why ->
                         byReason.computeIfAbsent(why, ignored -> new ArrayList<>())
                                 .add(place + " in " + named.getKey()));
             }
@@ -396,14 +396,14 @@ public final class Dictionaries {
         problems.add(said.toString());
     }
 
-    private static Optional<String> unusedEntryReason(String place, WhereAValueCanGo places,
-            boolean usesWholeBody) {
-        if (!places.has(place)) {
+    private static Optional<String> unusedEntryReason(String place, WhereAValueCanGo entryPlaces,
+            boolean wholeBodyIsSupplied) {
+        if (!entryPlaces.has(place)) {
             return Optional.of("no such parameter or piece of a body in that operation");
         }
-        if (usesWholeBody && WhereAValueCanGo.isInsideTheBody(place)) {
+        if (wholeBodyIsSupplied && WhereAValueCanGo.isInsideTheBody(place)) {
             return Optional.of("a piece of a body that is supplied whole, which is sent instead");
         }
-        return places.whyNothingWouldUseIt(place);
+        return entryPlaces.whyNothingWouldUseIt(place);
     }
 }

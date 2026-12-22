@@ -33,7 +33,7 @@ import java.util.Map;
  */
 final class OpeningLap {
 
-    /** What one step of the round does, in the order the steps are taken. */
+    /** What one step of the lap does, in the order the steps are taken. */
     enum Step {
         LISTS, CREATIONS, SINGLE_THINGS, CHANGES, DELETIONS
     }
@@ -42,8 +42,8 @@ final class OpeningLap {
     }
 
     /**
-     * These operations divided into the steps of the round: one list per step that has an
-     * operation, in the order of {@link Step}, each in the order given.
+     * These operations divided into the steps of the lap: one list per step that has an operation,
+     * in the order of {@link Step}, each in the order given.
      */
     static List<List<Operation>> steps(List<Operation> operations) {
         Map<Step, List<Operation>> byStep = new EnumMap<>(Step.class);
@@ -55,7 +55,7 @@ final class OpeningLap {
         return byStep.values().stream().map(List::copyOf).toList();
     }
 
-    /** Which step of the round this operation belongs to. */
+    /** Which step of the lap this operation belongs to. */
     static Step stepOf(Operation operation) {
         return switch (operation.method()) {
             case GET, HEAD, OPTIONS, TRACE, QUERY ->

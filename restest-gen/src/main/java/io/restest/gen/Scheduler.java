@@ -36,15 +36,15 @@ import java.util.function.Consumer;
  * <p>It sends nothing itself: the loop that sends asks it for a {@link Step}, carries it out and
  * asks again. Unless the settings switch it off or every strategy pushes at the API, a run begins
  * with the {@link OpeningLap}, announced as a phase, with a wait for the answers after each of its
- * steps unless the patience is zero. Then it goes round the testable operations in order, a series
- * ready for its next step going before the ordinary request. Each series has at most one step
- * awaiting its answer. It draws no random number itself.
+ * steps unless the patience is zero. Then it makes pass after pass over the testable operations in
+ * order, a series ready for its next step going before the ordinary request. Each series has at
+ * most one step awaiting its answer. It draws no random number itself.
  *
  * <p>{@link #heard} may be called from any thread; the other methods from one.
  */
 public final class Scheduler {
 
-    /** What the first round of a run is called when it is announced and reported. */
+    /** What the opening lap is called when it is announced and reported. */
     public static final String OPENING_LAP = "opening lap";
 
     private final RandomTestCaseGenerator generator;
@@ -114,8 +114,8 @@ public final class Scheduler {
      */
     public Step next() {
         if (passEndPending) {
-            // Before the time is checked, so that a round finished just before the deadline is
-            // still counted.
+            // Before the time is checked, so that a pass finished just before the deadline is still
+            // counted.
             passEndPending = false;
             return new Step.EndOfAPass(false);
         }
@@ -127,8 +127,8 @@ public final class Scheduler {
             List<Operation> current = lap.get(step);
             if (inStep < current.size()) {
                 if (!lapBegun) {
-                    // Announced with the round's first step rather than beforehand, so a run whose
-                    // time is up before the round began has no first round to report.
+                    // Announced with the lap's first step rather than beforehand, so a run whose
+                    // time is up before the lap began has no opening lap to report.
                     lapBegun = true;
                     announce.accept(new RunEvent.PhaseStarted(clock.instant(), OPENING_LAP));
                 }
@@ -263,7 +263,7 @@ public final class Scheduler {
         }
 
         /**
-         * Wait until every request the first round has sent since the last wait has been answered,
+         * Wait until every request the opening lap has sent since the last wait has been answered,
          * and until what came back has been heard by everybody listening, but no longer than this.
          *
          * @param atMost the longest to wait, never beyond the deadline
@@ -275,9 +275,9 @@ public final class Scheduler {
         }
 
         /**
-         * A round of every operation is complete.
+         * A pass over every operation is complete.
          *
-         * @param ofTheOpeningLap whether the round was the opening lap
+         * @param ofTheOpeningLap whether it was the opening lap
          */
         record EndOfAPass(boolean ofTheOpeningLap) implements Step {
         }

@@ -39,20 +39,20 @@ import java.util.Set;
 
 /**
  * The places of one operation's request that a dictionary entry can name, found in the document,
- * and why an entry for some of them would never be used.
+ * and why an entry for some of them is reported as unused.
  *
  * <p>A place is a parameter by name, the whole body as {@code body}, or a piece of either by the
  * way down to it, such as {@code body.owner.email} or {@code tags[]}. A reason is given for a place
  * whose closed list of values holds one that can be sent there, for a read-only property, for a
  * piece of a body the document gives a sendable sample of, and for a body or a piece of one on a
- * {@code GET} or a {@code HEAD}. Below a shape that is not followed (one not read, one that
- * contains itself, or one nested deeper than the limit) every name counts as present. The schemas
- * of a parameter name declared twice give its places no reason.
+ * {@code GET} or a {@code HEAD}. Below a shape it does not follow, such as one that allows anything
+ * or one that contains itself, every name counts as present. The schemas of a parameter name
+ * declared twice give its places no reason.
  */
 final class WhereAValueCanGo {
 
-    // Levels of nesting followed below a parameter or the body, a choice counting as one; any name
-    // deeper down counts as present.
+    // The deepest level whose shape is followed, a parameter or the body being level 0 and a choice
+    // counting as a level.
     private static final int AS_DEEP_AS_ITEMS_GO = 6;
 
     static final String THE_DOCUMENT_SETTLES_IT =
@@ -109,8 +109,6 @@ final class WhereAValueCanGo {
             new Walker(model, places, open, unused).walk(ValueRequest.THE_BODY, schema,
                     ParameterLocation.BODY, Optional.empty(), true, 0, new LinkedHashSet<>());
         });
-        // A sample of the whole body stands for every piece of it, so the pieces are marked and the
-        // body is not.
         if (hasSendableBodyExample(operation, model)) {
             places.stream().filter(WhereAValueCanGo::isInsideTheBody)
                     .forEach(place -> unused.putIfAbsent(place, A_BODY_SHOWN_IN_FULL));
@@ -141,8 +139,8 @@ final class WhereAValueCanGo {
     }
 
     /**
-     * Why a dictionary entry for this place would never be used, in words a person reads, or empty
-     * when this knows no such reason.
+     * Why a dictionary entry for this place is reported as unused, in words a person reads, or
+     * empty when this knows no such reason.
      */
     Optional<String> whyNothingWouldUseIt(String place) {
         // Decided by the name, not by the places found, so that it covers the places below a shape
@@ -186,28 +184,30 @@ final class WhereAValueCanGo {
                 .map(schema -> resolved(schema, model));
     }
 
-    private record Walker(ApiModel model, Set<String> places, Set<String> open,
-            Map<String, String> unused) {
+    // walk fills places, openPathPrefixes and reasons; a parameter name declared twice gets a
+    // reasons map of its own, which is dropped.
+    private record Walker(ApiModel model, Set<String> places, Set<String> openPathPrefixes,
+            Map<String, String> reasons) {
 
         void walk(String path, CanonicalSchema declared, ParameterLocation where,
                 Optional<String> inherited, boolean checkLocalEnum, int depth,
                 Set<String> shapesAlreadyEntered) {
             if (depth > AS_DEEP_AS_ITEMS_GO) {
-                open.add(path);
+                openPathPrefixes.add(path);
                 return;
             }
             if (declared instanceof SchemaReference reference
                     && !shapesAlreadyEntered.add(reference.name())) {
                 // A shape that contains itself: its names are already written down above, so the
                 // walk stops here.
-                open.add(path);
+                openPathPrefixes.add(path);
                 return;
             }
             CanonicalSchema schema = resolved(declared, model);
             // A reason found here is passed down the walk.
             Optional<String> carried = inherited.or(() -> checkLocalEnum
                     ? settledByTheDocument(schema, where) : Optional.empty());
-            carried.ifPresent(why -> unused.putIfAbsent(path, why));
+            carried.ifPresent(why -> reasons.putIfAbsent(path, why));
             switch (schema) {
                 case ObjectSchema object -> object.properties().forEach((name, property) -> {
                     // The other properties an object allows are not places: none has a name the
@@ -226,14 +226,14 @@ final class WhereAValueCanGo {
                     walk(element, list.items(), where, carried, true, depth + 1,
                             shapesAlreadyEntered);
                 }
-                // Each alternative adds its places, but its own closed list does not settle the
-                // place: the other alternatives can still take an entry.
+                // Each alternative adds its places, but no closed list of an alternative gives a
+                // reason.
                 case ChoiceSchema choice -> choice.alternatives().forEach(one ->
                         walk(path, one, where, carried, false, depth + 1,
                                 new LinkedHashSet<>(shapesAlreadyEntered)));
-                case AnySchema ignored -> open.add(path);
-                case io.restest.core.schema.UnsupportedSchema ignored -> open.add(path);
-                case SchemaReference ignored -> open.add(path);
+                case AnySchema ignored -> openPathPrefixes.add(path);
+                case io.restest.core.schema.UnsupportedSchema ignored -> openPathPrefixes.add(path);
+                case SchemaReference ignored -> openPathPrefixes.add(path);
                 default -> {
                     // No places below a string, a number, a boolean, null or a schema that allows
                     // nothing.

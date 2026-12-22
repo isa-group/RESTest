@@ -78,7 +78,7 @@ final class PlannedSources {
         // with its extra behaviour switched off would not build what its twin builds.
         Map<List<Campaign.Entry>, ValueProvider> bySources = new LinkedHashMap<>();
         for (Campaign.PlannedStrategy planned : campaign.strategies()) {
-            if (pushesWithoutFuzzingList(planned, ingredients.dictionaries())) {
+            if (lacksItsFuzzingList(planned, ingredients.dictionaries())) {
                 continue;
             }
             ValueProvider values = bySources.computeIfAbsent(planned.sources(), same ->
@@ -107,7 +107,7 @@ final class PlannedSources {
     // Without RESTest's own list, a strategy that pushes has none of the awkward values it is for,
     // only its other sources, so the run leaves it out. A missing dictionary of another name
     // leaves no strategy out.
-    private static boolean pushesWithoutFuzzingList(Campaign.PlannedStrategy planned,
+    private static boolean lacksItsFuzzingList(Campaign.PlannedStrategy planned,
             List<Dictionary> dictionaries) {
         return planned.pushesAtTheApi() && dictionaries.stream()
                 .noneMatch(held -> held.name().equals(FuzzingList.NAME));

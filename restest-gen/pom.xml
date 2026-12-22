@@ -34,9 +34,8 @@
         </dependency>
 
         <!--
-          Builds a string that matches the pattern of a schema, drawing on the run's seeded
-          RandomGenerator. The jar has no module descriptor and no Automatic-Module-Name, so it is
-          an automatic module named from its file (ADR-0022).
+          The jar has no module descriptor and no Automatic-Module-Name, so it is an automatic
+          module named from its file (ADR-0022).
         -->
         <dependency>
             <groupId>com.github.curious-odd-man</groupId>
