@@ -32,46 +32,30 @@ import java.util.UUID;
 import java.util.random.RandomGenerator;
 
 /**
- * Values for the kinds of text a specification can name outright.
+ * Values of the formats a specification names, and of the kinds {@link ImpliedFormats} reads in a
+ * name or a description.
  *
- * <p>Alongside saying that a value is a piece of text, a specification may say <em>which kind</em>:
- * a date, a moment in time, an e-mail address, a web address, an identifier. That one word is the
- * cheapest information in the whole document and the most valuable, because the alternative - a word
- * of random letters where a date was wanted - is refused by every API that looks at what it is
- * given, and refused before anything worth testing has happened.
- *
- * <p>So the kinds are built here rather than looked up in a list. Building them means every value is
- * different and every value is correct: a date really is a date rather than four digits that happen
- * to look like a year, and an identifier that has to be unique is unique. A list of a dozen
- * prepared values could promise neither.
- *
- * <p>Every address, host name and e-mail address it produces is one the internet's own standards set
- * aside for use in documentation and examples, so nothing here can reach a real machine or a real
- * person by accident, and nothing in it belongs to anybody.
- *
- * <p>A kind it has never heard of is not a problem and not an error: it says nothing, and whoever
- * asked invents an ordinary word instead. That covers the names a document invents for itself, and
- * the several kinds - a regular expression, a template - where an ordinary word is already a
- * perfectly good answer. A password is not one of them: the rule most APIs hold a password to
- * refuses an ordinary word, so a strong one is built here for a place whose name says it is one,
- * as {@link ImpliedFormats} works out.
+ * <p>Values are drawn at random: some are built, such as dates and e-mail addresses, and some are
+ * taken from short lists, such as currency codes. Host names, e-mail addresses and IP addresses are
+ * those set aside for documentation, and telephone numbers those set aside for drama.
  */
 final class FormattedStrings {
 
-    /** Reserved for documentation by RFC 2606, so no real site or mailbox can be reached. */
+    // Reserved for documentation by RFC 2606, section 3.
     private static final String EXAMPLE_DOMAIN = "example.com";
 
-    /** Reserved for documentation by RFC 5737 and RFC 3849. */
+    // Reserved for documentation by RFC 5737 and RFC 3849.
     private static final String DOCUMENTATION_IPV4 = "192.0.2.";
     private static final String DOCUMENTATION_IPV6 = "2001:db8::";
 
-    /** 1990-01-01 and 2040-01-01 as days since 1970, which is where dates and times are drawn from. */
+    // 1990-01-01 and 2040-01-01 as days since 1970: dates are drawn from the first up to the day
+    // before the second.
     private static final long EARLIEST_DAY = 7305L;
     private static final long LATEST_DAY = 25567L;
 
     private static final long SECONDS_IN_A_DAY = 86_400L;
 
-    /** How many bytes are encoded for a value a document describes as encoded bytes. */
+    // The bytes of a value of format byte, before Base64.
     private static final int ENCODED_BYTES = 12;
 
     private static final int SHORTEST_WORD = 5;
@@ -79,51 +63,35 @@ final class FormattedStrings {
 
     private static final String LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 
-    /**
-     * Telephone numbers set aside for fiction: the United Kingdom keeps 07700 900000 to 900999
-     * for drama, and North America keeps 555-0100 to 555-0199 in every area. Written the
-     * international way, a plus sign and the country's code first, which is the form most APIs
-     * check for. Each range is a prefix and the hundred or thousand numbers after it.
-     */
+    // Numbers set aside for drama: 07700 900000 to 900999 in the United Kingdom, by Ofcom, and
+    // 555-0100 to 555-0199 in every North American area, by NANPA. Written in E.164 form.
     private static final String UK_FICTION = "+447700900";
     private static final String NORTH_AMERICAN_FICTION = "+120255501";
 
-    /**
-     * Card numbers the card companies publish for testing: each passes the check digit every card
-     * number carries, and none can be charged.
-     */
+    // Card numbers published for testing; each passes the Luhn check.
     private static final List<String> TEST_CARD_NUMBERS = List.of("4111111111111111",
             "4242424242424242", "5555555555554444", "378282246310005", "6011111111111117");
 
-    /** Currency codes, as ISO 4217 writes them. */
     private static final List<String> CURRENCIES = List.of("USD", "EUR", "GBP", "JPY", "CHF",
             "CAD", "AUD", "CNY", "SEK", "NOK", "MXN", "BRL", "INR");
 
-    /** Country codes, as ISO 3166-1 writes them in two letters. */
     private static final List<String> COUNTRIES = List.of("US", "GB", "DE", "FR", "ES", "IT", "NL",
             "PT", "SE", "JP", "CN", "BR", "IN", "CA", "AU", "MX");
 
-    /** Language tags, as BCP 47 writes them: a language, or a language and where it is spoken. */
     private static final List<String> LANGUAGES = List.of("en", "es", "fr", "de", "it", "pt",
             "en-US", "en-GB", "es-ES", "pt-BR", "de-DE", "fr-FR");
 
     private static final String UPPERCASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     private static final String DIGITS = "0123456789";
 
-    /**
-     * The seven symbols of the rule most often used to check a password, which accepts these and
-     * nothing else besides letters and digits.
-     */
     private static final String SYMBOLS = "@$!%*?&";
 
     private static final int SHORTEST_PASSWORD = 12;
     private static final int LONGEST_PASSWORD = 16;
 
-    /** A user name starts with a letter and stays well under the fifteen characters some APIs allow. */
     private static final int SHORTEST_USERNAME = 6;
     private static final int LONGEST_USERNAME = 11;
 
-    /** Given and family names, made of letters alone, as the strictest check of a name wants. */
     private static final List<String> PERSON_NAMES = List.of("Alice", "Maria", "Laura", "Sofia",
             "Emma", "Olivia", "Grace", "Hannah", "John", "David", "Daniel", "Lucas", "Peter",
             "Thomas", "James", "Mark", "Smith", "Garcia", "Johnson", "Brown", "Miller", "Davis",
@@ -135,7 +103,6 @@ final class FormattedStrings {
     private static final int SHORTEST_NAME = 6;
     private static final int LONGEST_NAME = 9;
 
-    /** The ways a person's gender or sex is most often written where no list says which. */
     private static final List<String> GENDERS = List.of("male", "female", "MALE", "FEMALE", "Male",
             "Female", "M", "F", "other");
 
@@ -143,8 +110,8 @@ final class FormattedStrings {
     }
 
     /**
-     * A password the usual rule accepts: twelve to sixteen characters, with at least one capital,
-     * one small letter, one digit and one symbol, in no fixed order.
+     * A password of 12 to 16 characters, with at least one capital, one small letter, one digit and
+     * one of {@code @$!%*?&}, in random order.
      */
     static String password(RandomGenerator random) {
         int length = SHORTEST_PASSWORD + random.nextInt(LONGEST_PASSWORD - SHORTEST_PASSWORD + 1);
@@ -166,10 +133,7 @@ final class FormattedStrings {
         return password.toString();
     }
 
-    /**
-     * A user name nobody has taken yet: a small letter, then small letters and digits, short enough
-     * for the limits APIs put on one.
-     */
+    /** A user name of 6 to 11 characters: a small letter, then small letters and digits. */
     static String username(RandomGenerator random) {
         int length = SHORTEST_USERNAME + random.nextInt(LONGEST_USERNAME - SHORTEST_USERNAME + 1);
         StringBuilder name = new StringBuilder(length).append(oneCharacterOf(LOWERCASE, random));
@@ -180,15 +144,14 @@ final class FormattedStrings {
         return name.toString();
     }
 
-    /** A person's given or family name, of letters alone. */
+    /** A given or family name of letters alone, from a short list. */
     static String personName(RandomGenerator random) {
         return oneOf(PERSON_NAMES, random);
     }
 
     /**
-     * A name nothing has been given yet, of letters alone: a capital, then small letters taking
-     * turns between consonants and vowels, so that it reads as a name - {@code Kavimo}, {@code Lerusa}
-     * - and is fresh each time, since many APIs refuse to make two things of the same name.
+     * A made-up name of 6 to 9 letters: a capital, then consonants and vowels in turn, such as
+     * {@code Kavimo}.
      */
     static String nameOfLetters(RandomGenerator random) {
         int length = SHORTEST_NAME + random.nextInt(LONGEST_NAME - SHORTEST_NAME + 1);
@@ -200,7 +163,7 @@ final class FormattedStrings {
         return name.toString();
     }
 
-    /** A person's gender, written one of the usual ways. */
+    /** A gender, written one of nine ways, such as {@code male}, {@code FEMALE} or {@code M}. */
     static String gender(RandomGenerator random) {
         return oneOf(GENDERS, random);
     }
@@ -209,37 +172,34 @@ final class FormattedStrings {
         return characters.charAt(random.nextInt(characters.length()));
     }
 
-    /** A telephone number nobody answers, written the international way. */
+    /** A telephone number set aside for drama, in E.164 form. */
     static String phone(RandomGenerator random) {
         return random.nextBoolean()
                 ? UK_FICTION + String.format(Locale.ROOT, "%03d", random.nextInt(1000))
                 : NORTH_AMERICAN_FICTION + String.format(Locale.ROOT, "%02d", random.nextInt(100));
     }
 
-    /** A card number published for testing, which no payment can be taken from. */
+    /** A card number published for testing. */
     static String testCardNumber(RandomGenerator random) {
         return oneOf(TEST_CARD_NUMBERS, random);
     }
 
-    /** A currency's three-letter code. */
+    /** A currency code of ISO 4217, of three letters. */
     static String currency(RandomGenerator random) {
         return oneOf(CURRENCIES, random);
     }
 
-    /** A country's two-letter code. */
+    /** A country code of ISO 3166-1, of two letters. */
     static String country(RandomGenerator random) {
         return oneOf(COUNTRIES, random);
     }
 
-    /** A language tag. */
+    /** A language tag of BCP 47: a language, or a language and a region. */
     static String language(RandomGenerator random) {
         return oneOf(LANGUAGES, random);
     }
 
-    /**
-     * A moment written as the web's own headers write one: {@code Sun, 06 Nov 1994 08:49:37 GMT},
-     * the day always in two digits, as the HTTP standard's preferred form has it.
-     */
+    /** A moment written as an HTTP date, such as {@code Sun, 06 Nov 1994 08:49:37 GMT}. */
     static String httpDate(RandomGenerator random) {
         return moment(random).format(HTTP_DATE);
     }
@@ -257,7 +217,7 @@ final class FormattedStrings {
         return Long.toString(moment(random).toInstant().toEpochMilli() + random.nextInt(1000));
     }
 
-    /** A moment drawn from the same years every other date here is drawn from. */
+    /** A moment from 1990-01-01 to 2039-12-31, at UTC. */
     static java.time.LocalDateTime localMoment(RandomGenerator random) {
         return moment(random).toLocalDateTime();
     }
@@ -267,13 +227,13 @@ final class FormattedStrings {
     }
 
     /**
-     * A value of the kind this name stands for.
+     * A value of the format named: {@code date-time}, {@code date}, {@code time}, {@code duration},
+     * {@code email}, {@code idn-email}, {@code hostname}, {@code idn-hostname}, {@code ipv4},
+     * {@code ipv6}, {@code uri}, {@code url}, {@code iri}, {@code uri-reference},
+     * {@code iri-reference}, {@code uuid}, {@code byte}, {@code json-pointer} or
+     * {@code relative-json-pointer}.
      *
-     * @param format the kind, exactly as the specification named it
-     * @param random where the value comes from. Sharing one seeded source across the whole run is
-     *     what makes a run repeatable
-     * @return the value, or nothing at all when this kind is not one we know how to build - in which
-     *     case an ordinary word is what the caller should fall back to
+     * @return the value, or nothing for another format
      */
     static Optional<String> of(String format, RandomGenerator random) {
         Objects.requireNonNull(format, "format");
@@ -285,14 +245,12 @@ final class FormattedStrings {
                     0, ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_TIME);
             case "duration" -> Duration.ofSeconds(1 + random.nextInt((int) SECONDS_IN_A_DAY))
                     .toString();
-            // A plain address is also a valid internationalised one, so both names get the same
-            // answer rather than one of them getting nothing.
+            // An ASCII address or host name is also an internationalised one (RFC 6531, RFC 5890).
             case "email", "idn-email" -> word(random) + "@" + EXAMPLE_DOMAIN;
             case "hostname", "idn-hostname" -> word(random) + "." + EXAMPLE_DOMAIN;
             case "ipv4" -> DOCUMENTATION_IPV4 + (1 + random.nextInt(254));
             case "ipv6" -> DOCUMENTATION_IPV6 + Integer.toHexString(1 + random.nextInt(0xFFFF));
-            // 'url' is not one of the names the specification format defines, and documents use it
-            // anyway - forty times in the documents measured, against five hundred for 'uri'.
+            // url is no format JSON Schema defines; it is read as uri.
             case "uri", "url", "iri" -> "https://" + EXAMPLE_DOMAIN + "/" + word(random);
             case "uri-reference", "iri-reference" -> "/" + word(random);
             case "uuid" -> identifier(random).toString();
@@ -312,14 +270,7 @@ final class FormattedStrings {
         return EARLIEST_DAY + random.nextLong(LATEST_DAY - EARLIEST_DAY);
     }
 
-    /**
-     * An identifier of the kind nearly every API means by one: random, and marked as such.
-     *
-     * <p>The two marker groups are what the standard calls the version and the variant, and setting
-     * them is what separates a proper identifier from thirty-two hexadecimal digits. Some APIs check
-     * them. Drawn from the run's own numbers rather than from the system's, because an identifier
-     * nobody can reproduce would make a run impossible to repeat.
-     */
+    // A version 4 UUID of RFC 9562, drawn from random so that a seed gives the same.
     private static UUID identifier(RandomGenerator random) {
         long high = (random.nextLong() & ~0xF000L) | 0x4000L;
         long low = (random.nextLong() & 0x3FFFFFFFFFFFFFFFL) | Long.MIN_VALUE;
@@ -332,7 +283,6 @@ final class FormattedStrings {
         return some;
     }
 
-    /** Lower case throughout, because a host name and the part of an address before the at-sign are. */
     private static String word(RandomGenerator random) {
         int length = SHORTEST_WORD + random.nextInt(LONGEST_WORD - SHORTEST_WORD + 1);
         StringBuilder word = new StringBuilder(length);

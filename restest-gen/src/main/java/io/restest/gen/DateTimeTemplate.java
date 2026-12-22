@@ -26,26 +26,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The way a date or a time is written, read from what a description shows, and a value written the
- * same way.
+ * A form of date or time read from a description.
  *
- * <p>Plenty of documents say how a date is written only in words: "in the format YYYY-MM-DD",
- * "yyyy-MM-dd'T'HH:mm:ss with the user's local time", or a sample such as "1996-08-01T00:00:00". An
- * API that reads dates that way refuses one written any other way, so a date in the right form is
- * worth as much here as a date at all. This reads either kind of statement and writes a fresh date
- * in exactly that form: the same parts in the same order, the same separators, seconds only if they
- * were shown, a time zone only if there was one.
- *
- * <p>How a template is read: {@code yyyy} or {@code YYYY} is the year and {@code yy} its last two
- * digits; before any hour, two {@code M}s are the month and two {@code d}s the day; from the hour
- * ({@code HH} or {@code hh}) on, the next pair of letters is the minutes and the one after the
- * seconds, whatever their case, which is how {@code HH:MM:SS} is meant. A dot and {@code S}s are a
- * fraction of a second, {@code Z} is UTC, and {@code XXX} or {@code +hh:mm} an offset from it.
- * Anything else in it - a dash, a slash, a {@code T}, a quoted {@code 'T'} or {@code 'Z'} - is
- * written as it is.
- *
- * <p>{@link ImpliedFormats} finds these statements in a description, and {@link RandomValueProvider}
- * writes the value when it invents one for that place.
+ * <p>{@link #fromLetters} reads a template such as {@code yyyy-MM-dd'T'HH:mm:ssXXX}, and
+ * {@link #fromSample} a sample date such as {@code 1996-08-01T00:00:00}; {@link ImpliedFormats}
+ * finds both in a description. {@link #valueFor} writes values with the same parts in the same
+ * order, with the same separators.
  */
 final class DateTimeTemplate {
 
@@ -55,7 +41,7 @@ final class DateTimeTemplate {
     private record Piece(Part part, String text, int digits) {
     }
 
-    /** A sample written the ISO way, which is the only way a sample is recognised. */
+    // Groups: 1 year, 2 month, 3 day, 4 hour, 5 minute, 6 second, 7 fraction, 8 zone.
     private static final Pattern SAMPLE = Pattern.compile("(\\d{4})-(\\d{2})(?:-(\\d{2}))?"
             + "(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,9}))?)?)?(Z|[+-]\\d{2}:?\\d{2})?");
 
@@ -68,10 +54,18 @@ final class DateTimeTemplate {
     }
 
     /**
-     * The form a template written in letters describes, such as {@code YYYY-MM-DDThh:mm:ssZ}.
+     * The form a template of letters describes, such as {@code YYYY-MM-DDThh:mm:ssZ}.
      *
-     * @param template the template, exactly as the description writes it
-     * @return the form, or nothing when this is not a template for a date or a time
+     * <p>Letters but {@code Z}, {@code z}, {@code T} and {@code TZD} are read in either case.
+     * {@code yyyy} is the year, {@code yy} its last two digits and {@code dd} the day. Before
+     * {@code hh}, the hour, {@code mm} is the month; after it, the first pair of m or s is the
+     * minutes if it is mm, any other pair the seconds. A dot and s are a fraction of 9 digits at
+     * most. After the hour, Z, TZD and each X write Z, XXX writes +00:00 and z UTC; a sign, + - or
+     * ±, and hh write +00:00 when a colon and two characters follow, else +0000 with the next two.
+     * Quoted text and {@code -/.: T} are written as they are; any other character refuses the
+     * template.
+     *
+     * @return the form, or nothing when it is refused or has neither a year nor the minutes
      */
     static Optional<DateTimeTemplate> fromLetters(String template) {
         Objects.requireNonNull(template, "template");
@@ -93,7 +87,6 @@ final class DateTimeTemplate {
                 sawYear = true;
                 at += 2;
             } else if (rest.startsWith("'") && rest.indexOf('\'', 1) > 1) {
-                // A quoted letter or two, such as 'T' or 'Z', is written as it is.
                 int end = rest.indexOf('\'', 1);
                 pieces.add(new Piece(Part.LITERAL, rest.substring(1, end), 0));
                 at += end + 1;
@@ -120,11 +113,7 @@ final class DateTimeTemplate {
                 at += 2;
             } else if (letter == '.' && rest.length() > 1
                     && Character.toLowerCase(rest.charAt(1)) == 's') {
-                int digits = 0;
-                while (digits + 1 < rest.length()
-                        && Character.toLowerCase(rest.charAt(digits + 1)) == 's') {
-                    digits++;
-                }
+                int digits = fractionDigits(rest);
                 pieces.add(new Piece(Part.FRACTION, "", Math.min(digits, 9)));
                 at += 1 + digits;
             } else if (letter == 'Z' && sawHour) {
@@ -155,52 +144,47 @@ final class DateTimeTemplate {
                 return Optional.empty();
             }
         }
-        // A year, or a time down to its minutes: an hour alone is not a form anybody writes.
         return sawYear || (sawHour && sawMinute)
                 ? Optional.of(new DateTimeTemplate(pieces, template)) : Optional.empty();
     }
 
     /**
-     * The form a sample date shows, such as {@code 1996-08-01T00:00:00} or {@code 2011-01}.
+     * The form a sample date shows, such as {@code 2011-01}, {@code 1996-08-01T00:00:00} or
+     * {@code 2011-01-01T10:20:30.5+01:00}.
      *
-     * @param sample the sample, exactly as the description writes it
-     * @return the form, or nothing when this is not a date that could exist, written the ISO way
+     * @return the form, or nothing when the sample is not a year and a month with an optional day,
+     *     time and zone, has a month outside 1 to 12, a day outside 1 to 31, an hour over 23 or a
+     *     minute over 59, or a zone without a time
      */
     static Optional<DateTimeTemplate> fromSample(String sample) {
-        Matcher written = SAMPLE.matcher(Objects.requireNonNull(sample, "sample"));
-        if (!written.matches() || !between(written.group(2), 1, 12)
-                || (written.group(3) != null && !between(written.group(3), 1, 31))
-                || (written.group(4) != null && (!between(written.group(4), 0, 23)
-                        || !between(written.group(5), 0, 59)))
-                || (written.group(8) != null && written.group(4) == null)) {
+        Matcher parts = SAMPLE.matcher(Objects.requireNonNull(sample, "sample"));
+        if (!parts.matches() || outOfRange(parts)
+                || (parts.group(8) != null && parts.group(4) == null)) {
             return Optional.empty();
         }
         StringBuilder template = new StringBuilder("yyyy-MM");
-        if (written.group(3) != null) {
+        if (parts.group(3) != null) {
             template.append("-dd");
         }
-        if (written.group(4) != null) {
+        if (parts.group(4) != null) {
             template.append("'T'HH:mm");
-            if (written.group(6) != null) {
+            if (parts.group(6) != null) {
                 template.append(":ss");
             }
-            if (written.group(7) != null) {
-                template.append('.').append("S".repeat(written.group(7).length()));
+            if (parts.group(7) != null) {
+                template.append('.').append("S".repeat(parts.group(7).length()));
             }
         }
-        if (written.group(8) != null) {
-            template.append(written.group(8).equals("Z") ? "Z"
-                    : written.group(8).contains(":") ? "+hh:mm" : "+hhmm");
+        if (parts.group(8) != null) {
+            template.append(parts.group(8).equals("Z") ? "Z"
+                    : parts.group(8).contains(":") ? "+hh:mm" : "+hhmm");
         }
         return fromLetters(template.toString());
     }
 
     /**
-     * A fresh date or time written in this form, drawn from the same years every date RESTest
-     * invents is drawn from, at UTC wherever the form shows a time zone.
-     *
-     * @param random where it comes from
-     * @return the value
+     * A value in this form. The moment comes from {@link FormattedStrings#localMoment}, the digits
+     * of a fraction from {@code random}, and a zone is always UTC.
      */
     String valueFor(RandomGenerator random) {
         LocalDateTime moment = FormattedStrings.localMoment(random);
@@ -243,6 +227,24 @@ final class DateTimeTemplate {
     private static boolean twice(String text, char letter) {
         return text.length() >= 2 && Character.toLowerCase(text.charAt(0)) == letter
                 && Character.toLowerCase(text.charAt(1)) == letter;
+    }
+
+    // The s that follow the dot rest starts with.
+    private static int fractionDigits(String rest) {
+        int digits = 0;
+        while (digits + 1 < rest.length()
+                && Character.toLowerCase(rest.charAt(digits + 1)) == 's') {
+            digits++;
+        }
+        return digits;
+    }
+
+    // Seconds, offsets and the length of each month are not checked: 2011-02-31 is read.
+    private static boolean outOfRange(Matcher parts) {
+        return !between(parts.group(2), 1, 12)
+                || (parts.group(3) != null && !between(parts.group(3), 1, 31))
+                || (parts.group(4) != null && (!between(parts.group(4), 0, 23)
+                        || !between(parts.group(5), 0, 59)));
     }
 
     private static boolean between(String number, int lowest, int highest) {

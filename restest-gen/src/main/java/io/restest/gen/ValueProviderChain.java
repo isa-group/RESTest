@@ -23,18 +23,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Several sources of values, asked in order until one of them answers.
- *
- * <p>The order is the tool's order of preference, and it is the whole design. A value the
- * specification's own author wrote down is better than one invented from the shape of the data; a
- * value taken from a list somebody curated for this API is better still; a value worked out from the
- * rules the API documents about itself beats all of them. Each of those is one more source in this
- * list, and adding one never means changing how requests are built - which is what lets the tool grow
- * better inputs over time without growing a more complicated generator.
- *
- * <p>A source that has nothing useful to say about a particular parameter simply says nothing, and
- * the next one is asked. If nobody answers, the caller learns that no value could be found, which is
- * a fact about the specification worth reporting rather than a failure to paper over.
+ * Asks its sources in order and offers the first value any of them offers; it declines when none
+ * does. A source that throws a {@code RuntimeException} counts as one that declines.
  */
 public final class ValueProviderChain implements ValueProvider {
 
@@ -44,22 +34,12 @@ public final class ValueProviderChain implements ValueProvider {
         this.providers = List.copyOf(providers);
     }
 
-    /**
-     * A chain that asks these sources, in this order.
-     *
-     * @param providers the sources, most trusted first
-     * @return the chain
-     */
+    /** A chain that asks these sources in this order. */
     public static ValueProviderChain of(ValueProvider... providers) {
         return new ValueProviderChain(List.of(providers));
     }
 
-    /**
-     * A chain that asks these sources, in this order.
-     *
-     * @param providers the sources, most trusted first
-     * @return the chain
-     */
+    /** A chain that asks these sources in this order. */
     public static ValueProviderChain of(List<ValueProvider> providers) {
         return new ValueProviderChain(Objects.requireNonNull(providers, "providers"));
     }
@@ -76,14 +56,7 @@ public final class ValueProviderChain implements ValueProvider {
         return Optional.empty();
     }
 
-    /**
-     * One source's answer, treating a source that breaks as one that had nothing to say.
-     *
-     * <p>Sources are the one part of RESTest that somebody else is invited to write, and they run in
-     * the middle of a run. A source that throws is a bug in that source, and the right response is to
-     * carry on asking the others: the alternative is that a dictionary with one bad entry, or a
-     * helper program that crashed, ends a test run that was otherwise going fine.
-     */
+    // One broken source must not end the run: the next one is asked.
     private static Optional<GeneratedValue> ask(ValueProvider provider, ValueRequest request) {
         try {
             return provider.offer(request);

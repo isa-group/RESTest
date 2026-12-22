@@ -25,87 +25,44 @@ import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
 
 /**
- * Strings that satisfy the spelling rule a specification states for a value.
+ * Strings that match the regular expression a specification states for a value, built by rgxgen.
  *
- * <p>A specification can say what an acceptable value must <em>look like</em> rather than what it
- * means: a reference number of exactly three capital letters, a name made of letters with at most
- * two spaces in it, a commit identifier of forty hexadecimal digits. The rule is written as a
- * regular expression - a compact notation for "strings of this shape" - and an API that states one
- * usually enforces it, so a made-up word is refused before anything interesting is tested.
- *
- * <p>This works the rule backwards: given "strings of this shape", produce one. That is a small
- * compiler, so it is not written here - a third-party library does the reading and the building, and
- * what this class adds is everything that library cannot know about.
- *
- * <p>Four things, in fact. A shape usually states a length as well as a spelling, and the two have
- * to hold at once: forty hexadecimal digits means forty, not the three the spelling alone would
- * allow. A rule may legally ask for more characters than any machine should be asked to make, so
- * how long it could possibly run is worked out from the rule before a single character is built. A
- * value should be short enough to be worth reading, though never at the price of having no value at
- * all. And the two readings of a rule - the library's and this platform's - have to agree, because a
- * rule one of them misunderstands would otherwise produce values that satisfy nobody.
- *
- * <p>Two answers other than a string are possible, and they mean different things. <b>Nothing to be
- * read here</b> - the notation is exotic, the rule is malformed, or the two readings disagree about
- * it - means the caller should carry on as though no rule had been stated, because refusing to test
- * a parameter over a rule nobody here understands helps nobody. <b>Read, but nothing fits</b> means
- * the rule and the length the same shape demands cannot both be satisfied by anything this found,
- * and there is genuinely no value to send.
- *
- * <p>Nothing is ever offered without being checked first. Every candidate is held against the rule
- * again, by the plain regular-expression machinery the rest of the tool uses, so a disagreement
- * between the library's reading of a rule and this platform's costs a value rather than producing a
- * wrong one.
+ * <p>It adds what rgxgen does not know: the lengths the shape allows and the lengths worth sending.
+ * It reads from the expression how long a string can be before it builds one, and checks every
+ * string with java.util.regex, which reads some expressions differently. An expression matches
+ * anywhere in a string, as JSON Schema reads {@code pattern}: {@code @} accepts {@code a@b}.
  */
 final class MatchingStrings {
 
-    /**
-     * How many candidates are drawn before giving up on the length the shape demands.
-     *
-     * <p>Nothing in the library says "of this length", so a shape demanding a string of exactly
-     * forty characters - which is how a commit identifier is written down - is met by drawing until
-     * one comes out at forty. One draw in about forty hits, so twenty allowances per character
-     * demanded leaves the odds of missing altogether at about one in a thousand million, which is
-     * the difference between a test that passes and a test that passes almost always.
-     */
+    // The draws for one value grow with the shortest allowed length, between the two limits. rgxgen
+    // has no option of length, so a length is met by drawing again.
     private static final int LEAST_ATTEMPTS = 200;
     private static final int MOST_ATTEMPTS = 4_000;
     private static final int ATTEMPTS_PER_CHARACTER = 20;
 
-    /**
-     * How many characters may be built in total while looking for one value.
-     *
-     * <p>The backstop for a rule whose every candidate is far longer than anything worth sending.
-     * One such candidate is survivable and two hundred are not, so the search stops when the work
-     * does rather than when the attempts do.
-     */
-    private static final int CHARACTERS_BUILT = 1_000_000;
+    // A search for one value also stops once its candidates add up to this many characters.
+    private static final int MOST_CHARACTERS_BUILT = 1_000_000;
 
-    /**
-     * How many candidates have to be tried before the two readings are taken to disagree.
-     *
-     * <p>One agreement is enough, so this is only reached by a rule the two read differently. A few
-     * of them, because a rule they agree about only some of the time would otherwise be thrown away
-     * on one unlucky draw, and the verdict is kept for the whole run.
-     */
+    // Trial draws before the two readings are taken to disagree: several, so that a rule they agree
+    // on only at times is not dropped on one draw.
     private static final int PROBES = 8;
 
-    /** Held against a rule that builds nothing, to tell "accepts everything" from "demands empty". */
+    // Tried on an expression that builds only the empty string: ^ accepts it, ^$ does not.
     private static final String A_PLAIN_WORD = "aA0";
 
     private final String expression;
-    private final RgxGen shapes;
-    private final Pattern checked;
+    private final RgxGen builder;
+    private final Pattern pattern;
     private final MatchLength possible;
     private final MatchLength allowed;
     private final MatchLength preferred;
     private final int attempts;
 
-    private MatchingStrings(String expression, RgxGen shapes, Pattern checked, MatchLength possible,
-            MatchLength allowed, MatchLength preferred) {
+    private MatchingStrings(String expression, RgxGen builder, Pattern pattern,
+            MatchLength possible, MatchLength allowed, MatchLength preferred) {
         this.expression = expression;
-        this.shapes = shapes;
-        this.checked = checked;
+        this.builder = builder;
+        this.pattern = pattern;
         this.possible = possible;
         this.allowed = allowed;
         this.preferred = preferred;
@@ -113,28 +70,22 @@ final class MatchingStrings {
                 Math.max(LEAST_ATTEMPTS, ATTEMPTS_PER_CHARACTER * allowed.shortest()));
     }
 
-    /** The preferred lengths, kept inside what the shape actually allows. */
     private static MatchLength narrowedTo(MatchLength preferred, long shortest, long ceiling) {
         return new MatchLength(Math.min(Math.max(preferred.shortest(), shortest), ceiling),
                 Math.max(Math.min(preferred.longest(), ceiling), shortest));
     }
 
     /**
-     * The strings one stated rule allows, ready to be drawn from.
+     * The strings an expression allows within these lengths.
      *
-     * @param expression the rule, exactly as the specification wrote it
-     * @param allowed the lengths the shape itself permits. A rule demanding a long value is the
-     *     document demanding it, exactly as a stated minimum length would be
-     * @param preferred the lengths worth having: not too long to read, and not the empty string
-     *     where anything else would do. Only a preference - a value outside it is taken when
-     *     nothing inside it exists, because no value at all is worse than an awkward one
-     * @param settings how long a word may ever be - beyond that, a length the rule demands is not
-     *     attempted at all - and how far a repetition with no stated end runs
-     * @param random where the trial values come from while the rule is being judged
-     * @return a way of drawing strings, or nothing at all when there is nothing here to read - in
-     *     which case the caller should build a value as though no rule had been stated. Lengths
-     *     that contradict each other answer the same way, which is safe because the only caller
-     *     works them out from one shape and cannot produce a pair that does
+     * @param allowed the lengths the shape allows
+     * @param preferred the lengths worth sending; {@link #next} answers another allowed length only
+     *     when it draws none of these
+     * @param settings the longest string, and the usual repetitions of {@code *} and {@code +}
+     * @param random draws the trial strings
+     * @return the strings, or nothing when the shortest allowed length passes the longest string,
+     *     or the expression cannot be read, may build strings longer than allowed, constrains
+     *     nothing, or java.util.regex refuses every trial string
      */
     static Optional<MatchingStrings> reading(String expression, MatchLength allowed,
             MatchLength preferred, GenerationSettings settings, RandomGenerator random) {
@@ -147,68 +98,42 @@ final class MatchingStrings {
             return Optional.empty();
         }
         int repetitions = repetitionLimit(shortest, ceiling, settings.usualRepetitions());
-        // Asked before a single character is built, because the answer decides whether building is
-        // safe at all. A rule may legally demand nine hundred million characters, or reach the same
-        // number by repeating a repetition, and neither of the two readings below would object: a
-        // short rule compiles instantly and parses instantly, and the memory goes when the value is
-        // made. That is an error rather than an exception, so no amount of catching helps.
+        // Read before anything is built: a short expression can ask for more characters than memory
+        // holds, and the OutOfMemoryError would not be caught below.
         Optional<MatchLength> couldBe = MatchLength.of(expression, repetitions);
         if (couldBe.isEmpty() || couldBe.orElseThrow().longest() > ceiling) {
             return Optional.empty();
         }
         try {
-            Pattern checked = Pattern.compile(expression);
-            RgxGenProperties howFarRepetitionsRun = new RgxGenProperties();
+            Pattern pattern = Pattern.compile(expression);
+            RgxGenProperties options = new RgxGenProperties();
             RgxGenOption.INFINITE_PATTERN_REPETITION
-                    .setInProperties(howFarRepetitionsRun, repetitions);
+                    .setInProperties(options, repetitions);
             MatchingStrings reading = new MatchingStrings(expression,
-                    RgxGen.parse(howFarRepetitionsRun, expression), checked, couldBe.orElseThrow(),
+                    RgxGen.parse(options, expression), pattern, couldBe.orElseThrow(),
                     new MatchLength(shortest, ceiling), narrowedTo(preferred, shortest, ceiling));
-            if (reading.saysNothingAboutTheValue()) {
+            if (reading.seemsUnconstrained()) {
                 return Optional.empty();
             }
             return reading.bothReadingsAgree(random) ? Optional.of(reading) : Optional.empty();
         } catch (RuntimeException cannotRead) {
-            // The library throws its own kind for a rule it cannot read, and this platform throws
-            // another for one it will not compile. Neither is a reason to stop the run, and both
-            // get the same answer, so one catch covers them.
+            // rgxgen and Pattern.compile each throw their own exception for an expression they
+            // cannot read.
             return Optional.empty();
         }
     }
 
-    /**
-     * Whether the rule turns out to refuse nothing, in which case there is nothing to honour.
-     *
-     * <p>{@code pattern: ""} is legal and is what a document generator writes for a field somebody
-     * left blank; {@code ^}, {@code $} and {@code (?:)} say only where a value begins or ends, which
-     * every value in existence satisfies. The builder answers all of them with the empty string and
-     * nothing else, so honouring such a rule would mean sending an empty value - which cannot even
-     * be put in the path of a web address, so the parameter would be lost and the operation with it.
-     *
-     * <p>A rule that genuinely demands an empty value - {@code ^$} - is a different thing and is
-     * kept, which is what asking whether it accepts an ordinary word tells the two apart.
-     */
-    private boolean saysNothingAboutTheValue() {
+    // An empty expression, ^ or (?:) builds only the empty string and accepts any value: honouring
+    // it would send only empty values. ^$ asks for the empty string, and is kept.
+    private boolean seemsUnconstrained() {
         return possible.longest() == 0 && accepts(A_PLAIN_WORD);
     }
 
-    /**
-     * Whether the two readings of this rule agree, judged on a few trial values.
-     *
-     * <p>They can disagree, and silently. The builder does not understand every notation this
-     * platform does - a rule saying "eight characters, at least one of them a capital", which is how
-     * a password rule is written, is read by the builder as though the first half were not there,
-     * and everything it produces is the wrong length. Without this check such a rule would be
-     * accepted, every candidate would be rejected one by one, and the parameter would be reported as
-     * one no value could be found for - when an ordinary word would have done perfectly well.
-     *
-     * <p>Length is not judged here, only the spelling. Whether anything of an acceptable length
-     * exists is the other question, and the honest answer to that one <em>is</em> that there is no
-     * value to send.
-     */
+    // rgxgen does not read every expression as java.util.regex does, and may build strings it
+    // refuses. Only the spelling is judged here; next judges the length.
     private boolean bothReadingsAgree(RandomGenerator random) {
         for (int probe = 0; probe < PROBES; probe++) {
-            if (accepts(shapes.generate(random))) {
+            if (accepts(builder.generate(random))) {
                 return true;
             }
         }
@@ -216,34 +141,28 @@ final class MatchingStrings {
     }
 
     /**
-     * One string that satisfies the rule and the lengths alike.
+     * One string the expression accepts, of an allowed length, and of a preferred one where it
+     * draws one.
      *
-     * @param random where the choice comes from. Sharing one seeded source across the whole run is
-     *     what makes a run repeatable
-     * @return the string, or nothing at all when no candidate fitted the length the specification
-     *     also demands - which means there is no value to send, not that another source should
-     *     invent one
+     * @return the string, or nothing when no string of an allowed length was found
      */
     Optional<String> next(RandomGenerator random) {
         Objects.requireNonNull(random, "random");
-        // Nothing this rule builds could be of an acceptable length, which is known from the rule
-        // rather than discovered by drawing from it a few thousand times.
+        // No string rgxgen can build has an allowed length.
         if (possible.longest() < allowed.shortest() || possible.shortest() > allowed.longest()) {
             return Optional.empty();
         }
-        // Whether a value short enough to be worth reading exists at all. Where one does, it is
-        // worth drawing again for; where the rule cannot build one - it demands a hundred and
-        // twenty-eight characters, say - the first acceptable value is the answer, and looking for
-        // a prettier one would spend half a millisecond of the run's own thread on every value.
+        // When no preferred length is possible, the first string of an allowed length is the
+        // answer.
         boolean somethingPreferableExists = possible.shortest() <= preferred.longest()
                 && possible.longest() >= preferred.shortest();
 
         String best = null;
         long built = 0;
-        for (int attempt = 0; attempt < attempts && built < CHARACTERS_BUILT; attempt++) {
+        for (int attempt = 0; attempt < attempts && built < MOST_CHARACTERS_BUILT; attempt++) {
             String candidate;
             try {
-                candidate = shapes.generate(random);
+                candidate = builder.generate(random);
             } catch (RuntimeException broke) {
                 break;
             }
@@ -256,7 +175,7 @@ final class MatchingStrings {
                     && candidate.length() <= preferred.longest()) {
                 return Optional.of(candidate);
             }
-            if (best == null || closerToWhatIsWanted(candidate, best)) {
+            if (best == null || closerToPreferredLength(candidate, best)) {
                 best = candidate;
             }
             if (!somethingPreferableExists) {
@@ -266,51 +185,29 @@ final class MatchingStrings {
         return Optional.ofNullable(best);
     }
 
-    /**
-     * Whether a value that came from somewhere else satisfies this rule.
-     *
-     * @param value the value
-     * @return whether the rule accepts it
-     */
+    /** Whether the expression accepts a value made elsewhere. */
     boolean allows(String value) {
         return accepts(value);
     }
 
-    /** Whether the first candidate misses the lengths worth having by less than the second. */
-    private boolean closerToWhatIsWanted(String candidate, String best) {
-        return howFarOut(candidate.length()) < howFarOut(best.length());
+    private boolean closerToPreferredLength(String candidate, String best) {
+        return distanceFromPreferred(candidate.length()) < distanceFromPreferred(best.length());
     }
 
-    private long howFarOut(int length) {
+    private long distanceFromPreferred(int length) {
         if (length < preferred.shortest()) {
             return preferred.shortest() - length;
         }
         return Math.max(0, length - preferred.longest());
     }
 
-    /**
-     * Whether a value satisfies this rule.
-     *
-     * <p>Somewhere in the value rather than all of it, which is what the specification format means
-     * by stating one: a rule of {@code @} asks for a value with an at-sign in it, not for a value
-     * that is nothing but an at-sign.
-     */
     private boolean accepts(String candidate) {
-        // Safe to run without a clock watching it, for two reasons together. Runaway backtracking
-        // needs a long subject, and no rule gets this far unless the count above said everything it
-        // could build is shorter than the value is allowed to be; and a candidate was built from
-        // this very rule, so the engine usually walks a path that exists rather than exhausting the
-        // ones that do not.
-        return checked.matcher(candidate).find();
+        return pattern.matcher(candidate).find();
     }
 
     /**
-     * Whether a stated rule accepts a value that came from somewhere else.
-     *
-     * @param expression the rule, or nothing when the specification stated none
-     * @param value the value
-     * @return whether it may be sent. A rule this platform will not compile is one nothing can be
-     *     checked against, so it holds nothing against the value
+     * Whether a stated expression accepts a value: always when none is stated, or when
+     * java.util.regex cannot compile it.
      */
     static boolean allows(Optional<String> expression, String value) {
         if (expression.isEmpty()) {
@@ -323,15 +220,8 @@ final class MatchingStrings {
         }
     }
 
-    /**
-     * How far a repetition with no stated end is allowed to run.
-     *
-     * <p>A few by default, because repetitions multiply and a long value is worth nothing a short
-     * one is not. The shape's own lower length wins over that, though: a specification insisting on
-     * two hundred characters is insisting, and a limit below that would make every candidate too
-     * short. Its upper length caps both, so a rule never sets out to build something the shape would
-     * refuse.
-     */
+    // The usual number, raised to the shortest allowed length, which needs that many, and capped by
+    // the longest; at least 1.
     private static int repetitionLimit(long shortest, long longest, int usual) {
         long wanted = Math.min(Math.max(shortest, usual), longest);
         return (int) Math.max(1, wanted);
