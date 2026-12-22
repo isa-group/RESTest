@@ -13,6 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+/**
+ * Generates the test cases of a run from the plan, the dictionaries and the document, and schedules
+ * them.
+ */
 module io.restest.gen {
     requires transitive io.restest.core;
     // An automatic module: the jar carries no descriptor of its own, so this name comes from its
