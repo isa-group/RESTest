@@ -8,7 +8,6 @@
   <!-- restest-gen -->
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]CampaignDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Campaigns\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Creations\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]DateTimeTemplate\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]DateTimeTemplate\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]DeclaredValueProvider\.java$" id="privateJavadoc"/>
@@ -22,7 +21,6 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Mutations\.java$" checks="FileLength"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Mutations\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]NamesTheDocumentAsksFor\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]ObservedValues\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]OpeningLap\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomTestCaseGenerator\.java$" checks="CyclomaticComplexity"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]RandomTestCaseGenerator\.java$" checks="FileLength"/>

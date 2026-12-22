@@ -29,48 +29,20 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What each of an API's creations makes, and which of its other operations are about the thing
- * made.
+ * Where the thing each {@code POST} of a run makes lives, and which operations are under it, read
+ * from the paths alone. {@link Sequences} decides what to send.
  *
- * <p>A run that wants to delete something and read it again, or add something under a thing that
- * no longer exists, has to know, for a creation such as {@code POST /owners}, where the thing it
- * creates lives afterwards and what else takes its identifier. That is read off the addresses
- * alone, the way a person reading the document would read them:
- *
- * <ul>
- *   <li>the thing's <b>own address</b> is the creation's address with one more gap:
- *       {@code /owners/{ownerId}} for {@code POST /owners}. Gaps match gaps wherever they are,
- *       whatever they are called, so {@code /owners/{id}/pets/{petId}} is where
- *       {@code POST /owners/{ownerId}/pets} puts a pet;</li>
- *   <li>it may also have an address elsewhere, about the same kind of thing, behind a gap named the
- *       way identifiers are: {@code /pets/{petId}} is a pet's own address too. The kind is spelt the
- *       way the memory of what the API returned spells it, plural and singular alike, but read more
- *       strictly than the memory reads it, since a series deletes what it finds there: from the
- *       fixed part before the gap, and from the gap's own name only when nothing fixed comes before
- *       it. So {@code /user/repository_invitations/{invitation_id}} is about repository
- *       invitations, not about the invitations {@code POST /orgs/{org}/invitations} makes;</li>
- *   <li>an operation <b>under</b> the thing is one whose address carries on past one of its own
- *       addresses: {@code POST /owners/{ownerId}/pets} is under an owner.</li>
- * </ul>
- *
- * <p>A {@code POST} whose address ends in a gap, such as {@code POST /pet/{petId}}, is taken to make
- * nothing with an address of its own. The gap already names a thing that exists - the request
- * changes it, or does something to it - and what it answers with is that thing, which the run did
- * not make.
- *
- * <p>The addresses cannot tell a {@code POST} that attaches a thing which already exists from one
- * that makes a thing under another. Adding one of an organisation's teams to those allowed on a
- * branch, {@code POST .../restrictions/teams}, reads like adding a pet under an owner, and is taken
- * to make a team that lives at {@code /teams/{team_id}}; what keeps a series off the team is its
- * reply, which {@link Sequences} reads.
- *
- * <p>Only operations the run can attempt are considered, on either side, so an operation a plan set
- * aside is never sent as part of a series. {@link Sequences} decides what to send about the things
- * made; this only says where they are.
+ * <p>The thing's own address is the creation's path with one more parameter, matched by position
+ * whatever the names: {@code /owners/{id}/pets/{petId}} for {@code POST /owners/{ownerId}/pets}.
+ * It may also live at a path that ends in a parameter named like an identifier, whose kind, read
+ * from the fixed part before that parameter or else from its name, is the creation's: so not at
+ * {@code /user/repository_invitations/{invitation_id}} for {@code POST /orgs/{org}/invitations}.
+ * An operation is under the thing when its path continues past one of those. A {@code POST} whose
+ * path ends in a parameter makes nothing. One that adds an existing thing, such as
+ * {@code POST .../restrictions/teams}, reads as one that makes it.
  */
 final class Creations {
 
-    /** The methods an address can be asked, in the order an address's operations are kept. */
     private static final List<HttpMethod> ON_AN_ADDRESS = List.of(HttpMethod.GET, HttpMethod.HEAD,
             HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE, HttpMethod.POST);
 
@@ -81,10 +53,9 @@ final class Creations {
     }
 
     /**
-     * What every creation among these operations makes.
+     * What every {@code POST} among these operations makes.
      *
      * @param operations the operations a run can attempt, in the order the document declares them
-     * @return the answer for every {@code POST} among them
      */
     static Creations among(List<Operation> operations) {
         Objects.requireNonNull(operations, "operations");
@@ -97,12 +68,7 @@ final class Creations {
         return new Creations(Collections.unmodifiableMap(byCreation));
     }
 
-    /**
-     * What a creation makes, when the operation is one.
-     *
-     * @param operation an operation of the run
-     * @return what it creates, or nothing for an operation that is not a {@code POST}
-     */
+    /** Empty for an operation that is not a {@code POST} among those given. */
     Optional<Creation> of(Operation operation) {
         return Optional.ofNullable(byCreation.get(Objects.requireNonNull(operation, "operation").id()));
     }
@@ -140,7 +106,6 @@ final class Creations {
         return new Creation(creation, own, under, list);
     }
 
-    /** The address one gap past the creation's own, when some operation lives there. */
     private static Optional<Address> addressAt(List<String> creation, List<Operation> operations) {
         Map<HttpMethod, Operation> at = new EnumMap<>(HttpMethod.class);
         String gap = null;
@@ -172,11 +137,7 @@ final class Creations {
                 : Optional.of(new Address(path, gap, shared, at, true));
     }
 
-    /**
-     * The addresses elsewhere that are about the same kind of thing, behind a gap named like an
-     * identifier: {@code /pets/{petId}} for what {@code POST /owners/{ownerId}/pets} makes. Such an
-     * address shares none of the creation's gaps, since nothing says its own gaps are theirs.
-     */
+    // An address found by kind shares none of the creation's parameters: nothing says they match.
     private static List<Address> addressesOfKind(String kind, List<Address> already,
             List<Operation> operations) {
         Map<String, Map<HttpMethod, Operation>> byPath = new LinkedHashMap<>();
@@ -206,23 +167,12 @@ final class Creations {
         return found;
     }
 
-    /**
-     * The kind of thing whose identifier goes in a gap: the one the fixed part before it names, and
-     * only when nothing fixed comes before it, the one the gap's own name names. The fixed part
-     * wins because it is the address's own word for what it holds; a gap's name is often shorter.
-     */
+    // The fixed part before the parameter first: it is the path's own word for what it holds.
     private static Optional<String> kindOfThingFor(String path, String gap) {
         return ResourceNames.kindOfThingBefore(path, gap)
                 .or(() -> ResourceNames.kindOfThingInTheName(gap));
     }
 
-    /**
-     * The operation as one under an address of the thing, when its address carries on past it.
-     *
-     * @param operation any operation of the run
-     * @param address one of the thing's own addresses
-     * @param creation the parts of the creation's own address
-     */
     private static Optional<Under> under(Operation operation, Address address,
             List<String> creation) {
         List<String> parts = ResourceNames.partsOf(operation.path());
@@ -239,10 +189,6 @@ final class Creations {
         return Optional.of(new Under(operation, gap, shared));
     }
 
-    /**
-     * Whether the first parts of one address have the shape of another: the same fixed words in the
-     * same places, and a gap wherever the other has one.
-     */
     private static boolean sameShape(List<String> longer, List<String> prefix) {
         if (longer.size() < prefix.size()) {
             return false;
@@ -258,7 +204,6 @@ final class Creations {
         return true;
     }
 
-    /** The gaps of one address that stand where the other has gaps, among its first parts. */
     private static Map<String, String> sharedGaps(List<String> parts, List<String> creation,
             int howMany) {
         Map<String, String> shared = new LinkedHashMap<>();

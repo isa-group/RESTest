@@ -26,16 +26,12 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 
 /**
- * The latest values kept under each of a bounded number of keys.
+ * The latest values under each of at most {@code mostKeys} keys, at most {@code mostUnderOneKey}
+ * under each.
  *
- * <p>A value kept again under its key, judged by what the function given to the constructor takes
- * out of it, is kept once, as the latest; past the most under one key, the oldest goes. When as
- * many keys are kept as may be, a new one makes room by letting go of the key kept longest ago
- * rather than being turned away: an API's first replies are no better guide to what will be asked
- * for than its last ones.
- *
- * <p>The list under a key is replaced whole rather than added to, so a reader gets one complete
- * list and never waits for the thread that writes.
+ * <p>A value equal by {@code comparedBy} to one already under its key replaces it as the latest.
+ * A new key beyond {@code mostKeys} evicts the key kept least recently, rather than being refused.
+ * The list under a key is replaced whole, so a reader on another thread gets one complete list.
  *
  * @param <V> what is kept
  */
@@ -49,13 +45,7 @@ final class RecentByKey<V> {
     // a key does not count: asking happens on the thread that builds requests, which never writes.
     private final Set<String> oldestFirst = new LinkedHashSet<>();
 
-    /**
-     * A memory that keeps nothing when {@code mostKeys} is zero or less.
-     *
-     * @param mostKeys how many keys are kept at most
-     * @param mostUnderOneKey how many values are kept under one key at most
-     * @param comparedBy what of a value decides whether it is already kept under its key
-     */
+    /** Keeps nothing when {@code mostKeys} is zero or less. */
     RecentByKey(int mostKeys, int mostUnderOneKey, Function<? super V, ?> comparedBy) {
         this.mostKeys = mostKeys;
         this.mostUnderOneKey = mostUnderOneKey;
@@ -63,8 +53,8 @@ final class RecentByKey<V> {
     }
 
     /**
-     * Keeps a value under a key, as the latest. Called from one thread only, which is what lets
-     * the cap on keys be read and then acted on without a lock.
+     * Keeps a value under a key, as the latest. Must be called from one thread only: the cap on
+     * keys is read and then acted on without a lock.
      */
     void keep(String key, V value) {
         if (!makeRoomFor(key)) {
