@@ -38,8 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The places of one operation's request that a dictionary entry can name, found in the document,
- * and why an entry for some of them is reported as unused.
+ * The places of one operation's request that a dictionary entry can name, found in the document.
  *
  * <p>A place is a parameter by name, the whole body as {@code body}, or a piece of either by the
  * way down to it, such as {@code body.owner.email} or {@code tags[]}. A reason is given for a place
@@ -138,10 +137,6 @@ final class WhereAValueCanGo {
                 || place.startsWith(prefix + ValueRequest.EVERY_ELEMENT);
     }
 
-    /**
-     * Why a dictionary entry for this place is reported as unused, in words a person reads, or
-     * empty when this knows no such reason.
-     */
     Optional<String> whyNothingWouldUseIt(String place) {
         // Decided by the name, not by the places found, so that it covers the places below a shape
         // that is not followed.
@@ -226,8 +221,6 @@ final class WhereAValueCanGo {
                     walk(element, list.items(), where, carried, true, depth + 1,
                             shapesAlreadyEntered);
                 }
-                // Each alternative adds its places, but no closed list of an alternative gives a
-                // reason.
                 case ChoiceSchema choice -> choice.alternatives().forEach(one ->
                         walk(path, one, where, carried, false, depth + 1,
                                 new LinkedHashSet<>(shapesAlreadyEntered)));

@@ -199,8 +199,6 @@ public final class Dictionaries {
                 });
             }
         }
-        // After every file is read, since a whole body given in one file is the reason reported for
-        // its pieces in any file.
         Set<String> givenAWholeBody = operationsGivenAWholeBody(fromTheUser);
         fromFiles.forEach(held ->
                 reportUnusedEntries(held.dictionary(), model, held.file(), givenAWholeBody,
