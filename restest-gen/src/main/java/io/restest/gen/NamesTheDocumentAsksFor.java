@@ -34,14 +34,15 @@ import java.util.Set;
  *
  * <p>The memory of observed values keeps a value only under the names this answers. A name answers
  * only itself, and only when an operation asks for it. The names are read once from the document:
- * each parameter, {@code body} for a body, and each property inside either, down to 64 steps, a
- * list going by the name of its property. A body on a {@code GET} or a {@code HEAD} adds none, nor
- * does a read-only property or what it holds.
+ * each parameter, {@code body} for a body, and each property inside either, down to a fixed depth,
+ * a list going by the name of its property. A body on a {@code GET} or a {@code HEAD} adds none,
+ * nor does a read-only property or what it holds.
  */
 final class NamesTheDocumentAsksFor {
 
-    // A guard on the steps into a value. A named shape is entered once, whatever refers to it, and
-    // that ends a shape that holds itself.
+    // The walk stops past this depth, so that a deeply nested document cannot overflow the stack;
+    // names below it are not collected. It also bounds the references onlyEverReturned follows. A
+    // named shape is entered once, which ends a shape that holds itself.
     private static final int DEEPEST_WALK = 64;
 
     private final Set<String> names;

@@ -98,8 +98,8 @@ public final class DeclaredValueProvider implements ValueProvider {
     }
 
     /**
-     * The name of the source in a plan, {@code enum} or {@code default}, for one that reads only
-     * one statement, and {@code declared} for one that reads both.
+     * The name of the source: {@code enum} or {@code default}, as a plan writes them, for one that
+     * reads one statement, and {@code declared} for one that reads both.
      */
     @Override
     public String name() {

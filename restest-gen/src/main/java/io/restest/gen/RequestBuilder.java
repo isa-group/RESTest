@@ -69,8 +69,8 @@ public final class RequestBuilder {
      * @param baseUrl where the API is, such as {@code https://example.com/api/v3}, with no query or
      *     fragment
      * @throws IllegalArgumentException if a path parameter has no value or an empty one, the base
-     *     URL is blank or carries a query or a fragment, a header value holds a character the HTTP
-     *     client refuses, or a body sent as a web form is not an object
+     *     URL is blank or carries a query or a fragment, a header other than {@code Cookie} holds a
+     *     character the HTTP client refuses, or a body sent as a web form is not an object
      */
     public static HttpRequestRecord build(Operation operation, TestCase testCase, String baseUrl) {
         Objects.requireNonNull(operation, "operation");
@@ -88,9 +88,10 @@ public final class RequestBuilder {
     /**
      * What stops any request for this operation from being assembled, read from the document alone.
      *
-     * @return empty when nothing does; otherwise a parameter written as content of a media type or
-     *     in a style other than simple and form, or a body the operation requires on a {@code GET}
-     *     or a {@code HEAD}, which the HTTP client refuses. A body it only accepts does not count.
+     * @return empty when nothing stops it; otherwise the reason, as a sentence for a report: a
+     *     parameter written as content of a media type or in a style other than simple and form, or
+     *     a body the operation requires on a {@code GET} or a {@code HEAD}, which the HTTP client
+     *     refuses. A body it only accepts does not count.
      */
     public static Optional<String> whatCannotBeAssembled(Operation operation) {
         Objects.requireNonNull(operation, "operation");
@@ -154,7 +155,8 @@ public final class RequestBuilder {
             testCase.parameterValue(parameter.name(), ParameterLocation.QUERY).ifPresent(value ->
                     asQuery(parameter, value.value()).forEach(query::add));
         }
-        // One pair per element: the style form with explode, the default of OpenAPI for the query.
+        // A query parameter the operation does not declare is written in the default of OpenAPI:
+        // style form, with explode, one pair per element.
         undeclared(operation, testCase, ParameterLocation.QUERY).forEach(value ->
                 pairs(value.name(), value.value(), true).forEach(query::add));
         return query.toString();
@@ -175,15 +177,15 @@ public final class RequestBuilder {
     // name=value pairs for a query string or the fields of a form, which follow the same rules.
     private static List<String> pairs(String name, JsonValue value, boolean explode) {
         List<String> pieces = new ArrayList<>();
-        String written = encode(name);
+        String encodedName = encode(name);
         switch (value) {
             case JsonValue.JsonArray array when explode ->
                     array.elements().forEach(element ->
-                            pieces.add(written + "=" + encode(scalar(element))));
+                            pieces.add(encodedName + "=" + encode(scalar(element))));
             case JsonValue.JsonObject object when explode ->
                     object.members().forEach((member, held) ->
                             pieces.add(encode(member) + "=" + encode(scalar(held))));
-            default -> pieces.add(written + "=" + encode(joined(value, explode, ",")));
+            default -> pieces.add(encodedName + "=" + encode(joined(value, explode, ",")));
         }
         return pieces;
     }
@@ -193,11 +195,13 @@ public final class RequestBuilder {
         List<Header> headers = new ArrayList<>();
         for (Parameter parameter : operation.parameters(ParameterLocation.HEADER)) {
             testCase.parameterValue(parameter.name(), ParameterLocation.HEADER).ifPresent(value ->
-                    headers.add(Header.of(parameter.name(), headerValue(parameter.name(),
+                    headers.add(Header.of(parameter.name(), checkedHeaderValue(parameter.name(),
                             joined(value.value(), parameter, ",")))));
         }
+        // A header the operation does not declare: style simple, without explode, the default of
+        // OpenAPI.
         undeclared(operation, testCase, ParameterLocation.HEADER).forEach(value ->
-                headers.add(Header.of(value.name(), headerValue(value.name(),
+                headers.add(Header.of(value.name(), checkedHeaderValue(value.name(),
                         joined(value.value(), false, ",")))));
         // Written here, not left to the HTTP client: the client adds it on the wire only, and the
         // request recorded and reported would lack it.
@@ -211,6 +215,8 @@ public final class RequestBuilder {
                     // Encoded: RFC 6265 allows no semicolon, comma or space in a cookie value.
                     cookies.put(parameter.name(), encode(joined(value.value(), parameter, ","))));
         }
+        // A cookie the operation does not declare: style form, with explode, the default of
+        // OpenAPI.
         undeclared(operation, testCase, ParameterLocation.COOKIE).forEach(value ->
                 cookies.put(value.name(), encode(joined(value.value(), true, ","))));
         if (!cookies.isEmpty()) {
@@ -224,7 +230,7 @@ public final class RequestBuilder {
     // The value is checked as any header is: it is built from media types the document wrote.
     private static void addUnlessPresent(List<Header> headers, String name, String value) {
         if (headers.stream().noneMatch(header -> header.name().equalsIgnoreCase(name))) {
-            headers.add(Header.of(name, headerValue(name, value)));
+            headers.add(Header.of(name, checkedHeaderValue(name, value)));
         }
     }
 
@@ -401,7 +407,7 @@ public final class RequestBuilder {
 
     // The HTTP client would refuse the value when sending; it is refused here, with the name of the
     // header.
-    private static String headerValue(String name, String value) {
+    private static String checkedHeaderValue(String name, String value) {
         if (hasInvalidHeaderCharacter(value)) {
             throw new IllegalArgumentException("the value for the header '" + name + "' contains a "
                     + "character no header can carry - a line break, a control character or "

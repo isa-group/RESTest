@@ -121,7 +121,8 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 ### Permanent exceptions
 
 Three, all in `restest-gen`. The amendment of 17 December 2026 adds a fourth, in `restest-core`,
-and the amendment of 22 December 2026 removes two:
+and the amendment of 22 December 2026 removes two. Two remain: the complexity of
+`DateTimeTemplate.fromLetters(String)` and the length of `Settings.written(SettingKey)`.
 
 | Method | Rule | Finding | Reason |
 |---|---|---|---|
@@ -255,7 +256,11 @@ of "What a module sweep must reach" asks.
   method of its own, which brings the length under 80.
 - **The complexity of `fromLetters` stays.** It reads a template from left to right, with one
   branch for each token of a date or a time. The order of the branches decides what a token means:
-  `mm` is the month before an hour, and the minutes after it. Split into four methods, for dates,
+  `mm` is the month before an hour, and the minutes when it is the first pair after it. Split into four methods, for dates,
   times, zones and other text, that order would be spread over the four.
-- The three methods give the same answers as before for the same input. The pull request shows the
-  evidence.
+- **`fromSample`**, whose complexity of 17 a temporary entry hid, checks the ranges of a date in a
+  method of its own, which brings it to 12.
+- `escape`, `fromLetters` and `fromSample` give the same answers as before for the same input. The
+  pull request shows the evidence.
+- Two permanent exceptions remain: the complexity of `fromLetters`, and the length of
+  `Settings.written(SettingKey)` in `restest-core`, which the amendment of 17 December 2026 adds.

@@ -23,8 +23,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Sources of values asked in the order given until one offers a value, which it offers; it declines
- * when none does. A source that throws counts as one that declines.
+ * Asks its sources in order and offers the first value any of them offers; it declines when none
+ * does. A source that throws a {@code RuntimeException} counts as one that declines.
  */
 public final class ValueProviderChain implements ValueProvider {
 

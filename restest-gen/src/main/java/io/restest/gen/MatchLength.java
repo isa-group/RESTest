@@ -50,7 +50,7 @@ record MatchLength(long shortest, long longest) {
      * @param repetitionsWithNoEnd the most repetitions of {@code *} and {@code +}, and the most
      *     that {@code {n,}} adds to n; below 1 counts as 1
      * @return the two lengths, or nothing for an expression it does not read, such as one with a
-     *     back-reference, a flag or groups nested more than 100 deep
+     *     back-reference, a flag or groups nested too deep
      */
     static Optional<MatchLength> of(String rule, int repetitionsWithNoEnd) {
         Reading reading = new Reading(rule, Math.max(1, repetitionsWithNoEnd));
@@ -93,6 +93,8 @@ record MatchLength(long shortest, long longest) {
 
         private static final MatchLength NOTHING = new MatchLength(0, 0);
         private static final MatchLength ONE_CHARACTER = new MatchLength(1, 1);
+        // No count was read. Compared by identity: a written {1} is another instance, so a{1}? is
+        // refused.
         private static final MatchLength ONCE = new MatchLength(1, 1);
 
         private final String rule;
@@ -185,8 +187,8 @@ record MatchLength(long shortest, long longest) {
             }
             at++;
             depth--;
-            // rgxgen may write the contents of a lookaround or nothing, so it counts from 0 to
-            // their longest.
+            // rgxgen writes characters for a lookaround, where a match spends none, so it counts
+            // from 0 to the longest it holds.
             return lookaround ? new MatchLength(0, inside.longest()) : inside;
         }
 
@@ -259,8 +261,8 @@ record MatchLength(long shortest, long longest) {
                 at = closes + 1;
                 return ONE_CHARACTER;
             }
-            // A letter or digit other than these gets no answer: rgxgen reads some of them
-            // differently, such as \b, \Q and a back-reference.
+            // Any other letter or digit gets no answer, whatever rgxgen does with it: it writes \A
+            // or \z as a letter and drops \b, and this reading counts no back-reference and no \Q.
             if (Character.isLetterOrDigit(named) && "dDwWsSnrtf".indexOf(named) < 0) {
                 return UNREADABLE;
             }

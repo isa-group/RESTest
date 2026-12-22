@@ -41,8 +41,8 @@ import java.util.Map;
  * fits the shape, which shape a reference names, whether a property is read-only, and the value
  * with one piece replaced or removed.
  *
- * <p>Steps lead to a piece of a value: a property name steps into an object, a position into a
- * list.
+ * <p>Steps lead to a piece of a value: a property name, a {@code String}, steps into an object, and
+ * a position, an {@code Integer}, into a list.
  */
 final class Shapes {
 

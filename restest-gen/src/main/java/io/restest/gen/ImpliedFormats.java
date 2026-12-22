@@ -154,8 +154,8 @@ final class ImpliedFormats {
             endsIn("N9", Kind.CURRENCY, "currency"),
             endsIn("N10", Kind.LANGUAGE, "language", "lang", "locale", "mothertongue"),
             endsIn("N11", Kind.PASSWORD, "password", "passwd", "pwd", "passphrase"),
-            // login alone is a user name, and lastLogin a time. A description that mentions an
-            // e-mail address makes it no plain user name.
+            // login alone is a user name; no rule reads lastLogin. Neither rule applies where the
+            // description mentions an e-mail address.
             unless("\\be-?mail", endsIn("N12", Kind.USERNAME, "username", "loginname", "nickname")),
             unless("\\be-?mail", wholeName("N12", Kind.USERNAME, "login")),
             endsIn("N13", Kind.PERSON_NAME, "firstname", "givenname", "forename", "middlename",
@@ -277,9 +277,9 @@ final class ImpliedFormats {
                 String kind = found.group(1).toLowerCase(Locale.ROOT);
                 String initials = kind.charAt(0) + found.group(2).substring(0, 1)
                         .toLowerCase(Locale.ROOT);
-                boolean tied = joined.equals(initials) || place.words().stream().anyMatch(word ->
+                boolean matchesName = joined.equals(initials) || place.words().stream().anyMatch(word ->
                         word.equals(kind) || SHORT_FOR.get(kind).contains(word));
-                if (tied) {
+                if (matchesName) {
                     return Optional.of(new Implied(switch (kind) {
                         case "country" -> Kind.COUNTRY;
                         case "currency" -> Kind.CURRENCY;

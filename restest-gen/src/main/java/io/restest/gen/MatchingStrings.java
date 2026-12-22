@@ -27,21 +27,21 @@ import java.util.regex.Pattern;
 /**
  * Strings that match the regular expression a specification states for a value, built by rgxgen.
  *
- * <p>It adds what rgxgen does not know: the lengths the shape allows, the lengths worth sending, a
- * limit on what it builds, read before building, and a check of every string with java.util.regex,
- * which reads some expressions differently. An expression matches anywhere in a string, as JSON
- * Schema reads {@code pattern}: {@code @} accepts {@code a@b}.
+ * <p>It adds what rgxgen does not know: the lengths the shape allows and the lengths worth sending.
+ * It reads from the expression how long a string can be before it builds one, and checks every
+ * string with java.util.regex, which reads some expressions differently. An expression matches
+ * anywhere in a string, as JSON Schema reads {@code pattern}: {@code @} accepts {@code a@b}.
  */
 final class MatchingStrings {
 
-    // The draws for one value: 20 for each character of the shortest allowed length, from 200 to
-    // 4,000. rgxgen has no option of length, so a length is met by drawing again.
+    // The draws for one value grow with the shortest allowed length, between the two limits. rgxgen
+    // has no option of length, so a length is met by drawing again.
     private static final int LEAST_ATTEMPTS = 200;
     private static final int MOST_ATTEMPTS = 4_000;
     private static final int ATTEMPTS_PER_CHARACTER = 20;
 
     // A search for one value also stops once its candidates add up to this many characters.
-    private static final int CHARACTERS_BUILT = 1_000_000;
+    private static final int MOST_CHARACTERS_BUILT = 1_000_000;
 
     // Trial draws before the two readings are taken to disagree: several, so that a rule they agree
     // on only at times is not dropped on one draw.
@@ -52,17 +52,17 @@ final class MatchingStrings {
 
     private final String expression;
     private final RgxGen builder;
-    private final Pattern checked;
+    private final Pattern pattern;
     private final MatchLength possible;
     private final MatchLength allowed;
     private final MatchLength preferred;
     private final int attempts;
 
-    private MatchingStrings(String expression, RgxGen builder, Pattern checked, MatchLength possible,
+    private MatchingStrings(String expression, RgxGen builder, Pattern pattern, MatchLength possible,
             MatchLength allowed, MatchLength preferred) {
         this.expression = expression;
         this.builder = builder;
-        this.checked = checked;
+        this.pattern = pattern;
         this.possible = possible;
         this.allowed = allowed;
         this.preferred = preferred;
@@ -105,12 +105,12 @@ final class MatchingStrings {
             return Optional.empty();
         }
         try {
-            Pattern checked = Pattern.compile(expression);
-            RgxGenProperties howFarRepetitionsRun = new RgxGenProperties();
+            Pattern pattern = Pattern.compile(expression);
+            RgxGenProperties options = new RgxGenProperties();
             RgxGenOption.INFINITE_PATTERN_REPETITION
-                    .setInProperties(howFarRepetitionsRun, repetitions);
+                    .setInProperties(options, repetitions);
             MatchingStrings reading = new MatchingStrings(expression,
-                    RgxGen.parse(howFarRepetitionsRun, expression), checked, couldBe.orElseThrow(),
+                    RgxGen.parse(options, expression), pattern, couldBe.orElseThrow(),
                     new MatchLength(shortest, ceiling), narrowedTo(preferred, shortest, ceiling));
             if (reading.seemsUnconstrained()) {
                 return Optional.empty();
@@ -159,7 +159,7 @@ final class MatchingStrings {
 
         String best = null;
         long built = 0;
-        for (int attempt = 0; attempt < attempts && built < CHARACTERS_BUILT; attempt++) {
+        for (int attempt = 0; attempt < attempts && built < MOST_CHARACTERS_BUILT; attempt++) {
             String candidate;
             try {
                 candidate = builder.generate(random);
@@ -202,7 +202,7 @@ final class MatchingStrings {
     }
 
     private boolean accepts(String candidate) {
-        return checked.matcher(candidate).find();
+        return pattern.matcher(candidate).find();
     }
 
     /**

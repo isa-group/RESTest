@@ -26,12 +26,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A form of date or time read from a description, which writes values in that form.
+ * A form of date or time read from a description.
  *
  * <p>{@link #fromLetters} reads a template such as {@code yyyy-MM-dd'T'HH:mm:ssXXX}, and
- * {@link #fromSample} a sample date such as {@code 1996-08-01T00:00:00}. {@link ImpliedFormats}
- * finds both in a description, and {@link #valueFor} writes the same parts in the same order, with
- * the same separators.
+ * {@link #fromSample} a sample date such as {@code 1996-08-01T00:00:00}; {@link ImpliedFormats}
+ * finds both in a description. {@link #valueFor} writes values with the same parts in the same
+ * order, with the same separators.
  */
 final class DateTimeTemplate {
 
@@ -41,6 +41,7 @@ final class DateTimeTemplate {
     private record Piece(Part part, String text, int digits) {
     }
 
+    // Groups: 1 year, 2 month, 3 day, 4 hour, 5 minute, 6 second, 7 fraction, 8 zone.
     private static final Pattern SAMPLE = Pattern.compile("(\\d{4})-(\\d{2})(?:-(\\d{2}))?"
             + "(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,9}))?)?)?(Z|[+-]\\d{2}:?\\d{2})?");
 
@@ -55,14 +56,14 @@ final class DateTimeTemplate {
     /**
      * The form a template of letters describes, such as {@code YYYY-MM-DDThh:mm:ssZ}.
      *
-     * <p>{@code y}, {@code m}, {@code d}, {@code h}, {@code s} and {@code x} are read in either
-     * case. {@code yyyy} is the year and {@code yy} its last two digits; before {@code hh}, the
-     * hour, {@code mm} is the month and {@code dd} the day. After the hour, the next pair of
-     * {@code m} or {@code s} is the minutes if it is {@code mm}, and every other such pair the
-     * seconds. A dot followed by {@code s} is a fraction of a second, of 9 digits at most. After
-     * the hour, {@code Z}, {@code TZD} and each {@code X} write {@code Z}; {@code XXX} and
-     * {@code +hh:mm} write {@code +00:00}; {@code z} writes {@code UTC}. Quoted text and
-     * {@code -/.: T} are written as they are; any other character refuses the template.
+     * <p>Letters but {@code Z}, {@code z}, {@code T} and {@code TZD} are read in either case.
+     * {@code yyyy} is the year, {@code yy} its last two digits and {@code dd} the day. Before
+     * {@code hh}, the hour, {@code mm} is the month; after it, the first pair of m or s is the
+     * minutes if it is mm, any other pair the seconds. A dot and s are a fraction of 9 digits at
+     * most. After the hour, Z, TZD and each X write Z, XXX writes +00:00 and z UTC; a sign, + - or
+     * ±, and hh write +00:00 when a colon and two characters follow, else +0000 with the next two.
+     * Quoted text and {@code -/.: T} are written as they are; any other character refuses the
+     * template.
      *
      * @return the form, or nothing when it is refused or has neither a year nor the minutes
      */
@@ -151,32 +152,32 @@ final class DateTimeTemplate {
      * The form a sample date shows, such as {@code 2011-01}, {@code 1996-08-01T00:00:00} or
      * {@code 2011-01-01T10:20:30.5+01:00}.
      *
-     * @return the form, or nothing when the sample is not written that way, has a month outside 1
-     *     to 12, a day outside 1 to 31, an hour over 23 or a minute over 59, or a zone without a
-     *     time
+     * @return the form, or nothing when the sample is not a year and a month with an optional day,
+     *     time and zone, has a month outside 1 to 12, a day outside 1 to 31, an hour over 23 or a
+     *     minute over 59, or a zone without a time
      */
     static Optional<DateTimeTemplate> fromSample(String sample) {
-        Matcher written = SAMPLE.matcher(Objects.requireNonNull(sample, "sample"));
-        if (!written.matches() || outOfRange(written)
-                || (written.group(8) != null && written.group(4) == null)) {
+        Matcher parts = SAMPLE.matcher(Objects.requireNonNull(sample, "sample"));
+        if (!parts.matches() || outOfRange(parts)
+                || (parts.group(8) != null && parts.group(4) == null)) {
             return Optional.empty();
         }
         StringBuilder template = new StringBuilder("yyyy-MM");
-        if (written.group(3) != null) {
+        if (parts.group(3) != null) {
             template.append("-dd");
         }
-        if (written.group(4) != null) {
+        if (parts.group(4) != null) {
             template.append("'T'HH:mm");
-            if (written.group(6) != null) {
+            if (parts.group(6) != null) {
                 template.append(":ss");
             }
-            if (written.group(7) != null) {
-                template.append('.').append("S".repeat(written.group(7).length()));
+            if (parts.group(7) != null) {
+                template.append('.').append("S".repeat(parts.group(7).length()));
             }
         }
-        if (written.group(8) != null) {
-            template.append(written.group(8).equals("Z") ? "Z"
-                    : written.group(8).contains(":") ? "+hh:mm" : "+hhmm");
+        if (parts.group(8) != null) {
+            template.append(parts.group(8).equals("Z") ? "Z"
+                    : parts.group(8).contains(":") ? "+hh:mm" : "+hhmm");
         }
         return fromLetters(template.toString());
     }
@@ -228,6 +229,7 @@ final class DateTimeTemplate {
                 && Character.toLowerCase(text.charAt(1)) == letter;
     }
 
+    // The s that follow the dot rest starts with.
     private static int fractionDigits(String rest) {
         int digits = 0;
         while (digits + 1 < rest.length()
@@ -238,11 +240,11 @@ final class DateTimeTemplate {
     }
 
     // Seconds, offsets and the length of each month are not checked: 2011-02-31 is read.
-    private static boolean outOfRange(Matcher written) {
-        return !between(written.group(2), 1, 12)
-                || (written.group(3) != null && !between(written.group(3), 1, 31))
-                || (written.group(4) != null && (!between(written.group(4), 0, 23)
-                        || !between(written.group(5), 0, 59)));
+    private static boolean outOfRange(Matcher parts) {
+        return !between(parts.group(2), 1, 12)
+                || (parts.group(3) != null && !between(parts.group(3), 1, 31))
+                || (parts.group(4) != null && (!between(parts.group(4), 0, 23)
+                        || !between(parts.group(5), 0, 59)));
     }
 
     private static boolean between(String number, int lowest, int highest) {
