@@ -54,48 +54,17 @@ import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 /**
- * Invents a value from the shape the specification describes.
+ * Invents a value from its schema: within its lengths, item counts, bounds and step, matching its
+ * pattern where it can read it, trying its format, and with the required properties of an object
+ * that are not {@code readOnly}.
  *
- * <p>This is the source of last resort, and the one that makes the tool work at all against an API
- * nobody has configured anything for. Told that a parameter is a string of between three and ten
- * characters, it invents one of those; told that it is a whole number no smaller than one and a
- * multiple of five, it invents one of those; told that it is a list of objects, it invents the list
- * and each object in it, filling in the properties the specification says are required.
- *
- * <p>For anything inside that list or object it asks a better-informed source first, and only invents
- * when nobody answers. That matters more than it sounds: a list of statuses whose members must be one
- * of {@code available}, {@code pending} or {@code sold} is useless if only the list itself is built
- * from the specification and its contents are made up.
- *
- * <p>With one exception, for a request that makes something. In the body of a {@code POST}, some
- * of the time, a value the API itself returned is passed over for every property that is not an
- * identifier, and that property is invented instead. Asking the better-informed source first would
- * otherwise send a registration the user name or the e-mail address of somebody the API already
- * holds, every time it had heard of one, and the API would refuse it as a duplicate before anything
- * worth testing happened. An identifier is still given what the API returned, because it names the
- * existing thing the new one belongs to: the owner a new pet is for.
- *
- * <p>It reads what a specification says about the <em>characters</em> a piece of text must be made
- * of, as well as what it says about its length: told that a value is a date, it invents a date;
- * told that one is spelled as three capital letters, it invents three capital letters. Those two
- * statements are the cheapest information a document carries and the most valuable, because an
- * ordinary word in place of a date is refused by every API that looks at what it is given.
- *
- * <p>One limit is worth knowing, because it is visible in the results. A shape the specification
- * describes in a way the parser could not read is declined outright rather than guessed at, which
- * means the parameter is left out if the API allows that and the operation is reported as untestable
- * if it does not - an honest gap rather than a request that was never going to work.
- *
- * <p>Everything it invents is kept small on purpose. A specification may permit a string of two
- * million characters or a list nested twelve deep, and building one would cost the run its budget and
- * the API under test its patience without testing anything a short value does not. Values the
- * specification <em>insists</em> are enormous are declined and reported rather than built.
- *
- * <p>One of these belongs to one run and is asked for one value at a time. It remembers a little
- * about the spelling rules it has met, so that reading the same rule is not paid for again, and that
- * memory is not built to be shared between threads. Nothing in the tool shares one: a run's requests
- * are sent side by side, but the values in them are chosen one after another, and the source of
- * numbers that makes a run repeatable would not survive being shared either.
+ * <p>It asks {@code inside} first for each value below the requested one: the properties of an
+ * object, the elements of a list, the alternatives of a choice and the schema a reference names.
+ * In the body of a {@code POST}, while {@code generation.freshWhereMade} is on, it passes over,
+ * with probability {@code freshWhereMadeChance}, the values the API returned for properties not
+ * named like identifiers, so that a new thing is not a copy of one that exists. It declines a
+ * schema it cannot read, and a minimum length over {@code longestString} or a minimum item count
+ * over {@code mostItems}. An instance caches what it reads and is not safe for several threads.
  */
 public final class RandomValueProvider implements ValueProvider {
 
@@ -105,79 +74,41 @@ public final class RandomValueProvider implements ValueProvider {
     private final ApiModel model;
     private final RandomGenerator random;
     private final ValueProvider inside;
-
-    /** How long, how deep and how many: what an invented value is allowed to look like. */
     private final GenerationSettings settings;
     private final Map<Spelling, Optional<MatchingStrings>> spellings;
-
-    /**
-     * What each place was found to imply, worked out once per place - the rules read, and the
-     * parameter's description looked up - because the same place is asked about thousands of
-     * times in a run and its name and description do not change.
-     */
+    // Worked out once per place: its name and description do not change during a run.
     private final Map<Place, Optional<ImpliedFormats.Implied>> implied;
-
-    /**
-     * Whether each operation is a {@code POST}, looked up once per operation, because a body is
-     * built for the same few operations thousands of times in a run.
-     */
     private final Map<OperationId, Boolean> makesSomething = new HashMap<>();
-
-    /**
-     * This same provider, asking sources that pass over what the API returned. Made the first
-     * time a body is to be filled afresh, and kept, so that it is made once in a run.
-     */
-    private RandomValueProvider passingOver;
+    private RandomValueProvider creationValueProvider;
 
     private record Place(OperationId operation, ParameterLocation location, String name,
             Optional<String> beside) {
     }
 
     /**
-     * A provider that invents values, asking the specification's own declared values for anything
-     * nested inside what it builds.
-     *
-     * @param model the API, needed to look up shapes the specification refers to by name
-     * @param random where the values come from. Sharing one seeded source across the whole run is
-     *     what makes a run repeatable
+     * With the default settings, asking about nested values only the enumeration and the default
+     * their schema states.
      */
     public RandomValueProvider(ApiModel model, RandomGenerator random) {
         this(model, random, new DeclaredValueProvider(random));
     }
 
     /**
-     * A provider that invents values, asking somebody better informed about anything nested inside
-     * what it builds.
+     * With the default settings.
      *
-     * @param model the API, needed to look up shapes the specification refers to by name
-     * @param random where the values come from
-     * @param inside who to ask about the contents of a list or an object before inventing them. The
-     *     parameter itself is not asked here, because whoever put this provider in a chain has
-     *     already asked everybody ahead of it
+     * @param inside asked about each such value before it is invented
      */
     public RandomValueProvider(ApiModel model, RandomGenerator random, ValueProvider inside) {
         this(model, random, inside, GenerationSettings.defaults());
     }
 
-    /**
-     * The same, with the shapes an invented value is allowed to take.
-     *
-     * @param model the API, needed to look up shapes the specification refers to by name
-     * @param random where the values come from
-     * @param inside who to ask about the contents of a list or an object before inventing them
-     * @param settings how long an invented word is, how many items a list holds, how deep nesting
-     *     goes, and how many times any of it is attempted again
-     */
     public RandomValueProvider(ApiModel model, RandomGenerator random, ValueProvider inside,
             GenerationSettings settings) {
         this(model, random, inside, settings, new LinkedHashMap<>(), new LinkedHashMap<>());
     }
 
-    /**
-     * The same, keeping what has been read of spelling rules and implied kinds in the places
-     * given, so that a provider and its copy that passes over what the API returned read each
-     * of them once between them.
-     */
+    // Shares its caches with the copy that passes over what the API returned, so that each pattern
+    // and place is read once.
     private RandomValueProvider(ApiModel model, RandomGenerator random, ValueProvider inside,
             GenerationSettings settings, Map<Spelling, Optional<MatchingStrings>> spellings,
             Map<Place, Optional<ImpliedFormats.Implied>> implied) {
@@ -192,20 +123,14 @@ public final class RandomValueProvider implements ValueProvider {
     @Override
     public Optional<GeneratedValue> offer(ValueRequest request) {
         Objects.requireNonNull(request, "request");
-        RandomValueProvider inventing = afresh(request) ? passingOverWhatTheApiReturned() : this;
+        RandomValueProvider inventing =
+                usesCreationProvider(request) ? creationValueProvider() : this;
         return inventing.invented(request);
     }
 
-    /**
-     * Whether this is the body of a request that makes something, drawn to be filled afresh.
-     *
-     * <p>Decided once for the whole body, not for each property in it, so that the properties of
-     * one body are either all filled the ordinary way or all filled afresh. And nothing is drawn at
-     * all unless the settings ask for it and this is the body of a {@code POST}: with the setting
-     * off, or for any other request, a run draws the very numbers it drew before this existed, so a
-     * run started from the same number is the same run.
-     */
-    private boolean afresh(ValueRequest request) {
+    // Whether to invent this body with creationValueProvider(), decided once for the whole body. A
+    // number is drawn only when freshWhereMade is on and this is the whole body of a POST.
+    private boolean usesCreationProvider(ValueRequest request) {
         return settings.freshWhereMade()
                 && request.location() == ParameterLocation.BODY
                 // The body as a whole. A part of one asked about on its own - one value of a thing
@@ -215,34 +140,24 @@ public final class RandomValueProvider implements ValueProvider {
                 && random.nextDouble() < settings.freshWhereMadeChance();
     }
 
-    /**
-     * Whether the operation is a {@code POST}, the method a request that makes something new
-     * nearly always uses.
-     */
     private boolean makesSomething(OperationId operation) {
         return makesSomething.computeIfAbsent(operation, id -> model.operation(id)
                 .filter(found -> found.method() == HttpMethod.POST)
                 .isPresent());
     }
 
-    /** This provider, asking sources that pass over what the API returned. */
-    private RandomValueProvider passingOverWhatTheApiReturned() {
-        if (passingOver == null) {
-            passingOver = new RandomValueProvider(model, random,
-                    new PassingOverWhatTheApiReturned(inside), settings, spellings, implied);
+    private RandomValueProvider creationValueProvider() {
+        if (creationValueProvider == null) {
+            creationValueProvider = new RandomValueProvider(model, random,
+                    new CreationValueFilter(inside), settings, spellings, implied);
         }
-        return passingOver;
+        return creationValueProvider;
     }
 
-    /** A value for the whole of what is asked about, invented from its shape. */
     private Optional<GeneratedValue> invented(ValueRequest request) {
-        // Invented again when what came out could not be put in the request - a word of no letters
-        // where the path needs one, a line break on its way into a header. Most shapes that can
-        // produce such a value can also produce a usable one, so trying again costs nothing and
-        // usually works; a shape that can produce nothing else - a string allowed no characters, a
-        // list allowed no items - runs out of attempts and says it has no value to offer. Saying
-        // so is the point: the operation is then reported as one that cannot be tested, instead of
-        // being counted among those being tested while every one of its requests is thrown away.
+        // Invented again while it cannot be sent, such as an empty value for the path or a line
+        // break for a header. A schema that yields nothing else runs out of attempts and offers
+        // nothing, rather than a value whose request would be thrown away.
         for (int attempt = 0; attempt < settings.sendableAttempts(); attempt++) {
             Optional<JsonValue> invented = value(request, request.schema(), 0);
             if (invented.isEmpty()) {
@@ -264,20 +179,16 @@ public final class RandomValueProvider implements ValueProvider {
         if (depth > settings.hardNestingDepth()) {
             return Optional.empty();
         }
-        // Nobody is asked about a pointer to a shape, only about the shape it points at. What is on
-        // the far side is followed first, a few lines down, and the question is put again there.
-        // Asking here would hand every answerer a shape with nothing in it: a closed list of
-        // allowed values behind a pointer would look like no list at all, and a source that should
-        // have deferred to it would answer instead.
+        // A reference shows no enumeration of the schema it names, so a source that defers to a
+        // closed list would answer. named() asks about the schema it names instead.
         if (depth > 0 && !(schema instanceof SchemaReference)) {
             Optional<GeneratedValue> known = inside.offer(request.about(schema));
             if (known.isPresent()) {
                 return Optional.of(known.get().value());
             }
         }
-        // A value that may be absent is sometimes sent as nothing, because an API treats "absent"
-        // and "empty" differently and both deserve trying - except in the path, where nothing at all
-        // would silently address a different resource.
+        // A nullable value is null one draw in nullInOneIn, but never in the path, where it would
+        // address another resource.
         if (schema.metadata().nullable() && request.location() != ParameterLocation.PATH
                 && settings.nullInOneIn() > 0
                 && random.nextInt(settings.nullInOneIn()) == 0) {
@@ -293,54 +204,26 @@ public final class RandomValueProvider implements ValueProvider {
             case AnySchema ignored -> Optional.of(anything());
             case ChoiceSchema choice -> oneOfTheShapes(request, choice, depth);
             case SchemaReference reference -> named(request, reference, depth);
-            // Nothing can be sent that satisfies a schema saying no value is acceptable, and a shape
-            // nobody could read is not one to guess at: both decline, and the caller reports it.
+            // No value satisfies a NothingSchema, and an unsupported schema is not guessed at.
             case NothingSchema ignored -> Optional.empty();
             case UnsupportedSchema ignored -> Optional.empty();
         };
     }
 
-    /**
-     * A string the specification would accept: of a length it allows, of the kind it names, and
-     * spelled the way it demands.
-     *
-     * <p>Three things can be said about a piece of text and they are tried in that order. The kind
-     * of value comes first - a date, an e-mail address, an identifier - because it describes the
-     * whole value and not merely its characters. A spelling rule comes next, and it is also what
-     * keeps or rejects the kind: where a specification states both, the value has to satisfy both.
-     * Where it names no kind, the kind the value's name or description implies - an e-mail address
-     * for {@code billing_email}, a date in the form a description writes out - is tried some of the
-     * time, and the spelling rule holds it to the same account. When none of these is stated, or
-     * none could be honoured, what is left is an ordinary word, which is what every string used to
-     * be.
-     *
-     * <p>Not being able to honour a rule means two different things and they end differently. A rule
-     * nobody could read is treated as though it had not been written, because refusing to test a
-     * parameter over a notation nobody here understands helps nobody. A rule that was read, but that
-     * nothing satisfying it is also short enough for the length the specification demands, means
-     * there is genuinely no value to send - so nothing is offered, and the operation is reported
-     * rather than being counted as tested while every one of its requests is thrown away.
-     *
-     * <p>All the arithmetic is done in {@code long}s: a specification saying a string may be up to
-     * {@code 2147483647} characters is ordinary - that is what a Java {@code @Size} annotation
-     * produces - and computing the range of lengths in {@code int}s would overflow and end the run.
-     */
+    // Tried in order: the format, the one the name or description implies, then the pattern or,
+    // without one, a word; the pattern vets both formats. An unreadable pattern is ignored, and a
+    // readable one that nothing of an allowed length matches leaves no value.
     private Optional<JsonValue> text(Optional<ValueRequest> asked, StringSchema schema) {
+        // In long: maxLength may be 2147483647, the default of a Java @Size, and int sums overflow.
         long stated = schema.maxLength().map(Integer::longValue).orElse(Long.MAX_VALUE);
-        // One character unless the specification says otherwise - an empty value is legal almost
-        // everywhere and useful almost nowhere - but never more than it allows: a string that must
-        // be empty is empty.
+        // At least one character unless minLength says otherwise, and never more than maxLength.
         long lowest = Math.min(schema.minLength().orElse(1), stated);
         if (lowest > settings.longestString()) {
             return Optional.empty();
         }
 
-        // Read before the kind is asked for, because the rule is also what vets the kind's answer,
-        // and because reading it is done once per run rather than once per value.
-        // The lengths the shape permits, and the lengths worth having. "At least one character" is
-        // the second of those and not the first: a rule that can only build the empty string - an
-        // empty rule, or one asking only where the value ends, both of which refuse nothing - would
-        // otherwise leave the parameter with no value at all.
+        // The allowed lengths start at minLength, or 0, and only the preferred ones at lowest, so
+        // that a pattern matching nothing but the empty string still gets a value.
         Optional<MatchingStrings> spelling = schema.pattern().flatMap(rule -> spellingsFor(rule,
                 new MatchLength(schema.minLength().orElse(0), stated),
                 new MatchLength(lowest, longestWorthSending(lowest, stated))));
@@ -348,8 +231,6 @@ public final class RandomValueProvider implements ValueProvider {
         Optional<String> ofTheKindNamed = schema.format()
                 .flatMap(kind -> FormattedStrings.of(kind, random))
                 .filter(value -> value.length() >= lowest && value.length() <= stated)
-                // A rule nobody could read holds nothing against the value, which is the same
-                // answer the rest of this method gives such a rule.
                 .filter(value -> spelling.map(rule -> rule.allows(value)).orElse(true));
         if (ofTheKindNamed.isPresent()) {
             return ofTheKindNamed.map(JsonValue::of);
@@ -367,7 +248,6 @@ public final class RandomValueProvider implements ValueProvider {
         return Optional.of(JsonValue.of(word(lowest, stated)));
     }
 
-    /** The one kind a document can name that says how a value is shown, not what it is. */
     private static final String ONLY_HIDDEN = "password";
 
     // Draws a value of the kind the name or description implies, only where no kind, closed list or
@@ -393,10 +273,6 @@ public final class RandomValueProvider implements ValueProvider {
                 .filter(value -> spelling.map(rule -> rule.allows(value)).orElse(true));
     }
 
-    /**
-     * What the document says this value is: the description beside its shape, or, for a parameter
-     * whose shape says nothing, the description of the parameter itself.
-     */
     private String descriptionOf(ValueRequest request, StringSchema schema) {
         Optional<String> beside = schema.metadata().description();
         if (beside.isPresent() || request.location() == ParameterLocation.BODY) {
@@ -411,19 +287,7 @@ public final class RandomValueProvider implements ValueProvider {
                 .orElse("");
     }
 
-    /**
-     * The strings one spelling rule allows, read once and kept.
-     *
-     * <p>Reading a rule is parsing a small language, and a run asks the same question thousands of
-     * times: one API in the corpus states a rule for fifteen of the values in every request it
-     * takes. Measured on that one, reading each rule afresh for every value put the cost of building
-     * a whole request up from eight microseconds to eleven; reading each once brings it back to
-     * eight, which is where it was before any of this.
-     *
-     * <p>Kept here rather than anywhere shared, because everything in this class belongs to one run.
-     * Two runs in the same program keep their own, which is what lets them be two runs. It cannot
-     * grow without bound either: there are only as many entries as the document has rules.
-     */
+    // Read once for each pattern and pair of lengths: reading parses the pattern.
     private Optional<MatchingStrings> spellingsFor(String rule, MatchLength allowed,
             MatchLength preferred) {
         return spellings.computeIfAbsent(new Spelling(rule, allowed, preferred), asked ->
@@ -431,24 +295,15 @@ public final class RandomValueProvider implements ValueProvider {
                         settings, random));
     }
 
-    /**
-     * A spelling rule together with the lengths it has to fit inside and the ones worth having.
-     *
-     * <p>All of them, because the lengths change the answer: the same rule asked for a string of
-     * forty characters and for one of three is two different questions.
-     */
+    // The lengths are part of the key: the same pattern asked for forty characters and for three
+    // gives different answers.
     private record Spelling(String rule, MatchLength allowed, MatchLength preferred) {
     }
 
-    /**
-     * The longest value worth building: what the shape allows, or the usual limit, whichever is
-     * smaller - and always at least what the shape insists on.
-     */
     private long longestWorthSending(long lowest, long stated) {
         return Math.min(stated, Math.max(lowest, settings.usualLongestString()));
     }
 
-    /** A word of no particular kind, of a length the specification allows. */
     private String word(long lowest, long stated) {
         long highest = longestWorthSending(lowest, stated);
         long length = lowest == highest ? lowest
@@ -461,29 +316,9 @@ public final class RandomValueProvider implements ValueProvider {
         return value.toString();
     }
 
-    /**
-     * A number inside every bound the schema states, and on its step if it has one.
-     *
-     * <p>The numbers a schema allows lie on a ladder: whole numbers for a whole number, multiples
-     * of the step when there is one, and otherwise numbers with as many decimal places as the
-     * settings ask for, or as the bounds themselves are written with - one more, when two limits
-     * the value must stay strictly inside leave nothing between them at that many. The lowest rung
-     * inside the bounds and the highest are found first, and then one of the rungs from the one to
-     * the other is chosen, both ends included. A limit is where an API is likeliest to get its own
-     * rule wrong, so a value at either limit has to be one a run can send.
-     *
-     * <p>A schema may state both an inclusive and an exclusive bound on the same side, and the
-     * tighter of the two is the one that has to be obeyed - a value no smaller than 1 but strictly
-     * greater than 10 is a value of at least 11, not of at least 1.
-     *
-     * <p>A side the schema says nothing about is filled in from the settings: numbers start at
-     * {@code lowestNumber} and run {@code roomAboveIt} above the bottom - or, when the only limit
-     * stated is a top below where numbers usually start, they run that far below it instead.
-     *
-     * <p>Empty when the bounds and the step leave nothing to choose - a whole number strictly between
-     * 1 and 2, or a multiple of 10 between 3 and 7. The specification permits that combination and no
-     * value satisfies it, so saying so is the only honest answer.
-     */
+    // Draws among the rungs from the lowest to the highest allowed: whole numbers, multiples of
+    // multipleOf, or decimals with the most places of decimalPlaces and the bounds, one more when
+    // no rung fits otherwise. Empty when none fits then.
     private Optional<JsonValue> number(NumberSchema schema) {
         BigDecimal rung = rungOf(schema);
         Optional<Ends> ends = ends(schema, rung);
@@ -509,11 +344,11 @@ public final class RandomValueProvider implements ValueProvider {
         return Optional.of(JsonValue.of(lowest.add(chosen.multiply(rung))));
     }
 
-    /** The lowest and the highest rung a number may take. */
     private record Ends(BigDecimal lowest, BigDecimal highest) {
     }
 
-    /** The lowest and the highest rung inside every limit, or empty when there is none. */
+    // With no minimum, numbers start at lowestNumber, or roomAboveIt below a maximum under it; with
+    // no maximum, they end roomAboveIt above the larger of the minimum and lowestNumber.
     private Optional<Ends> ends(NumberSchema schema, BigDecimal rung) {
         Optional<BigDecimal> bottom = tighter(
                 schema.minimum().map(bound -> atOrAbove(bound, rung)),
@@ -523,9 +358,9 @@ public final class RandomValueProvider implements ValueProvider {
                 schema.exclusiveMaximum().map(bound -> atOrAbove(bound, rung).subtract(rung)),
                 false);
         BigDecimal usualStart = settings.lowestNumber();
-        boolean onlyATopBelowTheUsualStart =
+        boolean deriveMinimumFromMaximum =
                 bottom.isEmpty() && top.isPresent() && top.get().compareTo(usualStart) < 0;
-        BigDecimal lowest = bottom.orElseGet(() -> atOrAbove(onlyATopBelowTheUsualStart
+        BigDecimal lowest = bottom.orElseGet(() -> atOrAbove(deriveMinimumFromMaximum
                 ? top.get().subtract(settings.roomAboveIt()) : usualStart, rung));
         BigDecimal highest = top.orElseGet(() ->
                 atOrBelow(lowest.max(usualStart).add(settings.roomAboveIt()), rung));
@@ -533,12 +368,7 @@ public final class RandomValueProvider implements ValueProvider {
                 : Optional.of(new Ends(lowest, highest));
     }
 
-    /**
-     * How far apart two neighbouring numbers the schema allows are.
-     *
-     * <p>For a whole number with a step that is not whole - a multiple of 1.5 - only the multiples
-     * that are themselves whole will do, so the distance is the smallest of those: 3.
-     */
+    // An integer with a multipleOf of 1.5 takes the smallest whole multiple, 3, as its rung.
     private BigDecimal rungOf(NumberSchema schema) {
         boolean whole = schema.kind() == NumberKind.INTEGER;
         if (schema.multipleOf().isPresent()) {
@@ -560,17 +390,14 @@ public final class RandomValueProvider implements ValueProvider {
         return BigDecimal.ONE.movePointLeft(places);
     }
 
-    /** The lowest rung at or above a value. */
     private static BigDecimal atOrAbove(BigDecimal value, BigDecimal rung) {
         return value.divide(rung, 0, RoundingMode.CEILING).multiply(rung);
     }
 
-    /** The highest rung at or below a value. */
     private static BigDecimal atOrBelow(BigDecimal value, BigDecimal rung) {
         return value.divide(rung, 0, RoundingMode.FLOOR).multiply(rung);
     }
 
-    /** The stricter of two limits on the same side, when the schema states both. */
     private static Optional<BigDecimal> tighter(Optional<BigDecimal> inclusive,
             Optional<BigDecimal> fromExclusive, boolean lowerSide) {
         if (inclusive.isEmpty() || fromExclusive.isEmpty()) {
@@ -583,8 +410,8 @@ public final class RandomValueProvider implements ValueProvider {
 
     private Optional<JsonValue> list(ValueRequest request, ArraySchema schema, int depth) {
         int stated = schema.maxItems().orElse(Integer.MAX_VALUE);
-        // One item unless the specification says otherwise, but never more than it allows: a list
-        // that must be empty is empty, as a word that must be empty is.
+        // One item unless minItems says otherwise, none from optionalNestingDepth on, and never
+        // more than maxItems.
         int lowest = Math.min(
                 schema.minItems().orElse(depth >= settings.optionalNestingDepth() ? 0 : 1), stated);
         if (lowest > settings.mostItems()) {
@@ -606,14 +433,8 @@ public final class RandomValueProvider implements ValueProvider {
         return elements.size() >= lowest ? Optional.of(JsonValue.array(elements)) : Optional.empty();
     }
 
-    /**
-     * One element for a list.
-     *
-     * <p>When the specification says every element must differ, a repeat is tried again a few times
-     * rather than dropped: for a list of two booleans that must differ, dropping the repeat would
-     * leave a list of one and the whole value would be abandoned, when trying again finds the other
-     * value immediately.
-     */
+    // A repeat in a list of unique items is drawn again, up to uniqueAttempts times: two booleans
+    // that must differ need it.
     private Optional<JsonValue> element(ValueRequest request, ArraySchema schema, int depth,
             List<JsonValue> already) {
         int attempts = schema.uniqueItems() ? settings.uniqueAttempts() : 1;
@@ -640,11 +461,8 @@ public final class RandomValueProvider implements ValueProvider {
         Map<String, JsonValue> members = new LinkedHashMap<>();
         List<Map.Entry<String, CanonicalSchema>> optional = new ArrayList<>();
         for (Map.Entry<String, CanonicalSchema> property : schema.properties().entrySet()) {
-            // A property the document says is only ever returned is not ours to send. Skipped even
-            // where it is also marked as required, because "required" in a shape an API both
-            // returns and accepts is a statement about the replies: the API promises to send it,
-            // not to be sent it. A sample the author wrote out in full is a different matter and is
-            // still sent exactly as written - the author showed a whole body that works.
+            // Not sent even when required: OpenAPI 3.0 says required takes effect on the response
+            // only for a readOnly property (Schema Object, readOnly).
             if (property.getValue().metadata().access() == SchemaMetadata.Access.READ_ONLY) {
                 continue;
             }
@@ -690,7 +508,6 @@ public final class RandomValueProvider implements ValueProvider {
         return value(request, request.schema(), depth);
     }
 
-    /** A value for a shape that says nothing about itself, which nearly always means a string. */
     private JsonValue anything() {
         return switch (random.nextInt(4)) {
             case 0 -> JsonValue.of(random.nextBoolean());
@@ -700,24 +517,12 @@ public final class RandomValueProvider implements ValueProvider {
         };
     }
 
-    /**
-     * A value of one of the shapes the specification allows.
-     *
-     * <p>Which one is chosen at random rather than taken in order, because taking the first would
-     * make what gets tested depend on the order the document happened to list the shapes in, and the
-     * later ones would never be sent at all.
-     *
-     * <p>The rest are tried when the chosen one yields nothing. A value satisfies a choice if it
-     * satisfies any one of the shapes, so giving up on the first that declines would abandon values
-     * the document plainly allows - and for a required parameter, abandoning a value costs the whole
-     * operation.
-     */
+    // Starts at a random alternative, so that any can come first, and goes on to the next while
+    // one gives nothing: a value of any alternative satisfies the choice.
     private Optional<JsonValue> oneOfTheShapes(ValueRequest request, ChoiceSchema choice,
             int depth) {
         List<CanonicalSchema> shapes = new ArrayList<>(choice.alternatives());
-        // Nothing at all in the path would silently address a different resource, which is the same
-        // rule the value of any other shape obeys - and here it is a whole shape to avoid, not a
-        // chance to decline.
+        // No null in the path, as in value(): it would address another resource.
         if (request.location() == ParameterLocation.PATH) {
             shapes.removeIf(shape -> shape instanceof NullSchema);
         }
@@ -742,37 +547,20 @@ public final class RandomValueProvider implements ValueProvider {
         }
         ValueRequest about = request.aboutTheShapeNamed(reference.name(), shape.get());
         if (depth >= settings.optionalNestingDepth()) {
-            // Deep enough that nothing more is invented here - but somebody may still know this
-            // value, and being too deep to build is not a reason to stop asking. Without this, a
-            // shape the document named and one written out where it is used would behave
-            // differently at the same depth, which is a difference nobody wrote down on purpose.
+            // Nothing more is invented this deep, but inside may still know the value, as it is
+            // asked about a schema written out in place at the same depth.
             return inside.offer(about).map(GeneratedValue::value);
         }
         return value(about, shape.get(), depth + 1);
     }
 
-    /**
-     * The sources a body that makes something asks about what goes inside it, with every value the
-     * API returned passed over for a property that is not an identifier.
-     *
-     * <p>A value the API returned - in a reply, or in a request it accepted - names something that
-     * already exists. For most of a new thing that is the wrong value to send: a user name or an
-     * e-mail address somebody already has gets a registration refused as a duplicate. Passed over,
-     * the property is invented, and where its name or description implies a kind, invented as that
-     * kind - a fresh e-mail address where an e-mail address goes.
-     *
-     * <p>Identifiers are the exception. {@code ownerId} in a new pet names the owner it belongs to,
-     * and an owner the API has never heard of gets the pet refused for the opposite reason. So a
-     * property named the way one identifier or several are written is answered as it always was.
-     * Everything else the sources know - a closed list, a sample the document wrote, a list
-     * somebody handed over, a default - is answered as it always was too, because none of it is a
-     * copy of something the API holds.
-     */
-    private static final class PassingOverWhatTheApiReturned implements ValueProvider {
+    // Passes over a value the API returned unless the property is named like one identifier or
+    // several: a copied user name can get a registration refused, while ownerId must name an owner.
+    private static final class CreationValueFilter implements ValueProvider {
 
         private final ValueProvider inside;
 
-        PassingOverWhatTheApiReturned(ValueProvider inside) {
+        CreationValueFilter(ValueProvider inside) {
             this.inside = inside;
         }
 

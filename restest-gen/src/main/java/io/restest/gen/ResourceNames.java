@@ -44,7 +44,7 @@ final class ResourceNames {
             List.of("_ids", "-ids", "_IDs", "_IDS", "-IDs", "-IDS", "Ids", "IDs", "IDS");
 
     // A fact about spelling, not a choice. A lower-case "name" run into the word before it is left
-    // out, because it is part of that word more often than not; _ and - come first, as above.
+    // out: in username or filename it is part of that word. _ and - come first, as above.
     private static final List<String> NAME_ENDINGS =
             List.of("_name", "-name", "_NAME", "-NAME", "Name", "NAME");
 
