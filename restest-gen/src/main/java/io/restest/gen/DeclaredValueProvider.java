@@ -27,27 +27,9 @@ import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
- * Offers the values the specification says the API accepts.
- *
- * <p>A specification often says exactly what to send: a default to use when the caller says nothing,
- * or a closed list of the only values the API will accept - {@code available}, {@code pending},
- * {@code sold}. Those are the best inputs available anywhere, because the API's own author wrote
- * them, and a tool that invented a random word instead would get a refusal and learn nothing.
- *
- * <p>Asked about a parameter with a closed list, this picks one of the listed values at random rather
- * than always the first, so a run exercises the whole list rather than one member of it. Asked about
- * anything the specification says nothing concrete about, it says nothing and lets the next source
- * answer.
- *
- * <p>Sample values are a third thing a document can state, and they belong to a source of their
- * own rather than here, because they are offered in preference to a default and the two would
- * otherwise have to be ranked inside one class.
- *
- * <p>A stated default is different, and worth knowing about: it is one value, so every request that
- * includes that parameter carries the same one, and the run never varies it. That is the right
- * behaviour for a value the API's author chose, and it does mean a parameter like {@code page} or
- * {@code limit} is exercised at its default and nowhere near its limits - which is a job for a source
- * that deliberately walks the edges of what a parameter allows, not for this one.
+ * Offers a value the specification states for a place: one of its closed list of accepted values,
+ * drawn at random, or its default. A value no request could carry in that place is left out, and
+ * the source declines where neither is stated. Samples come from {@link ExampleValueProvider}.
  */
 public final class DeclaredValueProvider implements ValueProvider {
 
@@ -55,12 +37,7 @@ public final class DeclaredValueProvider implements ValueProvider {
     private final boolean readsTheList;
     private final boolean readsTheDefault;
 
-    /**
-     * A provider that offers both the closed list of accepted values and the stated default.
-     *
-     * @param random where the choice among several allowed values comes from. Sharing one seeded
-     *     source across the whole run is what makes a run repeatable
-     */
+    /** A source that offers the closed list first, then the default. */
     public DeclaredValueProvider(RandomGenerator random) {
         this(random, true, true);
     }
@@ -73,32 +50,19 @@ public final class DeclaredValueProvider implements ValueProvider {
     }
 
     /**
-     * A provider that offers only the closed list of values a document says it accepts.
-     *
-     * <p>Separable from the default because the two are asked at different moments. A closed list is
-     * not advice, it is the whole set of values the API will take, so nothing else may be offered
-     * where one exists - not a list somebody else wrote, and not a value we invented. A default is
-     * advice, and takes its turn among the rest, which is why the provider asked later still reads
-     * both: inside a value, where nothing has gone first, a nested list of accepted values has to be
-     * honoured there or nowhere.
-     *
-     * @param random where the choice among several allowed values comes from
-     * @return the provider
+     * A source that offers only the closed list of accepted values: the source {@code enum} of a
+     * plan. {@link RandomValueProvider} uses one that reads both for the values inside what it
+     * builds.
      */
     public static DeclaredValueProvider onlyTheAcceptedList(RandomGenerator random) {
         return new DeclaredValueProvider(random, true, false);
     }
 
     /**
-     * A provider that offers only the value a document says applies when the caller sends nothing.
+     * A source that offers only the default: the source {@code default} of a plan.
      *
-     * <p>The other half of the pair above, and separable for the same reason: a plan names the two
-     * apart, because they are two different statements about a value. One says what the API will
-     * accept; this one says what it does if you say nothing at all.
-     *
-     * @param random unused here, since a default is one value, but taken so that every source is
-     *     built the same way
-     * @return the provider
+     * @param random unused, since a default is one value; taken so that every source is built the
+     *     same way
      */
     public static DeclaredValueProvider onlyTheStatedDefault(RandomGenerator random) {
         return new DeclaredValueProvider(random, false, true);
@@ -126,15 +90,8 @@ public final class DeclaredValueProvider implements ValueProvider {
                         ValueOrigin.Declared.Statement.DEFAULT));
     }
 
-    /**
-     * The values of the list that a request could actually be built with.
-     *
-     * <p>A document may allow a value that cannot be put where this one goes - a list of accepted
-     * values with an empty word among them, for a parameter that fills a gap in the path. Offering
-     * it would close the gap instead of filling it, and the whole attempt would be thrown away when
-     * the request was put together. Standing aside for that one value leaves the others usable,
-     * which is better than losing the parameter and better than losing the request.
-     */
+    // A list may hold a value no request can carry in this place, such as an empty word for the
+    // path; the others stay usable.
     private static List<JsonValue> sendable(List<JsonValue> values, ValueRequest request) {
         return values.stream()
                 .filter(value -> RequestBuilder.canBeSentFrom(value, request.location()))
@@ -142,11 +99,8 @@ public final class DeclaredValueProvider implements ValueProvider {
     }
 
     /**
-     * What a report prints beside a value this offered.
-     *
-     * <p>Which of the two statements it reads, when it reads only one, because a plan names them
-     * apart and a run that says "declared" could mean either. The one that reads both keeps the
-     * older word, which is the one every stored run so far was written with.
+     * The name of the source in a plan, {@code enum} or {@code default}, for one that reads only
+     * one statement, and {@code declared} for one that reads both.
      */
     @Override
     public String name() {
