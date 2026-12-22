@@ -25,31 +25,15 @@ import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
- * Offers the values a dictionary holds for an input, picking among them at random.
- *
- * <p>This is what turns a list of values into a source the tool can ask. It offers nothing when the
- * dictionary has nothing for this input, so the next source gets its turn; and when the dictionary
- * has several it takes one at random rather than always the first, so a run works through the whole
- * list instead of sending the same value over and over.
- *
- * <p>It also declines any value that could not actually be put in the request - one that would leave
- * a gap in the path empty, or that carries a line break into a header. A value nothing could send is
- * worse than no value at all, because it would be chosen and the whole attempt then thrown away.
- * That matters most here of all, because a dictionary of deliberately awkward values is full of
- * exactly those.
+ * Offers a value a dictionary holds for a place, drawn at random, and declines when it holds none.
+ * A value no request could carry in that place is left out, such as one with a line break for a
+ * header.
  */
 public final class DictionaryValueProvider implements ValueProvider {
 
     private final Dictionary dictionary;
     private final RandomGenerator random;
 
-    /**
-     * A source offering the values this dictionary holds.
-     *
-     * @param dictionary where the values come from
-     * @param random where the choice among several comes from. Sharing one seeded source across the
-     *     whole run is what makes a run repeatable
-     */
     public DictionaryValueProvider(Dictionary dictionary, RandomGenerator random) {
         this.dictionary = Objects.requireNonNull(dictionary, "dictionary");
         this.random = Objects.requireNonNull(random, "random");

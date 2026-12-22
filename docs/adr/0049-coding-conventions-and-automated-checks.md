@@ -1,6 +1,6 @@
 # ADR-0049: Coding conventions and automated checks
 
-**Status:** Accepted, amended on 17 December 2026
+**Status:** Accepted, amended on 17 and 22 December 2026
 **Date:** 2026-12-13
 
 ## Context
@@ -120,7 +120,9 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 
 ### Permanent exceptions
 
-Three, all in `restest-gen`. The amendment of 17 December 2026 adds a fourth, in `restest-core`:
+Three, all in `restest-gen`. The amendment of 17 December 2026 adds a fourth, in `restest-core`,
+and the amendment of 22 December 2026 removes two. Two remain: the complexity of
+`DateTimeTemplate.fromLetters(String)` and the length of `Settings.written(SettingKey)`.
 
 | Method | Rule | Finding | Reason |
 |---|---|---|---|
@@ -234,3 +236,31 @@ production code.
 | An accessor beside each entry of `SettingKey` | it moves the repetition to the catalogue: the two files lose 14 lines of the 1,163 they had before `from` was split |
 | Reflection on the components of the records | it would be the first in production code, and a native image needs configuration for it; it saves 121 lines |
 | One method for each group, as `Settings.from` has | nine methods and one more `switch` to choose among them, for a table that reads from top to bottom |
+
+## Amendment (22 December 2026): two exceptions of `restest-gen` go
+
+**Date:** 2026-12-22
+
+The sweep of `restest-gen` ran the checks without each of its three permanent exceptions, as item 5
+of "What a module sweep must reach" asks.
+
+| Method | Rule | Before | After | Exception |
+|---|---|---|---|---|
+| `MatchLength.Reading.escape()` | cyclomatic complexity | 18 | 9 | goes |
+| `DateTimeTemplate.fromLetters(String)` | method length | 81 lines | 77 lines | goes |
+| `DateTimeTemplate.fromLetters(String)` | cyclomatic complexity | 45 | 43 | stays |
+
+- **`escape`** compared the escaped letter with ten letters, one by one. It now looks the letter up
+  in one string, as `DateTimeTemplate` does with its separators.
+- **`fromLetters`** counted the digits of a fraction in a loop of its own. That loop is now a
+  method of its own, which brings the length under 80.
+- **The complexity of `fromLetters` stays.** It reads a template from left to right, with one
+  branch for each token of a date or a time. The order of the branches decides what a token means:
+  `mm` is the month before an hour, and the minutes when it is the first pair after it. Split into
+  four methods, for dates, times, zones and other text, that order would be spread over the four.
+- **`fromSample`**, whose complexity of 17 a temporary entry hid, checks the ranges of a date in a
+  method of its own, which brings it to 12.
+- `escape`, `fromLetters` and `fromSample` give the same answers as before for the same input. The
+  pull request shows the evidence.
+- Two permanent exceptions remain: the complexity of `fromLetters`, and the length of
+  `Settings.written(SettingKey)` in `restest-core`, which the amendment of 17 December 2026 adds.

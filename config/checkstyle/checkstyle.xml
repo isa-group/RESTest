@@ -105,22 +105,6 @@
       <property name="query"
                 value="/COMPILATION_UNIT/CLASS_DEF[IDENT[@text='DateTimeTemplate']]/OBJBLOCK/METHOD_DEF[IDENT[@text='fromLetters'] and count(PARAMETERS/PARAMETER_DEF)=1 and PARAMETERS/PARAMETER_DEF/TYPE/IDENT[@text='String']]"/>
     </module>
-    <!-- Keeping the tokeniser together justifies its 81 counted lines. -->
-    <module name="SuppressionXpathSingleFilter">
-      <property name="files"
-                value="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]DateTimeTemplate\.java$"/>
-      <property name="checks" value="MethodLength"/>
-      <property name="query"
-                value="/COMPILATION_UNIT/CLASS_DEF[IDENT[@text='DateTimeTemplate']]/OBJBLOCK/METHOD_DEF[IDENT[@text='fromLetters'] and count(PARAMETERS/PARAMETER_DEF)=1 and PARAMETERS/PARAMETER_DEF/TYPE/IDENT[@text='String']]"/>
-    </module>
-    <!-- Explicit recognition of supported regular expression escapes. -->
-    <module name="SuppressionXpathSingleFilter">
-      <property name="files"
-                value="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]MatchLength\.java$"/>
-      <property name="checks" value="CyclomaticComplexity"/>
-      <property name="query"
-                value="/COMPILATION_UNIT/RECORD_DEF[IDENT[@text='MatchLength']]/OBJBLOCK/CLASS_DEF[IDENT[@text='Reading']]/OBJBLOCK/METHOD_DEF[IDENT[@text='escape'] and not(PARAMETERS/PARAMETER_DEF)]"/>
-    </module>
     <!-- Table that gives each setting its text, one case for each setting. -->
     <module name="SuppressionXpathSingleFilter">
       <property name="files"

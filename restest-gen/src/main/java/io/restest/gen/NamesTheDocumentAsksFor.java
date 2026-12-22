@@ -29,38 +29,21 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The names a request to this API can ask a value for, and which of them a name heard in a reply
- * answers.
+ * The names under which a request to this API asks for a value, and which of them a name heard in a
+ * reply answers.
  *
- * <p>Every value the API sends back comes with a name, and the memory of what it returned keeps
- * each value under its name so that the next request wanting something of that name can be sent
- * one that exists. A request only ever asks under a name the document gives - a parameter's, or a
- * property's somewhere inside a body - so a value kept under any other name is never asked for. And
- * there can be a great many of those: an API's diagnostic pages return one name for every class in
- * the program, two thousand of them within three seconds, and a memory that keeps them has no room
- * left for the token a login hands back a minute later.
- *
- * <p>So the memory asks this first, for every name it hears: which of the names the document asks
- * for does this one answer? It files the value under those, and under nothing else. Today a name
- * answers only itself, and only when some operation asks for it. Recognising two different names as
- * the same thing - a reply's {@code token} where a request wants a {@code refreshToken} - would be
- * a change to this one question, with nothing else in the memory or in what reads it changed.
- *
- * <p>The names are worked out once, from the document, the way a request names its places: a
- * parameter by its own name, the whole body as {@code body}, and anything inside either by the name
- * of the property it is, however deep - a piece of a list goes by the name of the list. A body on a
- * {@code GET} or a {@code HEAD} adds nothing, since the client that sends requests never sends one,
- * and neither does a property the document says the API only ever sends back.
+ * <p>The memory of observed values keeps a value only under the names this answers. A name answers
+ * only itself, and only when an operation asks for it. The names are read once from the document:
+ * each parameter, {@code body} for a body, and each property inside either, down to a fixed depth,
+ * a list going by the name of its property. A body on a {@code GET} or a {@code HEAD} adds none,
+ * nor does a read-only property or what it holds.
  */
 final class NamesTheDocumentAsksFor {
 
-    /**
-     * How many steps into a value the walk goes - into a property, a list, a choice or a named
-     * shape. Only a guard: a named shape is entered once whatever refers to it, which is what ends
-     * a shape that contains itself, and no document goes nearly this deep. A document built to go
-     * down for ever does not end the run.
-     */
-    private static final int DEEPER_THAN_ANY_DOCUMENT = 64;
+    // The walk stops past this depth, so that a deeply nested document cannot overflow the stack;
+    // names below it are not collected. It also bounds the references onlyEverReturned follows. A
+    // named shape is entered once, which ends a shape that holds itself.
+    private static final int DEEPEST_WALK = 64;
 
     private final Set<String> names;
 
@@ -68,12 +51,7 @@ final class NamesTheDocumentAsksFor {
         this.names = Set.copyOf(names);
     }
 
-    /**
-     * The names this document asks values for.
-     *
-     * @param model the API being tested
-     * @return them
-     */
+    /** The names the operations of this document ask values for. */
     static NamesTheDocumentAsksFor in(ApiModel model) {
         Objects.requireNonNull(model, "model");
         Set<String> names = new HashSet<>();
@@ -115,7 +93,7 @@ final class NamesTheDocumentAsksFor {
 
     private static void namesInside(CanonicalSchema schema, ApiModel model, Set<String> names,
             Set<String> shapesEntered, int depth) {
-        if (depth > DEEPER_THAN_ANY_DOCUMENT) {
+        if (depth > DEEPEST_WALK) {
             return;
         }
         switch (schema) {
@@ -127,9 +105,9 @@ final class NamesTheDocumentAsksFor {
             }
             case ObjectSchema object -> {
                 object.properties().forEach((name, property) -> {
-                    // A property the API only ever sends back is never built into a request, so
-                    // nothing ever asks for it, or for anything inside it.
-                    if (Shapes.onlyEverReturned(model, property, DEEPER_THAN_ANY_DOCUMENT)) {
+                    // RESTest invents no read-only property for a request, so no request asks a
+                    // value for it or for what it holds.
+                    if (Shapes.onlyEverReturned(model, property, DEEPEST_WALK)) {
                         return;
                     }
                     names.add(name);
@@ -144,8 +122,7 @@ final class NamesTheDocumentAsksFor {
             case ChoiceSchema choice -> choice.alternatives().forEach(one ->
                     namesInside(one, model, names, shapesEntered, depth + 1));
             default -> {
-                // A word, a number, true or false, or a shape nobody could read: nothing named
-                // inside it.
+                // No other kind of shape holds named values.
             }
         }
     }
