@@ -322,8 +322,8 @@ public final class ObservedValues implements RunListener {
         return Optional.empty();
     }
 
-    // Down to the depth limit only: a reply may nest deep enough to overflow the stack, and an Error
-    // ends the delivery of events for the rest of the run.
+    // Down to the depth limit only: a reply may nest deep enough to overflow the stack, which
+    // would fail this listener for the event.
     private void remember(JsonValue reply, Optional<String> shape, InteractionId from, int depth) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
             return;

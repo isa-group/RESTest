@@ -84,7 +84,10 @@ public final class RandomValueProvider implements ValueProvider {
             Optional<String> beside) {
     }
 
-    /** Asks the enumeration and the default a schema states about nested values, with defaults. */
+    /**
+     * With the default settings, asking about nested values only the enumeration and the default
+     * their schema states.
+     */
     public RandomValueProvider(ApiModel model, RandomGenerator random) {
         this(model, random, new DeclaredValueProvider(random));
     }
