@@ -13,8 +13,6 @@
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Dictionaries\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]DictionaryDocument\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]ExampleValueProvider\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]FormattedStrings\.java$" id="privateJavadoc"/>
-  <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]ImpliedFormats\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Mutations\.java$" checks="FileLength"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]Mutations\.java$" id="privateJavadoc"/>
   <suppress files="[/\\]restest-gen[/\\]src[/\\]main[/\\]java[/\\]io[/\\]restest[/\\]gen[/\\]NamesTheDocumentAsksFor\.java$" id="privateJavadoc"/>

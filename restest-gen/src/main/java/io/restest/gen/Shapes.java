@@ -37,18 +37,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A handful of questions about a value and the shape the API's documentation gives it, asked from
- * more than one place.
+ * Questions about a value and a shape that several classes of this package ask: whether the value
+ * fits the shape, which shape a reference names, whether a property is read-only, and the value
+ * with one piece replaced or removed.
  *
- * <p>Two parts of the tool take a value apart: the one that sends back what the API returned with
- * one piece of it changed, and the one that sends a request the API accepted with one thing broken.
- * Both need to follow a shape the document named elsewhere, to know whether a value could satisfy a
- * shape, to replace or remove the value at the end of a way down into a larger one, and to recognise
- * a property the API only ever returns. Those are here, once, so the two cannot come to answer them
- * differently.
- *
- * <p>A way down is a list of steps: a property's name for a step into an object, a position for a
- * step into a list.
+ * <p>Steps lead to a piece of a value: a property name steps into an object, a position into a
+ * list.
  */
 final class Shapes {
 
@@ -56,16 +50,10 @@ final class Shapes {
     }
 
     /**
-     * The shape itself, where the document referred to one it declared elsewhere by name.
+     * The shape a reference names, following at most {@code mostHops} references in a row.
      *
-     * <p>A name pointing at another name is followed too, but only so far: a document may point one
-     * shape at another and that one back again, and following that without counting would never
-     * end.
-     *
-     * @param model the document's shapes
-     * @param schema the shape, or a reference to one
-     * @param mostHops how many names in a row are followed before giving up
-     * @return the shape, or the last reference reached if it leads nowhere
+     * @return the first shape that is no reference, or the last reference reached when it names
+     *     nothing or the hops run out
      */
     static CanonicalSchema resolved(ApiModel model, CanonicalSchema schema, int mostHops) {
         CanonicalSchema here = schema;
@@ -80,14 +68,12 @@ final class Shapes {
     }
 
     /**
-     * Whether a value could be sent where this shape is declared: of the right kind, and on the
-     * closed list of accepted values where the document states one.
+     * Whether a value is of the kind the shape declares, and on its closed list of values where it
+     * states one. Nothing else is checked: not lengths, limits or patterns, nor what an object or a
+     * list holds.
      *
-     * @param model the document's shapes
-     * @param value the value
-     * @param wanted the shape
-     * @param mostDepth how many shapes inside one another, or names in a row, are followed
-     * @return whether it could
+     * @param mostDepth the most choices and references followed one inside another; deeper answers
+     *     false
      */
     static boolean couldSatisfy(ApiModel model, JsonValue value, CanonicalSchema wanted,
             int mostDepth) {
@@ -95,17 +81,8 @@ final class Shapes {
     }
 
     /**
-     * Whether a value is of the kind this shape declares - a word, a whole number, a number, a
-     * yes-or-no, a list, an object - whether or not it is on a closed list the document states.
-     *
-     * <p>The question a value of the wrong kind is chosen by: a word that is not on the list of
-     * accepted words is still a word, and sending it breaks the list rather than the kind.
-     *
-     * @param model the document's shapes
-     * @param value the value
-     * @param wanted the shape
-     * @param mostDepth how many shapes inside one another, or names in a row, are followed
-     * @return whether it is of that kind
+     * Whether a value is of the kind the shape declares, as {@link #couldSatisfy} asks, whether or
+     * not it is on a closed list: a word missing from a list of words is still a word.
      */
     static boolean ofTheKind(ApiModel model, JsonValue value, CanonicalSchema wanted,
             int mostDepth) {
@@ -114,9 +91,7 @@ final class Shapes {
 
     private static boolean couldSatisfy(ApiModel model, JsonValue value, CanonicalSchema wanted,
             int depth, int mostDepth, boolean onTheList) {
-        // Counted, because a document may point one shape at another and that one back again. It
-        // parses cleanly and it is nobody's mistake to make a request for; following it without
-        // counting ends the run, which design principle 2 forbids for any document at all.
+        // Counted: choices and references may lead back to themselves, and the walk would not end.
         if (depth > mostDepth) {
             return false;
         }
@@ -149,12 +124,9 @@ final class Shapes {
     }
 
     /**
-     * Whether the document says the API sends this property and never receives it.
-     *
-     * @param model the document's shapes
-     * @param property the property's shape, as declared where it is used
-     * @param mostHops how many names in a row are followed to find out
-     * @return whether it is only ever returned
+     * Whether the property is read-only where it is used, or in the shape its reference names after
+     * at most {@code mostHops} references. In OpenAPI, {@code readOnly} marks a property sent only
+     * in replies.
      */
     static boolean onlyEverReturned(ApiModel model, CanonicalSchema property, int mostHops) {
         return property.metadata().access() == SchemaMetadata.Access.READ_ONLY
@@ -163,12 +135,12 @@ final class Shapes {
     }
 
     /**
-     * The same value with the one at the end of this way down replaced.
+     * The value with the one at the end of these steps replaced.
      *
-     * @param in the value to look inside
-     * @param steps the way down
-     * @param with what goes there instead
-     * @return the whole value with that one piece replaced, or unchanged if the way leads nowhere
+     * <p>A missing property is added. A step that does not fit, such as a position in an object,
+     * leaves the value as it is. A position outside its list throws
+     * {@link IndexOutOfBoundsException}, and a step past a missing property throws
+     * {@link NullPointerException}.
      */
     static JsonValue replaced(JsonValue in, List<Object> steps, JsonValue with) {
         return replaced(in, steps, 0, with);
@@ -192,11 +164,9 @@ final class Shapes {
     }
 
     /**
-     * The same value with the property at the end of this way down taken out altogether.
-     *
-     * @param in the value to look inside
-     * @param steps the way down, ending in the name of a property of an object
-     * @return the whole value without that property, or unchanged if the way leads nowhere
+     * The value without the property at the end of these steps. It is as it was when a step finds
+     * nothing, or when the last step is no property name; a negative position throws
+     * {@link IndexOutOfBoundsException}.
      */
     static JsonValue removed(JsonValue in, List<Object> steps) {
         if (steps.isEmpty()) {
