@@ -35,38 +35,25 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Finds the dictionaries a run should use, and says what went wrong with the ones it could not.
+ * Gathers the dictionaries of a run and reports what is wrong with them.
  *
- * <p>Two kinds arrive. One travels with the tool - today that is the list of values to push at an
- * API with - and is always there. The rest are files somebody points the tool at, typically kept next
- * to the specification they belong to so that the good values somebody worked out for an API are
- * committed alongside it rather than living in one person's head.
- *
- * <p>One dictionary per file, under the one name a plan points at it by. Pointing at a directory
- * reads every
- * {@code .yaml}, {@code .yml} and {@code .json} file in it, which is the comfortable way to keep
- * several.
- *
- * <p>Nothing here ends a run. A file that cannot be read costs the values in it and is reported, and
- * the run carries on with the others - the same bargain the tool makes with a specification it
- * cannot fully read.
+ * <p>A run holds the fuzzing list RESTest carries and one dictionary from each file it is given. A
+ * directory gives every regular file directly in it whose name ends in {@code .yaml}, {@code .yml}
+ * or {@code .json}, sorted by path. A file that cannot be read, or is not a dictionary, is reported
+ * and skipped, and so is a directory that cannot be listed or holds no such file; the other files
+ * are still read.
  */
 public final class Dictionaries {
 
-    /** The list of values to push at an API with that travels with the tool. */
     private static final String SHIPPED_FUZZING = "fuzzing-dictionary.yaml";
 
-    /** How the shipped dictionary is named when something is wrong with it, which would be our bug. */
     private static final String SHIPPED_DESCRIPTION =
             "the list of values to push with that is built into RESTest";
 
-    /** How many of the entries under one reason a message names before it stops listing them. */
     private static final int NAMED_IN_FULL = 3;
 
-    /** What an entry is guilty of when the document has no such operation at all. */
     private static final String NO_SUCH_OPERATION = "no such operation in this API";
 
-    /** And when it has one, but could not be read for it, so nothing is ever sent to it. */
     private static final String UNREADABLE_OPERATION =
             "an operation the document could not be read for";
 
@@ -74,15 +61,14 @@ public final class Dictionaries {
     }
 
     /**
-     * What was found when the dictionaries were gathered.
+     * What gathering the dictionaries found.
      *
-     * @param shipped the list RESTest carries, absent only when this build cannot read its own
-     * @param fromTheUser the ones somebody handed over, each written for the places of the API
-     * @param problems what went wrong, in the words a person should read, empty when nothing did
-     * @param refused the places named that gave the run no list at all, each also among the
-     *     problems: the ones that cost a whole file rather than some entries in one
-     * @param read where each list the run holds came from, in the same order as
-     *     {@link #dictionaries()}
+     * @param shipped the fuzzing list RESTest carries, empty when this build cannot read it
+     * @param fromTheUser the dictionaries read from the files given, in the order they were read
+     * @param problems what to tell the person running it, empty when there is nothing to say
+     * @param refused the files and directories that gave no dictionary, and the list RESTest
+     *     carries when it could not be read; each is also among the problems
+     * @param read where each dictionary came from, in the order of {@link #dictionaries()}
      */
     public record Found(Optional<Dictionary> shipped, List<ValueDictionary> fromTheUser,
             List<String> problems, List<Refused> refused, List<Read> read) {
@@ -93,8 +79,7 @@ public final class Dictionaries {
             problems = List.copyOf(Objects.requireNonNull(problems, "problems"));
             refused = List.copyOf(Objects.requireNonNull(refused, "refused"));
             read = List.copyOf(Objects.requireNonNull(read, "read"));
-            // Checked rather than trusted, so that where a list came from cannot come to disagree
-            // with which lists there are.
+            // Checked so that read cannot disagree with dictionaries().
             List<String> held = new ArrayList<>(shipped.map(Dictionary::name).stream().toList());
             fromTheUser.forEach(dictionary -> held.add(dictionary.name()));
             if (!held.equals(read.stream().map(Read::name).toList())) {
@@ -104,13 +89,8 @@ public final class Dictionaries {
         }
 
         /**
-         * Every list this run should use, the one RESTest carries first.
-         *
-         * <p>Worked out from the two halves rather than held beside them, so that "which lists are
-         * there" and "which of them were handed over" cannot come to disagree. Which they would,
-         * eventually: this answer has had to learn the difference twice already.
-         *
-         * @return the lists
+         * Every dictionary of the run: the fuzzing list RESTest carries when there is one, then
+         * those from the files.
          */
         public List<Dictionary> dictionaries() {
             List<Dictionary> all = new ArrayList<>(shipped.map(List::of).orElse(List.of()));
@@ -120,10 +100,9 @@ public final class Dictionaries {
     }
 
     /**
-     * A list the run holds, and where it was read from.
+     * A dictionary the run holds, and where it was read from.
      *
-     * @param name what the list is called
-     * @param from the file it was read from, or the list RESTest carries
+     * @param from the path of its file, or the description of the list RESTest carries
      */
     public record Read(String name, String from) {
 
@@ -134,10 +113,11 @@ public final class Dictionaries {
     }
 
     /**
-     * A place that was named for a list of values and gave the run nothing.
+     * A file or directory that gave the run no dictionary, or the list RESTest carries when it
+     * could not be read.
      *
-     * @param from the file or directory, as it was named, or the list RESTest carries
-     * @param reason why, in the words a person should read
+     * @param from the path, or the description of the list RESTest carries
+     * @param reason the message for the person running it
      */
     public record Refused(String from, String reason) {
 
@@ -147,33 +127,22 @@ public final class Dictionaries {
         }
     }
 
-    /**
-     * The dictionary of awkward values that travels with the tool.
-     *
-     * @return it, or nothing at all if this build's own copy cannot be read
-     */
+    /** The fuzzing list RESTest carries, or empty when this build cannot read it. */
     public static Optional<Dictionary> fuzzing() {
         try {
             return Optional.of(shipped());
         } catch (IOException | JsonException beyondHelp) {
-            // Our own file, so this is a fault in this build rather than in anything the user did.
-            // The run goes on without it: no awkward values is a worse run, not a broken one - and
-            // whoever asked through gather is told why, which is the only way anybody would notice.
+            // The file is part of this build, so the failure is not the user's; gather reports it.
             return Optional.empty();
         }
     }
 
     /**
-     * The shipped dictionary, or the reason it could not be read.
+     * The fuzzing list RESTest carries, read from {@code fuzzing-dictionary.yaml}. A test reads it,
+     * so a mistake in that file fails the build.
      *
-     * <p>Separate from the method above because the reason matters. A file of ours that silently
-     * fails to load leaves the tool quietly doing less than it says it does, and nothing in the
-     * output would ever mention it. A test reads it through here, so a mistake in that file breaks
-     * a build rather than a user's run.
-     *
-     * @return the dictionary
-     * @throws IOException if this build does not carry the file at all
-     * @throws JsonException if it carries one it cannot read
+     * @throws IOException if this build does not carry the file
+     * @throws JsonException if the file is not a list of values by kind
      */
     static Dictionary shipped() throws IOException {
         try (InputStream stream = Dictionaries.class.getResourceAsStream(SHIPPED_FUZZING)) {
@@ -186,12 +155,12 @@ public final class Dictionaries {
     }
 
     /**
-     * Every dictionary a run should use: the shipped one, then whatever the user pointed at.
+     * Reads the fuzzing list RESTest carries and the dictionaries at these locations, and reports
+     * what is wrong with them, such as entries no request would use or two dictionaries with one
+     * name.
      *
-     * @param locations the files and directories named on the command line, in the order given
-     * @param model the API being tested, so that a dictionary naming operations it does not have can
-     *     be reported as the stale file it probably is
-     * @return what was found, and what went wrong
+     * @param locations files and directories, read in this order
+     * @param model the API the entries are checked against
      */
     public static Found gather(List<Path> locations, ApiModel model) {
         Objects.requireNonNull(locations, "locations");
@@ -212,54 +181,40 @@ public final class Dictionaries {
         }
 
         List<ValueDictionary> fromTheUser = new ArrayList<>();
-        // A list of pairs rather than a map from the dictionary, because a dictionary is an
-        // interface: one implemented as a record would answer equal to another holding the same
-        // values, and two files would quietly become one.
+        // Pairs rather than a map keyed by dictionary, so that two files never become one entry,
+        // whatever equals a dictionary has.
         List<ReadFromAFile> read = new ArrayList<>();
         for (Path location : locations) {
             for (Path file : filesUnder(location, problems, refused)) {
                 read(file, problems, refused).ifPresent(dictionary -> {
                     if (dictionary.holdsNoValues()) {
-                        // Read, and held, but it will never answer anything: said, because it
-                        // otherwise looks exactly like a file that was used.
                         problems.add(file + " holds no values at all, so it adds nothing to the "
                                 + "run");
                     }
                     ValueDictionary named =
-                            underTheNamesTheRunPrints(dictionary, model, file, problems);
+                            normalizeOperationKeys(dictionary, model, file, problems);
                     fromTheUser.add(named);
                     read.add(new ReadFromAFile(named, file));
                     readFrom.add(new Read(named.name(), file.toString()));
                 });
             }
         }
-        // Judged once every file has been read. Which operations are given a body whole is a fact
-        // about the lists this run holds, not about the file a particular entry was written in.
+        // After every file is read: a whole body given in one file makes the pieces in another
+        // unused.
         Set<String> givenAWholeBody = operationsGivenAWholeBody(fromTheUser);
         read.forEach(held ->
-                reportEntriesNothingWouldUse(held.dictionary(), model, held.file(), givenAWholeBody,
+                reportUnusedEntries(held.dictionary(), model, held.file(), givenAWholeBody,
                         problems));
         reportNamesUsedTwice(fromTheUser, problems);
         return new Found(carried, fromTheUser, problems, refused, readFrom);
     }
 
-    /** Notes a place that gave nothing, both as a problem to print and as a refusal to report. */
     private static void refuse(Refused refusal, List<String> problems, List<Refused> refused) {
         problems.add(refusal.reason());
         refused.add(refusal);
     }
 
-    /**
-     * Says so when two lists are called the same thing.
-     *
-     * <p>A name is not decoration. It is how a plan says which lists a kind of request draws on,
-     * and it is what a report prints beside a value to say where it came from - so two lists
-     * answering to one name leave a plan with nothing to point at and a report unable to tell them
-     * apart.
-     *
-     * <p>Only the lists somebody handed over are counted: none of them can be called what the list
-     * RESTest carries is called, since that name is refused as a file is read.
-     */
+    // The fuzzing list is not counted: DictionaryDocument.read refuses its name in a file.
     private static void reportNamesUsedTwice(List<ValueDictionary> found, List<String> problems) {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         for (Dictionary dictionary : found) {
@@ -284,16 +239,11 @@ public final class Dictionaries {
         return Optional.empty();
     }
 
-    /** Whether a file in a directory is one to try reading as a dictionary. */
     private static boolean looksLikeADictionary(Path file) {
         String name = file.getFileName().toString();
         return name.endsWith(".yaml") || name.endsWith(".yml") || name.endsWith(".json");
     }
 
-    /**
-     * The files to read at one place the user named: the file itself, or every dictionary in a
-     * directory.
-     */
     private static List<Path> filesUnder(Path location, List<String> problems,
             List<Refused> refused) {
         if (Files.isDirectory(location)) {
@@ -324,15 +274,9 @@ public final class Dictionaries {
         return List.of(location);
     }
 
-    /**
-     * The same dictionary with every operation under the name the run prints for it.
-     *
-     * <p>A file may name an operation either way: by the identifier the document declares, or by
-     * the method and path, which anybody can read off the document without having to check whether
-     * an identifier is there at all. The second is turned into the first here, once, so that
-     * everything after this point has one name per operation to think about.
-     */
-    private static ValueDictionary underTheNamesTheRunPrints(ValueDictionary values,
+    // An operation may be written by its identifier or by its method and path; entries under the
+    // second move to the first.
+    private static ValueDictionary normalizeOperationKeys(ValueDictionary values,
             ApiModel model, Path file, List<String> problems) {
         Set<String> declared = model.operations().stream()
                 .map(operation -> operation.id().value())
@@ -340,27 +284,20 @@ public final class Dictionaries {
         Map<String, String> renaming = new java.util.LinkedHashMap<>();
         for (Operation operation : model.operations()) {
             String methodAndPath = operation.method() + " " + operation.path();
-            // Nothing to rename when the document declares no identifier: the two names are then
-            // the same string already.
+            // Nothing to rename where the identifier already is the method and path, as when the
+            // document declares none.
             if (!methodAndPath.equals(operation.id().value())
                     && !declared.contains(methodAndPath)) {
                 renaming.put(methodAndPath, operation.id().value());
             }
         }
-        reportOperationsWrittenBothWays(values, renaming, file, problems);
+        reportOperationAliasConflicts(values, renaming, file, problems);
         return values.withOperationsRenamed(renaming);
     }
 
-    /**
-     * Says so when one file writes one operation under both of the names it answers to.
-     *
-     * <p>Two ways of writing the same thing is what makes a file easy to produce from a document,
-     * and this is what it costs: a file can say the same thing twice without the duplicate-key
-     * check seeing it, because the two keys are different strings. Where an entry is written under
-     * both names the one under the operation's own identifier is the one used, and the other is
-     * quietly lost - so it is not left quiet.
-     */
-    private static void reportOperationsWrittenBothWays(ValueDictionary values,
+    // The two keys are different strings, so the reader's check of duplicate keys misses them;
+    // ValueDictionary.withOperationsRenamed keeps the entry under the identifier.
+    private static void reportOperationAliasConflicts(ValueDictionary values,
             Map<String, String> renaming, Path file, List<String> problems) {
         Set<String> written = values.entriesByOperation().keySet();
         List<String> both = renaming.entrySet().stream()
@@ -378,11 +315,9 @@ public final class Dictionaries {
         }
     }
 
-    /** One list, and the file it was read from. */
     private record ReadFromAFile(ValueDictionary dictionary, Path file) {
     }
 
-    /** The operations some list somebody handed over gives a whole body for. */
     private static Set<String> operationsGivenAWholeBody(List<ValueDictionary> dictionaries) {
         Set<String> given = new java.util.LinkedHashSet<>();
         for (ValueDictionary values : dictionaries) {
@@ -395,26 +330,7 @@ public final class Dictionaries {
         return given;
     }
 
-    /**
-     * Says so when entries in a dictionary name places this API does not have, or places nothing
-     * would ever take a value from.
-     *
-     * <p>Worth the line because the alternative is a file that loads without complaint and then
-     * quietly does nothing - which is what this format goes out of its way to prevent everywhere
-     * else. All of it is knowable from the document before a single request is sent, so it is said
-     * then rather than after a run has been spent.
-     *
-     * <p>Four things put an entry here. It names an operation the document does not have, which is
-     * usually a file that has fallen behind the document it was written for. It names a parameter
-     * or a piece of a body that operation does not have, which is usually a misspelling - or a
-     * property written under its own name where it should carry the way down to it. It is for a
-     * place the document settles by itself, which {@link WhereAValueCanGo} works out. Or it names a
-     * piece of a body that some list this run holds supplies whole, which is what gets sent.
-     *
-     * <p>What cannot be judged is left alone, and {@link WhereAValueCanGo} says what that is: being
-     * unable to name something is not the same as knowing it is wrong.
-     */
-    private static void reportEntriesNothingWouldUse(ValueDictionary values, ApiModel model,
+    private static void reportUnusedEntries(ValueDictionary values, ApiModel model,
             Path file, Set<String> givenAWholeBody, List<String> problems) {
         Map<String, Operation> operations = new java.util.LinkedHashMap<>();
         model.operations().forEach(operation -> operations.put(operation.id().value(), operation));
@@ -423,8 +339,8 @@ public final class Dictionaries {
                 unreadable.add(issue.operation().orElseThrow().value()));
 
         Map<String, List<String>> byReason = new java.util.LinkedHashMap<>();
-        // Operations written with nothing under them, which the count of entries cannot see: an
-        // empty block for an operation the API does not have is still a stale name worth saying.
+        // An operation written with no entries adds nothing to the count, so a missing one is
+        // listed apart.
         List<String> emptyAndMissing = new ArrayList<>();
         int entries = 0;
         for (Map.Entry<String, Map<String, List<JsonValue>>> named
@@ -432,10 +348,8 @@ public final class Dictionaries {
             entries += named.getValue().size();
             Operation operation = operations.get(named.getKey());
             if (operation == null) {
-                // Every entry under it is dead, not one: the operation is the only part of the key
-                // that is wrong, and counting it once would under-report a whole block of them. One
-                // the document describes but could not be read for is not missing, and saying so
-                // would contradict the run, which names it among the operations it could not test.
+                // Every entry under a missing operation counts as unused. One the document declares
+                // but could not be read for is not called missing.
                 String why = unreadable.contains(named.getKey())
                         ? UNREADABLE_OPERATION : NO_SUCH_OPERATION;
                 if (named.getValue().isEmpty() && why.equals(NO_SUCH_OPERATION)) {
@@ -447,12 +361,12 @@ public final class Dictionaries {
                 continue;
             }
             WhereAValueCanGo places = WhereAValueCanGo.in(operation, model);
-            // A whole body given for a GET or a HEAD is not sent either, so it is no reason for a
-            // piece of that body to go unused: the method is, and that is what gets said.
-            boolean theWholeBodyIsGiven = givenAWholeBody.contains(named.getKey())
+            // On a GET or a HEAD the reason given is the method, not the whole body, which is not
+            // sent either.
+            boolean usesWholeBody = givenAWholeBody.contains(named.getKey())
                     && !places.noBodyIsSent();
             for (String place : named.getValue().keySet()) {
-                whyNothingWouldUseIt(place, places, theWholeBodyIsGiven).ifPresent(why ->
+                unusedEntryReason(place, places, usesWholeBody).ifPresent(why ->
                         byReason.computeIfAbsent(why, ignored -> new ArrayList<>())
                                 .add(place + " in " + named.getKey()));
             }
@@ -482,13 +396,12 @@ public final class Dictionaries {
         problems.add(said.toString());
     }
 
-    /** Why nothing would take a value from an entry for this place, when nothing would. */
-    private static Optional<String> whyNothingWouldUseIt(String place, WhereAValueCanGo places,
-            boolean theWholeBodyIsGiven) {
+    private static Optional<String> unusedEntryReason(String place, WhereAValueCanGo places,
+            boolean usesWholeBody) {
         if (!places.has(place)) {
             return Optional.of("no such parameter or piece of a body in that operation");
         }
-        if (theWholeBodyIsGiven && WhereAValueCanGo.isInsideTheBody(place)) {
+        if (usesWholeBody && WhereAValueCanGo.isInsideTheBody(place)) {
             return Optional.of("a piece of a body that is supplied whole, which is sent instead");
         }
         return places.whyNothingWouldUseIt(place);

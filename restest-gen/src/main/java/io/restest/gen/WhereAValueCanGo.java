@@ -38,67 +38,52 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Every place one operation's request has for a value to go, worked out from the document.
+ * The places of one operation's request that a dictionary entry can name, found in the document,
+ * and why an entry for some of them would never be used.
  *
- * <p>Somebody writing a list of values for an API writes one entry per place: a parameter by its
- * name, the whole body under {@code body}, and anything inside either of those by the way down to
- * it - {@code body.owner.email}, {@code tags[]}. This works out which of those places the document
- * actually has, so that an entry naming one it does not - a parameter that was renamed, a property
- * misspelled, an operation somebody remembered wrong - can be pointed at before a single request is
- * sent, instead of sitting in the file looking useful and doing nothing.
- *
- * <p>It also knows the two ways a place can exist and still never take a value from a list: where
- * the document gives the closed list of values it accepts, whose word is final, and a property the
- * document says the API only ever sends back, which is never ours to send. And a body on a
- * {@code GET} or a {@code HEAD}, with everything inside it, never takes one either, since the
- * client that sends requests refuses to build such a request with a body.
- *
- * <p>Saying nothing is always safe here and saying the wrong thing is not, so two things are left
- * unjudged. Where the document runs out - a shape written in a way the parser could not read, or
- * the point at which one starts repeating itself - nothing below that is judged, though everything
- * above it still is. And a name the document declares in two places at once, where one entry feeds
- * both, is not judged either, because what settles one of them need not settle the other.
+ * <p>A place is a parameter by name, the whole body as {@code body}, or a piece of either by the
+ * way down to it, such as {@code body.owner.email} or {@code tags[]}. No entry is used for a place
+ * whose closed list of values the document gives, for a read-only property, for a piece of a body
+ * the document gives a sendable sample of, or for a body on a {@code GET} or a {@code HEAD}. Below
+ * a shape that is not followed (one not read, one that contains itself, or one nested deeper than
+ * the limit) every name counts as present. The schemas of a parameter name declared twice give its
+ * places no reason.
  */
 final class WhereAValueCanGo {
 
-    /** How deep into a value this looks. Deeper than any list of values anybody writes by hand. */
+    // Levels of nesting followed below a parameter or the body, a choice counting as one; any name
+    // deeper down counts as present.
     private static final int AS_DEEP_AS_ITEMS_GO = 6;
 
-    /** Why a closed list of accepted values leaves a dictionary nothing to say. */
     static final String THE_DOCUMENT_SETTLES_IT =
             "a place whose whole list of values the document declares";
 
-    /** Why a property the API only sends back is never filled from anywhere. */
     static final String ONLY_EVER_RETURNED =
             "a property the document says the API only ever sends back";
 
-    /** Why nothing inside a body is asked for when the document shows that body in full. */
     static final String A_BODY_SHOWN_IN_FULL =
             "a piece of a body the document itself writes out in full, which is sent as written";
 
-    /** Why nothing in a body is asked for when the method is one no body is sent with. */
     static final String A_BODY_NEVER_SENT =
             "a body, or a piece of one, on a GET or a HEAD, which RESTest never sends";
 
     private final Set<String> places;
-    private final Set<String> whereAnyNameIsPossible;
+    private final Set<String> openPathPrefixes;
     private final Map<String, String> thatNothingWouldUse;
     private final boolean noBodyIsSent;
 
-    private WhereAValueCanGo(Set<String> places, Set<String> whereAnyNameIsPossible,
+    private WhereAValueCanGo(Set<String> places, Set<String> openPathPrefixes,
             Map<String, String> thatNothingWouldUse, boolean noBodyIsSent) {
         this.places = places;
-        this.whereAnyNameIsPossible = whereAnyNameIsPossible;
+        this.openPathPrefixes = openPathPrefixes;
         this.thatNothingWouldUse = thatNothingWouldUse;
         this.noBodyIsSent = noBodyIsSent;
     }
 
     /**
-     * The places this operation's request has.
+     * The places of this operation's request, and the reasons {@link #whyNothingWouldUseIt} gives.
      *
-     * @param operation the operation
-     * @param model the API, for the shapes the document declares elsewhere by name
-     * @return the places
+     * @param model the API, which resolves the shapes the document names by reference
      */
     static WhereAValueCanGo in(Operation operation, ApiModel model) {
         Set<String> places = new LinkedHashSet<>();
@@ -111,24 +96,22 @@ final class WhereAValueCanGo {
         }
         byName.forEach((name, declared) -> {
             places.add(name);
-            // A name declared twice is one entry feeding two parameters, and what is true of one of
-            // them need not be true of the other. The safe answer is to find its places and judge
-            // none of them.
+            // An entry for a name feeds every parameter of that name, and what settles one need not
+            // settle the other, so the reasons found for a name declared twice are dropped.
             Map<String, String> judgement = declared.size() == 1 ? unused : new LinkedHashMap<>();
-            declared.forEach(parameter -> walk(name, parameter.schema(), parameter.location(),
-                    model, places, open, judgement, Optional.empty(), true, 0,
-                    new LinkedHashSet<>()));
+            Walker walker = new Walker(model, places, open, judgement);
+            declared.forEach(parameter -> walker.walk(name, parameter.schema(),
+                    parameter.location(), Optional.empty(), true, 0, new LinkedHashSet<>()));
         });
 
         body(operation, model).ifPresent(schema -> {
             places.add(ValueRequest.THE_BODY);
-            walk(ValueRequest.THE_BODY, schema, ParameterLocation.BODY, model, places, open, unused,
-                    Optional.empty(), true, 0, new LinkedHashSet<>());
+            new Walker(model, places, open, unused).walk(ValueRequest.THE_BODY, schema,
+                    ParameterLocation.BODY, Optional.empty(), true, 0, new LinkedHashSet<>());
         });
-        // A body the document writes out in full is sent as written, so the request is never taken
-        // apart and nothing inside it is ever asked for. The body itself is a different matter: a
-        // list written for it is asked before the document's sample and wins.
-        if (theDocumentShowsTheBodyInFull(operation, model)) {
+        // A sample of the whole body stands for every piece of it, so the pieces are marked and the
+        // body is not.
+        if (hasSendableBodyExample(operation, model)) {
             places.stream().filter(WhereAValueCanGo::isInsideTheBody)
                     .forEach(place -> unused.putIfAbsent(place, A_BODY_SHOWN_IN_FULL));
         }
@@ -137,17 +120,14 @@ final class WhereAValueCanGo {
     }
 
     /**
-     * Whether the document has a place of this name at all.
+     * Whether the request has this place.
      *
-     * <p>A place under one nothing could be named below - a shape the parser could not read, the
-     * point at which one repeats itself - counts as one this cannot judge, and is treated as
-     * present.
-     * The comparison is step by step rather than letter by letter, so that {@code body.city} is
-     * not taken for a piece of {@code body.citizenship}.
+     * <p>A place below one whose shape is not followed counts as present. Below means after a whole
+     * step: {@code body.citizenship} is not below {@code body.city}.
      */
     boolean has(String place) {
         return places.contains(place)
-                || whereAnyNameIsPossible.stream().anyMatch(prefix -> isUnder(place, prefix));
+                || openPathPrefixes.stream().anyMatch(prefix -> isUnder(place, prefix));
     }
 
     /** Whether this place is a piece of the request body rather than the body itself. */
@@ -161,32 +141,28 @@ final class WhereAValueCanGo {
     }
 
     /**
-     * Why nothing would ever take a value from a list written for this place, when nothing would.
-     *
-     * @param place the place
-     * @return the reason, in the words a person should read, or nothing when values here are used
+     * Why a dictionary entry for this place would never be used, in words a person reads, or empty
+     * when this knows no such reason.
      */
     Optional<String> whyNothingWouldUseIt(String place) {
-        // Asked of the name rather than looked up, so that it covers the places under a shape the
-        // document could not spell out as well as the ones it could: none of them is ever sent.
+        // Decided by the name, not by the places found, so that it covers the places below a shape
+        // that is not followed.
         if (noBodyIsSent && (place.equals(ValueRequest.THE_BODY) || isInsideTheBody(place))) {
             return Optional.of(A_BODY_NEVER_SENT);
         }
         return Optional.ofNullable(thatNothingWouldUse.get(place));
     }
 
-    /** Whether this operation's method is one the client that sends requests sends no body with. */
+    /**
+     * Whether no body can be sent with this operation's method, as
+     * {@link RequestBuilder#cannotBeSentWithABody} decides.
+     */
     boolean noBodyIsSent() {
         return noBodyIsSent;
     }
 
-    /**
-     * Whether the document offers a whole body of its own for the media type that would be sent.
-     *
-     * <p>Written beside the media type, or on the shape itself: whoever reads samples falls back
-     * from the first to the second, so both keep the request whole and both have to count here.
-     */
-    private static boolean theDocumentShowsTheBodyInFull(Operation operation, ApiModel model) {
+    // ExampleValueProvider reads the same two places for a sample of the body.
+    private static boolean hasSendableBodyExample(Operation operation, ApiModel model) {
         Optional<io.restest.core.model.BodyContent> content = operation.requestBody()
                 .flatMap(declared -> RequestBuilder.mediaTypeToSend(declared)
                         .flatMap(declared::contentFor));
@@ -210,76 +186,64 @@ final class WhereAValueCanGo {
                 .map(schema -> resolved(schema, model));
     }
 
-    /**
-     * Works through one value's shape, writing down every place inside it.
-     *
-     * <p>A reason travels downwards: everything under a property the API only sends back, or under
-     * one whose values the document lists in full, is as unusable as the property itself, because
-     * nothing ever asks for a piece of a value it does not build.
-     */
-    private static void walk(String path, CanonicalSchema declared, ParameterLocation where,
-            ApiModel model, Set<String> places, Set<String> open, Map<String, String> unused,
-            Optional<String> inherited, boolean itsOwnListSettlesIt, int depth,
-            Set<String> shapesAlreadyEntered) {
-        if (depth > AS_DEEP_AS_ITEMS_GO) {
-            open.add(path);
-            return;
-        }
-        if (declared instanceof SchemaReference reference
-                && !shapesAlreadyEntered.add(reference.name())) {
-            // A shape that contains itself. Everything its names could spell has been spelt once
-            // already, and going round again would only spell it longer.
-            open.add(path);
-            return;
-        }
-        CanonicalSchema schema = resolved(declared, model);
-        Optional<String> carried = inherited.or(() -> itsOwnListSettlesIt
-                ? settledByTheDocument(schema, where) : Optional.empty());
-        carried.ifPresent(why -> unused.putIfAbsent(path, why));
-        switch (schema) {
-            case ObjectSchema object -> object.properties().forEach((name, property) -> {
-                // Deliberately not opened up for an object that allows properties it does not
-                // name, which is nearly every object OpenAPI declares. What the document would
-                // accept is not the question: a value is only ever asked for under a name the
-                // document writes down, so an entry for any other name would sit there unused
-                // however willing the API is to receive it.
-                String below = path + ValueRequest.STEP + name;
-                places.add(below);
-                Optional<String> why =
-                        property.metadata().access() == SchemaMetadata.Access.READ_ONLY
-                                ? Optional.of(ONLY_EVER_RETURNED) : carried;
-                walk(below, property, where, model, places, open, unused, why, true, depth + 1,
-                        new LinkedHashSet<>(shapesAlreadyEntered));
-            });
-            case ArraySchema list -> {
-                String element = path + ValueRequest.EVERY_ELEMENT;
-                places.add(element);
-                walk(element, list.items(), where, model, places, open, unused, carried, true,
-                        depth + 1, shapesAlreadyEntered);
+    private record Walker(ApiModel model, Set<String> places, Set<String> open,
+            Map<String, String> unused) {
+
+        void walk(String path, CanonicalSchema declared, ParameterLocation where,
+                Optional<String> inherited, boolean checkLocalEnum, int depth,
+                Set<String> shapesAlreadyEntered) {
+            if (depth > AS_DEEP_AS_ITEMS_GO) {
+                open.add(path);
+                return;
             }
-            // Every alternative's names are names this place can have, but none of their lists of
-            // allowed values settles it: what is asked about is the choice, whose own list is
-            // empty, so a list of allowed values on one branch of it decides nothing.
-            case ChoiceSchema choice -> choice.alternatives().forEach(one ->
-                    walk(path, one, where, model, places, open, unused, carried, false, depth + 1,
-                            new LinkedHashSet<>(shapesAlreadyEntered)));
-            case AnySchema ignored -> open.add(path);
-            case io.restest.core.schema.UnsupportedSchema ignored -> open.add(path);
-            case SchemaReference ignored -> open.add(path);
-            default -> {
-                // A word, a number, true or false: a place in its own right, already written down
-                // by whoever named it, with nothing underneath.
+            if (declared instanceof SchemaReference reference
+                    && !shapesAlreadyEntered.add(reference.name())) {
+                // A shape that contains itself: its names are already written down above, so the
+                // walk stops here.
+                open.add(path);
+                return;
+            }
+            CanonicalSchema schema = resolved(declared, model);
+            // A reason found here is passed down the walk.
+            Optional<String> carried = inherited.or(() -> checkLocalEnum
+                    ? settledByTheDocument(schema, where) : Optional.empty());
+            carried.ifPresent(why -> unused.putIfAbsent(path, why));
+            switch (schema) {
+                case ObjectSchema object -> object.properties().forEach((name, property) -> {
+                    // The other properties an object allows are not places: none has a name the
+                    // document gives.
+                    String below = path + ValueRequest.STEP + name;
+                    places.add(below);
+                    Optional<String> why =
+                            property.metadata().access() == SchemaMetadata.Access.READ_ONLY
+                                    ? Optional.of(ONLY_EVER_RETURNED) : carried;
+                    walk(below, property, where, why, true, depth + 1,
+                            new LinkedHashSet<>(shapesAlreadyEntered));
+                });
+                case ArraySchema list -> {
+                    String element = path + ValueRequest.EVERY_ELEMENT;
+                    places.add(element);
+                    walk(element, list.items(), where, carried, true, depth + 1,
+                            shapesAlreadyEntered);
+                }
+                // Each alternative adds its places, but its own closed list settles nothing: the
+                // value is asked for the choice as a whole.
+                case ChoiceSchema choice -> choice.alternatives().forEach(one ->
+                        walk(path, one, where, carried, false, depth + 1,
+                                new LinkedHashSet<>(shapesAlreadyEntered)));
+                case AnySchema ignored -> open.add(path);
+                case io.restest.core.schema.UnsupportedSchema ignored -> open.add(path);
+                case SchemaReference ignored -> open.add(path);
+                default -> {
+                    // No places below a string, a number, a boolean, null or a schema that allows
+                    // nothing.
+                }
             }
         }
     }
 
-    /**
-     * Why a closed list of allowed values leaves nothing for a dictionary to say about a place.
-     *
-     * <p>Only when at least one of the allowed values could actually be sent where the value goes.
-     * A document that allows a path parameter nothing but empty words has contradicted itself, and
-     * the run falls through to whatever else can answer - a list somebody wrote included.
-     */
+    // Only when a listed value can be sent there: otherwise DeclaredValueProvider offers none, and
+    // other sources, dictionaries among them, are asked.
     private static Optional<String> settledByTheDocument(CanonicalSchema schema,
             ParameterLocation where) {
         List<JsonValue> allowed = schema.metadata().enumeration();
