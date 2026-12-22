@@ -37,14 +37,13 @@ final class PlannedSources {
     }
 
     /**
-     * What every provider of a strategy is built from.
+     * What the providers of a strategy are built from.
      *
-     * @param dictionaries every list of values the run holds
-     * @param random the source of the numbers every provider built from these draws on
-     * @param observed what the API has returned so far, or {@code null} when the plan never asks
-     *     for it
-     * @param inventing the generation settings: what an invented value may look like, and how
-     *     many times the observed source asks for a fresh value to put into a remembered thing
+     * @param dictionaries every dictionary of the run
+     * @param random the numbers every provider built from these draws on
+     * @param observed what the API has returned so far, or {@code null} when the plan names no
+     *     {@code observed} source
+     * @param inventing the generation settings, for invention and for the observed source
      */
     record Ingredients(List<Dictionary> dictionaries, ApiModel model, RandomGenerator random,
             ObservedValues observed, GenerationSettings inventing) {
@@ -77,12 +76,12 @@ final class PlannedSources {
         // Each provider remembers the spelling rules it has read, and reading one for the first
         // time draws numbers. Two providers for the same entries would draw apart, so a strategy
         // with its extra behaviour switched off would not build what its twin builds.
-        Map<List<Campaign.Entry>, ValueProvider> built = new LinkedHashMap<>();
+        Map<List<Campaign.Entry>, ValueProvider> bySources = new LinkedHashMap<>();
         for (Campaign.PlannedStrategy planned : campaign.strategies()) {
-            if (pushesWithNothingToPushWith(planned, ingredients.dictionaries())) {
+            if (pushesWithoutFuzzingList(planned, ingredients.dictionaries())) {
                 continue;
             }
-            ValueProvider values = built.computeIfAbsent(planned.sources(), same ->
+            ValueProvider values = bySources.computeIfAbsent(planned.sources(), same ->
                     valuesFor(planned, ingredients));
             if (values instanceof ValueProviderChain chain && chain.providers().isEmpty()) {
                 // Every source it names is a list nobody handed over. If kept, it would still be
@@ -95,8 +94,7 @@ final class PlannedSources {
                     values, planned.mutatesAccepted(), planned.sendsSequences()));
         }
         if (ways.isEmpty()) {
-            // Falling back on another plan would make the summary claim that the person got the
-            // plan they asked for.
+            // Refused rather than replaced by another plan, which the person did not ask for.
             throw new IllegalArgumentException("every strategy in this plan pushes at the API, "
                     + "and this run holds no list of values to push with, so there is nothing for "
                     + "the run to do");
@@ -109,7 +107,7 @@ final class PlannedSources {
     // Without RESTest's own list, a strategy that pushes has none of the awkward values it is for,
     // only its other sources, so the run leaves it out. A missing dictionary of another name
     // leaves no strategy out.
-    private static boolean pushesWithNothingToPushWith(Campaign.PlannedStrategy planned,
+    private static boolean pushesWithoutFuzzingList(Campaign.PlannedStrategy planned,
             List<Dictionary> dictionaries) {
         return planned.pushesAtTheApi() && dictionaries.stream()
                 .noneMatch(held -> held.name().equals(FuzzingList.NAME));

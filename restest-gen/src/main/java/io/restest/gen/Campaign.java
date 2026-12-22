@@ -21,26 +21,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The plan a run follows: where its values come from, and which operations it may touch.
+ * The plan a run follows: its strategies, each with its share of the run and the sources of its
+ * values, and the operations the run may send.
  *
- * <p>Until now this was written into the tool. How much of a run went on ordinary requests and how
- * much on requests meant to push at the API, and which sources of values were preferred over which,
- * were decisions taken once by whoever wrote the generator and the same for everybody. This is
- * those decisions moved into a file, so that somebody testing their own API can take them
- * differently without touching the tool.
+ * <p>A strategy asks its sources in the order written and takes the first answer, except in a
+ * group, where every source is asked and one answer is chosen by chance in proportion to the
+ * weights. {@link CampaignDocument} reads a plan from a file, and {@link PlannedSources} builds the
+ * providers its sources name.
  *
- * <p>A plan is a handful of <b>strategies</b>. Each has a name, a share of the run's time, and an
- * ordered list of the <b>sources</b> its values come from. The sources are asked in turn and the
- * first answer is taken - so the order is a statement about which source knows best - except where
- * several are grouped together, in which case they are all asked and one of their answers is
- * chosen by chance, in proportion to weights the plan gives them.
- *
- * <p>Nothing here holds any values or knows how to invent one. It is the arrangement only; the
- * sources it names are built elsewhere, out of the lists the run was given and the document it is
- * testing.
- *
- * @param strategies the ways of building a request, and how much of the time each gets
- * @param operations which of the API's operations the run may touch
+ * @param strategies the strategies, whose shares add up to {@link #WHOLE}
+ * @param operations the operations the run may send
  */
 public record Campaign(List<PlannedStrategy> strategies, WhichOperations operations) {
 
@@ -69,34 +59,18 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
     }
 
     /**
-     * One way of building a request, and how much of the run's time it gets.
+     * One strategy of a plan as written; {@link Strategy} is what it becomes once its sources are
+     * built.
      *
-     * <p>Called a <em>planned</em> strategy because it is the arrangement rather than the working
-     * thing: {@link Strategy} is what this becomes once the sources it names have been found and
-     * built. This one can be read out of a file; that one cannot.
+     * <p>A strategy that mutates sends again a request the API accepted with one thing changed, and
+     * builds from its sources when there is none to change. One that sends series makes a creation
+     * it builds the first request of a series about the thing created; it neither mutates nor draws
+     * on the fuzzing list.
      *
-     * <p>Most strategies build every request from nothing. One that <em>mutates</em> builds its
-     * requests by taking one the API has already accepted and changing exactly one thing in it; its
-     * sources are then what it falls back on, for an operation the API has not accepted anything
-     * for yet, or whose accepted request has nothing in it that can be changed.
-     *
-     * <p>One that <em>sends series</em> turns a creation into the first request of a short series
-     * about the thing created - read it, delete it, read it again - built from its own sources
-     * throughout; on any operation that creates nothing, it builds the request from those sources
-     * the ordinary way. It cannot also change accepted requests, since each of the two says what
-     * its requests are about, and it cannot push at the API: a series is only worth sending when
-     * the thing it is about was created with values meant to work.
-     *
-     * @param name what it is called, as a report would print it
-     * @param share how often it builds the request of an ordinary turn, out of a hundred. The
-     *     later requests of a series one of its creations starts are sent in turns of their own,
-     *     ahead of the ordinary ones, so a strategy that sends series takes more of the run's time
-     *     than its share says
+     * @param share how often it builds the request of an ordinary turn, out of {@link #WHOLE}; the
+     *     later requests of its series go ahead of the ordinary turns, so it takes more of the run
+     *     than its share
      * @param sources where its values come from, asked in the order written
-     * @param mutatesAccepted whether its requests are made by changing one thing in a request the
-     *     API accepted, its sources being used only when that cannot be done
-     * @param sendsSequences whether a creation it builds starts a series of requests about the
-     *     thing created
      */
     public record PlannedStrategy(String name, int share, List<Entry> sources,
             boolean mutatesAccepted, boolean sendsSequences) {
@@ -120,51 +94,30 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
                 throw new IllegalArgumentException("a strategy either changes accepted requests or "
                         + "sends series of requests, not both: " + name);
             }
-            if (sendsSequences && drawsOnTheListToPushWith(sources)) {
+            if (sendsSequences && usesFuzzingList(sources)) {
                 throw new IllegalArgumentException("a strategy that sends series builds them from "
                         + "values meant to work, so it cannot draw on the list of values called '"
                         + FuzzingList.NAME + "': " + name);
             }
         }
 
-        /**
-         * A strategy that builds its requests from nothing, or by changing accepted ones.
-         *
-         * @param name what it is called, as a report would print it
-         * @param share how much of the run's time it gets, out of a hundred
-         * @param sources where its values come from, asked in the order written
-         * @param mutatesAccepted whether its requests are made by changing one thing in a request
-         *     the API accepted
-         */
+        /** A strategy that sends no series. */
         public PlannedStrategy(String name, int share, List<Entry> sources,
                 boolean mutatesAccepted) {
             this(name, share, sources, mutatesAccepted, false);
         }
 
-        /**
-         * A strategy that builds every one of its requests from nothing.
-         *
-         * @param name what it is called, as a report would print it
-         * @param share how much of the run's time it gets, out of a hundred
-         * @param sources where its values come from, asked in the order written
-         */
+        /** A strategy that neither mutates nor sends series. */
         public PlannedStrategy(String name, int share, List<Entry> sources) {
             this(name, share, sources, false);
         }
 
         /**
-         * Whether this strategy's requests are built to push at the API.
-         *
-         * <p>Worked out from what it draws on: a strategy that draws on the list of values to push
-         * with is pushing, because that is what those values are. A plan's file says so with the
-         * kind {@code fuzzing}, which is read as drawing on that list before anything else, so the
-         * word in the file and what the strategy does cannot come apart; and a strategy built
-         * without a file is judged the same way.
-         *
-         * @return whether it draws on the list of values to push with
+         * Whether it pushes at the API: whether one of its sources is the fuzzing list, which the
+         * kind {@code fuzzing} of a plan's file puts first.
          */
         public boolean pushesAtTheApi() {
-            return drawsOnTheListToPushWith(sources);
+            return usesFuzzingList(sources);
         }
 
         /** Whether it is ordinary: it does not push, change accepted requests or send series. */
@@ -173,19 +126,14 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
         }
 
         // Static because the compact constructor calls it, before the record's fields are set.
-        private static boolean drawsOnTheListToPushWith(List<Entry> sources) {
+        private static boolean usesFuzzingList(List<Entry> sources) {
             return sources.stream().flatMap(entry -> entry.sources().stream())
                     .anyMatch(source -> source instanceof Source.OneList list
                             && list.name().equals(FuzzingList.NAME));
         }
     }
 
-    /**
-     * One step in a strategy's list of sources: either a single source, or several grouped.
-     *
-     * <p>The list is closed, which is what lets everything that reads a plan handle both kinds and
-     * be told by the compiler if a third is ever added.
-     */
+    /** One step of a strategy's sources: a single source, or a group to choose among. */
     public sealed interface Entry {
 
         /** The sources this step names, which is one of them or all of a group's. */
@@ -229,10 +177,8 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
     }
 
     /**
-     * One source inside a group, and how much of the choice it gets when it answers.
-     *
-     * @param source the source
-     * @param weight its share of the choice, out of a hundred
+     * One source of a group, and its weight; the weights of a group add up to
+     * {@link Campaign#WHOLE}.
      */
     public record Share(Source source, int weight) {
 
@@ -246,13 +192,9 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
     }
 
     /**
-     * Where a plan says some of its values should come from.
-     *
-     * <p>Three sorts, and a plan's file says which it means rather than leaving it to be guessed.
-     * The tool's own sources are named by one of a small fixed set of words. A list of values is
-     * named by the name the list carries. And every list this run was handed is one more word of
-     * the tool's own, which is how the plan RESTest ships can speak about lists whose names it
-     * cannot know.
+     * Where a plan takes values from: one of RESTest's own sources, one dictionary by its name, or
+     * every dictionary of the run but the fuzzing list, which lets a plan use dictionaries whose
+     * names it cannot know.
      */
     public sealed interface Source {
 
@@ -264,7 +206,7 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             }
         }
 
-        /** One list of values, by the name it carries. */
+        /** One dictionary, by its name. */
         record OneList(String name) implements Source {
 
             public OneList {
@@ -275,16 +217,15 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             }
         }
 
-        /** Every list of values this run was handed, whatever they are called. */
+        /** Every dictionary of the run but the fuzzing list. */
         record EveryListGiven() implements Source {
         }
     }
 
     /**
-     * The sources that are part of the tool rather than a file somebody wrote.
-     *
-     * <p>Each is one statement a document can make about a value, except the last two: what the API
-     * has already been seen to send, and what is invented when nothing else has anything to say.
+     * RESTest's own sources: what the document states about a value ({@link #ENUM},
+     * {@link #EXAMPLE}, {@link #DEFAULT}), what the API returned ({@link #OBSERVED}) and invention
+     * ({@link #RANDOM}).
      */
     public enum Builtin {
 
@@ -295,17 +236,11 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
         /** The value the document says the API uses when the caller sends nothing. */
         DEFAULT,
         /**
-         * What the API itself has already sent back, earlier in the same run.
-         *
-         * <p>The one source with a memory. Everything else here reads the document, which says the
-         * same thing whoever is asked and whenever; this one knows that a pet with identifier 7
-         * exists because the API said so a moment ago. The price is that a run drawing on it is not
-         * repeated by starting it again with the same number - what it sends depends on what the
-         * API answered - so the same number gets a similar run rather than the same one, and what
-         * was kept of the run that did happen is what somebody goes back to.
+         * What the API returned earlier in the same run. A run that draws on it depends on the
+         * API's answers, so the same seed need not repeat it.
          */
         OBSERVED,
-        /** A value invented to fit the shape, when nothing better is on offer. */
+        /** A value invented to fit the schema. */
         RANDOM;
 
         /** How this is written in a plan. */
@@ -313,12 +248,7 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
             return name().toLowerCase(Locale.ROOT);
         }
 
-        /**
-         * The source a plan means by this word, if this version has one.
-         *
-         * @param word the word written in the plan
-         * @return the source, or nothing when no source answers to it
-         */
+        /** The source this word names in a plan, or empty when it names none of these. */
         public static Optional<Builtin> named(String word) {
             Objects.requireNonNull(word, "word");
             for (Builtin known : values()) {

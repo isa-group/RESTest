@@ -30,34 +30,27 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Finds the plan a run should follow, and says what looks wrong with it.
+ * Finds the plan of a run and reports what looks wrong with it.
  *
- * <p>Either the file somebody pointed the tool at, or the one RESTest carries. The carried one is
- * a real file rather than something written into the tool, so that anybody can print it, copy it,
- * change a line and hand it back - which is the whole reason the format exists.
- *
- * <p>Nothing here ends a run. A plan that cannot be read costs the run whatever the author meant by
- * it and falls back to the one RESTest carries, saying so; a plan naming an operation this API does
- * not have, or a list of values nobody handed over, is reported and otherwise carried on with. That
- * is the same bargain the tool already makes with a specification it cannot fully read.
+ * <p>The plan is the file a person names, or else the one RESTest carries,
+ * {@code default-campaign.yaml}. A named plan that cannot be read is refused with a
+ * {@link JsonException}. When this build cannot read the carried one, {@link #plainest} replaces it
+ * and a problem says so. A plan naming operations the API does not have, dictionaries the run does
+ * not hold, or a source after {@code random} is reported, and still followed.
  */
 public final class Campaigns {
 
-    /** The plan that travels with the tool. */
     static final String SHIPPED = "default-campaign.yaml";
 
-    /** How the shipped plan is named when something is wrong with it, which would be our bug. */
     private static final String SHIPPED_DESCRIPTION = "the plan built into RESTest";
 
     private Campaigns() {
     }
 
     /**
-     * The plan a run will follow, and what looks wrong with it.
+     * The plan of a run, and what looks wrong with it.
      *
-     * @param campaign the plan
-     * @param problems what to tell the person running it, in the words they should read, empty when
-     *     there is nothing to say
+     * @param problems what to tell the person running it, empty when there is nothing to say
      */
     public record Found(Campaign campaign, List<String> problems) {
 
@@ -68,27 +61,19 @@ public final class Campaigns {
     }
 
     /**
-     * The plan RESTest carries.
+     * The plan RESTest carries, read from {@code default-campaign.yaml}.
      *
-     * @return it
-     * @throws IOException if this build does not carry the file at all
-     * @throws JsonException if it carries one it cannot read
+     * @throws IOException if this build does not carry the file
+     * @throws JsonException if the file is not a plan of this version
      */
     public static Campaign shipped() throws IOException {
-        try (InputStream stream = Campaigns.class.getResourceAsStream(SHIPPED)) {
-            if (stream == null) {
-                throw new IOException("this build of RESTest does not carry " + SHIPPED);
-            }
-            return CampaignDocument.read(
-                    new String(stream.readAllBytes(), StandardCharsets.UTF_8), SHIPPED_DESCRIPTION);
-        }
+        return CampaignDocument.read(shippedText(), SHIPPED_DESCRIPTION);
     }
 
     /**
-     * The text of the plan RESTest carries, for printing so that somebody can start from it.
+     * The text of the plan RESTest carries, comments included, for a person to start a plan from.
      *
-     * @return the file, comments and all
-     * @throws IOException if this build does not carry it
+     * @throws IOException if this build does not carry the file
      */
     public static String shippedText() throws IOException {
         try (InputStream stream = Campaigns.class.getResourceAsStream(SHIPPED)) {
@@ -100,16 +85,13 @@ public final class Campaigns {
     }
 
     /**
-     * The plan for this run: the file named, or the one RESTest carries.
+     * The plan of this run, the file named or else the one RESTest carries, and what looks wrong
+     * with it.
      *
-     * @param file the plan somebody pointed the tool at, if they did
-     * @param model the API being tested, so a plan naming operations it does not have can be
-     *     reported as the stale file it probably is
-     * @param listsHandedOver the names of the lists of values this run was given, so a plan naming
-     *     one nobody handed over can be reported too
-     * @return the plan, and what to say about it
-     * @throws JsonException if a plan was named and cannot be read, which ends the run rather
-     *     than quietly running a different one
+     * @param model the API, which the operations the plan names are checked against
+     * @param listsHandedOver the names of the dictionaries of the run, which the dictionaries the
+     *     plan names are checked against
+     * @throws JsonException if a file is named and cannot be read
      */
     public static Found gather(Optional<Path> file, ApiModel model, Set<String> listsHandedOver) {
         Objects.requireNonNull(file, "file");
@@ -122,16 +104,8 @@ public final class Campaigns {
         return new Found(campaign, List.copyOf(problems));
     }
 
-    /**
-     * Refused when a plan somebody named cannot be read.
-     *
-     * <p>Not the bargain the rest of the tool makes, and deliberately not. A list of values that
-     * cannot be read costs a run some of its values; a plan that cannot be read costs it whatever
-     * the plan was for - and one of the things a plan is for is keeping a run to the operations
-     * HTTP calls safe. Falling back to the plan RESTest carries, which narrows nothing, would
-     * answer a request to touch fourteen operations by touching thirty-five and writing to all of
-     * them. So this ends the run before it starts, and says why.
-     */
+    // Refused rather than replaced by the carried plan, which keeps no operation out, where the
+    // named one may keep a run to the safe methods.
     private static Campaign read(Path file) {
         try {
             return CampaignDocument.read(Files.readString(file), file.toString());
@@ -140,7 +114,7 @@ public final class Campaigns {
         }
     }
 
-    /** What went wrong, for the messages that give only a path when a file is not there. */
+    // The message of a NoSuchFileException is the path alone.
     private static String reasonFor(Exception thrown) {
         String said = thrown.getMessage();
         if (thrown instanceof java.nio.file.NoSuchFileException) {
@@ -150,24 +124,14 @@ public final class Campaigns {
     }
 
     /**
-     * The plan RESTest carries, falling back to the plainest one if this build cannot read it.
-     *
-     * <p>For the callers that want a plan and have nowhere to report a problem to. Everything a
-     * person should be told about is told through {@link #gather}.
-     *
-     * @return the plan
+     * The plan RESTest carries, or {@link #plainest} when this build cannot read it, with no
+     * problem reported; {@link #gather} reports it.
      */
     public static Campaign carried() {
         return carried(new ArrayList<>());
     }
 
-    /**
-     * The carried plan, or a last resort when this build cannot read its own.
-     *
-     * <p>A missing list of values costs a run some of its values. A missing plan would cost it
-     * every request, so there is one written here as well - deliberately the plainest thing that
-     * still tests an API, and never reached unless this build is broken.
-     */
+    // A last resort, so that a build that cannot read its own plan still sends requests.
     private static Campaign carried(List<String> problems) {
         try {
             return shipped();
@@ -179,7 +143,10 @@ public final class Campaigns {
         }
     }
 
-    /** Every source RESTest has, asked in turn, for everything. */
+    /**
+     * One strategy, {@code nominal}, that asks RESTest's own sources in turn, in the order of
+     * {@link Campaign.Builtin}, for every operation.
+     */
     static Campaign plainest() {
         List<Campaign.Entry> sources = new ArrayList<>();
         for (Campaign.Builtin source : Campaign.Builtin.values()) {
@@ -202,8 +169,8 @@ public final class Campaigns {
         for (Campaign.PlannedStrategy strategy : campaign.strategies()) {
             strategy.sources().stream()
                     .flatMap(entry -> entry.sources().stream())
-                    // RESTest's own list to push with is never handed over: a build that cannot
-                    // read it says so already, and nobody could act on being told to hand it over.
+                    // The fuzzing list is RESTest's own, never handed over; Dictionaries reports a
+                    // build that cannot read it.
                     .filter(source -> source instanceof Campaign.Source.OneList list
                             && !list.name().equals(FuzzingList.NAME)
                             && !listsHandedOver.contains(list.name()))
@@ -216,18 +183,8 @@ public final class Campaigns {
         }
     }
 
-    /**
-     * Says so when a strategy lists a source below one that answers for nearly everything.
-     *
-     * <p>Invention fits a value to the shape it was asked about, so it answers where anything
-     * could, and a source written below it is asked for almost nothing. That is a line whose author
-     * believed they were choosing something, and reporting it is cheaper than the afternoon spent
-     * working out why a list made no difference.
-     *
-     * <p>Said rather than refused, because "nearly everything" is not everything: a shape nothing
-     * satisfies leaves invention with no answer either, and a plan is not wrong for relying on
-     * that.
-     */
+    // Reported, not refused: a schema nothing satisfies leaves invention without an answer, so the
+    // sources after it can still be asked.
     private static void reportAnythingUnreachable(Campaign.PlannedStrategy strategy,
             List<String> problems) {
         List<Campaign.Entry> entries = strategy.sources();
