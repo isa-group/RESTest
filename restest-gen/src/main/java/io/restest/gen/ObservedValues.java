@@ -48,68 +48,16 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * What the API has already shown us, kept as the run goes along.
+ * Records values from the successful JSON replies of a run, for {@link ObservedValueProvider}.
  *
- * <p>Everything else that suggests a value reads the document. This one listens to the API. Every
- * time a request comes back with a reply the API is happy with, what that reply contained is kept:
- * the identifier of a pet that really exists, an owner's real e-mail address, a whole owner exactly
- * as the API writes one down. The next request that needs a pet's identifier can then send one that
- * exists, instead of inventing a number and being told there is no such pet.
- *
- * <p>It is kept three ways, because three different questions get asked of it. The first two:
- *
- * <ul>
- *   <li><b>Under the name of the thing.</b> Every named piece of every reply, however deep inside
- *       it, goes under that name: a {@code petId} seen anywhere answers the next time anything
- *       called {@code petId} is wanted, whether that is a parameter or a property four levels
- *       inside a body. This is where nearly all of the value is - of the request bodies in our
- *       corpus of fifty specifications, 89% of the individual values inside them carry a name some
- *       reply also carries. Only a name some request can ask for is kept, which is what
- *       {@link NamesTheDocumentAsksFor} works out: a reply's other names would take up room
- *       nothing ever asks for, and an API's diagnostic pages can fill all of it with them in a
- *       few seconds.</li>
- *   <li><b>Under the name of the shape.</b> A reply the document says is an {@code Owner} is also
- *       kept whole, under {@code Owner}, so that an operation asking to be sent an {@code Owner}
- *       can be sent one the API itself produced rather than one assembled from nothing.</li>
- * </ul>
- *
- * <p>Both of those are ordinary {@link Dictionary lists of values}, kept under a name or a shape
- * rather than under an operation's place as a file of somebody's is. Nothing that asks them a
- * question has to know that these two were filled in by watching the API rather than by being read
- * off a disk.
- *
- * <p>The third is for the gaps in a web address, such as {@code {petTypeId}} in
- * {@code /pettypes/{petTypeId}}, because the name is often no help there: the API calls a pet
- * type's identifier {@code id}, not {@code petTypeId}. So what the API returned at an address is
- * also kept under <b>the kind of thing that address is about</b> - everything {@code GET /pettypes}
- * lists goes under "pet type" - and the {@link ObservedValueProvider} fills {@code {petTypeId}}
- * with the {@code id} of one of them. A gap named for a thing's name, such as
- * {@code {productName}}, is filled with the {@code name} of one of the products in the same way,
- * and an API that lists its products as nothing but their names - {@code ["car", "bike"]} - has
- * each of those words kept as the name of one product. What this one is keyed by is worked out
- * from the document's addresses rather than written down, and it is kept only when
- * {@link MemorySettings#identifiersByResource()} is on.
- *
- * <p>It also keeps what the API <em>accepted</em>, which no reply may ever show: when a request is
- * answered with a success, the values it carried are filed under their names exactly as a reply's
- * are, beside them. The password a registration was accepted with is then there for the login that
- * asks for a password next. Only from requests worth learning from - not a deletion, whose thing is
- * gone, nor a request built to push at the API - and only while
- * {@link MemorySettings#rememberAcceptedRequests()} is on.
- *
- * <p>What came back from a request made by changing one thing in an accepted one is not kept: a
- * value the API should have refused and accepted anyway is not a value anybody believes in.
- *
- * <p>It hears about replies through the run's stream of announcements rather than by reading the
- * record of the run afterwards, and it does so on purpose: what it wants is <em>recent</em>, not
- * complete. An identifier seen forty minutes ago may have been deleted since, so only the last
- * handful of values under any one name are kept and older ones are let go.
- *
- * <p>One consequence is worth stating plainly, because it changes a promise the tool otherwise
- * makes. A run that draws on this cannot be repeated by giving it the same starting number again:
- * the values it sends depend on what the API answered, and an API answers differently on a
- * different day. The same number gets a similar run rather than the same one, and what is kept of
- * the run that did happen - every request and every reply - is what somebody goes back to.
+ * <p>A value goes under its own name when some request asks for that name, as
+ * {@link NamesTheDocumentAsksFor} finds. The objects a reply returns also go whole under the name
+ * the document gives their shape and, while {@link MemorySettings#identifiersByResource()} is on,
+ * their strings and numbers go under the kind of thing the path names. While
+ * {@link MemorySettings#rememberAcceptedRequests()} is on, the values of a successful request go
+ * under their names too, unless it deletes or is built to push at the API. Nothing is learned from
+ * a mutation or a step of a series. A key keeps its {@code mostValuesUnderOneName} latest values.
+ * What a run draws from this depends on the API's replies, not on the seed alone.
  */
 public final class ObservedValues implements RunListener {
 
@@ -123,34 +71,18 @@ public final class ObservedValues implements RunListener {
     private final Remembered underTheNameOfTheirShape;
     private final Resources underTheKindOfThingTheyAre;
 
-    /**
-     * A memory for this API, of the size RESTest uses when nobody has said otherwise.
-     *
-     * @param model the API being tested, which is what says what shape a reply has
-     */
+    /** With {@link MemorySettings#defaults()}. */
     public ObservedValues(ApiModel model) {
         this(model, MemorySettings.defaults());
     }
 
-    /**
-     * A memory for this API, of the size asked for.
-     *
-     * @param model the API being tested, which is what says what shape a reply has
-     * @param settings how much is remembered: how many values under one name or things of one
-     *     kind, how many names or kinds, how large a value and a reply, how far into a reply the
-     *     search goes, and whether things are kept by their kind at all
-     */
     public ObservedValues(ApiModel model, MemorySettings settings) {
         this(model, settings, NamesTheDocumentAsksFor.in(model)::answeredBy);
     }
 
     /**
-     * A memory that files what it hears under the names it is told each one answers.
-     *
-     * @param model the API being tested
-     * @param settings how much is remembered
-     * @param answeredBy for a name heard in a reply, the names some request asks for that it
-     *     answers - nothing for a name no request would ever ask for
+     * @param answeredBy the names under which a name heard in a reply or a request is kept; empty
+     *     for none
      */
     ObservedValues(ApiModel model, MemorySettings settings,
             Function<String, Set<String>> answeredBy) {
@@ -162,25 +94,19 @@ public final class ObservedValues implements RunListener {
         this.underTheKindOfThingTheyAre = new Resources(settings);
     }
 
-    /** How much this memory keeps, which is also what decides how large a value may be. */
     MemorySettings settings() {
         return settings;
     }
 
-    /** Every named piece of every reply, and of every request worth learning from, by its name. */
     Remembered underTheirOwnNames() {
         return underTheirOwnNames;
     }
 
-    /** The replies the document gives a name to, kept whole under that name. */
     Remembered underTheNameOfTheirShape() {
         return underTheNameOfTheirShape;
     }
 
-    /**
-     * The things each kind of address returned, for filling the gaps in addresses of that kind.
-     * Empty for the whole run when {@link MemorySettings#identifiersByResource()} is off.
-     */
+    /** Empty for the whole run while {@link MemorySettings#identifiersByResource()} is off. */
     Resources underTheKindOfThingTheyAre() {
         return underTheKindOfThingTheyAre;
     }
@@ -192,16 +118,13 @@ public final class ObservedValues implements RunListener {
             return;
         }
         Interaction interaction = completed.interaction();
-        // Not what came back from a request with one thing deliberately broken in it. An API that
-        // wrongly accepts a name ten thousand characters long and hands it back would otherwise
-        // have it sent again in ordinary requests, which are the ones meant to work.
+        // Not from a mutation: a value the API wrongly accepted would be sent again in requests
+        // meant to work.
         if (interaction.testCase().mutation().isPresent()) {
             return;
         }
-        // Nor what came back to a step of a series built around a thing the run created. The
-        // thing is deleted moments later more often than not, and the series is only worth
-        // anything if what it knows about its thing stays with it: another request handed the
-        // identifier would be asking about a thing whose fate only the series knows.
+        // Nor from a step of a series: a later step may delete its thing, which only the series
+        // knows.
         if (interaction.testCase().sequence().isPresent()) {
             return;
         }
@@ -215,20 +138,15 @@ public final class ObservedValues implements RunListener {
         }
         readable(response).ifPresent(reply -> {
             OperationId operation = interaction.testCase().operation();
-            remember(reply, shapeOfOneThingIn(operation, response), interaction.id(), 0);
+            remember(reply, responseItemShapeName(operation, response), interaction.id(), 0);
             if (settings.identifiersByResource()) {
-                kindOfThingReturnedBy(operation).ifPresent(kind ->
+                returnedResourceKind(operation).ifPresent(kind ->
                         rememberTheThingsIn(reply, kind, interaction.id(), 0, false));
             }
         });
     }
 
-    /**
-     * Keeps the values a request carried, now that the API has accepted it: each parameter under
-     * its name, and each named piece of its body as a reply's would be. What a request carries is
-     * often what no reply ever does - a password - and the operation that next asks for one under
-     * that name, a login after a registration, is then sent one the API took.
-     */
+    // A request may carry what no reply shows, such as the password a later login needs.
     private void rememberWhatWasSent(TestCase sent, InteractionId from) {
         Learned learned = new Learned(HeardIn.ACCEPTED_REQUEST, Optional.of(sent.operation()), from);
         for (ParameterValue parameter : sent.parameterValues()) {
@@ -247,16 +165,12 @@ public final class ObservedValues implements RunListener {
                 rememberThePiecesOf(body, learned, 0));
     }
 
-    /**
-     * Whether a value is, or holds, the mark that stands where a key somebody handed over was
-     * hidden. Such a value is no value at all - it was something else before it was hidden - and
-     * sending it on would only put the mark into requests that never had a key.
-     */
+    // A value holding Secrets.MARKER stood for a hidden key: sending it on would put the mark into
+    // other requests.
     private static boolean hidden(JsonValue value) {
         return JsonText.write(value).contains(Secrets.MARKER);
     }
 
-    /** The named pieces inside a value, whether it is one thing or a list of them. */
     private void rememberThePiecesOf(JsonValue value, Learned learned, int depth) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
             return;
@@ -269,34 +183,17 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    /**
-     * The kind of thing an operation's reply is about, when it can be told from its address.
-     *
-     * <p>Not for a deletion: what a {@code DELETE} sends back is the thing that has just stopped
-     * existing, and keeping it would add an identifier that no longer works. An identifier kept
-     * earlier, from a list or a read, is not forgotten when the thing is deleted afterwards - it
-     * ages out like any other value here.
-     */
-    private Optional<String> kindOfThingReturnedBy(OperationId operation) {
+    // Not for a DELETE, whose reply is about a thing that no longer exists. An identifier kept
+    // before the deletion ages out as any other value.
+    private Optional<String> returnedResourceKind(OperationId operation) {
         return model.operation(operation)
                 .filter(known -> known.method() != HttpMethod.DELETE)
                 .flatMap(known -> ResourceNames.kindOfThingAt(known.path()));
     }
 
-    /**
-     * Keeps the things one reply is made of under the kind of thing they are.
-     *
-     * <p>A list is a list of things, each kept - and a word or a number in a list, while
-     * {@link MemorySettings#namesByResource()} is on, is the name of one, as long as no object on
-     * the way down to it had words or numbers of its own: the words in a pet's {@code tags} are not
-     * the names of pets, while those in {@code {"data": [...]}} are. An object is a thing.
-     * But an object with nothing in it named like an identifier is usually a wrapper around the
-     * things rather than one of them - {@code {"data": [...]}}, or
-     * {@code {"_embedded": {"pets": [...]}}} - so what is inside it is looked at as well, as far
-     * down as a reply is ever read. An object that does carry an identifier is a thing, and what is
-     * inside it - a pet's owner, an owner's pets - is some other kind of thing and is not filed
-     * under this one.
-     */
+    // An object is recorded by its strings and numbers. Unless a property name marks it as a
+    // thing, its objects and lists are read too, as a wrapper's. The strings and numbers of a list
+    // name things while namesByResource is on, unless an enclosing object had any of its own.
     private void rememberTheThingsIn(JsonValue reply, String kind, InteractionId from, int depth,
             boolean insideAThing) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
@@ -304,7 +201,7 @@ public final class ObservedValues implements RunListener {
         }
         switch (reply) {
             case JsonValue.JsonArray list -> list.elements().forEach(element -> {
-                if (isAWordOrANumber(element)) {
+                if (isStringOrNumber(element)) {
                     if (settings.namesByResource() && !insideAThing) {
                         rememberTheNamedThing(element, kind, from);
                     }
@@ -361,28 +258,18 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    private static boolean isAWordOrANumber(JsonValue value) {
+    private static boolean isStringOrNumber(JsonValue value) {
         return value instanceof JsonValue.JsonString || value instanceof JsonValue.JsonNumber;
     }
 
-    /**
-     * The reply as a value, when there is one worth reading.
-     *
-     * <p>Only a reply the API was happy with, only one written as JSON, and only one small enough
-     * to be a thing rather than a listing. A reply that broke off halfway is left alone too: half a
-     * JSON document is not a value, and the half that arrived cannot be told apart from a whole one
-     * that happens to be invalid.
-     */
     private Optional<JsonValue> readable(HttpResponseRecord response) {
         return readable(response, settings.longestReplyRead());
     }
 
     /**
-     * The reply as a value, when there is one worth reading, no larger than this.
-     *
-     * @param response what came back
-     * @param longestReplyRead the largest reply that is read at all, in bytes
-     * @return the value, or nothing for a reply that is not whole JSON of a size worth reading
+     * The body of a reply as JSON, or nothing when it is absent, empty, truncated, larger than
+     * {@code longestReplyRead} bytes, not of a JSON media type, or not read by
+     * {@link JsonText#readFromAnApi}.
      */
     static Optional<JsonValue> readable(HttpResponseRecord response, int longestReplyRead) {
         Payload body = response.body().orElse(null);
@@ -394,19 +281,12 @@ public final class ObservedValues implements RunListener {
             return Optional.of(
                     JsonText.readFromAnApi(new String(body.content(), StandardCharsets.UTF_8)));
         } catch (JsonException notReallyJson) {
-            // An API that announces JSON and sends something else is a fault somebody else's
-            // rule reports. Here it is simply nothing worth keeping.
+            // ResponseSchemaOracle reports it; there is nothing here to record.
             return Optional.empty();
         }
     }
 
-    /**
-     * Whether a reply announcing this content type is JSON.
-     *
-     * <p>{@code application/json} and everything written as JSON with a name of its own -
-     * {@code application/hal+json}, {@code application/problem+json} - which is the same rule the
-     * rest of the tool reads a reply by.
-     */
+    // application/json, or a type with the +json suffix of RFC 6839, section 3.1.
     private static boolean isJson(String mediaType) {
         String announced = mediaType.toLowerCase(Locale.ROOT);
         int parameters = announced.indexOf(';');
@@ -414,16 +294,8 @@ public final class ObservedValues implements RunListener {
         return type.equals("application/json") || type.endsWith("+json");
     }
 
-    /**
-     * The name the document gives to one thing in this reply, when it gives one.
-     *
-     * <p>"One thing" rather than "the reply", because a reply that is a list of owners is a list of
-     * things each of which is an {@code Owner}, and it is the owner that is worth keeping under
-     * that name. What the document declares for the exact content type that came back is what is
-     * read, which may be an entry it wrote as {@code application/json}, as {@code application/*} or
-     * as <code>*&#47;*</code> - documents in our own corpus use all three for ordinary JSON.
-     */
-    private Optional<String> shapeOfOneThingIn(OperationId operation,
+    // The shape name of one returned object: for a reply that is a list of Owner, Owner.
+    private Optional<String> responseItemShapeName(OperationId operation,
             HttpResponseRecord response) {
         Payload body = response.body().orElseThrow();
         return model.operation(operation)
@@ -450,15 +322,6 @@ public final class ObservedValues implements RunListener {
         return Optional.empty();
     }
 
-    /**
-     * Keeps what one reply carried.
-     *
-     * <p>A reply that is a list of things is taken apart first: each thing in it is one of whatever
-     * the document named, not the list. A list of lists is taken apart the same way, and only so
-     * far: JSON puts no limit on how deeply a reply may be nested, and following one down without a
-     * limit would end this thread - the one every listener is served from - on a reply built to do
-     * exactly that.
-     */
     private void remember(JsonValue reply, Optional<String> shape, InteractionId from, int depth) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
             return;
@@ -474,20 +337,8 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    /**
-     * Files every named piece of a reply under its own name, however deep it lies.
-     *
-     * <p>A piece is kept whole as well as taken apart: an address inside an owner goes under
-     * {@code address}, and the town inside that address goes under {@code town}. Both get asked
-     * for - one by an operation wanting an address, the other by one wanting a town - and whichever
-     * kind of value is wanted, the ones of the wrong kind are simply not offered.
-     *
-     * <p>A piece with no value in it is not kept. Knowing that an API sometimes sends nothing for a
-     * property is not knowing a value for it.
-     *
-     * <p>Nor is a piece no request would ever ask for, by its name - but what is inside it is still
-     * looked at: an {@code address} nobody asks for may hold a {@code town} somebody does.
-     */
+    // A piece is kept whole, and its own pieces under their names: an address, and the town in it.
+    // A null is not kept, and a piece no request asks for is still looked inside.
     private void rememberNamedPieces(JsonValue.JsonObject thing, Learned learned, int depth) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
             return;
@@ -530,31 +381,17 @@ public final class ObservedValues implements RunListener {
         }
     }
 
-    /**
-     * Whether a value is one anybody could send: every word in it short enough, every number in it
-     * writeable.
-     *
-     * <p>A number is judged by how long it would be if it were written out in full rather than by
-     * how it arrived, which is the difference between a value somebody could send and a
-     * ten-million-character web address - and, for a number small enough, between a value that can
-     * be written down at all and one that cannot. {@code 1e-10000} is eight characters on the wire
-     * and is not a number JSON can write.
-     *
-     * <p>A whole object or list is judged by what is in it, all the way down. Answering "yes, it is
-     * a container" was a hole rather than a shortcut: an owner with a four-hundred-kilobyte photo
-     * in it is exactly as unsendable as the photo, and is what actually arrives, because a reply's
-     * awkward values sit inside the things it returns rather than on their own.
-     */
+    /** {@link #smallEnoughToSend(JsonValue, int)} with the settings' {@code longestValueKept}. */
     boolean smallEnoughToSend(JsonValue value) {
         return smallEnoughToSend(value, settings.longestValueKept());
     }
 
     /**
-     * Whether a value is one anybody could send, judged against this longest value.
-     *
-     * @param value the value
-     * @param longestValueKept how long any word in it, or any number written out in full, may be
-     * @return whether it could be sent
+     * Whether every string value in a value has a {@link String#length()} of at most
+     * {@code longestValueKept}, and every number a precision plus absolute scale of at most that,
+     * which is about how long {@link RequestBuilder} writes it in plain digits: {@code 1e-10000},
+     * eight characters in JSON, counts 10,001. Objects and lists are judged by what they hold, at
+     * any depth, member names not measured; null and booleans pass.
      */
     static boolean smallEnoughToSend(JsonValue value, int longestValueKept) {
         return switch (value) {
@@ -572,12 +409,12 @@ public final class ObservedValues implements RunListener {
         };
     }
 
-    /** Where a value was learned: in what the API sent back, or in a request it accepted. */
+    /** Where a value was learned: in a reply, or in a request the API accepted. */
     enum HeardIn { REPLY, ACCEPTED_REQUEST }
 
     /**
-     * Where everything one exchange taught came from: a reply, or a request the API accepted and
-     * the operation it was sent to.
+     * Where the values of one exchange were learned; {@code sentTo} names the operation of an
+     * accepted request.
      */
     record Learned(HeardIn heardIn, Optional<OperationId> sentTo, InteractionId from) {
 
@@ -589,13 +426,8 @@ public final class ObservedValues implements RunListener {
     }
 
     /**
-     * One value, the name it came with, where it was learned, and the exchange it came out of.
-     *
-     * <p>The name it came with is the one a person reading where a value came from will find in
-     * the reply or the request. It is the name it is kept under too, as long as a name answers
-     * only itself. A value learned from a request also says which operation it was sent to, so that
-     * it is offered to the others: sending the same username to the same creation twice asks the
-     * API to make the same account twice.
+     * One recorded value, the name it was heard under, and where it was learned. {@code sentTo}
+     * names the operation an accepted request went to, which the value is not offered back to.
      */
     record Observation(JsonValue value, String heardAs, HeardIn heardIn,
             Optional<OperationId> sentTo, InteractionId from) {
@@ -610,23 +442,16 @@ public final class ObservedValues implements RunListener {
     }
 
     /**
-     * The values kept under their names, or under the names of their shapes, as a
-     * {@link Dictionary}. Written by the thread that carries announcements out to the listeners,
-     * and read by the one that builds requests, which a reply arriving never holds up.
+     * Values kept under their names, or under the names of their schemas, as a {@link Dictionary}.
+     * Written on the thread that delivers events and read on the thread that builds requests.
      */
     static final class Remembered implements Dictionary {
 
-        /** What a value is kept under, and so what it is found by later. */
+        /** What a value is kept under, and so found by. */
         enum Under {
-            /**
-             * The last step of the way down to the value, wherever it turns up: a petId is a petId
-             * whether it is a parameter or a property deep inside a body.
-             */
+            /** The name of the property or parameter: a petId is a petId at any depth. */
             NAME,
-            /**
-             * The name the document gave the shape of a whole thing, which is the only thing a
-             * whole value can be recognised by later.
-             */
+            /** The name the document gives the shape of a whole object. */
             SHAPE
         }
 
@@ -648,7 +473,7 @@ public final class ObservedValues implements RunListener {
                     learned.from()));
         }
 
-        /** What was seen for this value, most recently seen last. */
+        /** The values recorded under the request's name, or its shape's name, the latest last. */
         List<Observation> observationsFor(ValueRequest request) {
             Objects.requireNonNull(request, "request");
             return keyFor(request).map(byKey::under).orElse(List.of());
@@ -684,10 +509,8 @@ public final class ObservedValues implements RunListener {
     }
 
     /**
-     * The things the API returned, kept under the kind of thing each is: pets under "pet".
-     *
-     * <p>Only the words and numbers of each thing are kept, since only a word or a number can fill
-     * a gap in a web address. Bounded, written and read as {@link Remembered} is.
+     * Returned resources under the kind of thing each is, with only their strings and numbers,
+     * which are what a path parameter takes. Bounded, written and read as {@link Remembered} is.
      */
     static final class Resources {
 
