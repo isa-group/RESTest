@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
 
 /**
  * The kind of value a piece of text is meant to be, read from its name or its description:
- * {@code billing_email} is an e-mail address, and a description naming ISO 3166 asks for a country
- * code.
+ * {@code billing_email} is an e-mail address, and a description naming ISO 3166-1 asks for a
+ * country code.
  *
  * <p>{@link #of} reads the description first and the name after it. A date or a time written out is
  * read by {@link DateTimeTemplate}. Whether to send a value of the kind is the decision of the

@@ -228,9 +228,9 @@ public final class RequestBuilder {
         }
     }
 
-    // The media types of the 2xx replies, the JSON ones first and the others with q=0.5 (RFC 9110,
-    // section 12.5.1), so that a server that weighs them answers JSON where it can; */* when there
-    // are none.
+    // The media types of the 2xx replies. When some are JSON, they come first and the others get
+    // q=0.5 (RFC 9110, section 12.5.1), so that a server that weighs them answers JSON; */* when
+    // there are none.
     private static String willAccept(Operation operation) {
         Set<String> offered = new LinkedHashSet<>();
         for (ResponseModel response : operation.responses()) {

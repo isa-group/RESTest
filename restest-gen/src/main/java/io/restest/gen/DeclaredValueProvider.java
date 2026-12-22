@@ -51,8 +51,7 @@ public final class DeclaredValueProvider implements ValueProvider {
 
     /**
      * A source that offers only the closed list of accepted values: the source {@code enum} of a
-     * plan. {@link RandomValueProvider} uses one that reads both for the values inside what it
-     * builds.
+     * plan.
      */
     public static DeclaredValueProvider onlyTheAcceptedList(RandomGenerator random) {
         return new DeclaredValueProvider(random, true, false);

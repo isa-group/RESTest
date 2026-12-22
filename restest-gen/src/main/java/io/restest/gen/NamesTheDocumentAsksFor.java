@@ -104,8 +104,8 @@ final class NamesTheDocumentAsksFor {
             }
             case ObjectSchema object -> {
                 object.properties().forEach((name, property) -> {
-                    // RESTest builds no read-only property into a request, so no request asks for
-                    // it or for what it holds.
+                    // RESTest invents no read-only property for a request, so no request asks a
+                    // value for it or for what it holds.
                     if (Shapes.onlyEverReturned(model, property, DEEPEST_WALK)) {
                         return;
                     }
