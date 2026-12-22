@@ -46,7 +46,7 @@ import java.util.random.RandomGenerator;
 /**
  * Offers values that {@link ObservedValues} recorded from earlier replies and accepted requests.
  *
- * <p>For an object whose schema the document names, it first offers one the API returned under
+ * <p>For an object whose shape the document names, it first offers one the API returned under
  * that name, cut down to what the operation accepts, with one single value inside it replaced when
  * the strategy offers a different one. Otherwise it offers a value recorded under the requested
  * name and, for a whole path parameter while {@code memory.identifiersByResource} is on, an
@@ -76,10 +76,9 @@ public final class ObservedValueProvider implements ValueProvider {
     }
 
     /**
-     * The same, with {@code fillsTheChangedValue} also allowed to be {@code null}.
+     * Asks for a replacement up to {@code changedValueAttempts} times for one value of a recorded
+     * object before trying the next value.
      *
-     * @param changedValueAttempts how many times a replacement is asked for one value of a recorded
-     *     object before the next value is tried
      * @throws IllegalArgumentException if {@code changedValueAttempts} is less than 1
      */
     public ObservedValueProvider(ApiModel model, ObservedValues seen, RandomGenerator random,
@@ -175,6 +174,7 @@ public final class ObservedValueProvider implements ValueProvider {
                         && ResourceNames.looksLikeSeveralIdentifiers(request.name());
     }
 
+    // False while namesByResource is off.
     private boolean namedLikeAName(ValueRequest request) {
         return seen.settings().namesByResource()
                 && !ResourceNames.looksLikeAnIdentifier(request.name())
@@ -345,12 +345,12 @@ public final class ObservedValueProvider implements ValueProvider {
     private record Sendable(JsonValue value, InteractionId from) {
     }
 
-    // Drops null members, readOnly or undeclared properties, and values that do not fit or lie
-    // past the depth limit. Empty when every member was dropped, or when what is left breaks
-    // required, minProperties or maxProperties.
+    // Drops null members, readOnly properties, members the schema does not accept (see
+    // acceptedSchemaOf) and values that do not fit or lie past the depth limit. Empty when it had
+    // members and none is left, or when the rest breaks required, minProperties or maxProperties.
     private Optional<JsonValue.JsonObject> keptOf(JsonValue.JsonObject thing, ObjectSchema wanted,
             int depth) {
-        if (depth > maxChangeDepth()) {
+        if (depth > deepestLevelRead()) {
             return Optional.empty();
         }
         Map<String, JsonValue> kept = new LinkedHashMap<>();
@@ -359,11 +359,12 @@ public final class ObservedValueProvider implements ValueProvider {
             if (was instanceof JsonValue.JsonNull) {
                 continue;
             }
-            CanonicalSchema declared = acceptedSchemaOf(member.getKey(), wanted);
-            if (declared == null || onlyEverReturned(declared)) {
+            Optional<CanonicalSchema> declared = acceptedSchemaOf(member.getKey(), wanted)
+                    .filter(accepted -> !onlyEverReturned(accepted));
+            if (declared.isEmpty()) {
                 continue;
             }
-            keptOf(was, resolved(declared), depth)
+            keptOf(was, resolved(declared.get()), depth)
                     .ifPresent(fits -> kept.put(member.getKey(), fits));
         }
         if (kept.isEmpty() && !thing.members().isEmpty()) {
@@ -376,14 +377,16 @@ public final class ObservedValueProvider implements ValueProvider {
         return Optional.of(new JsonValue.JsonObject(kept));
     }
 
-    // Null when the schema does not accept the member. A schema that names no properties and
-    // refuses none is a free-form map: its members take additionalProperties, or any value.
-    private static CanonicalSchema acceptedSchemaOf(String member, ObjectSchema wanted) {
+    // A schema that names no properties and refuses none is a free-form map: its members take
+    // additionalProperties, or any value.
+    private static Optional<CanonicalSchema> acceptedSchemaOf(String member, ObjectSchema wanted) {
         CanonicalSchema declared = wanted.properties().get(member);
-        if (declared == null && wanted.properties().isEmpty() && !wanted.isClosed()) {
-            declared = wanted.additionalProperties().orElseGet(AnySchema::of);
+        if (declared != null) {
+            return Optional.of(declared);
         }
-        return declared;
+        return wanted.properties().isEmpty() && !wanted.isClosed()
+                ? Optional.of(wanted.additionalProperties().orElseGet(AnySchema::of))
+                : Optional.empty();
     }
 
     // A required property that is readOnly, or not declared, need not be there.
@@ -399,7 +402,7 @@ public final class ObservedValueProvider implements ValueProvider {
     }
 
     private Optional<JsonValue> keptOf(JsonValue was, CanonicalSchema wanted, int depth) {
-        if (depth > maxChangeDepth()) {
+        if (depth > deepestLevelRead()) {
             return Optional.empty();
         }
         if (wanted instanceof ObjectSchema object && was instanceof JsonValue.JsonObject thing) {
@@ -424,7 +427,7 @@ public final class ObservedValueProvider implements ValueProvider {
             }
             return Optional.empty();
         }
-        // Measured here too: a value inside an object recorded under its schema's name was not
+        // Measured here too: a value inside an object recorded under its shape's name was not
         // measured when the object was recorded.
         return couldSatisfy(was, wanted) && withinTheStatedLengths(was, wanted)
                 && seen.smallEnoughToSend(was)
@@ -473,7 +476,7 @@ public final class ObservedValueProvider implements ValueProvider {
 
     private void valuesInside(JsonValue value, CanonicalSchema declared, ValueRequest asked,
             List<Object> steps, List<Value> into, int depth) {
-        if (depth > maxChangeDepth()) {
+        if (depth > deepestLevelRead()) {
             return;
         }
         if (value instanceof JsonValue.JsonObject thing && declared instanceof ObjectSchema object) {
@@ -505,12 +508,12 @@ public final class ObservedValueProvider implements ValueProvider {
         }
     }
 
-    private int maxChangeDepth() {
+    private int deepestLevelRead() {
         return seen.settings().asDeepAsAReplyIsRead();
     }
 
     private boolean onlyEverReturned(CanonicalSchema property) {
-        return Shapes.onlyEverReturned(model, property, maxChangeDepth());
+        return Shapes.onlyEverReturned(model, property, deepestLevelRead());
     }
 
     // Outside a body, an object or a list written as JSON may be no longer than longestValueKept.
@@ -528,7 +531,7 @@ public final class ObservedValueProvider implements ValueProvider {
     }
 
     private boolean couldSatisfy(JsonValue value, CanonicalSchema wanted) {
-        return Shapes.couldSatisfy(model, value, wanted, maxChangeDepth());
+        return Shapes.couldSatisfy(model, value, wanted, deepestLevelRead());
     }
 
     // In code points, the characters minLength and maxLength count (JSON Schema Validation,
@@ -544,6 +547,6 @@ public final class ObservedValueProvider implements ValueProvider {
     }
 
     private CanonicalSchema resolved(CanonicalSchema schema) {
-        return Shapes.resolved(model, schema, maxChangeDepth());
+        return Shapes.resolved(model, schema, deepestLevelRead());
     }
 }

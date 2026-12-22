@@ -52,7 +52,7 @@ import java.util.function.Function;
  *
  * <p>A value goes under its own name when some request asks for that name, as
  * {@link NamesTheDocumentAsksFor} finds. The objects a reply returns also go whole under the name
- * the document gives their schema and, while {@link MemorySettings#identifiersByResource()} is on,
+ * the document gives their shape and, while {@link MemorySettings#identifiersByResource()} is on,
  * their strings and numbers go under the kind of thing the path names. While
  * {@link MemorySettings#rememberAcceptedRequests()} is on, the values of a successful request go
  * under their names too, unless it deletes or is built to push at the API. Nothing is learned from
@@ -294,7 +294,7 @@ public final class ObservedValues implements RunListener {
         return type.equals("application/json") || type.endsWith("+json");
     }
 
-    // The schema name of one returned object: for a reply that is a list of Owner, Owner.
+    // The shape name of one returned object: for a reply that is a list of Owner, Owner.
     private Optional<String> responseItemShapeName(OperationId operation,
             HttpResponseRecord response) {
         Payload body = response.body().orElseThrow();
@@ -322,8 +322,6 @@ public final class ObservedValues implements RunListener {
         return Optional.empty();
     }
 
-    // Down to the depth limit only: a reply may nest deep enough to overflow the stack, which
-    // would fail this listener for the event.
     private void remember(JsonValue reply, Optional<String> shape, InteractionId from, int depth) {
         if (depth > settings.asDeepAsAReplyIsRead()) {
             return;
@@ -389,11 +387,11 @@ public final class ObservedValues implements RunListener {
     }
 
     /**
-     * Whether every string in a value has a {@link String#length()} of at most
+     * Whether every string value in a value has a {@link String#length()} of at most
      * {@code longestValueKept}, and every number a precision plus absolute scale of at most that,
      * which is about how long {@link RequestBuilder} writes it in plain digits: {@code 1e-10000},
      * eight characters in JSON, counts 10,001. Objects and lists are judged by what they hold, at
-     * any depth; null and booleans pass.
+     * any depth, member names not measured; null and booleans pass.
      */
     static boolean smallEnoughToSend(JsonValue value, int longestValueKept) {
         return switch (value) {
@@ -453,7 +451,7 @@ public final class ObservedValues implements RunListener {
         enum Under {
             /** The name of the property or parameter: a petId is a petId at any depth. */
             NAME,
-            /** The name the document gives the schema of a whole object. */
+            /** The name the document gives the shape of a whole object. */
             SHAPE
         }
 
@@ -475,7 +473,7 @@ public final class ObservedValues implements RunListener {
                     learned.from()));
         }
 
-        /** The values recorded under the request's name, or its schema's name, the latest last. */
+        /** The values recorded under the request's name, or its shape's name, the latest last. */
         List<Observation> observationsFor(ValueRequest request) {
             Objects.requireNonNull(request, "request");
             return keyFor(request).map(byKey::under).orElse(List.of());

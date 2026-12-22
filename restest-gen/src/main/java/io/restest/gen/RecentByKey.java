@@ -41,8 +41,8 @@ final class RecentByKey<V> {
     private final int mostUnderOneKey;
     private final Function<? super V, ?> comparedBy;
     private final ConcurrentMap<String, List<V>> byKey = new ConcurrentHashMap<>();
-    // The order the keys were last kept in, which only the thread that writes touches. Asking for
-    // a key does not count: asking happens on the thread that builds requests, which never writes.
+    // The order the keys were last kept in. Only keep() touches it, through makeRoomFor(), so
+    // under() may run on another thread.
     private final Set<String> oldestFirst = new LinkedHashSet<>();
 
     /** Keeps nothing when {@code mostKeys} is zero or less. */

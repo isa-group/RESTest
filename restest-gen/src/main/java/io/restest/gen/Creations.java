@@ -34,11 +34,11 @@ import java.util.Optional;
  *
  * <p>The thing's own address is the creation's path with one more parameter, matched by position
  * whatever the names: {@code /owners/{id}/pets/{petId}} for {@code POST /owners/{ownerId}/pets}.
- * It may also live at a path that ends in a parameter named like an identifier, whose kind, read
- * from the fixed part before that parameter or else from its name, is the creation's: so not at
+ * It may also live at a path whose last segment is a whole parameter named like an identifier, of
+ * the creation's kind, read from the fixed part before it or else from its name: so not at
  * {@code /user/repository_invitations/{invitation_id}} for {@code POST /orgs/{org}/invitations}.
  * An operation is under the thing when its path continues past one of those. A {@code POST} whose
- * path ends in a parameter makes nothing. One that adds an existing thing, such as
+ * last segment is a whole parameter makes nothing; one that adds an existing thing, such as
  * {@code POST .../restrictions/teams}, reads as one that makes it.
  */
 final class Creations {
@@ -167,7 +167,8 @@ final class Creations {
         return found;
     }
 
-    // The fixed part before the parameter first: it is the path's own word for what it holds.
+    // The fixed part before the parameter first, then its name. Unlike the memory, which asks both
+    // (ObservedValueProvider.kindsOfThingFor), one kind only: a series deletes what it finds here.
     private static Optional<String> kindOfThingFor(String path, String gap) {
         return ResourceNames.kindOfThingBefore(path, gap)
                 .or(() -> ResourceNames.kindOfThingInTheName(gap));
@@ -260,7 +261,6 @@ final class Creations {
         /**
          * The first operation with this method at any of the thing's own addresses.
          *
-         * @param method the method
          * @return the operation and the address it is at, or nothing when none declares it
          */
         Optional<Placed> first(HttpMethod method) {
@@ -308,7 +308,6 @@ final class Creations {
     /**
      * An operation that takes the thing's identifier, and where.
      *
-     * @param operation the operation
      * @param gap the gap in its address the thing's identifier goes in
      * @param shared the gaps before it that take what the creation was sent, by the name each has
      *     here and the name it has in the creation's address
@@ -325,7 +324,6 @@ final class Creations {
     /**
      * An operation under the thing: its address carries on past one of the thing's own.
      *
-     * @param operation the operation
      * @param gap the gap in its address the thing's identifier goes in
      * @param shared the gaps before that one that take what the creation was sent
      */

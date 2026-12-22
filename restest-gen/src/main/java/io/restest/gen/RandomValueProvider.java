@@ -58,12 +58,13 @@ import java.util.stream.Stream;
  * pattern where it can read it, trying its format, and with the required properties of an object
  * that are not {@code readOnly}.
  *
- * <p>It asks {@code inside} first for each value nested in a list or an object. In the body of a
- * {@code POST}, while {@code generation.freshWhereMade} is on, it passes over, with probability
- * {@code freshWhereMadeChance}, the values the API returned for properties not named like
- * identifiers, so that a new thing is not a copy of one that exists. It declines a schema it cannot
- * read, and one whose minimum length or item count passes the hard limits of the settings. An
- * instance caches what it reads of patterns and is not safe for use by several threads.
+ * <p>It asks {@code inside} first for each value below the requested one: the properties of an
+ * object, the elements of a list, the alternatives of a choice and the schema a reference names.
+ * In the body of a {@code POST}, while {@code generation.freshWhereMade} is on, it passes over,
+ * with probability {@code freshWhereMadeChance}, the values the API returned for properties not
+ * named like identifiers, so that a new thing is not a copy of one that exists. It declines a
+ * schema it cannot read, and a minimum length over {@code longestString} or a minimum item count
+ * over {@code mostItems}. An instance caches what it reads and is not safe for several threads.
  */
 public final class RandomValueProvider implements ValueProvider {
 
@@ -95,8 +96,7 @@ public final class RandomValueProvider implements ValueProvider {
     /**
      * With the default settings.
      *
-     * @param inside asked about each value nested in a list or an object before it is invented; not
-     *     asked about the value itself, which the caller has asked already
+     * @param inside asked about each such value before it is invented
      */
     public RandomValueProvider(ApiModel model, RandomGenerator random, ValueProvider inside) {
         this(model, random, inside, GenerationSettings.defaults());
@@ -123,13 +123,14 @@ public final class RandomValueProvider implements ValueProvider {
     @Override
     public Optional<GeneratedValue> offer(ValueRequest request) {
         Objects.requireNonNull(request, "request");
-        RandomValueProvider inventing = afresh(request) ? creationValueProvider() : this;
+        RandomValueProvider inventing =
+                usesCreationProvider(request) ? creationValueProvider() : this;
         return inventing.invented(request);
     }
 
-    // Drawn once for the whole body, so that all its properties are filled the same way. No number
-    // is drawn unless freshWhereMade is on and this is the whole body of a POST.
-    private boolean afresh(ValueRequest request) {
+    // Whether to invent this body with creationValueProvider(), decided once for the whole body. A
+    // number is drawn only when freshWhereMade is on and this is the whole body of a POST.
+    private boolean usesCreationProvider(ValueRequest request) {
         return settings.freshWhereMade()
                 && request.location() == ParameterLocation.BODY
                 // The body as a whole. A part of one asked about on its own - one value of a thing
@@ -178,8 +179,8 @@ public final class RandomValueProvider implements ValueProvider {
         if (depth > settings.hardNestingDepth()) {
             return Optional.empty();
         }
-        // A reference is not asked about, only the schema it points to, through named(): behind a
-        // reference a source sees no enumeration, and would answer in place of one that defers.
+        // A reference shows no enumeration of the schema it names, so a source that defers to a
+        // closed list would answer. named() asks about the schema it names instead.
         if (depth > 0 && !(schema instanceof SchemaReference)) {
             Optional<GeneratedValue> known = inside.offer(request.about(schema));
             if (known.isPresent()) {
