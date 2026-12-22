@@ -37,11 +37,11 @@ import java.util.stream.Stream;
 /**
  * Gathers the dictionaries of a run and reports what is wrong with them.
  *
- * <p>A run holds the fuzzing list RESTest carries and one dictionary from each file it is given. A
- * directory gives every regular file directly in it whose name ends in {@code .yaml}, {@code .yml}
- * or {@code .json}, sorted by path. A file that cannot be read, or is not a dictionary, is reported
- * and skipped, and so is a directory that cannot be listed or holds no such file; the other files
- * are still read.
+ * <p>A run holds the fuzzing list RESTest carries and the dictionaries of the files it is given,
+ * one per file. A directory gives every regular file directly in it whose name ends in
+ * {@code .yaml}, {@code .yml} or {@code .json}, sorted by path. A path that cannot be read, a file
+ * that is not a dictionary and a directory with no such file are reported and skipped; the other
+ * files are still read.
  */
 public final class Dictionaries {
 
@@ -66,8 +66,8 @@ public final class Dictionaries {
      * @param shipped the fuzzing list RESTest carries, empty when this build cannot read it
      * @param fromTheUser the dictionaries read from the files given, in the order they were read
      * @param problems what to tell the person running it, empty when there is nothing to say
-     * @param refused the files and directories that gave no dictionary, and the list RESTest
-     *     carries when it could not be read; each is also among the problems
+     * @param refused the paths that gave no dictionary, and the list RESTest carries when it could
+     *     not be read; each is also among the problems
      * @param read where each dictionary came from, in the order of {@link #dictionaries()}
      */
     public record Found(Optional<Dictionary> shipped, List<ValueDictionary> fromTheUser,
@@ -113,8 +113,8 @@ public final class Dictionaries {
     }
 
     /**
-     * A file or directory that gave the run no dictionary, or the list RESTest carries when it
-     * could not be read.
+     * A path that gave the run no dictionary, or the list RESTest carries when it could not be
+     * read.
      *
      * @param from the path, or the description of the list RESTest carries
      * @param reason the message for the person running it

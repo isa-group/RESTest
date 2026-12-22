@@ -38,7 +38,7 @@ import java.util.function.Consumer;
  * with the {@link OpeningLap}, announced as a phase, with a wait for the answers after each of its
  * steps unless the patience is zero. Then it goes round the testable operations in order, a series
  * ready for its next step going before the ordinary request. Each series has at most one step
- * awaiting its answer. No random number decides which operation comes next.
+ * awaiting its answer. It draws no random number itself.
  *
  * <p>{@link #heard} may be called from any thread; the other methods from one.
  */
@@ -167,8 +167,8 @@ public final class Scheduler {
     }
 
     /**
-     * The request for this step, built now; empty when none could be built. Asked once there is
-     * room to send it, it uses all the API has said so far.
+     * The request for this step, built now; empty when none could be built. To be asked once there
+     * is room to send it, so that the request is built from what the API has said up to then.
      */
     public Optional<TestCase> testCaseFor(Step.Send send) {
         Objects.requireNonNull(send, "send");

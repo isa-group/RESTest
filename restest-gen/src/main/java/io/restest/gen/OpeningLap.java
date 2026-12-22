@@ -22,10 +22,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The steps of the opening lap, in which a run sends every operation once: the reads of a path with
- * no gap, then every {@code POST}, then the reads of a path with a gap such as {@code {petId}},
- * then every {@code PUT} and {@code PATCH}, and every {@code DELETE} last. A read is a {@code GET},
- * {@code HEAD}, {@code OPTIONS}, {@code TRACE} or {@code QUERY}.
+ * The steps of the opening lap, in which a run sends every operation it can test once: the reads of
+ * a path with no gap, then every {@code POST}, then the reads of a path with a gap such as
+ * {@code {petId}}, then every {@code PUT} and {@code PATCH}, and every {@code DELETE} last. A read
+ * is a {@code GET}, {@code HEAD}, {@code OPTIONS}, {@code TRACE} or {@code QUERY}.
  *
  * <p>The {@link Scheduler} may wait for the answers between steps, so that a read can name what a
  * list or a creation just returned. A gap usually picks out one thing; where it does not, the

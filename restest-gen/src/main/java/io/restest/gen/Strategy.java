@@ -29,8 +29,7 @@ import java.util.Objects;
  * @param share its weight against the shares of the other strategies of the run
  * @param mutatesAccepted whether it changes accepted requests; values build its request when there
  *     is nothing to change
- * @param sendsSequences whether a creation it builds starts a series, every step of which values
- *     build
+ * @param sendsSequences whether a creation it builds starts a series, whose steps values build
  */
 public record Strategy(String name, int share, boolean pushesAtTheApi, ValueProvider values,
         boolean mutatesAccepted, boolean sendsSequences) {

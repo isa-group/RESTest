@@ -84,8 +84,8 @@ final class CampaignDocument {
 
     private static final String EVERY_LIST_GIVEN = "dictionaries";
 
-    // Also the order of RESTest's own sources in a group, whatever order the file wrote, so that a
-    // file whose keys a tool sorted draws the same from the same seed.
+    // The words of RESTest's own sources, in the order they take in a group whatever order the file
+    // wrote, so that a file whose keys a tool sorted draws the same from the same seed.
     private static final List<String> SOURCE_WORDS =
             List.of("example", "random", "observed", EVERY_LIST_GIVEN, "default", "enum");
 

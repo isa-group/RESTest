@@ -44,9 +44,9 @@
         </dependency>
 
         <!--
-          Test scope only: the tests read the real specifications of the corpus from the checkout,
-          not from a published test-jar, as several carry no licence and are never redistributed.
-          SourceTreeRulesTest names this exception.
+          Test scope only: the tests parse the real specifications of the corpus, read from the
+          checkout rather than a published test-jar, as several carry no licence and are never
+          redistributed. SourceTreeRulesTest names this exception.
         -->
         <dependency>
             <groupId>es.us.isa.restest</groupId>

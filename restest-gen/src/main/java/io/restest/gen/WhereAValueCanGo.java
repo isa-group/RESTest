@@ -42,12 +42,12 @@ import java.util.Set;
  * and why an entry for some of them would never be used.
  *
  * <p>A place is a parameter by name, the whole body as {@code body}, or a piece of either by the
- * way down to it, such as {@code body.owner.email} or {@code tags[]}. No entry is used for a place
- * whose closed list of values the document gives, for a read-only property, for a piece of a body
- * the document gives a sendable sample of, or for a body on a {@code GET} or a {@code HEAD}. Below
- * a shape that is not followed (one not read, one that contains itself, or one nested deeper than
- * the limit) every name counts as present. The schemas of a parameter name declared twice give its
- * places no reason.
+ * way down to it, such as {@code body.owner.email} or {@code tags[]}. A reason is given for a place
+ * whose closed list of values holds one that can be sent there, for a read-only property, for a
+ * piece of a body the document gives a sendable sample of, and for a body or a piece of one on a
+ * {@code GET} or a {@code HEAD}. Below a shape that is not followed (one not read, one that
+ * contains itself, or one nested deeper than the limit) every name counts as present. The schemas
+ * of a parameter name declared twice give its places no reason.
  */
 final class WhereAValueCanGo {
 
@@ -226,8 +226,8 @@ final class WhereAValueCanGo {
                     walk(element, list.items(), where, carried, true, depth + 1,
                             shapesAlreadyEntered);
                 }
-                // Each alternative adds its places, but its own closed list settles nothing: the
-                // value is asked for the choice as a whole.
+                // Each alternative adds its places, but its own closed list does not settle the
+                // place: the other alternatives can still take an entry.
                 case ChoiceSchema choice -> choice.alternatives().forEach(one ->
                         walk(path, one, where, carried, false, depth + 1,
                                 new LinkedHashSet<>(shapesAlreadyEntered)));

@@ -37,8 +37,8 @@ public final class ValueDictionary implements Dictionary {
 
     ValueDictionary(String name, Map<String, Map<String, List<JsonValue>>> perOperation) {
         this.name = Objects.requireNonNull(name, "name");
-        // Ordered maps, not Map.copyOf, whose order is unspecified: messages about a file list its
-        // operations in the order the file wrote them.
+        // Ordered maps, not Map.copyOf, whose order is unspecified, so that messages about a file
+        // follow its order.
         Map<String, Map<String, List<JsonValue>>> byOperation = new LinkedHashMap<>();
         perOperation.forEach((operation, parameters) ->
                 byOperation.put(operation, java.util.Collections.unmodifiableMap(
