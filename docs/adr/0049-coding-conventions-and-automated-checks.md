@@ -256,8 +256,8 @@ of "What a module sweep must reach" asks.
   method of its own, which brings the length under 80.
 - **The complexity of `fromLetters` stays.** It reads a template from left to right, with one
   branch for each token of a date or a time. The order of the branches decides what a token means:
-  `mm` is the month before an hour, and the minutes when it is the first pair after it. Split into four methods, for dates,
-  times, zones and other text, that order would be spread over the four.
+  `mm` is the month before an hour, and the minutes when it is the first pair after it. Split into
+  four methods, for dates, times, zones and other text, that order would be spread over the four.
 - **`fromSample`**, whose complexity of 17 a temporary entry hid, checks the ranges of a date in a
   method of its own, which brings it to 12.
 - `escape`, `fromLetters` and `fromSample` give the same answers as before for the same input. The

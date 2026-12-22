@@ -47,10 +47,10 @@ import java.util.StringJoiner;
  * its query string, the headers, the cookies and the body.
  *
  * <p>Parameters are written in the styles simple and form, the defaults of OpenAPI, and
- * {@link #whatCannotBeAssembled} names an operation that asks for another. A list in the query is
- * {@code tags=a&tags=b} when exploded and {@code tags=a%2Cb} when not. The names and values a test
- * case puts in the URL, and the value of each cookie, are percent-encoded but for the unreserved
- * characters of RFC 3986.
+ * {@link #whatCannotBeAssembled} names an operation that asks for another; a list in a cookie is
+ * one value joined by commas, exploded or not. A list in the query is {@code tags=a&tags=b} when
+ * exploded and {@code tags=a%2Cb} when not. The names and values a test case puts in the URL, and
+ * cookie values, are percent-encoded but for the unreserved characters of RFC 3986.
  *
  * <p>A body is written as JSON or as the fields of a web form, unless it holds the text it is sent
  * as. Unless the test case holds a header of that name, the request carries {@code Accept}, and
@@ -69,8 +69,9 @@ public final class RequestBuilder {
      * @param baseUrl where the API is, such as {@code https://example.com/api/v3}, with no query or
      *     fragment
      * @throws IllegalArgumentException if a path parameter has no value or an empty one, the base
-     *     URL is blank or carries a query or a fragment, a header other than {@code Cookie} holds a
-     *     character the HTTP client refuses, or a body sent as a web form is not an object
+     *     URL is blank or carries a query or a fragment, the value of a header other than
+     *     {@code Cookie} holds a character the HTTP client refuses, or a body sent as a web form is
+     *     not an object
      */
     public static HttpRequestRecord build(Operation operation, TestCase testCase, String baseUrl) {
         Objects.requireNonNull(operation, "operation");
@@ -215,8 +216,8 @@ public final class RequestBuilder {
                     // Encoded: RFC 6265 allows no semicolon, comma or space in a cookie value.
                     cookies.put(parameter.name(), encode(joined(value.value(), parameter, ","))));
         }
-        // A cookie the operation does not declare: style form, with explode, the default of
-        // OpenAPI.
+        // A cookie the operation does not declare: explode, the default of OpenAPI for style form.
+        // Only an object shows it, as name=value pairs; a list is one value joined by commas.
         undeclared(operation, testCase, ParameterLocation.COOKIE).forEach(value ->
                 cookies.put(value.name(), encode(joined(value.value(), true, ","))));
         if (!cookies.isEmpty()) {

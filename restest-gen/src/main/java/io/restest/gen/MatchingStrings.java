@@ -58,8 +58,8 @@ final class MatchingStrings {
     private final MatchLength preferred;
     private final int attempts;
 
-    private MatchingStrings(String expression, RgxGen builder, Pattern pattern, MatchLength possible,
-            MatchLength allowed, MatchLength preferred) {
+    private MatchingStrings(String expression, RgxGen builder, Pattern pattern,
+            MatchLength possible, MatchLength allowed, MatchLength preferred) {
         this.expression = expression;
         this.builder = builder;
         this.pattern = pattern;

@@ -277,8 +277,9 @@ final class ImpliedFormats {
                 String kind = found.group(1).toLowerCase(Locale.ROOT);
                 String initials = kind.charAt(0) + found.group(2).substring(0, 1)
                         .toLowerCase(Locale.ROOT);
-                boolean matchesName = joined.equals(initials) || place.words().stream().anyMatch(word ->
-                        word.equals(kind) || SHORT_FOR.get(kind).contains(word));
+                boolean matchesName = joined.equals(initials)
+                        || place.words().stream().anyMatch(word ->
+                                word.equals(kind) || SHORT_FOR.get(kind).contains(word));
                 if (matchesName) {
                     return Optional.of(new Implied(switch (kind) {
                         case "country" -> Kind.COUNTRY;
