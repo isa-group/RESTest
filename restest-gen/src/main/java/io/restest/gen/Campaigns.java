@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,7 +118,7 @@ public final class Campaigns {
     // The message of a NoSuchFileException is the path alone.
     private static String reasonFor(Exception thrown) {
         String said = thrown.getMessage();
-        if (thrown instanceof java.nio.file.NoSuchFileException) {
+        if (thrown instanceof NoSuchFileException) {
             return "there is no such file";
         }
         return said == null || said.isBlank() ? thrown.getClass().getSimpleName() : said;

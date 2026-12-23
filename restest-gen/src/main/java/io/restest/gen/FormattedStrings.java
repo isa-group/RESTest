@@ -18,6 +18,8 @@ package io.restest.gen;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -218,7 +220,7 @@ final class FormattedStrings {
     }
 
     /** A moment from 1990-01-01 to 2039-12-31, at UTC. */
-    static java.time.LocalDateTime localMoment(RandomGenerator random) {
+    static LocalDateTime localMoment(RandomGenerator random) {
         return moment(random).toLocalDateTime();
     }
 
@@ -261,7 +263,7 @@ final class FormattedStrings {
         });
     }
 
-    private static java.time.OffsetDateTime moment(RandomGenerator random) {
+    private static OffsetDateTime moment(RandomGenerator random) {
         return Instant.ofEpochSecond(day(random) * SECONDS_IN_A_DAY
                 + random.nextInt((int) SECONDS_IN_A_DAY)).atOffset(ZoneOffset.UTC);
     }

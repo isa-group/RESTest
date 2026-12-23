@@ -19,6 +19,8 @@ import io.restest.core.model.ApiModel;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.Operation;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -46,11 +48,11 @@ public final class WhichOperations {
     private final Set<HttpMethod> methods;
     private final Set<String> only;
 
-    private WhichOperations(Set<HttpMethod> methods, java.util.Collection<String> only) {
+    private WhichOperations(Set<HttpMethod> methods, Collection<String> only) {
         this.methods = Set.copyOf(methods);
         // Kept in the order they were written, because a message naming the ones this API does not
         // have should list them the way their author wrote them down.
-        this.only = java.util.Collections.unmodifiableSet(new LinkedHashSet<>(only));
+        this.only = Collections.unmodifiableSet(new LinkedHashSet<>(only));
     }
 
     /** No narrowing at all: every operation the run could test, it may test. */
@@ -65,7 +67,7 @@ public final class WhichOperations {
      * @param only the names to keep, or empty for every operation, in the order messages list them
      */
     public static WhichOperations of(Set<HttpMethod> methods,
-            java.util.Collection<String> only) {
+            Collection<String> only) {
         Objects.requireNonNull(methods, "methods");
         Objects.requireNonNull(only, "only");
         if (methods.isEmpty() && only.isEmpty()) {

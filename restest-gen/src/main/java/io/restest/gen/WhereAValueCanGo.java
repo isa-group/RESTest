@@ -18,6 +18,7 @@ package io.restest.gen;
 import io.restest.core.gen.ValueRequest;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
+import io.restest.core.model.BodyContent;
 import io.restest.core.model.Operation;
 import io.restest.core.model.Parameter;
 import io.restest.core.model.ParameterLocation;
@@ -29,6 +30,7 @@ import io.restest.core.schema.ChoiceSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaMetadata;
 import io.restest.core.schema.SchemaReference;
+import io.restest.core.schema.UnsupportedSchema;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -156,7 +158,7 @@ final class WhereAValueCanGo {
 
     // ExampleValueProvider reads the same two places for a sample of the body.
     private static boolean hasSendableBodyExample(Operation operation, ApiModel model) {
-        Optional<io.restest.core.model.BodyContent> content = operation.requestBody()
+        Optional<BodyContent> content = operation.requestBody()
                 .flatMap(declared -> RequestBuilder.mediaTypeToSend(declared)
                         .flatMap(declared::contentFor));
         if (content.isEmpty()) {
@@ -225,7 +227,7 @@ final class WhereAValueCanGo {
                         walk(path, one, where, carried, false, depth + 1,
                                 new LinkedHashSet<>(shapesAlreadyEntered)));
                 case AnySchema ignored -> openPathPrefixes.add(path);
-                case io.restest.core.schema.UnsupportedSchema ignored -> openPathPrefixes.add(path);
+                case UnsupportedSchema ignored -> openPathPrefixes.add(path);
                 case SchemaReference ignored -> openPathPrefixes.add(path);
                 default -> {
                     // No places below a string, a number, a boolean, null or a schema that allows

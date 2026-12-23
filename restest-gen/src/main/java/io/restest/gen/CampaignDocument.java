@@ -20,11 +20,16 @@ import io.restest.core.json.JsonValue;
 import io.restest.core.json.YamlText;
 import io.restest.core.model.HttpMethod;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -62,13 +67,13 @@ final class CampaignDocument {
             return name().toLowerCase(Locale.ROOT);
         }
 
-        static java.util.Optional<Kind> written(String word) {
-            return java.util.Arrays.stream(values()).filter(kind -> kind.word().equals(word))
+        static Optional<Kind> written(String word) {
+            return Arrays.stream(values()).filter(kind -> kind.word().equals(word))
                     .findFirst();
         }
 
         static String all() {
-            return String.join(", ", java.util.Arrays.stream(values()).map(Kind::word).toList());
+            return String.join(", ", Arrays.stream(values()).map(Kind::word).toList());
         }
     }
 
@@ -224,7 +229,7 @@ final class CampaignDocument {
             throw new JsonException(describedAs + ": " + what + " is a map from each source to its "
                     + "weight, such as " + WEIGHTED + ": {example: 50, random: 50}");
         }
-        Map<String, Integer> own = new java.util.HashMap<>();
+        Map<String, Integer> own = new HashMap<>();
         Map<String, Integer> lists = Map.of();
         for (Map.Entry<String, JsonValue> member : map.members().entrySet()) {
             String key = member.getKey();
@@ -309,13 +314,13 @@ final class CampaignDocument {
     }
 
     private static Map<String, Campaign.Source> ownSources() {
-        Map<String, Campaign.Source> sources = new java.util.LinkedHashMap<>();
+        Map<String, Campaign.Source> sources = new LinkedHashMap<>();
         for (String word : SOURCE_WORDS) {
             sources.put(word, EVERY_LIST_GIVEN.equals(word)
                     ? new Campaign.Source.EveryListGiven()
                     : new Campaign.Source.Builtin(Campaign.Builtin.named(word).orElseThrow()));
         }
-        return java.util.Collections.unmodifiableMap(sources);
+        return Collections.unmodifiableMap(sources);
     }
 
     /** The words that name RESTest's own sources in a plan, in the order a group holds them. */
@@ -376,7 +381,7 @@ final class CampaignDocument {
             }
         }
         throw new JsonException(describedAs + ": '" + written + "' is not an HTTP method. They are "
-                + java.util.Arrays.stream(HttpMethod.values()).map(HttpMethod::name)
+                + Arrays.stream(HttpMethod.values()).map(HttpMethod::name)
                         .reduce((a, b) -> a + ", " + b).orElseThrow()
                 .toUpperCase(Locale.ROOT));
     }

@@ -45,6 +45,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -167,7 +168,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
                         + "security scheme '" + name + "', which it does not declare"))));
         for (Operation operation : operations) {
             String securityLocation = "paths." + operation.path() + "."
-                    + operation.method().name().toLowerCase(java.util.Locale.ROOT) + ".security";
+                    + operation.method().name().toLowerCase(Locale.ROOT) + ".security";
             operation.security().ifPresent(own -> undeclaredSchemes(own, declared).forEach(name ->
                     issues.add(SpecificationIssue.document(securityLocation, operation.id().value()
                             + " asks for the security scheme '" + name

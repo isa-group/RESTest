@@ -15,6 +15,8 @@
  */
 package io.restest.core.model;
 
+import java.util.Locale;
+
 /**
  * Where a value goes in a request. A parameter is identified by its name and its location,
  * {@link #PATH}, {@link #QUERY}, {@link #HEADER} or {@link #COOKIE}: {@code id} in the query and
@@ -34,6 +36,6 @@ public enum ParameterLocation {
 
     /** The location as {@code in:} writes it, such as {@code query}. */
     public String written() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 }

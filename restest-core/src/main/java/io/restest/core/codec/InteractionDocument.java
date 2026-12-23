@@ -36,6 +36,7 @@ import io.restest.core.json.JsonValue;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -44,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -469,7 +471,7 @@ public final class InteractionDocument {
         while (keep > 0 && (content[keep] & 0xC0) == 0x80) {
             keep--;
         }
-        return Payload.partial(java.util.Arrays.copyOf(content, keep), payload.mediaType(),
+        return Payload.partial(Arrays.copyOf(content, keep), payload.mediaType(),
                 payload.deliveredLength());
     }
 
@@ -511,7 +513,7 @@ public final class InteractionDocument {
         throw new JsonException("A stored interaction's '" + name + "' is not text");
     }
 
-    private static java.math.BigDecimal number(JsonValue value, String name) {
+    private static BigDecimal number(JsonValue value, String name) {
         if (value instanceof JsonValue.JsonNumber number) {
             return number.value();
         }

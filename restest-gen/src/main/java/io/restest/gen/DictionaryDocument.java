@@ -18,6 +18,7 @@ package io.restest.gen;
 import io.restest.core.json.JsonException;
 import io.restest.core.json.JsonValue;
 import io.restest.core.json.YamlText;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,7 @@ final class DictionaryDocument {
         String name = text(document, "name", describedAs);
         String keyedBy = text(document, "keyedBy", describedAs);
         // Both said at once, so that a file wrong in both ways is fixed in one go.
-        List<String> wrong = new java.util.ArrayList<>();
+        List<String> wrong = new ArrayList<>();
         if (!BY_OPERATION_AND_PLACE.equals(keyedBy)) {
             wrong.add("says its values are keyed by '" + keyedBy + "'; a dictionary puts each "
                     + "list under its operation and the place in its request (keyedBy: "
