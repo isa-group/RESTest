@@ -26,14 +26,13 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * The kinds of number a format names - {@code int32}, {@code int64}, {@code float} and
- * {@code double} - and the numbers past what each can hold, for a change to an accepted request
- * to send.
+ * The numbers past what {@code int32}, {@code int64}, {@code float} and {@code double} can hold,
+ * for a change to an accepted request to send.
  */
 final class NumberWidths {
 
-    // A float's and a double's largest as Java writes them: the shortest way that reads back as
-    // exactly that number.
+    // Float.toString and Double.toString write the shortest decimal that reads back as the same
+    // value.
     private static final Map<String, Width> WIDTHS = Map.of(
             "int32", Width.whole("an int32", Integer.MIN_VALUE, Integer.MAX_VALUE),
             "int64", Width.whole("an int64", Long.MIN_VALUE, Long.MAX_VALUE),
@@ -44,24 +43,23 @@ final class NumberWidths {
     }
 
     /**
-     * The numbers at the edges of the kind of number this shape's format names, in their order:
-     * past its largest, past its smallest and, inside a body, one as many digits long as an
-     * oversized word. Except one the document lets through anyway, with a bound past that kind's
-     * edge or a closed list naming it: a document that contradicts itself has not forbidden it.
+     * The numbers past the width the format of this shape names, in any case: past its largest,
+     * past its smallest and, inside a body, the number of {@code farPast}, in this order. One the
+     * shape allows anyway, by a bound past that edge or by its enumeration, is left out. Empty for
+     * a format that names no width.
      *
-     * @param listed the closed list of values the document accepts, or none
-     * @param inTheBody whether the number is inside a body: in a web address, a number that long
-     *     makes the address too long to arrive, which is a different refusal
-     * @param farPast the number as many digits long as an oversized word, asked for only inside a
-     *     body and when the format names a width; past the width only when it has more digits
+     * @param listed the enumeration of the place, or none
+     * @param inTheBody whether the number is inside a body: outside one, a number that long would
+     *     make the request too long to arrive, which is a different refusal
+     * @param farPast a number as many digits long as an oversized string, asked for only inside a
+     *     body when the format names a width, and past the width only when it has more digits
      */
     static List<Extreme> beyondTheWidth(NumberSchema number, List<JsonValue> listed,
             boolean inTheBody, Supplier<BigDecimal> farPast) {
         List<Extreme> beyond = new ArrayList<>();
         widthNamed(number).ifPresent(width -> {
             List<Extreme> extremes = new ArrayList<>(width.beyond());
-            // A number that long may be past what a reader of numbers agrees to read at all, which
-            // is a limit of its own and a check of its own.
+            // A number that long may be past what a JSON parser reads at all: a limit of its own.
             if (inTheBody) {
                 extremes.add(new Extreme(farPast.get(), "far past what " + width.named()
                         + " can hold"));
@@ -76,8 +74,8 @@ final class NumberWidths {
     }
 
     /**
-     * A whole number of exactly this many digits, counting down from nine and round again, with no
-     * zero in it: a number ending in zeros could be written shorter, and would not be this long.
+     * An integer of exactly this many digits, 9 down to 1 repeated, with no zero: a number ending
+     * in zeros could be written shorter.
      */
     static BigDecimal ofDigits(int howMany) {
         StringBuilder written = new StringBuilder(howMany);
@@ -101,7 +99,7 @@ final class NumberWidths {
                         .isPresent();
     }
 
-    // The format in any capitals: INT32 names an int32.
+    // The format in any case: INT32 names an int32.
     private static Optional<Width> widthNamed(NumberSchema number) {
         return number.format().map(format -> WIDTHS.get(format.toLowerCase(Locale.ROOT)));
     }
@@ -115,8 +113,6 @@ final class NumberWidths {
     record Extreme(BigDecimal value, String what) {
     }
 
-    // What a format names: how a description calls it, such as "an int32", the numbers at its
-    // edges, and whether it holds whole numbers only.
     private record Width(String named, BigDecimal smallest, BigDecimal largest, boolean whole) {
 
         static Width whole(String named, long smallest, long largest) {
@@ -129,8 +125,8 @@ final class NumberWidths {
             return new Width(named, most.negate(), most, false);
         }
 
-        // Ten times over for a fraction rather than by one: to a float, one more than the largest
-        // it can hold is the same number.
+        // Ten times the edge for a float or a double rather than one past it: the largest float
+        // plus one reads back as the same float.
         List<Extreme> beyond() {
             return whole
                     ? List.of(new Extreme(largest.add(BigDecimal.ONE), "one past the largest "

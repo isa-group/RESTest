@@ -60,81 +60,43 @@ import java.util.regex.Pattern;
 import java.util.random.RandomGenerator;
 
 /**
- * Makes a new request out of one the API accepted, by changing exactly one thing in it.
+ * Makes a new request out of one the API accepted by changing one thing in it: one parameter, one
+ * value inside a JSON body, or the body as a whole. Each kind of change is meant to break what the
+ * document states, so the new request expects a refusal; its {@link Mutation} names the accepted
+ * request and the change.
  *
- * <p>An API checks what it is sent before it acts on it, and a request with several things wrong is
- * turned away by the first check it meets - so the code behind that check, where the faults a
- * correct request never reaches tend to live, never runs. Changing one thing in a request that
- * worked gets past every check but one. What the API does then is down to that one change: it
- * refuses it, which is right; it accepts it, which says the check is missing; or it fails, which is
- * a fault in the code that handles it.
- *
- * <p>The thing changed is one value in the request - a parameter, or one property inside a JSON
- * body, however deep - or the body as a whole. There are fifteen kinds of change, and every one
- * breaks something the API's documentation states - a required value left out, a number one past
- * the largest allowed, a word where a number is declared, a date that cannot be one, a body that is
- * not JSON where JSON is what the API takes - so the API is expected to refuse it, and the request
- * says so. Each kind can be switched off, and so can all of them at once.
- *
- * <p>A value of the wrong kind is drawn from a long list rather than a short one, because what an
- * API does with one depends on which it gets: the awkward values RESTest carries to push at the API
- * with, and a few more of its own, a number with a fraction where a whole one is declared among
- * them. Only the
- * ones the documentation refuses for that place are ever sent there.
- *
- * <p>The changes to a body as a whole are aimed at what an API does before any of its own code runs:
- * reading the body and turning it into something its code can use. That reading is code too, and it
- * fails in its own ways - on a list where an object belongs, on no bytes at all, on text cut off
- * halfway, on a media type it was never told about, on a number too large for the kind of number it
- * was told to expect.
- *
- * <p>Which kind of change, and where, is chosen by chance: first a kind among those that have
- * somewhere to go in this request, then one of the places it can go. The requests to change come
- * from {@link AcceptedRequests}; the result is an ordinary {@link TestCase}, whose {@link Mutation}
- * names the request it was made from and the change, so the two can be compared afterwards.
- *
- * <p>Some things are never changed, because the change would not be the one recorded. A value in the
- * path is never left out or emptied, since the address would then be a different one. A header the
- * client that sends requests writes for itself - {@code Content-Type}, {@code Accept} and a few
- * others - is never left out or moved, since the client would put it back. A body sent as the
- * fields of a web form is left alone, since a form cannot say {@code null}. And the changes that go
- * to one value never go to the body as a whole, which has changes of its own.
+ * <p>The kinds of change are the {@link Operator}s the settings leave on. A kind is drawn among
+ * those with somewhere to go in the request, then a place for it. A path parameter is never left
+ * out, moved or emptied; a header that {@link RequestBuilder} or the HTTP client may write is never
+ * left out or moved; and a body sent as a form, or as text of its own, is not changed.
  */
 final class Mutations {
 
-    /**
-     * The headers the client that sends requests writes itself, in lower case. Leaving one of them
-     * out, or moving it, would change nothing on the wire.
-     */
+    // Headers that RequestBuilder or the HTTP client may write on their own, in lower case: a
+    // change that leaves one out or moves one might not reach the API.
     private static final Set<String> WRITTEN_BY_THE_CLIENT = Set.of("accept", "accept-encoding",
             "connection", "content-length", "content-type", "cookie", "host", "transfer-encoding",
             "user-agent");
 
-    /**
-     * The headers whose value the client that sends requests decides for itself whatever it is
-     * given, in lower case: how long the body is, what it is, and how it is cut up. Changing the
-     * value chosen for one of them changes nothing on the wire.
-     */
+    // Headers whose value the HTTP client may set from the body, in lower case: a change to one
+    // might not reach the API.
     private static final Set<String> WRITTEN_OVER_BY_THE_CLIENT = Set.of("content-length",
             "content-type", "transfer-encoding");
 
-    /** The kinds of word a document can name for which an empty word is never one. */
+    // Formats that no empty string satisfies.
     private static final Set<String> NEVER_EMPTY = Set.of("date-time", "date", "time", "duration",
             "email", "idn-email", "hostname", "idn-hostname", "ipv4", "ipv6", "uri", "url", "iri",
             "uuid");
 
-    /** What a header's or a cookie's name may be made of. */
+    // A token of RFC 9110, section 5.6.2, which a header name is, and a cookie name by RFC 6265.
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
 
-    /** The kinds of value the lists of awkward values are asked about. */
     private static final List<CanonicalSchema> EVERY_KIND = List.of(StringSchema.of(),
             NumberSchema.of(NumberKind.INTEGER), NumberSchema.of(NumberKind.NUMBER),
             BooleanSchema.of(), ArraySchema.of(AnySchema.of()), ObjectSchema.of(Map.of()));
 
-    /** What the lists are asked on behalf of: no operation in particular. */
     private static final OperationId NO_OPERATION_IN_PARTICULAR = OperationId.of("any");
 
-    /** How much of a value a description quotes before it stops. */
     private static final int QUOTED_AT_MOST = 40;
 
     private final ApiModel model;
@@ -142,19 +104,17 @@ final class Mutations {
     private final GenerationSettings generation;
     private final RandomGenerator random;
     private final WrongValues wrongValues;
-    // The number as many digits long as an oversized word, built the first time it is wanted.
+    // A number with as many digits as an oversized string, built on first use: it may be long.
     private BigDecimal farPast;
 
     /**
-     * Something to change accepted requests with.
+     * Changes accepted requests of this API.
      *
-     * @param model the API being tested, which says what every value is allowed to be
-     * @param settings which kinds of change may be made, and how large an oversized value is
-     * @param generation how deep inside a body a change may go, and the longest word and list a
-     *     change one past a limit may build
-     * @param random where every choice comes from
-     * @param awkward the awkward values the run holds, from {@link #awkwardValuesIn}, among which
-     *     values of the wrong kind are drawn
+     * @param settings which kinds of change are on, and how long an oversized value is
+     * @param generation how deep inside a body a change goes, and the longest string and list a
+     *     change one past a maximum builds
+     * @param awkward the values of {@link #awkwardValuesIn}, among which values of the wrong kind
+     *     are drawn
      */
     Mutations(ApiModel model, MutationSettings settings, GenerationSettings generation,
             RandomGenerator random, List<JsonValue> awkward) {
@@ -166,10 +126,6 @@ final class Mutations {
                 settings.oversizedLength());
     }
 
-    /**
-     * The number as many digits long as an oversized word, built once, the first time a change
-     * wants it: reading ten thousand digits is work, and this is the thread that builds requests.
-     */
     private BigDecimal farPast() {
         if (farPast == null) {
             farPast = NumberWidths.ofDigits(settings.oversizedLength());
@@ -178,11 +134,9 @@ final class Mutations {
     }
 
     /**
-     * The values that RESTest's own list of awkward values holds for strings, integers, numbers,
-     * booleans, arrays and objects, in that order, each once and {@code null} excepted.
-     *
-     * <p>Skips a dictionary of any other name: one that a person hands over holds values for the
-     * places of one API.
+     * The values the dictionary named {@code fuzzing} holds for strings, integers, numbers,
+     * booleans, arrays and objects, in that order, each once, {@code null} left out. Every other
+     * dictionary is skipped: a person's holds values for the places of one API.
      */
     static List<JsonValue> awkwardValuesIn(List<Dictionary> dictionaries) {
         Set<JsonValue> found = new LinkedHashSet<>();
@@ -203,15 +157,7 @@ final class Mutations {
         return List.copyOf(found);
     }
 
-    /**
-     * Whether these settings leave any kind of change to make: at least one switched on, and
-     * changes to accepted requests switched on at all. With none, a strategy that changes accepted
-     * requests builds every request the ordinary way, and nothing needs to listen for accepted
-     * requests at all.
-     *
-     * @param settings the switches
-     * @return whether any kind of change is switched on
-     */
+    /** Whether {@link MutationSettings#violations()} and at least one kind of change are on. */
     static boolean anythingSwitchedOn(MutationSettings settings) {
         for (Operator operator : Operator.values()) {
             if (operator.isOn(settings)) {
@@ -222,12 +168,9 @@ final class Mutations {
     }
 
     /**
-     * A request made by changing one thing in one the API accepted.
+     * A request made by changing one thing in one the API accepted for this operation.
      *
-     * @param operation the operation both requests are for
-     * @param accepted the request the API accepted, and the exchange in which it did
-     * @return the changed request, or nothing when no kind of change that is switched on has
-     *     anywhere to go in it
+     * @return nothing when no kind of change that is on can change the accepted request
      */
     Optional<TestCase> changeOneThingIn(Operation operation, AcceptedRequests.Accepted accepted) {
         Objects.requireNonNull(operation, "operation");
@@ -251,10 +194,9 @@ final class Mutations {
                 possible.put(operator, where);
             }
         }
-        // A kind first and then a place, so that a kind with somewhere to go in every value - an
-        // empty word, say - does not crowd out one with a single place to go. A change that turns
-        // out not to be possible after all is taken off the list and another drawn, so that a
-        // request with anything at all to change gets changed.
+        // A kind first, then a place, so that a kind that goes to many places does not crowd out
+        // one with few. A place where the change turns out impossible is dropped and another
+        // drawn.
         while (!possible.isEmpty()) {
             List<Operator> kinds = new ArrayList<>(possible.keySet());
             Operator operator = kinds.get(random.nextInt(kinds.size()));
@@ -272,12 +214,6 @@ final class Mutations {
         return Optional.empty();
     }
 
-    // --- where a change can go -------------------------------------------------------------------
-
-    /**
-     * Every value in a request that a change could be made to, and the body as a whole, which is
-     * where the changes to a body as a whole go and no other change does.
-     */
     private List<Place> placesIn(Operation operation, TestCase testCase) {
         List<Place> places = new ArrayList<>();
         for (ParameterValue given : testCase.parameterValues()) {
@@ -294,23 +230,17 @@ final class Mutations {
                             places.add(new Place(ParameterLocation.BODY, ValueRequest.THE_BODY,
                                     List.of(), schema, resolved(schema), body.value(),
                                     declared.required()));
-                            inside(body.value(), schema, List.of(), ValueRequest.THE_BODY, 0,
-                                    places);
+                            addPlacesInside(body.value(), schema, List.of(),
+                                    ValueRequest.THE_BODY, 0, places);
                         })));
         return places;
     }
 
-    /**
-     * The values inside a body, walked alongside the shape the document gives it.
-     *
-     * <p>Every property of an object, and one element of a list, chosen by chance: every element of
-     * a long list would be a great many places that are all the same place. A property the API only
-     * ever returns is not one: a request does not carry it, so leaving it out or breaking it changes
-     * nothing the API reads. The walk goes no further than a shape that is a choice between several,
-     * or one that allows anything, since what is inside those has no single shape to break.
-     */
-    private void inside(JsonValue value, CanonicalSchema declared, List<Object> steps, String path,
-            int depth, List<Place> into) {
+    // Each declared property of an object, and one element of a list drawn at random, since all
+    // its elements share one shape. A property the API only returns is skipped, as a request does
+    // not carry it; a choice of shapes, or a shape that allows anything, is not entered.
+    private void addPlacesInside(JsonValue value, CanonicalSchema declared, List<Object> steps,
+            String path, int depth, List<Place> into) {
         if (depth >= generation.hardNestingDepth()) {
             return;
         }
@@ -325,7 +255,7 @@ final class Mutations {
                 String there = path + ValueRequest.STEP + name;
                 into.add(new Place(ParameterLocation.BODY, there, down, property,
                         resolved(property), member, object.required().contains(name)));
-                inside(member, property, down, there, depth + 1, into);
+                addPlacesInside(member, property, down, there, depth + 1, into);
             });
         } else if (shape instanceof ArraySchema list && value instanceof JsonValue.JsonArray elements
                 && !elements.elements().isEmpty()) {
@@ -335,14 +265,14 @@ final class Mutations {
             JsonValue element = elements.elements().get(at);
             into.add(new Place(ParameterLocation.BODY, there, down, list.items(),
                     resolved(list.items()), element, false));
-            inside(element, list.items(), down, there, depth + 1, into);
+            addPlacesInside(element, list.items(), down, there, depth + 1, into);
         }
     }
 
     // Asked of each switched-on kind of change at each place: it may list what a change would draw
     // from, but builds no change.
     private boolean applies(Operator operator, Place place, Operation operation) {
-        if (!operator.goesTo(place) || writtenOverByTheClient(place)) {
+        if (!operator.goesTo(place) || clientOverwritesHeader(place)) {
             return false;
         }
         if (operator.judgesTheShape() && !understood(place.shape())) {
@@ -351,9 +281,9 @@ final class Mutations {
         return switch (operator) {
             case DROP_REQUIRED -> place.required() && (place.inTheBody()
                     ? place.steps().getLast() instanceof String
-                    : canBeLeftOutOrMoved(place));
+                    : canOmitOrMove(place));
             case WRONG_LOCATION -> !place.inTheBody() && place.required()
-                    && canBeLeftOutOrMoved(place) && !destinations(place, operation).isEmpty();
+                    && canOmitOrMove(place) && !destinations(place, operation).isEmpty();
             case WRONG_TYPE -> place.inTheBody()
                     ? !wrongValues.kindsItIsNot(place.declared()).isEmpty()
                     : !wrongValues.wordsItIsNot(place.shape(), place.location()).isEmpty();
@@ -375,8 +305,6 @@ final class Mutations {
             case BEYOND_ITS_WIDTH -> !beyondItsWidth(place).isEmpty();
         };
     }
-
-    // --- what a change is ------------------------------------------------------------------------
 
     // Empty when applies() let the change through and the place still has nothing to send: no
     // value off the list, no variation the pattern refuses, no text that is not JSON.
@@ -466,7 +394,8 @@ final class Mutations {
                 .toList();
     }
 
-    /** The accepted request with the change made to it, or nothing if it could not be sent. */
+    // Nothing when the change would leave the request as it was, or its value cannot be sent
+    // where it goes.
     private Optional<TestCase> applied(Edit edit, Operator operator, Place place,
             Operation operation, AcceptedRequests.Accepted accepted) {
         TestCase base = accepted.testCase();
@@ -481,9 +410,8 @@ final class Mutations {
                         Shapes.removed(was.value(), place.steps()), was.origin());
                 case Edit.Move ignored -> was;
                 case Edit.Rewrite rewrite -> was.withTextSent(was.mediaType(), rewrite.text());
-                // The text the accepted body was sent as, so that the media type changes and
-                // nothing else does: written out afresh under a form's media type, the same value
-                // would travel as the fields of a form, which is a different body.
+                // The value as JSON text, so that only the media type changes: under a form's
+                // media type, the value itself would be sent as the fields of a form.
                 case Edit.Relabel relabel -> was.withTextSent(relabel.mediaType(),
                         JsonText.write(was.value()));
             };
@@ -514,7 +442,7 @@ final class Mutations {
         }
         Mutation mutation = new Mutation(accepted.from(), operator.written(), place.location(),
                 place.path(), edit.description());
-        // A refusal, since every change breaks what the document states.
+        // A refusal: each kind of change is meant to break what the document states.
         return Optional.of(TestCase.changed(operation.id(), values, body, Intent.REFUSAL_EXPECTED,
                 mutation));
     }
@@ -530,14 +458,8 @@ final class Mutations {
                 + "and is no longer in it");
     }
 
-    // --- leaving out and moving ------------------------------------------------------------------
-
-    /**
-     * Whether a parameter can be left out of a request, or moved elsewhere in it, with the change
-     * reaching the API: never one in the path, whose address would stop being this operation's, and
-     * never a header the client would write back in.
-     */
-    private static boolean canBeLeftOutOrMoved(Place place) {
+    // Not a path parameter, which is part of the address, nor a header the client may write.
+    private static boolean canOmitOrMove(Place place) {
         return switch (place.location()) {
             case QUERY, COOKIE -> true;
             case HEADER -> !writtenByTheClient(place.path());
@@ -545,11 +467,9 @@ final class Mutations {
         };
     }
 
-    /**
-     * Where a required parameter could be moved to: the query string, a header or a cookie other
-     * than its own, provided the operation declares nothing of that name there and the name and the
-     * value can travel there.
-     */
+    // The query, a header or a cookie, other than where the parameter is, that the operation
+    // declares nothing of its name in, that its name and value can travel in, and not a header the
+    // client may write.
     private static List<ParameterLocation> destinations(Place place, Operation operation) {
         List<ParameterLocation> to = new ArrayList<>();
         for (ParameterLocation location : List.of(ParameterLocation.QUERY,
@@ -577,11 +497,7 @@ final class Mutations {
         return WRITTEN_BY_THE_CLIENT.contains(header.toLowerCase(Locale.ROOT));
     }
 
-    /**
-     * Whether this is a header the client that sends requests writes its own value into, whatever
-     * value was chosen for it, so that no change to it would reach the API.
-     */
-    private static boolean writtenOverByTheClient(Place place) {
+    private static boolean clientOverwritesHeader(Place place) {
         return place.location() == ParameterLocation.HEADER
                 && WRITTEN_OVER_BY_THE_CLIENT.contains(place.path().toLowerCase(Locale.ROOT));
     }
@@ -609,12 +525,7 @@ final class Mutations {
         };
     }
 
-    // --- one step past a limit -------------------------------------------------------------------
-
-    /**
-     * Every way of stepping one past a limit the document states for this place, each built only
-     * when chosen.
-     */
+    // Each way builds its value only once drawn.
     private List<Function<Place, Edit.Replace>> stepsPastALimit(Place place) {
         List<Function<Place, Edit.Replace>> ways = new ArrayList<>();
         switch (place.shape()) {
@@ -645,8 +556,8 @@ final class Mutations {
             }
             case ArraySchema list when place.value() instanceof JsonValue.JsonArray elements -> {
                 int size = elements.elements().size();
-                // An empty list outside the body is not sent empty: it disappears from the request,
-                // which would be leaving it out rather than sending one item too few.
+                // Outside a body an empty list is written as an empty string or not at all, which
+                // is not one item too few.
                 list.minItems().filter(least -> least >= 1 && least - 1 < size
                                 && (least > 1 || place.inTheBody()))
                         .ifPresent(least -> ways.add(here -> new Edit.Replace(
@@ -674,20 +585,15 @@ final class Mutations {
                 + place.described() + ", " + why);
     }
 
-    // --- off the list ----------------------------------------------------------------------------
-
-    /** The closed list of values this place accepts, where the document states one. */
+    // The enumeration stated where the shape is used, or else the one of the shape itself.
     private static List<JsonValue> acceptedList(Place place) {
         List<JsonValue> stated = place.declared().metadata().enumeration();
         return stated.isEmpty() ? place.shape().metadata().enumeration() : stated;
     }
 
-    /**
-     * A value of the same kind as those on the list, and not on it. For words, either one of them
-     * with its capitals turned round - which is where a comparison that ignores case gives itself
-     * away - or one of them with a letter added; for numbers, one above the largest; for a list of
-     * one yes-or-no, the other one.
-     */
+    // For strings, the first with its case inverted, which a comparison that ignores case lets
+    // through, or with an X appended; for numbers, one above the largest; for one boolean, the
+    // other.
     private Optional<JsonValue> outsideTheList(Place place) {
         List<JsonValue> list = acceptedList(place);
         if (list.isEmpty()) {
@@ -725,12 +631,8 @@ final class Mutations {
         return turned.toString();
     }
 
-    // --- nothing ---------------------------------------------------------------------------------
-
-    /**
-     * Whether the document allows this place to be {@code null}, wherever it says so: on the shape
-     * where it is used, on the one a name there points at, or on any of the shapes a choice offers.
-     */
+    // Nullable on the shape where it is used, on the one a reference names, or on any alternative
+    // of a choice.
     private boolean mayBeNull(Place place) {
         return mayBeNull(place.declared(), 0);
     }
@@ -754,12 +656,9 @@ final class Mutations {
         };
     }
 
-    /**
-     * Whether this place can be sent empty at all: a word, a list or an object inside a body, or a
-     * word, number or yes-or-no outside it - but never in the path, whose address an empty value
-     * would change, and never a list or an object outside the body, which an empty value makes
-     * disappear from the request rather than arrive empty.
-     */
+    // Not in the path, which is part of the address, nor a value already empty. Outside a body,
+    // an empty list or object would be written as an empty string or not at all, so only a
+    // string, a number or a boolean is emptied there.
     private static boolean canBeEmptied(Place place) {
         if (place.location() == ParameterLocation.PATH || isEmpty(place.value())) {
             return false;
@@ -789,12 +688,9 @@ final class Mutations {
         };
     }
 
-    /**
-     * Whether the document rules out an empty value here: a word with a fewest length, a spelling
-     * rule or a list of accepted words that turns the empty word down, or a named kind no empty
-     * word is; a list with a fewest number of items; an object with properties it must have; and
-     * outside a body, any number or yes-or-no, since an empty word is neither.
-     */
+    // A minimum length, a pattern or an enumeration that refuses "", or a format of NEVER_EMPTY;
+    // a minimum of items; a minimum of properties, or a required one a request carries; and any
+    // number or boolean, which "" is not.
     private boolean emptyIsForbidden(Place place) {
         return switch (place.shape()) {
             case StringSchema text -> text.minLength().filter(least -> least >= 1).isPresent()
@@ -822,9 +718,6 @@ final class Mutations {
         };
     }
 
-    // --- far too long ----------------------------------------------------------------------------
-
-    /** The most characters or items the document allows here, when it states one. */
     private static Optional<Integer> statedMost(Place place) {
         return switch (place.shape()) {
             case StringSchema text when place.value() instanceof JsonValue.JsonString ->
@@ -835,7 +728,6 @@ final class Mutations {
         };
     }
 
-    /** How long an oversized value at this place is: characters for a word, items for a list. */
     private int oversized(Place place) {
         return place.shape() instanceof ArraySchema
                 ? settings.oversizedItems() : settings.oversizedLength();
@@ -854,8 +746,6 @@ final class Mutations {
         return place.shape() instanceof ArraySchema ? items(howMany) : characters(howMany);
     }
 
-    // --- the edges of a kind of number -----------------------------------------------------------
-
     private List<Extreme> beyondItsWidth(Place place) {
         if (!(place.shape() instanceof NumberSchema number)
                 || !(place.value() instanceof JsonValue.JsonNumber)) {
@@ -865,12 +755,7 @@ final class Mutations {
                 this::farPast);
     }
 
-    // --- building --------------------------------------------------------------------------------
-
-    /**
-     * The word cut or stretched to exactly this many characters: its own first characters, and past
-     * its end its last one repeated - {@code a} for a word with none.
-     */
+    // Cut or padded to this many code points, padded with its last one, or with a when empty.
     private static String lengthened(String word, int length) {
         int[] points = word.codePoints().toArray();
         int filler = points.length == 0 ? 'a' : points[points.length - 1];
@@ -881,7 +766,6 @@ final class Mutations {
         return built.toString();
     }
 
-    /** A list of exactly this many items, the list's own items over and over. */
     private static JsonValue repeated(JsonValue.JsonArray elements, int howMany) {
         List<JsonValue> built = new ArrayList<>(howMany);
         for (int at = 0; at < howMany; at++) {
@@ -898,11 +782,7 @@ final class Mutations {
         return howMany + (howMany == 1 ? " item" : " items");
     }
 
-    /**
-     * The value as JSON, cut after so many characters. A character outside the most common ones,
-     * an emoji say, is two halves in a Java string, and cutting between them would leave half a
-     * character that no file can hold: the cut counts whole characters instead.
-     */
+    // Cut by code points, so never inside a surrogate pair, which would leave half a character.
     private static String quoted(JsonValue value) {
         String written = JsonText.write(value);
         return written.codePointCount(0, written.length()) <= QUOTED_AT_MOST
@@ -910,11 +790,8 @@ final class Mutations {
                 : written.substring(0, written.offsetByCodePoints(0, QUOTED_AT_MOST)) + "...";
     }
 
-    /**
-     * Whether a shape says enough about a value for anything but leaving it out to be judged. A name
-     * that could not be followed to a shape - one pointing at nothing, or round in a circle - says
-     * nothing, and neither does a shape nobody could read.
-     */
+    // False for a shape that could not be read, one that allows no value, and a reference that
+    // resolved could not follow: pointing at nothing, or round in a circle.
     private static boolean understood(CanonicalSchema shape) {
         return !(shape instanceof UnsupportedSchema) && !(shape instanceof NothingSchema)
                 && !(shape instanceof SchemaReference);
@@ -934,20 +811,9 @@ final class Mutations {
         return List.copyOf(down);
     }
 
-    // --- the pieces ------------------------------------------------------------------------------
-
-    /**
-     * One value in a request that a change could be made to.
-     *
-     * @param location where it travels
-     * @param path the way down to it, as a change records it; for a parameter, its name
-     * @param steps the way down inside the body, empty for a parameter
-     * @param declared its shape as declared where it is used, which may be a name for one declared
-     *     elsewhere and may say it can be {@code null}
-     * @param shape that shape, with any such name followed
-     * @param value what the accepted request sent there
-     * @param required whether the document says it must be sent
-     */
+    // path: a parameter's name, or the path into the body a Mutation records; steps: that path
+    // as property names and list positions, empty outside a body; declared: the shape where the
+    // value is used, maybe a reference; shape: declared, resolved.
     private record Place(ParameterLocation location, String path, List<Object> steps,
             CanonicalSchema declared, CanonicalSchema shape, JsonValue value, boolean required) {
 
@@ -955,12 +821,10 @@ final class Mutations {
             return location == ParameterLocation.BODY;
         }
 
-        /** Whether this is the body as a whole rather than one value in it. */
         boolean isTheBody() {
             return inTheBody() && steps.isEmpty();
         }
 
-        /** This place in words. */
         String described() {
             if (isTheBody()) {
                 return "the body";
@@ -975,7 +839,7 @@ final class Mutations {
         }
     }
 
-    /** What a change does to the value at its place. */
+    // What a change does to the value at its place.
     private sealed interface Edit {
 
         String description();
@@ -1002,8 +866,8 @@ final class Mutations {
     }
 
     /**
-     * The kinds of change, each with the name a person switches it off by, where in a request it
-     * goes, whether it judges the shape, and the setting of that name.
+     * The kinds of change, each with its name as a setting, where in a request it goes, and whether
+     * it judges the shape.
      */
     enum Operator {
 
@@ -1054,10 +918,9 @@ final class Mutations {
         }
 
         /**
-         * Whether what it sends is judged against the shape the document gives the place, so that
-         * a shape nobody could read leaves it nothing to judge by. Leaving a value out, and sending
-         * a body that is no JSON at all or under the wrong media type, break a rule that has
-         * nothing to do with the shape.
+         * Whether it needs a shape to judge by, so that it skips a place whose shape is not
+         * understood. Leaving a value out, an empty body, text that is not JSON and another media
+         * type need none.
          */
         boolean judgesTheShape() {
             return judgesTheShape;
@@ -1069,16 +932,11 @@ final class Mutations {
         }
     }
 
-    /** Where in a request a kind of change goes. */
+    // Where a kind of change goes: one value and never the whole body, the whole body only, or
+    // either.
     private enum Reach {
-
-        /** One value - a parameter, or one property inside a body - and never the body as a whole. */
         ONE_VALUE,
-
-        /** The body as a whole, and nothing inside it. */
         THE_WHOLE_BODY,
-
-        /** A number, wherever it is: a parameter, inside a body, or a body that is one number. */
         ANY_NUMBER
     }
 }

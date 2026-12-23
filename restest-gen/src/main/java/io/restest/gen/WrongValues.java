@@ -35,22 +35,16 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The values a change to an accepted request may send where the document declares something else:
- * values of another kind, words that are not the number or the yes-or-no a parameter is declared
- * as, words that look like a format and are not of it, and a word its pattern refuses. Each list
- * keeps its order, which the change draws from.
+ * The values a change to an accepted request sends where the document declares something else:
+ * values of another kind, strings that are not the number or boolean a parameter is declared as,
+ * strings close to a format but not of it, and a string its pattern refuses. Each list keeps its
+ * order, which the change draws from.
  */
 final class WrongValues {
 
-    /**
-     * A word that is plainly neither a number nor a yes-or-no: sent where either is declared, and
-     * by {@link BodyBreakage} as a body of the wrong kind.
-     */
     static final String NEITHER_A_NUMBER_NOR_A_YES_OR_NO = "abc";
 
-    // Besides the awkward values of the run: a word, a number and true; numbers with a fraction,
-    // which no whole number is; a number and true written as words; an empty object; and lists
-    // holding nothing, empty lists or an empty object.
+    // Before the awkward values of the run, in this order.
     private static final List<JsonValue> OF_OTHER_KINDS = List.of(
             JsonValue.of(NEITHER_A_NUMBER_NOR_A_YES_OR_NO), JsonValue.of(1), JsonValue.TRUE,
             JsonValue.of(new BigDecimal("1.5")), JsonValue.of(new BigDecimal("0.5")),
@@ -60,20 +54,20 @@ final class WrongValues {
             JsonValue.array(JsonValue.array(List.of()), JsonValue.array(List.of())),
             JsonValue.array(JsonValue.object(Map.of())));
 
-    // Besides the awkward words of the run: plainly neither, then what a reader of numbers or of
-    // true and false may get wrong - a fraction, an exponent, a space at either end, hexadecimal,
-    // a comma for a point, NaN, Infinity, a lone sign - and the yes or the 1 a person might write.
+    // Before the awkward strings of the run: plainly neither, then what a parser of numbers or
+    // booleans may get wrong - a fraction, an exponent, a space at either end, hexadecimal, a comma
+    // for a point, NaN, Infinity, a lone sign - and the yes or the 1 a person might write.
     private static final List<String> NEITHER_WRITTEN_AS_DECLARED = List.of(
             NEITHER_A_NUMBER_NOR_A_YES_OR_NO, "1.5", "1e3", " 1", "1 ", "0x1A", "1,5", "NaN",
             "Infinity", "-", "true", "yes", "1");
 
-    // A number as JSON writes one.
+    // The grammar of a number in RFC 8259, section 6.
     private static final Pattern ANY_NUMBER = Pattern.compile(
             "-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
 
-    // For each format whose rules are fixed and widely known: a day, a month, an hour, a minute or
-    // a second out of range, or written another way; an address or an identifier with a part
-    // missing, doubled or out of range, or with a character its format forbids.
+    // For formats with fixed rules: a day, a month, an hour, a minute or a second out of range, or
+    // written another way; an address or an identifier with a part missing, doubled or out of
+    // range, or with a character its format forbids.
     private static final Map<String, List<String>> NOT_QUITE = Map.of(
             "date", List.of("2021-02-30", "2021-13-01", "2021-00-10", "2021-1-5", "2021/01/05"),
             "date-time", List.of("2021-02-30T10:00:00Z", "2021-01-01T25:00:00Z",
@@ -90,9 +84,8 @@ final class WrongValues {
 
     private static final Map<String, String> ALSO_CALLED = Map.of("url", "uri");
 
-    // Variations of a longer word are not tried: a badly written pattern, a repetition inside a
-    // repetition, can outlast a run on a few dozen characters, on the thread that builds requests.
-    // Sixteen keeps the worst case to tens of thousands of steps; a safeguard, not a decision.
+    // Variations of a longer string are not tried: matching a pattern with a repetition inside a
+    // repetition can take time exponential in the length. A safeguard, not a tuning decision.
     private static final int LONGEST_HELD_AGAINST_A_PATTERN = 16;
 
     private final ApiModel model;
@@ -103,12 +96,11 @@ final class WrongValues {
     /**
      * The wrong values for the places of this API.
      *
-     * @param model the API, which says what a name for a shape points at
-     * @param hops how many names for shapes are followed at most
-     * @param awkward the awkward values the run holds, which follow a few of this class's own
-     *     among the values of the wrong kind, {@code null} left out
-     * @param oversizedLength how many characters an oversized word has: a word as long is left out
-     *     of the words a number or a yes-or-no parameter is sent as
+     * @param hops how many references are followed at most
+     * @param awkward values that follow this class's own values of the wrong kind, {@code null}
+     *     left out
+     * @param oversizedLength the length of an oversized string: no string as long is sent for a
+     *     number or boolean parameter
      */
     WrongValues(ApiModel model, int hops, List<JsonValue> awkward, int oversizedLength) {
         this.model = model;
@@ -124,10 +116,9 @@ final class WrongValues {
     }
 
     /**
-     * The values of the wrong kind that are not of the kind this shape declares, in their order: a
-     * number with a fraction is not a whole number, a number written as a word is a word. Never
-     * {@code null}, which is a change of its own. A value of the declared kind that breaks a limit
-     * or a closed list is left to the changes that break those.
+     * The values of the wrong kind that are not of the kind this shape declares, in their order:
+     * {@code 1.5} is not an integer, and {@code "1"} is a string. Only the kind is judged, not a
+     * bound or an enumeration. Never {@code null}, which is a change of its own.
      */
     List<JsonValue> kindsItIsNot(CanonicalSchema declared) {
         List<JsonValue> others = new ArrayList<>();
@@ -140,13 +131,11 @@ final class WrongValues {
     }
 
     /**
-     * Words that are not what a parameter of this shape is declared to be, where it is a number or
-     * a yes-or-no: this class's own and every word among the values of the wrong kind, except the
-     * ones that read as such a number, or as {@code true} or {@code false}. And only words that
-     * arrive as written: not the empty word, which is a change of its own; not one that cannot
-     * travel to this location; not, in a header, one with spaces at either end, which the client
-     * that sends requests takes off; and not one as long as an oversized word, which in a web
-     * address or a header makes the request too long to arrive at all.
+     * Strings a number or boolean parameter is not, in their order: this class's own, then those
+     * among the values of the wrong kind, except any that reads as such a number, or as
+     * {@code true} or {@code false}. Only strings that arrive as written: not empty, shorter than
+     * an oversized string, sendable from this location, and in a header without spaces at either
+     * end, which the HTTP client strips. Empty for a shape that is neither.
      */
     List<JsonValue> wordsItIsNot(CanonicalSchema shape, ParameterLocation location) {
         if (!(shape instanceof NumberSchema) && !(shape instanceof BooleanSchema)) {
@@ -172,8 +161,8 @@ final class WrongValues {
         return others;
     }
 
-    // As a value in a body is judged: a whole number where its value is one however it is
-    // written, so that 1e3 is a whole number in either place.
+    // As a value in a body is judged: an integer when its value is whole however it is written,
+    // so that 1e3 is an integer in either place.
     private static boolean readsAsDeclared(String word, CanonicalSchema shape) {
         return switch (shape) {
             case NumberSchema number -> ANY_NUMBER.matcher(word).matches()
@@ -184,7 +173,7 @@ final class WrongValues {
         };
     }
 
-    /** The format a word of this shape is declared to have, in lower case, when it names one. */
+    /** The format of a string shape, in lower case. */
     static Optional<String> formatOf(CanonicalSchema shape) {
         return shape instanceof StringSchema text
                 ? text.format().map(format -> format.toLowerCase(Locale.ROOT))
@@ -192,11 +181,11 @@ final class WrongValues {
     }
 
     /**
-     * Words that look like the format of this shape and are not of it, other than the value
-     * accepted: only for a word whose declared format has fixed rules, and not where the document
-     * also states a closed list of accepted words, which breaking is a change of its own.
+     * Strings close to the format of this shape and not of it, other than the accepted value. Empty
+     * unless the value is a string and the format one with fixed rules, and empty when the place
+     * has an enumeration, which breaking is a change of its own.
      *
-     * @param closedList the values the document lists as the only ones accepted, or none
+     * @param closedList the enumeration of the place, or none
      */
     static List<String> notQuite(CanonicalSchema shape, JsonValue value,
             List<JsonValue> closedList) {
@@ -213,11 +202,11 @@ final class WrongValues {
     }
 
     /**
-     * A word close to this one that the pattern of its shape refuses: the first of a few short
-     * variations the pattern turns down. Nothing when it accepts all of them, or cannot be read.
+     * The first of a few variations of this string that the pattern of its shape refuses: nothing
+     * when the pattern accepts all of them, or cannot be read.
      *
      * @param shape a {@link StringSchema}
-     * @param value a word
+     * @param value a string
      */
     static Optional<JsonValue> refusedByThePattern(CanonicalSchema shape, JsonValue value) {
         StringSchema text = (StringSchema) shape;

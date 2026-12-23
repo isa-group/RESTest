@@ -38,8 +38,6 @@ final class BodyBreakage {
 
     private static final String TRAILING_WORD = "bla";
 
-    // Text, a structured kind the API may try to read, and the fields of a form: three ways for an
-    // API to be told it has been handed something it did not ask for.
     private static final List<String> OTHER_MEDIA_TYPES = List.of("text/plain", "application/xml",
             "application/x-www-form-urlencoded");
 
@@ -47,15 +45,13 @@ final class BodyBreakage {
     }
 
     /**
-     * Bodies of other kinds than the one declared, which the declared shape does not accept: the
-     * accepted body inside a list, where it is not one - the mix-up between one thing and several -
-     * or the first of its items, where it is; and a word, a number or {@code true}. Never
-     * {@code null}, which an API reads as no body at all.
+     * Bodies of another kind than the accepted one that its declared shape does not accept, in this
+     * order: the body inside a list, or for a list its first item ({@code {}} when it is empty);
+     * then a string, {@code 1} and {@code true}. Never {@code null}.
      *
      * @param value the body accepted
-     * @param declared its shape as declared, which may be a name for one declared elsewhere
-     * @param model the API, which says what such a name points at
-     * @param hops how many names for shapes are followed at most
+     * @param declared its shape as declared, which may be a reference
+     * @param hops how many references are followed at most
      */
     static List<JsonValue> rootsItIsNot(JsonValue value, CanonicalSchema declared, ApiModel model,
             int hops) {
@@ -83,13 +79,12 @@ final class BodyBreakage {
     }
 
     /**
-     * The ways of sending the accepted body as text that is not JSON: cut off halfway, which is how
-     * a body arrives when whatever sent it stopped early; plain words; the body with a word after
-     * it; with a line break written raw inside its first piece of text, where JSON wants it
-     * escaped; with the colon after its first property's name left out; and with a comma after its
-     * last item. Each is a different mistake a reader of JSON stops at. A way whose result still
-     * reads as JSON - half of {@code 12} is {@code 1} - is not one, and nor is one the body has
-     * nothing for: a number has no text to break a line in.
+     * The ways of sending the accepted body as text that is not JSON, in this order: cut off at
+     * half its length in code points, as when its sender stopped early; plain words; followed by a
+     * word; with a raw line break inside its first string, which RFC 8259, section 7, requires
+     * escaped; without the colon after its first member name; and with a comma after its last
+     * item. A way whose text is still JSON, as half of {@code 12} is, or that the body has nothing
+     * for, as a number has no string, is left out.
      */
     static List<NotJson> notJson(JsonValue value) {
         List<NotJson> ways = new ArrayList<>();
@@ -106,7 +101,7 @@ final class BodyBreakage {
                 + "' as the body, which is not JSON"));
         notJsonEither(ways, whole + TRAILING_WORD, "sent the body followed by the word '"
                 + TRAILING_WORD + "', which is not JSON");
-        // Written out without spaces, the first quotation mark in the text opens its first word.
+        // The first quotation mark of JSON text opens its first string.
         int quote = whole.indexOf('"');
         if (quote >= 0) {
             notJsonEither(ways, whole.substring(0, quote + 1) + "\n" + whole.substring(quote + 1),
@@ -164,11 +159,9 @@ final class BodyBreakage {
     }
 
     /**
-     * The media types this body could be sent under that the operation does not take: not one it
-     * offers, and not one a range it offers covers. None at all where the document declares a
-     * {@code Content-Type} of its own: the request would then carry two answers to what its body
-     * is, the one chosen for that header and the one changed, and which of them reaches the API
-     * would be the client's to decide rather than the change's.
+     * Plain text, XML and a form, in this order, except any the request body offers, directly or
+     * by a range such as {@code text/*}. None when the operation has no request body, or declares
+     * a {@code Content-Type} header, whose value would then compete with the changed media type.
      */
     static List<String> otherMediaTypes(Operation operation) {
         boolean declaresItsOwn = operation.parameters(ParameterLocation.HEADER).stream()
