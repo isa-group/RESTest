@@ -334,10 +334,5 @@ final class Creations {
             Objects.requireNonNull(gap, "gap");
             shared = Collections.unmodifiableMap(new LinkedHashMap<>(shared));
         }
-
-        /** The same, as an operation that takes the thing's identifier. */
-        Placed placed() {
-            return new Placed(operation, gap, shared);
-        }
     }
 }

@@ -42,14 +42,15 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The keys of a run, and the hiding of them. A key is replaced by its mask, such as
- * {@code REDACTED-AUTH.api_key}, in the spellings {@code KeyFinder} looks for, whole or in pieces:
- * in the values, origins and descriptions of a test case, in the address, headers and body of the
- * request, and in the reason phrase, headers, body and reason of failure of what came back. Names
- * of inputs and of the members of JSON values stay, as do the media type a test case chose for its
- * body and names RESTest gives, such as a mutation operator. {@link CredentialedEngine} passes each
- * exchange through here before anything else sees it. When hiding throws a {@link RuntimeException}
- * or a {@link StackOverflowError}, the exchange is passed on with its values, address, bodies,
- * descriptions and reasons replaced or dropped, the names of headers and inputs kept, and counted.
+ * {@code REDACTED-AUTH.api_key}, in the spellings {@code KeyFinder} looks for, whole or in pieces
+ * of 8 characters or more: in the values, origins and descriptions of a test case and the path of
+ * its mutation, in the address, headers and body of the request, and in the reason phrase, headers,
+ * body and reason of failure of what came back. The names of parameters and of JSON members stay,
+ * as do the media type a test case chose for its body and names RESTest gives, such as a mutation
+ * operator. {@link CredentialedEngine} passes each exchange through here before anything else sees
+ * it. When hiding throws a {@link RuntimeException} or a {@link StackOverflowError}, the exchange
+ * is passed on with its values, address, bodies, mutation path, descriptions and reasons replaced
+ * or dropped, the names of headers and parameters kept, and counted.
  */
 public final class Secrets {
 
@@ -350,9 +351,9 @@ public final class Secrets {
     }
 
     /**
-     * The exchange with its values, address, bodies, descriptions and reasons replaced or dropped:
-     * what is passed on when hiding fails. The operation, the method, the status code and the names
-     * of headers and inputs stay.
+     * The exchange with its values, address, bodies, mutation path, descriptions and reasons
+     * replaced or dropped: what is passed on when hiding fails. The operation, the method, the
+     * status code and the names of headers and parameters stay.
      */
     static Interaction hiddenWhole(Interaction interaction) {
         TestCase original = interaction.testCase();

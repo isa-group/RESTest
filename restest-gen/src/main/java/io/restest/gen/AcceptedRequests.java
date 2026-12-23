@@ -102,7 +102,7 @@ final class AcceptedRequests implements RunListener {
      * Whether a request the API answered is one to learn from: a success; not a mutation, so that a
      * change made to it is the only one; not a step of a series, which is its series' own; not
      * built to push at the API; and not a {@code DELETE}, since what it deleted is gone.
-     * {@link ObservedValues} applies the same rule.
+     * {@link ObservedValues} applies it to the requests it remembers, not to the values of a reply.
      *
      * @param model the API, which gives the method of the operation
      */

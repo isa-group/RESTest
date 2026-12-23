@@ -24,9 +24,9 @@ import java.util.List;
  *
  * <p>{@link ValueDictionary} holds a dictionary a person gives, by operation and place;
  * {@link ValuesByKind} holds the fuzzing list RESTest carries, by kind of value;
- * {@link ObservedValues} keeps the values the API returned, by name or by shape. A plan names a
- * dictionary by {@link #name}. Which of the values offered suit a request is decided by whoever
- * asks.
+ * {@link ObservedValues.Remembered} keeps the values {@link ObservedValues} records in a run, by
+ * name or by shape. A plan names a dictionary by {@link #name}. Which of the values offered suit a
+ * request is decided by whoever asks.
  */
 public interface Dictionary {
 
