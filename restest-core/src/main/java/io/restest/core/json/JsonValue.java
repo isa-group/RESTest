@@ -109,8 +109,8 @@ public sealed interface JsonValue {
         return new JsonArray(List.of(elements));
     }
 
-    static JsonArray array(List<JsonValue> elements) {
-        return new JsonArray(elements);
+    static JsonArray array(List<? extends JsonValue> elements) {
+        return new JsonArray(List.copyOf(Objects.requireNonNull(elements, "elements")));
     }
 
     /** An object with the given members, in the order the map iterates. */
