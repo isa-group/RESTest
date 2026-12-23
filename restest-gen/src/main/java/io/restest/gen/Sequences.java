@@ -404,7 +404,7 @@ final class Sequences {
             List<Map<String, JsonValue>> things = ObservedValues.readable(response,
                     Integer.MAX_VALUE).map(Sequences::thingsIn).orElse(List.of());
             Set<String> itsAddress = new HashSet<>();
-            for (ParameterValue sent : open.sent.get(1).parameterValues()) {
+            for (ParameterValue sent : open.sent.get(SeriesPlan.CREATION).parameterValues()) {
                 if (sent.location() == ParameterLocation.PATH) {
                     itsAddress.add(formatPathValue(sent.value()));
                 }
