@@ -28,8 +28,8 @@ From version 2.0 on, RESTest is a rewrite rather than a refactor of RESTest 1.x.
 | Dimension | Decision |
 |---|---|
 | Specification formats | OpenAPI 2.0 (by conversion), 3.0.x and 3.1.x, through a single parser backend. Not 3.2, which is too recent to justify a second backend, and not 4.x, which has no specification text |
-| Testing style | Black-box only: the specification and the API's responses, never its source |
-| Test kinds | Stateless single requests, and stateful sequences across several operations |
+| Testing style | Black-box only: the specification and the replies of the API, never its source |
+| Test kinds | Stateless single requests, and stateful series across several operations |
 | Distribution | A command-line tool: a container image for `linux/amd64` and `linux/arm64`, an archive for any machine with Java 21 or later, or built from source. The image and the archives come from each version tag ([ADR-0032](adr/0032-how-a-release-is-published.md)) |
 
 Black-box is a property of the *tool*, not of the evaluation. Measuring how much of an API's code a
@@ -38,32 +38,52 @@ itself never sees it.
 
 ## Glossary
 
-Terms used throughout the repository, in commit messages and in pull requests.
+Terms used throughout the repository, in commit messages and in pull requests. The terms a user meets
+are defined once, in [the glossary of the manual](manual/11-glossary.md): among them **OAS** (there
+*OpenAPI document*), **black-box testing**, **idle time** (*idle*), the **opening lap** and its
+stages, **fuzzing** (*pushing*), **WFC** (the *catalogue*), and **security scheme** and **API key**
+(*key*). The terms below are those only contributors meet.
 
 | Term | Plain-language meaning |
 |---|---|
-| **OAS** (OpenAPI Specification) | The standard file — YAML or JSON — that describes an API: its operations, their parameters, and the shape of their responses. Our only mandatory input. |
-| **Black-box testing** | Testing an API from the outside, using only its description and its responses. We never look at the API's source code. |
-| **White-box testing** | Testing that also instruments the API's source code or bytecode, usually to get coverage feedback and steer the search with it. Some tools offer both modes; RESTest is black-box only. |
-| **Test oracle** | The rule that decides whether a response is right or wrong. "A valid request must not return a server error" is an oracle. Generating requests is half the problem; oracles are the other half. |
-| **Stateless / stateful testing** | Stateless: each test is a single, independent request. Stateful: a test is a *sequence* — create a resource, read it, update it, delete it — where each step depends on the previous one. |
+| **White-box testing** | Testing that also instruments the source code or the bytecode of the API, usually to get coverage feedback and steer the search with it. Some tools offer both modes; RESTest is black-box only. |
+| **Test oracle** | The rule that decides whether a reply is right or wrong. "A valid request must not return a server error" is an oracle. Generating requests is half the problem; oracles are the other half. |
+| **Stateless / stateful testing** | Stateless: each test is a single, independent request. Stateful: a test is a *series* — create a resource, read it, update it, delete it — where each step depends on the one before. |
 | **Inter-parameter dependency** | A rule constraining how parameters can be combined, e.g. "if `location` is given, `radius` must be given too". Not expressible in OAS, which is why IDL exists. |
 | **IDL** (Inter-parameter Dependency Language) | A language for writing those rules down formally, so that a machine can reason about them. RESTest 1.x reads it; this tool does not yet ([ADR-0010](adr/0010-idl-strategy.md) says how it will). |
 | **IDL4OAS** | The extension that embeds IDL rules inside an OAS document, under `x-dependencies`. |
 | **CSP** (Constraint Satisfaction Problem) | The mathematical form an IDL specification is translated into, so that a *solver* can compute combinations of parameter values satisfying every rule at once. |
 | **Solver** | The component that does that computation. Not built yet; when it is, it goes behind an interface, so that it is replaceable. |
 | **SPI** (Service Provider Interface) | A deliberately small Java interface that the core defines and *somebody else* implements. The core says "give me values for this parameter" without knowing who answers. Adding a capability then means writing one small class and putting it on the classpath — no change to the core. This is the mechanism that makes the tool extensible. |
-| **Event stream** | An internal broadcast: the engine announces what it is doing ("request sent", "response received", "failure found") and any number of independent listeners react. Adding an eighth report format does not touch the engine. |
+| **Event stream** | An internal broadcast: the engine announces what it is doing ("request sent", "reply received", "failure found") and any number of independent listeners react. Adding an eighth report format does not touch the engine. |
 | **AUC** (Area Under the Curve) | A measure of *how fast* a tool achieves something, not just how much it achieves in the end. A tool that covers 15 operations in the first minute scores far better than one covering 15 in the last minute. |
-| **Idle time** | The fraction of the test budget during which the tool had no request in flight — time spent computing instead of testing, except for what the API asked for (a 429) or the rate the run was given made, which a run reports apart. Reported on every run. |
-| **Opening lap** | The first round of a run: every operation sent once, each with the request it is most likely to accept, in steps — lists, then creations, then reads of one thing, then changes, then deletions — each waiting for the answers to the one before. It is what gets operations answered in the first seconds, which is what AUC rewards. Charged to the budget, reported as a phase of its own, and switched off with `schedule.openingLap=false`. |
 | **Scheduler** | The part of the tool that holds the deadline and decides which operation is sent next. It sends nothing itself: the request loop asks it what to do. |
-| **Fuzzing** | Sending deliberately malformed or extreme inputs to see whether the API handles them correctly. |
 | **Mutation** (of a request) | Taking a request the API *accepted* and sending it again with exactly one thing changed — a required value left out, a number one past the largest allowed, a body that is not JSON at all — so that whatever the API does next can be put down to that one change. Not to be confused with *mutation testing* below, which changes our own code. |
 | **Intent** | What a test case says was expected of the API when it was built: that it would be accepted, that it would be refused (and what was broken to make it so), that it is pushing at the API with awkward values, or nothing in particular. Recorded with every request, so that a rule judging the reply later knows which answer would have been right. |
-| **WFC** (Web Fuzzing Commons) | A shared, numbered catalogue of API fault types, already adopted by EvoMaster and Schemathesis. Using the same codes makes our fault reports directly comparable with theirs, instead of each tool inventing its own taxonomy. The same project publishes a file format for authentication — users, headers sent with every request, a sign-in whose token later requests carry — which four related tools read ([ADR-0029](adr/0029-the-key-an-api-asks-for.md) §11). |
-| **Security scheme, API key** | How a document says an API wants callers to prove who they are. It declares each way under a name — a *key* in a header, the query or a cookie; a bearer token; OAuth 2 — and says which operations need which. The document never holds the key itself: the person running the tool hands it over with `--auth`, RESTest sends it where the document says, and hides it in everything a run writes. |
 | **ArchUnit** | A library for writing *tests about the structure of the code itself*, for example "no class in the core may depend on the network layer", so architectural rules fail the build instead of eroding silently. |
+
+### Words of the code
+
+Identifiers take the word of the code; prose, comments and Javadoc take the word for users
+([ADR-0052](adr/0052-one-word-for-each-concept.md)). This table pairs them. A name in brackets is
+the one the code has until the renames of ADR-0052 are made.
+
+| Word for users | Word of the code |
+|---|---|
+| plan | `Campaign` |
+| series | `Sequence`, as in `Sequences` |
+| step, one request of a series | step, as in `SequenceStep` |
+| reply | `Response`, in the HTTP model types such as `HttpResponseRecord` |
+| sample | `example`, the keyword of OpenAPI |
+| stage, a group of the opening lap | `Stage` (`OpeningLap.Step`) |
+| — | `Instruction`, what the scheduler tells the request loop to do next (`Scheduler.Step`) |
+| — | segment, one element of a path into a value (`steps`) |
+| where a key goes; `in` in `report.json` | `Place` |
+| — | placeholder, the `{name}` of a path template (`Operation.placeOf`) |
+| the place in the request a dictionary names | path |
+| stopped from outside | `StopSignals` (`StopsFromOutside`) |
+| cut short | `StopFromOutside` |
+| answered | answered, as a verb |
 
 ## Design principles
 
@@ -259,7 +279,7 @@ sources, depends on every module at test scope and is never published ([`docs/ci
 ### Execution pipeline
 
 A run is a loop, not a batch. The specification is parsed into a canonical model of our own — not
-the parser library's types — operations are scheduled, requests are generated and sent, responses
+the types of the parser library — operations are scheduled, requests are generated and sent, replies
 are captured verbatim, oracles judge them, and every step is announced on the event stream. The one
 thing never captured is a key the run was handed: it is added to a request as it leaves, and replaced
 in everything that comes back before anything sees it.
@@ -373,7 +393,8 @@ and RESTest is part of it because of them.
 
 This section maps the REST API testing landscape for readers new to the field: the tools most often
 compared with RESTest in academic evaluations and benchmarks, one paragraph each. The terms it uses
-— stateless and stateful testing, black-box and white-box — are in the [glossary](#glossary). The descriptions
+— stateless and stateful testing, black-box and white-box — are in the [glossary](#glossary), or in the
+[glossary of the manual](manual/11-glossary.md) it links. The descriptions
 of RESTler, EvoMaster, Schemathesis, RestTestGen and CATS were corrected on 10 October 2026 where
 their code no longer agreed: RESTler at commit `6d984dee`, EvoMaster at release 6.2.0 and its
 development branch at commit `b72feb25`, Schemathesis 4.30.1, RestTestGen v25.12 (commit
@@ -384,7 +405,7 @@ development branch at commit `b72feb25`, Schemathesis 4.30.1, RestTestGen v25.12
 [AutoRestTest](https://github.com/selab-gatech/autoresttest), from Georgia Tech, came first in
 fault detection, efficiency and effectiveness in a 2026 public comparison of black-box REST API
 testing tools. It works in two phases. Before testing begins it builds a dependency graph by
-comparing the *names* of parameters, body properties and response properties across operations —
+comparing the *names* of parameters, body properties and properties of replies across operations —
 with a table of static word vectors, not a language model — and it asks a language model for a pool
 of candidate values for every parameter, refining them with the error replies of a couple of probe
 requests. The testing phase is then a sequential loop over six learned tables, one for each decision
@@ -432,8 +453,8 @@ names and from `Location` headers.
 
 [RestTestGen](https://github.com/SeUniVr/RestTestGen), from the University of Verona, focuses on
 *nominal* and *error* testing. An Operation Dependency Graph, built from the names of parameters and
-response fields, orders the operations, and the requests that worked are then mutated to trigger
-error responses. Sequences over one resource — create then read, update then read — appear only in its
+fields of replies, orders the operations, and the requests that worked are then mutated to trigger
+error replies. Series over one resource — create then read, update then read — appear only in its
 mass-assignment strategy. It reads OpenAPI 3.0 with a parser of its own, supports IDL-based
 inter-parameter constraints, and emits results as JUnit 5 tests.
 
@@ -450,7 +471,7 @@ its development branch, which its documentation site follows, adds a pool of ide
 ### Dredd
 
 [Dredd](https://github.com/apiaryio/dredd) is a JavaScript contract-testing tool. It executes the
-examples embedded in an OAS document against the running API and checks that the responses match.
+examples embedded in an OAS document against the running API and checks that the replies match.
 Stateful sequences require hand-written hook scripts (JavaScript or Python). Dredd is well suited to
 regression-testing documented behaviour but is not designed to discover undocumented bugs.
 

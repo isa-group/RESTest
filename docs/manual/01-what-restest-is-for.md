@@ -57,7 +57,7 @@ included.
    an operation that was never tried.
 2. **It sends every operation once**, with the request it thinks most likely to be accepted, before
    anything is left to chance: lists first, then creations, reads of one thing, changes and
-   deletions, each step waiting for the answers to the one before so that an identifier just handed
+   deletions, each stage waiting for the answers to the one before so that an identifier just handed
    back can be used by the next ([the first round of a
    run](../campaign-format.md#the-first-round-of-a-run)).
 3. **Then, until the budget runs out, it draws requests**, and mixes several kinds:
