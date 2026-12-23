@@ -42,8 +42,8 @@ cli -> events : subscribe oracles, reports, the generator's memory\n(and the sto
 cli -> events : publish RunStarted, DocumentRead
 
 loop until the budget runs out
-  cli -> gen : next step
-  alt opening lap: every operation once, in five steps
+  cli -> gen : what next
+  alt opening lap: every operation once, in five stages
     gen --> cli : the request likeliest to be accepted
   else after it
     gen --> cli : a test case: accepted, one thing changed,\npushing, or the next step of a series

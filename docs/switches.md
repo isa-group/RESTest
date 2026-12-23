@@ -147,7 +147,7 @@ schedule:
 
 | Idea | Leaving it on costs |
 |---|---|
-| The opening lap | The first seconds of the run: one request for each operation, in five steps, each waiting up to `schedule.openingLapPatience` for the answers to the one before. Paid out of the budget like everything else |
+| The opening lap | The first seconds of the run: one request for each operation, in five stages, each waiting up to `schedule.openingLapPatience` for the answers to the one before. Paid out of the budget like everything else |
 | Identifiers by resource | A second memory beside the first — the things each kind of address returned — held to the same `memory.*` limits |
 | The order identifiers are looked for in | Nothing |
 | Implied kinds | Half the invented words at places whose name or description implies a kind, which would otherwise be ordinary words — the share `generation.impliedFormatChance` sets |

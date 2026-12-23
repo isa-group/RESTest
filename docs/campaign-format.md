@@ -386,9 +386,9 @@ and so no first round.
   test.
 
 The round goes lists first (`GET /owners`), then what creates (`POST`), then what reads one thing
-(`GET /owners/{ownerId}`), then what changes (`PUT`, `PATCH`), and deletes last, each step waiting
+(`GET /owners/{ownerId}`), then what changes (`PUT`, `PATCH`), and deletes last, each stage waiting
 for the answers to the one before, so that an identifier the API has just handed back can be sent by
-the next step. Switch it off with `--set schedule.openingLap=false`; how long a step waits is
+the next stage. Switch it off with `--set schedule.openingLap=false`; how long a stage waits is
 `schedule.openingLapPatience`. Both are settings rather than lines here, because they are about how
 the tool behaves rather than about where values come from - see [the settings](settings.md).
 
