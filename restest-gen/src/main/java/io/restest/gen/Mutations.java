@@ -521,7 +521,11 @@ final class Mutations {
             case ArraySchema ignored -> "a list";
             case ObjectSchema ignored -> "an object";
             case ChoiceSchema ignored -> "one of several shapes";
-            default -> "something else";
+            case AnySchema ignored -> "something else";
+            case NothingSchema ignored -> "something else";
+            case NullSchema ignored -> "something else";
+            case SchemaReference ignored -> "something else";
+            case UnsupportedSchema ignored -> "something else";
         };
     }
 
@@ -574,6 +578,7 @@ final class Mutations {
                                         + most)));
             }
             default -> {
+                // Only a number, a word and a list have a limit to step past.
             }
         }
         return ways;
@@ -652,7 +657,13 @@ final class Mutations {
                     .anyMatch(alternative -> mayBeNull(alternative, depth + 1));
             case SchemaReference reference -> model.resolve(reference)
                     .map(named -> mayBeNull(named, depth + 1)).orElse(true);
-            default -> false;
+            case ArraySchema ignored -> false;
+            case BooleanSchema ignored -> false;
+            case NothingSchema ignored -> false;
+            case NumberSchema ignored -> false;
+            case ObjectSchema ignored -> false;
+            case StringSchema ignored -> false;
+            case UnsupportedSchema ignored -> false;
         };
     }
 
@@ -675,6 +686,7 @@ final class Mutations {
                     Optional.of(JsonValue.array(List.of()));
             case ObjectSchema ignored when place.inTheBody() ->
                     Optional.of(JsonValue.object(Map.of()));
+            // Only these five kinds have an empty value, each where it can be sent.
             default -> Optional.empty();
         };
     }
@@ -706,6 +718,7 @@ final class Mutations {
                             .isPresent());
             case NumberSchema ignored -> true;
             case BooleanSchema ignored -> true;
+            // Only a word, a list, an object, a number or a boolean can refuse an empty value.
             default -> false;
         };
     }
@@ -724,6 +737,7 @@ final class Mutations {
                     text.maxLength();
             case ArraySchema list when place.value() instanceof JsonValue.JsonArray elements
                     && !elements.elements().isEmpty() && !list.uniqueItems() -> list.maxItems();
+            // Only a word and a list are oversized, each when it holds a value of its kind.
             default -> Optional.empty();
         };
     }

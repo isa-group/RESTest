@@ -23,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class PayloadTest {
 
@@ -186,5 +188,24 @@ class PayloadTest {
 
         assertThat(storeTruncated.size()).isEqualTo(100);
         assertThat(storeTruncated.deliveredLength()).isEqualTo(900L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "application/json, true",
+            "APPLICATION/JSON, true",
+            "application/json; charset=utf-8, true",
+            "' application/json ;x', true",
+            "application/problem+json, true",
+            "application/vnd.api+json;v=1, true",
+            "text/plain, false",
+            "application/jsonp, false",
+            "application/json-seq, false",
+            "*/*, false",
+            "application/*, false"
+    })
+    @DisplayName("a reply is JSON when its type is application/json or ends in +json, in any case")
+    void a_reply_is_json_by_its_bare_media_type(String mediaType, boolean json) {
+        assertThat(Payload.isJson(mediaType)).isEqualTo(json);
     }
 }

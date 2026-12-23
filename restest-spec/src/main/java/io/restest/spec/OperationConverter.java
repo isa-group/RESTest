@@ -460,7 +460,7 @@ final class OperationConverter {
             if (!visited.add(reference) || pool == null) {
                 return null;
             }
-            current = pool.get(refName(reference));
+            current = pool.get(SchemaConverter.refName(reference));
         }
         return null;
     }
@@ -484,12 +484,6 @@ final class OperationConverter {
         content.forEach((mediaType, value) -> converted.put(mediaType,
                 SchemaConverter.convert(value.getSchema(), components)));
         return converted;
-    }
-
-    // Drops the file: other.yaml#/components/parameters/Page reads as the Page of this document.
-    private static String refName(String ref) {
-        int lastSlash = ref.lastIndexOf('/');
-        return lastSlash < 0 ? ref : ref.substring(lastSlash + 1);
     }
 
     private static OperationId operationIdOf(io.swagger.v3.oas.models.Operation swaggerOperation,

@@ -15,6 +15,7 @@
  */
 package io.restest.gen;
 
+import io.restest.core.auth.Encoding;
 import io.restest.core.execution.BodyValue;
 import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
@@ -145,7 +146,8 @@ public final class RequestBuilder {
                         + "' in the path of " + operation.id() + " is empty, which would address a "
                         + "different resource instead of filling the gap");
             }
-            path = path.replace(Operation.placeOf(parameter.name()), encode(written));
+            // Encoded, since a slash left as it is would start another path segment.
+            path = path.replace(Operation.placeOf(parameter.name()), Encoding.percent(written));
         }
         return path;
     }
@@ -178,15 +180,15 @@ public final class RequestBuilder {
     // name=value pairs for a query string or the fields of a form, which follow the same rules.
     private static List<String> pairs(String name, JsonValue value, boolean explode) {
         List<String> pieces = new ArrayList<>();
-        String encodedName = encode(name);
+        String encodedName = Encoding.percent(name);
         switch (value) {
             case JsonValue.JsonArray array when explode ->
                     array.elements().forEach(element ->
-                            pieces.add(encodedName + "=" + encode(scalar(element))));
+                            pieces.add(encodedName + "=" + Encoding.percent(scalar(element))));
             case JsonValue.JsonObject object when explode ->
                     object.members().forEach((member, held) ->
-                            pieces.add(encode(member) + "=" + encode(scalar(held))));
-            default -> pieces.add(encodedName + "=" + encode(joined(value, explode, ",")));
+                            pieces.add(Encoding.percent(member) + "=" + Encoding.percent(scalar(held))));
+            default -> pieces.add(encodedName + "=" + Encoding.percent(joined(value, explode, ",")));
         }
         return pieces;
     }
@@ -214,12 +216,12 @@ public final class RequestBuilder {
         for (Parameter parameter : operation.parameters(ParameterLocation.COOKIE)) {
             testCase.parameterValue(parameter.name(), ParameterLocation.COOKIE).ifPresent(value ->
                     // Encoded: RFC 6265 allows no semicolon, comma or space in a cookie value.
-                    cookies.put(parameter.name(), encode(joined(value.value(), parameter, ","))));
+                    cookies.put(parameter.name(), Encoding.percent(joined(value.value(), parameter, ","))));
         }
         // A cookie the operation does not declare: explode, the default of OpenAPI for style form.
         // Only an object shows it, as name=value pairs; a list is one value joined by commas.
         undeclared(operation, testCase, ParameterLocation.COOKIE).forEach(value ->
-                cookies.put(value.name(), encode(joined(value.value(), true, ","))));
+                cookies.put(value.name(), Encoding.percent(joined(value.value(), true, ","))));
         if (!cookies.isEmpty()) {
             StringJoiner jar = new StringJoiner("; ");
             cookies.forEach((name, value) -> jar.add(name + "=" + value));
@@ -421,27 +423,5 @@ public final class RequestBuilder {
     // other bytes; the limit is that of the client.
     private static boolean hasInvalidHeaderCharacter(String value) {
         return value.chars().anyMatch(c -> (c < 0x20 && c != '\t') || c > 0x7e);
-    }
-
-    // Everything but the unreserved characters of RFC 3986, section 2.3, as UTF-8 bytes in
-    // hexadecimal. A slash left as it is would start another path segment.
-    private static String encode(String value) {
-        StringBuilder encoded = new StringBuilder(value.length());
-        for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
-            char character = (char) (b & 0xFF);
-            if (isUnreserved(character)) {
-                encoded.append(character);
-            } else {
-                encoded.append('%').append(String.format("%02X", b & 0xFF));
-            }
-        }
-        return encoded.toString();
-    }
-
-    private static boolean isUnreserved(char character) {
-        return (character >= 'a' && character <= 'z')
-                || (character >= 'A' && character <= 'Z')
-                || (character >= '0' && character <= '9')
-                || character == '-' || character == '.' || character == '_' || character == '~';
     }
 }

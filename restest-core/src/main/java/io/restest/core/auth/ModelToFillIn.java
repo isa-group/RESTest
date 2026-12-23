@@ -22,11 +22,19 @@ import io.restest.core.model.Operation;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.Parameter;
 import io.restest.core.model.RequestBodyModel;
+import io.restest.core.schema.AnySchema;
+import io.restest.core.schema.ArraySchema;
+import io.restest.core.schema.BooleanSchema;
 import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.ChoiceSchema;
+import io.restest.core.schema.NothingSchema;
+import io.restest.core.schema.NullSchema;
+import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaMetadata;
 import io.restest.core.schema.SchemaReference;
+import io.restest.core.schema.StringSchema;
+import io.restest.core.schema.UnsupportedSchema;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -127,9 +135,15 @@ final class ModelToFillIn {
             }
             case ChoiceSchema choice -> choice.alternatives().forEach(alternative ->
                     collectFields(alternative, model, fields, followed, depth + 1));
-            default -> {
-                // Any other shape is not a form with fields to name.
-            }
+            // Any other shape is not a form with fields to name.
+            case AnySchema ignored -> { }
+            case ArraySchema ignored -> { }
+            case BooleanSchema ignored -> { }
+            case NothingSchema ignored -> { }
+            case NullSchema ignored -> { }
+            case NumberSchema ignored -> { }
+            case StringSchema ignored -> { }
+            case UnsupportedSchema ignored -> { }
         }
     }
 
@@ -160,7 +174,14 @@ final class ModelToFillIn {
                         choice.alternatives().stream()
                                 .map(alternative -> without(alternative, depth + 1))
                                 .toList());
-                default -> schema;
+                case AnySchema ignored -> schema;
+                case ArraySchema ignored -> schema;
+                case BooleanSchema ignored -> schema;
+                case NothingSchema ignored -> schema;
+                case NullSchema ignored -> schema;
+                case NumberSchema ignored -> schema;
+                case StringSchema ignored -> schema;
+                case UnsupportedSchema ignored -> schema;
             };
         }
 
