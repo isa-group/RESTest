@@ -53,9 +53,10 @@ import java.util.random.RandomGenerator;
  * gets. Optional parameters and bodies go in some of the time; a strategy may also change a request
  * the API accepted, or start a series from a creation.
  *
- * <p>The same seed gives the same decisions, though not the same requests when they depend on the
- * API's answers ({@link #dependsOnResponses()}); the identifier of each test case is drawn
- * afresh. Two generators never affect each other, and one is used from one thread at a time.
+ * <p>The same seed and the same answers give the same requests; a run that depends on the API's
+ * answers ({@link #dependsOnResponses()}) may differ when they do. The identifier of each test
+ * case is drawn afresh. Two generators never affect each other, and one is used from one thread at
+ * a time.
  */
 public final class RandomTestCaseGenerator {
 
@@ -148,7 +149,7 @@ public final class RandomTestCaseGenerator {
         this.values = valuesForTestability();
         this.likeliest = likeliestStrategy(ingredients);
         Testability testability = testability();
-        this.planExcludedOperations = List.copyOf(testability.setAside());
+        this.planExcludedOperations = List.copyOf(testability.planExcluded());
         this.testable = List.copyOf(testability.testable());
         // Not Map.copyOf, whose iteration order is unspecified and, in the JDK, differs between
         // runs: the command line names the first operation that cannot be tested.
@@ -203,11 +204,11 @@ public final class RandomTestCaseGenerator {
     private Testability testability() {
         List<Operation> canBeTried = new ArrayList<>();
         Map<OperationId, String> cannot = new LinkedHashMap<>();
-        List<OperationId> setAside = new ArrayList<>();
+        List<OperationId> planExcluded = new ArrayList<>();
         for (Operation operation : model.operations()) {
             // Kept apart from the untestable ones, and not checked: the plan excludes them.
             if (!campaign.operations().matches(operation)) {
-                setAside.add(operation.id());
+                planExcluded.add(operation.id());
                 continue;
             }
             Optional<String> problem = untestableReason(operation);
@@ -217,7 +218,7 @@ public final class RandomTestCaseGenerator {
                 canBeTried.add(operation);
             }
         }
-        return new Testability(canBeTried, cannot, setAside);
+        return new Testability(canBeTried, cannot, planExcluded);
     }
 
     private SeriesSetup seriesSetup(PlannedSources.Ingredients ingredients,
@@ -244,12 +245,12 @@ public final class RandomTestCaseGenerator {
         // maxConcurrency, to leave room for answers not yet passed on.
         int mostAwaited = (int) Math.min(Integer.MAX_VALUE, 2L
                 * settings.schedule().workAheadFactor() * settings.engine().maxConcurrency());
-        Sequences possible = new Sequences(model, Creations.among(testable),
+        Sequences candidate = new Sequences(model, Creations.among(testable),
                 settings.sequences(), settings.generation().hardNestingDepth(),
                 Math.max(1, mostAwaited), new Sequences.Draws(shapes, steps),
                 this::fillForASeries);
-        return possible.startsAny()
-                ? new SeriesSetup(possible, Collections.unmodifiableMap(byStrategy))
+        return candidate.startsAny()
+                ? new SeriesSetup(candidate, Collections.unmodifiableMap(byStrategy))
                 : new SeriesSetup(null, Map.of());
     }
 
@@ -257,7 +258,7 @@ public final class RandomTestCaseGenerator {
     }
 
     private record Testability(List<Operation> testable,
-            Map<OperationId, String> untestable, List<OperationId> setAside) {
+            Map<OperationId, String> untestable, List<OperationId> planExcluded) {
     }
 
     private record SeriesSetup(Sequences sequences, Map<String, ValueProvider> laterSteps) {
@@ -289,7 +290,8 @@ public final class RandomTestCaseGenerator {
     /**
      * What to subscribe to the events of the run, in this order: the memory of observed values,
      * when the plan names that source, and the memory of accepted requests, when a strategy changes
-     * them and a kind of change is on. Empty otherwise: such a run does not watch the replies.
+     * them and a kind of change is on. Empty otherwise; a series still hears the replies, through
+     * the {@link Scheduler}.
      */
     public List<RunListener> runListeners() {
         List<RunListener> listening = new ArrayList<>(2);
@@ -435,8 +437,8 @@ public final class RandomTestCaseGenerator {
     private record Drawn(RandomGenerator decisions) implements Filling {
     }
 
-    // None of the optional parameters, and the body unless the client refuses one; chance
-    // decides neither.
+    // None of the optional parameters, and the body where it can be built and the client does not
+    // refuse one; chance decides neither.
     private record Likeliest() implements Filling {
     }
 
@@ -511,7 +513,7 @@ public final class RandomTestCaseGenerator {
     }
 
     // From zero, one more while a draw falls under optionalParameterContinueChance, up to
-    // howManyThereAre: the first is as likely as any later one, so a smaller count is likelier.
+    // howManyThereAre.
     private int chooseOptionalParameterCount(int howManyThereAre,
             RandomGenerator decisions) {
         int howManyToInclude = 0;

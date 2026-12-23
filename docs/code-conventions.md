@@ -254,8 +254,6 @@ The rule:
   warning does not.
 - A module sweep brings every production file of one module to C1 to C15. ADR-0049 says what it
   must reach.
-- Before its module is swept, a change makes no existing finding of C12 to C14 worse. A method over
-  a limit does not grow further past it, and a file over 1,000 lines does not grow.
 - New code meets C12 to C14.
 - Changing an element does not require clearing all of its debt: its existing findings of C12 to
   C14. C11 governs the comments of a changed declaration.

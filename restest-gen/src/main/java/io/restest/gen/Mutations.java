@@ -755,7 +755,7 @@ final class Mutations {
                 this::farPast);
     }
 
-    // Cut or padded to this many code points, padded with its last one, or with a when empty.
+    // Cut or padded to this many code points, padded with its last one, or with 'a' when empty.
     private static String lengthened(String word, int length) {
         int[] points = word.codePoints().toArray();
         int filler = points.length == 0 ? 'a' : points[points.length - 1];
@@ -791,7 +791,8 @@ final class Mutations {
     }
 
     // False for a shape that could not be read, one that allows no value, and a reference that
-    // resolved could not follow: pointing at nothing, or round in a circle.
+    // Shapes.resolved could not follow: pointing at nothing, or followed past hops, as round a
+    // circle.
     private static boolean understood(CanonicalSchema shape) {
         return !(shape instanceof UnsupportedSchema) && !(shape instanceof NothingSchema)
                 && !(shape instanceof SchemaReference);

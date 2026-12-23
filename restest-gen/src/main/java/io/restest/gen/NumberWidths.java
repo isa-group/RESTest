@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 
 /**
  * The numbers past what {@code int32}, {@code int64}, {@code float} and {@code double} can hold,
- * for a change to an accepted request to send.
+ * and one as long as an oversized string, for a change to an accepted request to send.
  */
 final class NumberWidths {
 
@@ -43,10 +43,10 @@ final class NumberWidths {
     }
 
     /**
-     * The numbers past the width the format of this shape names, in any case: past its largest,
+     * For the width the format of this shape names, in any case: a number past its largest, one
      * past its smallest and, inside a body, the number of {@code farPast}, in this order. One the
-     * shape allows anyway, by a bound past that edge or by its enumeration, is left out. Empty for
-     * a format that names no width.
+     * shape allows anyway, by a bound or by its enumeration, is left out. Empty for a format that
+     * names no width.
      *
      * @param listed the enumeration of the place, or none
      * @param inTheBody whether the number is inside a body: outside one, the number of
@@ -105,10 +105,10 @@ final class NumberWidths {
     }
 
     /**
-     * A number at an edge, and which edge it is in words.
+     * A number for {@link #beyondTheWidth} to send, and what it is in words.
      *
      * @param value the number
-     * @param what the edge: "one past the largest an int32 can hold"
+     * @param what such as "one past the largest an int32 can hold"
      */
     record Extreme(BigDecimal value, String what) {
     }

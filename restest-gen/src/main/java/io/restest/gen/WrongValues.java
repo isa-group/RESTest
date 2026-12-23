@@ -56,7 +56,7 @@ final class WrongValues {
 
     // Before the awkward strings of the run: plainly neither, then what a parser of numbers or
     // booleans may get wrong - a fraction, an exponent, a space at either end, hexadecimal, a comma
-    // for a point, NaN, Infinity, a lone sign - and the yes or the 1 a person might write.
+    // for a point, NaN, Infinity, a lone sign - then true, and the yes or 1 a person might write.
     private static final List<String> NEITHER_WRITTEN_AS_DECLARED = List.of(
             NEITHER_A_NUMBER_NOR_A_YES_OR_NO, "1.5", "1e3", " 1", "1 ", "0x1A", "1,5", "NaN",
             "Infinity", "-", "true", "yes", "1");

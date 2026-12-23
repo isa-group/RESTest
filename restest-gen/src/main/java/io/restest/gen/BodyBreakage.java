@@ -99,31 +99,31 @@ final class BodyBreakage {
         }
         ways.add(new NotJson(PLAINLY_NOT_JSON, "sent the words '" + PLAINLY_NOT_JSON
                 + "' as the body, which is not JSON"));
-        notJsonEither(ways, whole + TRAILING_WORD, "sent the body followed by the word '"
+        addIfNotJson(ways, whole + TRAILING_WORD, "sent the body followed by the word '"
                 + TRAILING_WORD + "', which is not JSON");
         // The first quotation mark of JSON text opens its first string.
         int quote = whole.indexOf('"');
         if (quote >= 0) {
-            notJsonEither(ways, whole.substring(0, quote + 1) + "\n" + whole.substring(quote + 1),
+            addIfNotJson(ways, whole.substring(0, quote + 1) + "\n" + whole.substring(quote + 1),
                     "sent the body with a line break written raw inside its first piece of text, "
                             + "which is not JSON");
         }
         if (value instanceof JsonValue.JsonObject object && !object.members().isEmpty()) {
-            notJsonEither(ways, withoutTheFirstColon(object), "sent the body with the colon after "
+            addIfNotJson(ways, withoutTheFirstColon(object), "sent the body with the colon after "
                     + "its first property's name left out, which is not JSON");
         }
         boolean hasItems = value instanceof JsonValue.JsonObject object
                         && !object.members().isEmpty()
                 || value instanceof JsonValue.JsonArray list && !list.elements().isEmpty();
         if (hasItems) {
-            notJsonEither(ways, whole.substring(0, whole.length() - 1) + ","
+            addIfNotJson(ways, whole.substring(0, whole.length() - 1) + ","
                             + whole.substring(whole.length() - 1),
                     "sent the body with a comma after its last item, which is not JSON");
         }
         return ways;
     }
 
-    private static void notJsonEither(List<NotJson> ways, String text, String description) {
+    private static void addIfNotJson(List<NotJson> ways, String text, String description) {
         if (!isJson(text)) {
             ways.add(new NotJson(text, description));
         }

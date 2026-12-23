@@ -74,7 +74,8 @@ import java.util.random.RandomGenerator;
  * one, and ends early when a step its question needs is not answered with a success. The choice of
  * series and the later steps draw from sources of their own. A creation that attaches an existing
  * thing and answers with it reads as one that made it: the series asks about that thing, and may
- * delete it. Used from the thread that builds requests; the {@link Scheduler} passes it answers.
+ * delete it. Used from the thread that builds requests only: the {@link Scheduler} queues the
+ * answers from any thread and passes them on from that one.
  */
 final class Sequences {
 
@@ -346,8 +347,8 @@ final class Sequences {
     }
 
     // From the reply, in turn: a member named like this parameter or one of the thing's own
-    // addresses has, id or _id, the thing's kind followed by id; then the Location header. A value
-    // the creation sent in its own path is skipped: it names what the thing was made under.
+    // addresses has, id or _id, the thing's kind followed by id, but not a value the creation sent
+    // in its own path, which names what it was made under; then the Location header.
     private Optional<GeneratedValue> identifierFor(Open open, Operation operation, String gap) {
         Optional<Parameter> declared = operation.parameter(gap, ParameterLocation.PATH);
         HttpResponseRecord response = open.created.response().orElse(null);
@@ -662,7 +663,8 @@ final class Sequences {
      * The sources a series draws from, apart from those of the ordinary requests.
      *
      * @param shapes which series a creation starts, and which write goes under a deleted thing
-     * @param steps which optional parameters the steps that draw them send
+     * @param steps where the steps after the creation draw from: their optional parameters here,
+     *     and their values through the sources {@link #begin} is given as {@code later}
      */
     record Draws(RandomGenerator shapes, RandomGenerator steps) {
     }
