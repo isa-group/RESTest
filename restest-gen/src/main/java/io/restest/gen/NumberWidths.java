@@ -49,8 +49,8 @@ final class NumberWidths {
      * a format that names no width.
      *
      * @param listed the enumeration of the place, or none
-     * @param inTheBody whether the number is inside a body: outside one, a number that long would
-     *     make the request too long to arrive, which is a different refusal
+     * @param inTheBody whether the number is inside a body: outside one, the number of
+     *     {@code farPast} could make the request too long to arrive, which is a different refusal
      * @param farPast a number as many digits long as an oversized string, asked for only inside a
      *     body when the format names a width, and past the width only when it has more digits
      */

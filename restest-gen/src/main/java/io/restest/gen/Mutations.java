@@ -458,7 +458,7 @@ final class Mutations {
                 + "and is no longer in it");
     }
 
-    // Not a path parameter, which is part of the address, nor a header the client may write.
+    // Not a path parameter, which is part of the address, nor a header of WRITTEN_BY_THE_CLIENT.
     private static boolean canOmitOrMove(Place place) {
         return switch (place.location()) {
             case QUERY, COOKIE -> true;
@@ -468,8 +468,8 @@ final class Mutations {
     }
 
     // The query, a header or a cookie, other than where the parameter is, that the operation
-    // declares nothing of its name in, that its name and value can travel in, and not a header the
-    // client may write.
+    // declares nothing of its name in, that its name and value can travel in, and not a header of
+    // WRITTEN_BY_THE_CLIENT.
     private static List<ParameterLocation> destinations(Place place, Operation operation) {
         List<ParameterLocation> to = new ArrayList<>();
         for (ParameterLocation location : List.of(ParameterLocation.QUERY,
@@ -639,7 +639,7 @@ final class Mutations {
 
     private boolean mayBeNull(CanonicalSchema shape, int depth) {
         if (depth > hops()) {
-            // A document pointing shapes at one another in a circle has not said null is refused.
+            // References followed past hops, as round a circle, have not said null is refused.
             return true;
         }
         if (shape.metadata().nullable()) {

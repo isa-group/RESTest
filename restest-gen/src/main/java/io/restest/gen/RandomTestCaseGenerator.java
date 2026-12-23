@@ -159,8 +159,9 @@ public final class RandomTestCaseGenerator {
     }
 
     private MutationSetup mutationSetup(List<Dictionary> dictionaries) {
-        // Otherwise nothing listens for accepted requests, and a strategy that changes them builds
-        // its requests as an ordinary one with the same sources would, drawing the same numbers.
+        // Without a strategy that changes accepted requests, or with every kind of change off,
+        // nothing listens for them, and such a strategy builds its requests as an ordinary one with
+        // the same sources would, drawing the same numbers.
         if (this.strategies.stream().noneMatch(Strategy::mutatesAccepted)
                 || !Mutations.anythingSwitchedOn(settings.mutation())) {
             return new MutationSetup(null, null);
@@ -204,7 +205,7 @@ public final class RandomTestCaseGenerator {
         Map<OperationId, String> cannot = new LinkedHashMap<>();
         List<OperationId> setAside = new ArrayList<>();
         for (Operation operation : model.operations()) {
-            // Apart from the untestable ones: nothing stops these but the plan.
+            // Kept apart from the untestable ones, and not checked: the plan excludes them.
             if (!campaign.operations().matches(operation)) {
                 setAside.add(operation.id());
                 continue;
@@ -369,7 +370,8 @@ public final class RandomTestCaseGenerator {
 
     /**
      * The one request this operation is most likely to accept: every required value, no optional
-     * parameter, and the body unless it is optional and the method is {@code GET} or {@code HEAD}.
+     * parameter, and the body where one can be built, unless it is optional and the method is
+     * {@code GET} or {@code HEAD}.
      * Its values come from the strategy {@link #values()} comes from, with the sources of each
      * group asked in turn, the enumeration first and invention last. It draws from a source of its
      * own, so what {@link #generate} builds after it is the same whether or not it was asked for.
@@ -393,8 +395,8 @@ public final class RandomTestCaseGenerator {
     private Optional<TestCase> fill(Operation operation) {
         Strategy strategy = nextStrategy();
         if (strategy.mutatesAccepted() && mutations != null) {
-            // Nothing is drawn when nothing has been accepted yet, so an operation the API has
-            // never accepted costs this way of building a request no numbers at all.
+            // Nothing is drawn when nothing has been accepted yet: the request is then built below
+            // as by a strategy that does not change accepted requests.
             Optional<TestCase> changed = accepted.oneOf(operation.id(), random)
                     .flatMap(base -> mutations.changeOneThingIn(operation, base));
             if (changed.isPresent()) {
@@ -555,7 +557,7 @@ public final class RandomTestCaseGenerator {
     }
 
     // Up to writableBodyAttempts draws: whether a value can be written as the media type depends
-    // on the value, as a form shape that allows anything gives an object only some of the time.
+    // on the value, as a shape that allows anything gives a form an object only some of the time.
     private Optional<GeneratedValue> writableBody(Operation operation, RequestBodyModel declared,
             String mediaType, ValueProvider from) {
         for (int attempt = 0; attempt < settings.generation().writableBodyAttempts(); attempt++) {
@@ -633,8 +635,8 @@ public final class RandomTestCaseGenerator {
             return Optional.of("it requires a request body and the description of that body could "
                     + "not be read: " + unsupported.reason());
         }
-        // values, for the reason a parameter asks it. A form is judged by the values drawn, not by
-        // its shape: one that allows anything can still give an object.
+        // Asked of values, for the reason given for a parameter. A form is judged by the values
+        // drawn, not by its shape: one that allows anything can still give an object.
         if (writableBody(operation, declared, mediaType.get(), values).isPresent()) {
             return Optional.empty();
         }

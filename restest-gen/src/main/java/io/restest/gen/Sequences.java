@@ -346,8 +346,8 @@ final class Sequences {
     }
 
     // From the reply, in turn: a member named like this parameter or one of the thing's own
-    // addresses, id or _id, the thing's kind followed by id; then the Location header. A value the
-    // creation sent in its own path is skipped: it names what the thing was made under.
+    // addresses has, id or _id, the thing's kind followed by id; then the Location header. A value
+    // the creation sent in its own path is skipped: it names what the thing was made under.
     private Optional<GeneratedValue> identifierFor(Open open, Operation operation, String gap) {
         Optional<Parameter> declared = operation.parameter(gap, ParameterLocation.PATH);
         HttpResponseRecord response = open.created.response().orElse(null);
