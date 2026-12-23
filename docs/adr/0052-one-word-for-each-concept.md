@@ -37,9 +37,9 @@ Examples, at commit `e4cd3e82`:
   `ObservedValues.Remembered.Under.NAME` is a kind of key of a memory.
 - **The two glossaries disagree.** `docs/DESIGN.md` says *response* and *sequence*; the manual says
   *reply* and *series*. Neither glossary links the other.
-- **Seven terms are defined in both,** three of them under another word:
-  - black-box testing, the OpenAPI document (OAS), idle time and the opening lap;
-  - fuzzing (*pushing* in the manual), WFC (*catalogue*), security scheme and API key (*key*).
+- **Seven terms are defined in both,** some under another word in the manual: OAS (*OpenAPI
+  document*), black-box testing, idle time (*idle*), the opening lap, fuzzing (*pushing*), WFC
+  (*catalogue*), and security scheme and API key (*key*).
 
 Some words are public, and users and programs read them:
 

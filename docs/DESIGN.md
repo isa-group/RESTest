@@ -38,8 +38,7 @@ itself never sees it.
 
 ## Glossary
 
-Terms used throughout the repository, in commit messages and in pull requests. The terms below are
-those only contributors meet.
+Terms used throughout the repository, in commit messages and in pull requests.
 
 [The glossary of the manual](manual/11-glossary.md) defines the terms a user meets. Among them:
 
@@ -50,6 +49,8 @@ those only contributors meet.
 - **fuzzing**, there *pushing*;
 - **WFC**, there the *catalogue*;
 - **security scheme** and **API key**, there *key*.
+
+The table below holds the terms only contributors meet.
 
 | Term | Plain-language meaning |
 |---|---|
