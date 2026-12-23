@@ -22,37 +22,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The order in which a run sends every operation once, at the very start, before it begins choosing
- * by chance.
+ * The steps of the opening lap, in which a run sends every operation it can test once: the reads of
+ * a path with no gap, then every {@code POST}, then the reads of a path with a gap such as
+ * {@code {petId}}, then every {@code PUT} and {@code PATCH}, and every {@code DELETE} last. A read
+ * is a {@code GET}, {@code HEAD}, {@code OPTIONS}, {@code TRACE} or {@code QUERY}.
  *
- * <p>Some operations can only succeed once others have answered. Asking an API for one of its
- * clusters needs the identifier of a cluster, and the only way to learn one may be to ask for the
- * list of clusters first; asking for a pet needs a pet that exists, and one way to have one is to
- * have just created it. So the first round goes in five steps, each one sent only once the answers
- * to the one before have come back:
- *
- * <ol>
- *   <li>the <b>lists</b>: reads whose address has nothing to fill in, such as {@code GET /owners},
- *       which show what is already there;
- *   <li>the <b>creations</b>: every {@code POST}, which make something new;
- *   <li>the <b>single things</b>: reads whose address names one thing in particular, such as
- *       {@code GET /owners/{ownerId}}, which by now can name something that exists;
- *   <li>the <b>changes</b>: every {@code PUT} and {@code PATCH};
- *   <li>the <b>deletions</b>, last, so that nothing the round needed is gone before it was used.
- * </ol>
- *
- * <p>Within a step, operations keep the order the document declares them in. Whether an address
- * "names one thing" is decided by whether it has a gap in it to fill - a {@code {…}} - and nothing
- * cleverer: a gap usually picks one thing out of the collection named before it, and where it does
- * not, the only cost is that the operation goes one step later in the same first round.
- *
- * <p>This decides only the order. The {@link Scheduler} uses it to decide what a run sends first and
- * asks for a wait between the steps; what goes into each request is filled in by {@link
- * RandomTestCaseGenerator}.
+ * <p>The {@link Scheduler} may wait for the answers between steps, so that a read can name what a
+ * list or a creation just returned. A gap usually picks out one thing; where it does not, the
+ * operation only goes one step later. Within a step, operations keep the order they are given in.
  */
 final class OpeningLap {
 
-    /** What one step of the round does, in the order the steps are taken. */
+    /** What one step of the lap does, in the order the steps are taken. */
     enum Step {
         LISTS, CREATIONS, SINGLE_THINGS, CHANGES, DELETIONS
     }
@@ -61,10 +42,8 @@ final class OpeningLap {
     }
 
     /**
-     * These operations, divided into the steps of the round, in the order the round takes them.
-     *
-     * @param operations the operations to send, in the order the document declares them
-     * @return one list per step that has anything in it, in step order; each list in document order
+     * These operations divided into the steps of the lap: one list per step that has an operation,
+     * in the order of {@link Step}, each in the order given.
      */
     static List<List<Operation>> steps(List<Operation> operations) {
         Map<Step, List<Operation>> byStep = new EnumMap<>(Step.class);
@@ -76,7 +55,7 @@ final class OpeningLap {
         return byStep.values().stream().map(List::copyOf).toList();
     }
 
-    /** Which step of the round this operation belongs to. */
+    /** Which step of the lap this operation belongs to. */
     static Step stepOf(Operation operation) {
         return switch (operation.method()) {
             case GET, HEAD, OPTIONS, TRACE, QUERY ->
@@ -87,7 +66,6 @@ final class OpeningLap {
         };
     }
 
-    /** Whether the operation's address has a gap to fill in, which usually picks out one thing. */
     private static boolean namesOneThing(Operation operation) {
         return operation.path().contains("{");
     }

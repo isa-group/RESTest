@@ -35,30 +35,13 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.random.RandomGenerator;
 
 /**
- * The requests the API has accepted so far, kept so that one of them can be sent again with a
- * single thing changed.
+ * The requests the API accepted, kept by operation so that a strategy that mutates can send one
+ * again with one thing changed.
  *
- * <p>Changing one thing in a request that worked is how a run finds out what an API does when only
- * that one thing is wrong. For that it needs requests that worked, and this is where they are kept:
- * it listens to every reply, and each time the API answers with a success, the request that earned
- * it is put aside under its operation. {@link Mutations} then takes one of them and changes it.
- *
- * <p>Not every success is worth keeping. A request that was itself made by changing another one is
- * left out, because changing it again would be two changes, and the point is that the API's answer
- * can be put down to one. So is a request built from awkward values throughout, which is not a
- * request anybody believes in. And so is a deletion: the thing it deleted is gone, so the same
- * request sent again with something else changed would only be told there is no such thing. A step
- * of a series built around a thing the run created is left out as well, since what happens to that
- * thing is the series' business alone.
- *
- * <p>Only the most recent few are kept for each operation, and the oldest let go, for the same
- * reason the memory of values the API returned is kept small: a request that worked a while ago may
- * name something that has been deleted since.
- *
- * <p>It hears about replies through the run's stream of announcements, on the thread that carries
- * them, and is asked for a request on the thread that builds them. The list kept for an operation is
- * replaced whole rather than added to, so the one asking always sees a complete list and never
- * waits for a reply to be taken in.
+ * <p>It listens to every reply, and keeps the requests {@link #worthLearningFrom} accepts, the
+ * latest ones per operation, as many as the settings say. Replies are heard on the thread that
+ * carries the events and requests are taken on the one that builds them; the list of an operation
+ * is replaced whole, so a reader always sees a complete list.
  */
 final class AcceptedRequests implements RunListener {
 
@@ -99,22 +82,14 @@ final class AcceptedRequests implements RunListener {
         });
     }
 
-    /**
-     * The requests kept for one operation, the most recent last.
-     *
-     * @param operation the operation
-     * @return them, empty when the API has not accepted one yet
-     */
+    /** The requests kept for this operation, the most recent last; empty when none is kept. */
     List<Accepted> of(OperationId operation) {
         return byOperation.getOrDefault(Objects.requireNonNull(operation, "operation"), List.of());
     }
 
     /**
-     * One of the requests kept for an operation, chosen by chance.
-     *
-     * @param operation the operation
-     * @param random where the choice comes from
-     * @return one of them, or nothing when the API has not accepted one yet
+     * One of the requests kept for this operation, chosen with these numbers; empty when none is
+     * kept.
      */
     Optional<Accepted> oneOf(OperationId operation, RandomGenerator random) {
         List<Accepted> kept = of(operation);
@@ -124,14 +99,12 @@ final class AcceptedRequests implements RunListener {
     }
 
     /**
-     * Whether a request the API answered is one a run should learn from: accepted, not made by
-     * changing another one, not a step of a series, not built from values meant to push at the API,
-     * and not a deletion. The one rule for this, shared by everything that keeps accepted requests
-     * or the values in them.
+     * Whether a request the API answered is one to learn from: a success; not a mutation, so that a
+     * change made to it is the only one; not a step of a series, which is its series' own; not
+     * built to push at the API; and not a {@code DELETE}, since what it deleted is gone.
+     * {@link ObservedValues} applies the same rule.
      *
-     * @param model the API, which says which operations delete things
-     * @param interaction the request and the API's answer to it
-     * @return whether it is worth learning from
+     * @param model the API, which gives the method of the operation
      */
     static boolean worthLearningFrom(ApiModel model, Interaction interaction) {
         TestCase testCase = interaction.testCase();

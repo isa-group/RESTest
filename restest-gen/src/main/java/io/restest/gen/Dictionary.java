@@ -20,32 +20,13 @@ import io.restest.core.json.JsonValue;
 import java.util.List;
 
 /**
- * A named list of values somebody thinks are worth sending, and a way of finding the ones that
- * apply to a particular input.
+ * A named list of values, and the ones it offers for one input.
  *
- * <p>A dictionary is the simplest idea in the tool and one of the most useful: rather than working
- * out a value from the rules a document states about it, look one up. A list of real surnames beats
- * a random word for a parameter called {@code lastName}; a list of deliberately awkward values is
- * how an API gets asked what it does with input nobody sensible would send; and the identifiers an
- * API handed back earlier in the same run are better than any of them.
- *
- * <p>All three are the same thing with a different way of deciding which values apply. A list
- * somebody hands over is written for the places of one API: a value under its operation and under
- * the place in that operation's request it goes. The list of awkward values RESTest carries is
- * written for kinds of value, since it knows no API. The API's own replies are kept under the name
- * each value came back under, and whole things under the name of their shape.
- *
- * <p>Where the values come from is not fixed either. Most are read from a file, which is why the
- * file format is written down and anybody can add one. One of them is instead filled in as the run
- * goes along, out of the API's own replies, and nothing that asks a dictionary a question needs to
- * know which kind it is holding.
- *
- * <p>What a dictionary does <em>not</em> say is what the API will make of its values. It cannot: a
- * value can be perfectly good and the request still be refused for a rule about some other
- * parameter, and a value chosen to look outrageous - an empty word, a zero, a list with nothing in
- * it - is one a great many APIs accept quite happily. What a value is worth is decided by whoever
- * builds a request out of it, and which lists a run draws on for which kind of request is decided by
- * the plan it is running, where the lists are named.
+ * <p>{@link ValueDictionary} holds a dictionary a person gives, by operation and place;
+ * {@link ValuesByKind} holds the fuzzing list RESTest carries, by kind of value;
+ * {@link ObservedValues} keeps the values the API returned, by name or by shape. A plan names a
+ * dictionary by {@link #name}. Which of the values offered suit a request is decided by whoever
+ * asks.
  */
 public interface Dictionary {
 
@@ -57,10 +38,6 @@ public interface Dictionary {
      */
     List<JsonValue> valuesFor(ValueRequest request);
 
-    /**
-     * What this dictionary is called, which is how a plan refers to it.
-     *
-     * @return the name
-     */
+    /** What this dictionary is called, by which a plan names it. */
     String name();
 }

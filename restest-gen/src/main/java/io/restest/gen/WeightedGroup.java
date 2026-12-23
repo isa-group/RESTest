@@ -25,24 +25,13 @@ import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
- * Several sources of values, all asked, with one of their answers chosen by chance.
+ * Several sources of values, all asked, with one of their answers chosen by chance in proportion to
+ * the weights of the sources that answered.
  *
- * <p>This is the other way of putting sources together. The ordinary way is to ask them in turn and
- * take the first answer, which is right when one source plainly knows better than the next. It is
- * wrong when several of them are worth hearing from: a parameter whose document offers one sample
- * value would otherwise receive that same value on every request for the whole run, and nothing
- * else would ever be tried there.
- *
- * <p>So every source in the group is asked, and one of the answers is picked. How likely each is to
- * be picked is written in the plan as a weight, which is somebody's decision about how much that
- * source is worth for this API - not something a source claims about itself.
- *
- * <p><b>A source with nothing to say does not get its share.</b> If half the group has no answer for
- * this particular value, the choice is made among the half that did, in proportion to their weights
- * alone. That matters more than it sounds: a plan naming a list of values that has not been handed
- * over, or one naming the API's own replies before the API has answered anything, still behaves
- * sensibly instead of leaving a gap. It also means the proportions a run actually achieves will
- * differ from the ones written down, which is worth knowing before measuring them.
+ * <p>Unlike {@link ValueProviderChain}, which takes the first answer, it hears every source: a
+ * parameter with one sample in the document would otherwise get that sample in every request. A
+ * source with no answer takes no part in the choice, so the shares a run achieves can differ from
+ * the weights of the plan.
  */
 public final class WeightedGroup implements ValueProvider {
 
@@ -62,13 +51,7 @@ public final class WeightedGroup implements ValueProvider {
     private final List<Weighted> sources;
     private final RandomGenerator random;
 
-    /**
-     * A group asking all of these and choosing among whichever answer.
-     *
-     * @param sources the sources and their weights
-     * @param random where the choice comes from. Sharing one seeded source across the whole run is
-     *     what lets a run without a memory be repeated
-     */
+    /** A group of these sources, choosing with these numbers. */
     public WeightedGroup(List<Weighted> sources, RandomGenerator random) {
         Objects.requireNonNull(sources, "sources");
         this.random = Objects.requireNonNull(random, "random");
@@ -86,9 +69,8 @@ public final class WeightedGroup implements ValueProvider {
         List<Integer> weights = new ArrayList<>();
         int total = 0;
         for (Weighted held : sources) {
-            // A source that breaks is one that had nothing to say, for the reason ValueProviderChain
-            // gives at length: sources are what somebody else is invited to write, and one of them
-            // throwing must not end a run that was otherwise going fine.
+            // A source that throws counts as one with no answer, as in ValueProviderChain, so that
+            // a broken source does not end the run.
             Optional<GeneratedValue> offered;
             try {
                 offered = held.source().offer(request);

@@ -31,46 +31,20 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
 /**
- * Decides what a run sends next, and when the run is over.
+ * Decides what a run sends next, and when its time is up.
  *
- * <p>A run is given a length of time, and this is the part of the tool that knows it: it holds the
- * deadline, says when the time is up, and decides, one request at a time, which of the API's
- * operations comes next. It sends nothing itself. The loop that talks to the API asks it what to do,
- * does it, and asks again; what goes into each request is filled in by {@link
- * RandomTestCaseGenerator}.
+ * <p>It sends nothing itself: the loop that sends asks it for a {@link Step}, carries it out and
+ * asks again. Unless the settings switch it off or every strategy pushes at the API, a run begins
+ * with the {@link OpeningLap}, announced as a phase, with a wait for the answers after each of its
+ * steps unless the patience is zero. Then it makes pass after pass over the testable operations in
+ * order, a series ready for its next step going before the ordinary request. Each series has at
+ * most one step awaiting its answer. It draws no random number itself.
  *
- * <p>A run begins with a first round, unless it is told not to: every operation once, each with the
- * request it is most likely to accept. The round goes in steps - first the lists of what is there,
- * then the creations, then the reads of one thing in particular, then the changes, and the deletions
- * last - and between one step and the next it waits for the answers to come back, so that an
- * identifier one step has just been handed is there for the next to use. That round is what gets an
- * API's operations answered in the first seconds of a run rather than whenever chance gets round to
- * them. It is paid for out of the same budget as everything else, and announced as a stretch of the
- * run of its own, so the reports can say how long it took and what it achieved. A wait is bounded,
- * so an API that never answers one request cannot hold the start of a run up.
- *
- * <p>After it, the run goes round the operations over and over, in the order the document declares
- * them, each request filled in the ordinary way, until the time is up. At the end of every round it
- * says so, so that whoever sends can stop a run that has shown it can send nothing at all, or that
- * nobody is answering.
- *
- * <p>Some of those requests are the first step of a short series about a thing the run has just
- * created - read it, delete it, read it again. Whoever sends hands the answer to every step back
- * here, and the next step of that series is sent before the next ordinary request, built with what
- * the answer said. One step of a series is waiting for its answer at any time; any number of series
- * and ordinary requests go out alongside it.
- *
- * <p>Nothing here is decided by chance: which operation comes next depends only on the document, the
- * settings, the clock and, where a series is under way, what the API answered it. A run with the
- * first round switched off and no series therefore builds exactly the test cases it built before
- * there was a first round, in the same order, from the same starting number.
- *
- * <p>One scheduler belongs to one run, and is asked from one thread - except to be told what came
- * back to a step of a series, which it hears from whichever thread the answer arrived on.
+ * <p>{@link #heard} may be called from any thread; the other methods from one.
  */
 public final class Scheduler {
 
-    /** What the first round of a run is called when it is announced and reported. */
+    /** What the opening lap is called when it is announced and reported. */
     public static final String OPENING_LAP = "opening lap";
 
     private final RandomTestCaseGenerator generator;
@@ -81,37 +55,32 @@ public final class Scheduler {
     private final InstantSource clock;
     private final Consumer<? super RunEvent> announce;
 
-    /** The series a creation may start, or {@code null} when the run sends none. */
+    // null when the run sends no series.
     private final Sequences series;
 
-    /**
-     * Series ready for their next step: a step answered, or one that could not be built. Heard from
-     * whichever thread an answer arrives on and taken from the one that decides, so it never
-     * blocks and never refuses: nothing that tells it something may be kept waiting.
-     */
+    // Filled from any thread and drained by the one that decides: an unbounded queue that never
+    // blocks, so telling the scheduler never waits.
     private final Queue<Ready> ready = new ConcurrentLinkedQueue<>();
 
-    /** Which step of the first round is being sent, and how far through it. */
+    // The step of the opening lap being sent, and how far through it.
     private int step;
     private int inStep;
     private boolean lapBegun;
     private boolean lapOver;
 
-    /** Which operation comes next once the first round is over. */
+    // The operation of the next ordinary turn.
     private int next;
-    private boolean endOfAPassDue;
+    private boolean passEndPending;
     private boolean stopped;
 
     /**
      * A scheduler for one run.
      *
-     * @param generator what fills in each request, and knows which operations can be attempted
-     * @param settings whether the run begins with a first round, and how long a step of it waits
-     * @param deadline when the run's time is up
-     * @param clock what tells the time; the system clock, except in a test
-     * @param announce where to say that the first round has begun and ended
-     * @throws IllegalArgumentException if there is no operation that can be attempted, since a run
-     *     with nothing to send has nothing to do
+     * @param generator what builds each request, and says which operations can be tested
+     * @param settings whether the run begins with an opening lap, and how long each of its waits
+     *     lasts at most
+     * @param announce where the beginning and the end of the opening lap are announced
+     * @throws IllegalArgumentException if no operation can be tested
      */
     public Scheduler(RandomTestCaseGenerator generator, ScheduleSettings settings, Instant deadline,
             InstantSource clock, Consumer<? super RunEvent> announce) {
@@ -124,9 +93,8 @@ public final class Scheduler {
         if (operations.isEmpty()) {
             throw new IllegalArgumentException("a run with no operations to test has nothing to do");
         }
-        // Without a way of building a request meant to work there is no request most likely to
-        // be accepted, and a round of requests built to push at the API is not what a first round
-        // is for.
+        // No opening lap when every strategy pushes at the API, since the lap sends the likeliest
+        // requests.
         this.lap = settings.openingLap() && generator.canBuildTheLikeliestRequest()
                 ? OpeningLap.steps(operations) : List.of();
         this.patience = settings.openingLapPatience();
@@ -145,10 +113,10 @@ public final class Scheduler {
      * up, it goes on answering that.
      */
     public Step next() {
-        if (endOfAPassDue) {
-            // Said before anything else, the time included, so that the round just finished is
-            // counted and judged exactly as it always was, however close to the deadline it ended.
-            endOfAPassDue = false;
+        if (passEndPending) {
+            // Before the time is checked, so that a pass finished just before the deadline is still
+            // counted.
+            passEndPending = false;
             return new Step.EndOfAPass(false);
         }
         if (stopped || !clock.instant().isBefore(deadline)) {
@@ -159,8 +127,8 @@ public final class Scheduler {
             List<Operation> current = lap.get(step);
             if (inStep < current.size()) {
                 if (!lapBegun) {
-                    // Announced with the round's first step rather than beforehand, so a run whose
-                    // time is up before the round began has no first round to report.
+                    // Announced with the lap's first step rather than beforehand, so a run whose
+                    // time is up before the lap began has no opening lap to report.
                     lapBegun = true;
                     announce.accept(new RunEvent.PhaseStarted(clock.instant(), OPENING_LAP));
                 }
@@ -178,9 +146,8 @@ public final class Scheduler {
             announce.accept(new RunEvent.PhaseFinished(clock.instant(), OPENING_LAP, false));
             return new Step.EndOfAPass(true);
         }
-        // A series waiting for its next step goes before the ordinary turn, so that each of its
-        // steps is sent as soon as there is room once the answer to the one before is in. One
-        // that has nothing more to send is simply left behind.
+        // A series ready for its next step goes before the ordinary turn, so that it goes on as
+        // soon as there is room; one with no step left is dropped.
         for (Ready waiting = ready.poll(); waiting != null; waiting = ready.poll()) {
             Optional<Sequences.Next> following = switch (waiting) {
                 case Ready.Heard heard -> series.heard(heard.step(), heard.answer());
@@ -194,19 +161,14 @@ public final class Scheduler {
         Operation operation = operations.get(next++);
         if (next == operations.size()) {
             next = 0;
-            endOfAPassDue = true;
+            passEndPending = true;
         }
         return new Step.Send(operation, false);
     }
 
     /**
-     * The request to send for this step, built now.
-     *
-     * <p>Asked only once there is room to send it, never ahead of time, so that a request is filled
-     * in from everything the API has said up to the moment it goes out.
-     *
-     * @param send the step this is for
-     * @return the request, or empty if one could not be built for that operation this time
+     * The request for this step, built now; empty when none could be built. To be asked once there
+     * is room to send it, so that the request is built from what the API has said up to then.
      */
     public Optional<TestCase> testCaseFor(Step.Send send) {
         Objects.requireNonNull(send, "send");
@@ -226,15 +188,13 @@ public final class Scheduler {
     }
 
     /**
-     * Tells the scheduler what came back to a request, so that a series it was a step of can go on.
+     * Tells the scheduler what came back to a request it built, so that a series it is a step of
+     * can go on.
      *
-     * <p>Called from whichever thread the answer arrived on, for every request built - and, with
-     * nothing, for one that could not be sent at all. A request that is not a step of a series is
-     * ignored. This only takes the news; the next step is decided and built by the thread that
-     * decides, the next time it asks what to do.
+     * <p>May be called from any thread; {@link #next} takes the news. A request that is not a step
+     * of a series is ignored.
      *
-     * @param sent the request
-     * @param answer what came back, or nothing when nothing did
+     * @param answer what came back, or empty when the request could not be sent
      */
     public void heard(TestCase sent, Optional<Interaction> answer) {
         Objects.requireNonNull(sent, "sent");
@@ -245,14 +205,9 @@ public final class Scheduler {
     }
 
     /**
-     * Tells the scheduler that a step it proposed will not be sent, and nothing was built for it:
-     * the API asked for its operation to be left alone for a while.
-     *
-     * <p>A step of a series is then handed back as one that could not be built, so that the series
-     * goes on without it or ends, and never repeats a step that never went out. An ordinary request
-     * needs nothing: the next turn of its operation builds a new one.
-     *
-     * @param send the step that will not be sent
+     * Tells the scheduler that a step it proposed will not be sent, and nothing was built for it. A
+     * step of a series counts as one that could not be built: the series goes on without it, or
+     * ends.
      */
     public void notSent(Step.Send send) {
         Objects.requireNonNull(send, "send");
@@ -260,7 +215,7 @@ public final class Scheduler {
                 ready.add(new Ready.NotBuilt(continuation.next)));
     }
 
-    /** A series ready for whatever comes after a step. */
+    // A series ready for what comes after a step.
     private sealed interface Ready {
 
         /** The step was answered, or could not be sent. */
@@ -273,11 +228,9 @@ public final class Scheduler {
     }
 
     /**
-     * Ends the run's scheduling. A first round still going is announced as cut short.
-     *
-     * <p>Called however the run ends, including when something went wrong, so the reports never
-     * hear of a first round that began and did not end. Calling it twice does nothing the second
-     * time.
+     * Ends the scheduling of the run, announcing an opening lap still going as cut short. To be
+     * called however the run ends, so that no report hears of a lap that began and did not end;
+     * calling it again does nothing.
      */
     public void stop() {
         stopped = true;
@@ -287,21 +240,14 @@ public final class Scheduler {
         }
     }
 
-    /**
-     * One thing for the loop that talks to the API to do.
-     *
-     * <p>The list is closed, which is what lets that loop handle every kind and be told by the
-     * compiler if another is ever added.
-     */
+    /** One thing for the loop that sends requests to do. */
     public sealed interface Step {
 
         /**
          * Send one request for this operation.
          *
-         * @param operation which operation
-         * @param inTheOpeningLap whether it belongs to the first round, which waits for its answers
-         *     before the round goes on
-         * @param continuation the series this request is the next step of, when it is one
+         * @param inTheOpeningLap whether it belongs to the opening lap
+         * @param continuation the series this request is the next step of, if any
          */
         record Send(Operation operation, boolean inTheOpeningLap,
                 Optional<Continuation> continuation) implements Step {
@@ -310,19 +256,14 @@ public final class Scheduler {
                 Objects.requireNonNull(continuation, "continuation");
             }
 
-            /**
-             * A request of its own, not the next step of a series.
-             *
-             * @param operation which operation
-             * @param inTheOpeningLap whether it belongs to the first round
-             */
+            /** A request that is not a step of a series. */
             public Send(Operation operation, boolean inTheOpeningLap) {
                 this(operation, inTheOpeningLap, Optional.empty());
             }
         }
 
         /**
-         * Wait until every request the first round has sent since the last wait has been answered,
+         * Wait until every request the opening lap has sent since the last wait has been answered,
          * and until what came back has been heard by everybody listening, but no longer than this.
          *
          * @param atMost the longest to wait, never beyond the deadline
@@ -334,10 +275,9 @@ public final class Scheduler {
         }
 
         /**
-         * A round of every operation is complete.
+         * A pass over every operation is complete.
          *
-         * @param ofTheOpeningLap whether it was the first round, which is not one of the ordinary
-         *     rounds a run counts
+         * @param ofTheOpeningLap whether it was the opening lap
          */
         record EndOfAPass(boolean ofTheOpeningLap) implements Step {
         }
@@ -348,10 +288,7 @@ public final class Scheduler {
     }
 
     /**
-     * The next step of a series, which {@link #testCaseFor} builds once there is room to send it.
-     *
-     * <p>What is inside is for the scheduler and what builds requests; whoever sends only carries
-     * it from the one to the other.
+     * The next step of a series, which {@link #testCaseFor} builds; whoever sends only carries it.
      */
     public static final class Continuation {
 

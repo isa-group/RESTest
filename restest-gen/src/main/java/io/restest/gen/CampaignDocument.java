@@ -29,67 +29,35 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Reads a plan out of the text of a file.
+ * Reads a plan from the text of a YAML file.
  *
- * <p>Written in YAML, like the lists of values it names and like the specifications both sit
- * beside. A file this version cannot read is refused by name rather than half-read: a plan that
- * silently lost one of its strategies would send a quarter of its requests somewhere nobody asked
- * for, and nothing in the output would say so.
- *
- * <pre>{@code
- * version: 2
- * strategies:
- *   - name: nominal
- *     share: 75
- *     kind: nominal
- *     sources:
- *       - source: enum
- *       - weighted: {example: 60, random: 40}
- *   - name: mutation
- *     share: 15
- *     kind: mutation
- *     sources:
- *       - source: enum
- *       - source: random
- *   - name: sequences
- *     share: 10
- *     kind: sequences
- *     sources:
- *       - dictionary: pet-clinic
- *       - source: random
- * operations:
- *   methods: [GET, POST]
- * }</pre>
- *
- * <p>Every thing a plan says has one way to be written. A strategy says what it does in its
- * {@code kind}, one word. A source is one of RESTest's own, by a word, or one of the lists somebody
- * handed over, by its name; a group to choose between is a map from each source to its weight.
- * What a strategy of the kind that pushes at the API draws on first - the list of awkward values
- * RESTest carries - comes with the kind, and is not written among its sources.
+ * <p>A strategy says its {@code kind}: {@code nominal}, {@code fuzzing}, {@code mutation} or
+ * {@code sequences}. A source is one of RESTest's own by a word ({@code source: random}), a
+ * dictionary by its name ({@code dictionary: pet-clinic}), or a group, a map from each source to
+ * its weight ({@code weighted: {example: 60, random: 40}}). A strategy of kind {@code fuzzing} asks
+ * the fuzzing list before its sources. {@code operations} may keep a run to some {@code methods}
+ * and to the operations named under {@code only}. A text that is not such a plan of this version is
+ * refused whole, with a message that says why.
  */
 final class CampaignDocument {
 
-    /** The version of the file format this build writes and reads. */
+    /** The version of the format this build reads, and of the plan it carries. */
     static final long VERSION = 2;
 
-    /** The members a plan may have. Anything else is a typo, and a typo is worth saying. */
     private static final List<String> MEMBERS = List.of("version", "strategies", "operations");
 
-    /** The members one strategy may have, every one of them required. */
     private static final List<String> STRATEGY_MEMBERS = List.of("name", "share", "kind", "sources");
 
-    /** What a strategy can be, each a different way of building its requests. */
     private enum Kind {
-        /** Requests meant to work, built from the strategy's sources. */
+        // Requests meant to work, from the strategy's sources.
         NOMINAL,
-        /** Requests that push at the API, from RESTest's own awkward values first. */
+        // Requests that push at the API, from the fuzzing list first.
         FUZZING,
-        /** Requests the API accepted, sent again with one thing changed. */
+        // Requests the API accepted, sent again with one thing changed.
         MUTATION,
-        /** Requests meant to work, a creation among them starting a series. */
+        // Requests meant to work, a creation among them starting a series.
         SEQUENCES;
 
-        /** How this kind is written in a plan. */
         String word() {
             return name().toLowerCase(Locale.ROOT);
         }
@@ -104,50 +72,34 @@ final class CampaignDocument {
         }
     }
 
-    /** The members the operation filter may have. */
     private static final List<String> OPERATIONS_MEMBERS = List.of("methods", "only");
 
-    /** How a step naming one of the tool's own sources is written. */
     private static final String SOURCE = "source";
 
-    /** How a step naming one list of values is written, and the key that names lists in a group. */
     private static final String DICTIONARY = "dictionary";
 
-    /** How a step naming several sources to choose between is written. */
     private static final String WEIGHTED = "weighted";
 
-    /** The three ways a step can be written, one of which it must use. */
     private static final List<String> WAYS = List.of(SOURCE, DICTIONARY, WEIGHTED);
 
-    /** The word for every list this run was handed, which is one of the tool's own sources. */
     private static final String EVERY_LIST_GIVEN = "dictionaries";
 
-    /**
-     * The words that name a source of the tool's own, and the order they always take inside a
-     * group - the order the plan RESTest carries writes them in, with the closed list of accepted
-     * values last because it is rarely chosen among at all. A group's members are drawn in this
-     * order whatever order a file wrote them in, so a file rewritten by a tool that sorts the keys
-     * of a map sends the same requests from the same seed.
-     */
+    // The words of RESTest's own sources, in the order they take in a group whatever order the file
+    // wrote, so that a file whose keys a tool sorted draws the same from the same seed.
     private static final List<String> SOURCE_WORDS =
             List.of("example", "random", "observed", EVERY_LIST_GIVEN, "default", "enum");
 
-    /**
-     * The source each of those words names. Built once from the list above, so that a word
-     * misspelt there fails as this class loads rather than as somebody's plan is read.
-     */
+    // Built as the class loads, so that a word of SOURCE_WORDS that names no source fails then.
     private static final Map<String, Campaign.Source> OWN_SOURCES = ownSources();
 
     private CampaignDocument() {
     }
 
     /**
-     * The plan a file's text describes.
+     * The plan in the text of a file.
      *
-     * @param text the file's contents
-     * @param describedAs where it came from, for saying so when it cannot be read
-     * @return the plan
-     * @throws JsonException if the text is not a plan this version can read
+     * @param describedAs where the text came from, which each refusal names
+     * @throws JsonException if the text is not a plan of this version
      */
     static Campaign read(String text, String describedAs) {
         Objects.requireNonNull(text, "text");
@@ -155,10 +107,8 @@ final class CampaignDocument {
         try {
             return readOrRefuse(text, describedAs);
         } catch (IllegalArgumentException notAPlan) {
-            // The records a plan is made of validate themselves, and what they throw for is a
-            // person's typo rather than a fault in the tool: shares that do not add up, a list
-            // named by the empty string. Said the way every other thing wrong with a file is said,
-            // so the run answers "your file" rather than "RESTest broke".
+            // The records of a plan refuse what is wrong in the file, such as shares that do not
+            // add up, and the refusal is reported as one about the file.
             throw new JsonException(describedAs + ": " + notAPlan.getMessage());
         }
     }
@@ -166,10 +116,8 @@ final class CampaignDocument {
     private static Campaign readOrRefuse(String text, String describedAs) {
         JsonValue.JsonObject document =
                 YamlText.asObject(YamlText.read(text, describedAs), "a plan", describedAs);
-        // The version is read before anything else is judged, for the reason a dictionary reads
-        // its own first: a file written in another version of the format will have members this
-        // build does not know, and telling its author they have misspelt something would be the
-        // one message that is certainly wrong about it.
+        // The version first: a file of another version may hold members this one does not know, and
+        // they are no misspelling.
         long version = YamlText.asWholeNumber(required(document, "version", describedAs),
                 "'version'", describedAs);
         if (version != VERSION) {
@@ -208,9 +156,8 @@ final class CampaignDocument {
                 + Kind.all()));
         List<Campaign.Entry> sources = new ArrayList<>();
         if (kind == Kind.FUZZING) {
-            // What makes a strategy one that pushes: the list of awkward values RESTest carries,
-            // asked before anything the strategy names, which is there for the values that list
-            // has nothing sendable for.
+            // The fuzzing list first, which makes the strategy push; its own sources answer where
+            // the list has no value that can be sent.
             sources.add(new Campaign.Entry.Single(
                     new Campaign.Source.OneList(FuzzingList.NAME)));
         }
@@ -230,13 +177,8 @@ final class CampaignDocument {
                 kind == Kind.SEQUENCES);
     }
 
-    /**
-     * One step of a strategy's list: one source of RESTest's own, one list of somebody's, or a
-     * group to choose between.
-     *
-     * <p>Which of the three it is comes from the word it is written under, so that none has to be
-     * worked out from its shape.
-     */
+    // The word a step is written under says which of the three it is, so that none is guessed from
+    // its shape.
     private static Campaign.Entry entry(JsonValue.JsonObject stated, String where,
             String describedAs) {
         if (stated.member("weight").isPresent()) {
@@ -298,8 +240,8 @@ final class CampaignDocument {
             own.put(key, upToAHundred(member.getValue(), "'" + key + "' in " + what,
                     describedAs));
         }
-        // RESTest's own in their fixed order, then the lists by name: the order the file wrote
-        // them in never decides which request a seed draws.
+        // RESTest's own in the order of SOURCE_WORDS, then the dictionaries by name, so that the
+        // order of the file never changes what a seed draws.
         List<Campaign.Share> among = new ArrayList<>();
         for (String word : SOURCE_WORDS) {
             if (own.containsKey(word)) {
@@ -325,7 +267,6 @@ final class CampaignDocument {
         return new Campaign.Entry.Group(among);
     }
 
-    /** The lists somebody handed over, by name, with the weight each gets in a group. */
     private static Map<String, Integer> weightedLists(JsonValue said, String what,
             String describedAs) {
         if (!(said instanceof JsonValue.JsonObject names) || names.members().isEmpty()) {
@@ -345,12 +286,7 @@ final class CampaignDocument {
         return weights;
     }
 
-    /**
-     * A share or a weight, read as the whole number from 1 to 100 it has to be.
-     *
-     * <p>Checked before it is narrowed to the size the rest of the tool holds it in. Narrowing
-     * first is how {@code 4294967396} became {@code 100} and passed the check that shares add up.
-     */
+    // Checked as a long before the cast, which would wrap a number such as 4294967396 to 100.
     private static int upToAHundred(JsonValue said, String what, String describedAs) {
         long stated = YamlText.asWholeNumber(said, what, describedAs);
         if (stated < 1 || stated > Campaign.WHOLE) {
@@ -382,7 +318,7 @@ final class CampaignDocument {
         return java.util.Collections.unmodifiableMap(sources);
     }
 
-    /** The words that name RESTest's own sources in a plan, in the order a group is asked. */
+    /** The words that name RESTest's own sources in a plan, in the order a group holds them. */
     static List<String> sourceWords() {
         return SOURCE_WORDS;
     }
@@ -432,13 +368,7 @@ final class CampaignDocument {
         return WhichOperations.of(methods, only);
     }
 
-    /**
-     * The HTTP method a word names.
-     *
-     * <p>Read in either case, because a document writes {@code get} and a person writing a plan
-     * writes {@code GET}, and refusing one of the two would be pedantry about a thing with no
-     * ambiguity in it.
-     */
+    // Either case, since OpenAPI writes a method in lower case (get) and HTTP in upper case (GET).
     private static HttpMethod method(String written, String describedAs) {
         for (HttpMethod known : HttpMethod.values()) {
             if (known.name().equalsIgnoreCase(written)) {
@@ -457,14 +387,7 @@ final class CampaignDocument {
                 describedAs + " has no '" + member + "' in it"));
     }
 
-    /**
-     * Refuses a file with a member nobody here recognises.
-     *
-     * <p>Strict on purpose, and easier to be strict now than later, which is the bargain the
-     * dictionary format already made. A misspelt {@code sources} would otherwise leave a plan that
-     * loads without complaint and then builds requests from nothing at all. Accepting unknown
-     * members can be allowed later without breaking anybody's file; refusing them later cannot.
-     */
+    // Strict, since accepting unknown members later breaks no plan, and refusing them later would.
     private static void rejectAnythingUnrecognised(JsonValue.JsonObject document,
             List<String> allowed, String what, String describedAs) {
         List<String> unrecognised = document.members().keySet().stream()
