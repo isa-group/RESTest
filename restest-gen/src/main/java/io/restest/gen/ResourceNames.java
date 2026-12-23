@@ -90,7 +90,7 @@ final class ResourceNames {
      * {@code petId}, {@code hospital} out of {@code hospital_id}. Nothing for a name that does not
      * end that way, or that is nothing but the ending.
      */
-    static Optional<String> nameWithoutTheIdentifierEnding(String name) {
+    static Optional<String> stripIdSuffix(String name) {
         return withoutTheEnding(name, IDENTIFIER_ENDINGS);
     }
 
@@ -98,8 +98,8 @@ final class ResourceNames {
      * The kind of thing a gap's own name says it is the identifier of: {@code petId} is a pet's.
      * Nothing for a name that does not end in one of the ways identifiers are written.
      */
-    static Optional<String> kindOfThingInTheName(String gap) {
-        return nameWithoutTheIdentifierEnding(gap).flatMap(ResourceNames::kindOfThingNamed);
+    static Optional<String> kindFromIdField(String gap) {
+        return stripIdSuffix(gap).flatMap(ResourceNames::kindOfThingNamed);
     }
 
     /**
@@ -150,7 +150,7 @@ final class ResourceNames {
      * {@code _ID} or {@code -ID}.
      */
     static boolean looksLikeAnIdentifier(String name) {
-        return isABareIdentifier(name) || nameWithoutTheIdentifierEnding(name).isPresent();
+        return isABareIdentifier(name) || stripIdSuffix(name).isPresent();
     }
 
     /**
@@ -160,7 +160,7 @@ final class ResourceNames {
      */
     static boolean isTheIdentifierOf(String property, String kind) {
         return isABareIdentifier(property)
-                || kindOfThingInTheName(property).filter(kind::equals).isPresent();
+                || kindFromIdField(property).filter(kind::equals).isPresent();
     }
 
     static boolean isABareIdentifier(String name) {
@@ -178,7 +178,7 @@ final class ResourceNames {
      */
     static boolean looksLikeSeveralIdentifiers(String name) {
         return name.equalsIgnoreCase("ids") || name.equalsIgnoreCase("_ids")
-                || nameWithoutThePluralIdentifierEnding(name).isPresent();
+                || stripIdsSuffix(name).isPresent();
     }
 
     /**
@@ -186,7 +186,7 @@ final class ResourceNames {
      * {@code petIds}. Nothing for a name that does not end that way, or that is nothing but the
      * ending.
      */
-    static Optional<String> nameWithoutThePluralIdentifierEnding(String name) {
+    static Optional<String> stripIdsSuffix(String name) {
         return withoutTheEnding(name, PLURAL_IDENTIFIER_ENDINGS);
     }
 
@@ -198,7 +198,7 @@ final class ResourceNames {
      * thing.
      */
     static boolean looksLikeAName(String name) {
-        return nameWithoutTheNameEnding(name).isPresent();
+        return stripNameSuffix(name).isPresent();
     }
 
     /**
@@ -206,15 +206,15 @@ final class ResourceNames {
      * {@code secret_name} a secret's. Nothing for a name that does not end the way names are
      * written.
      */
-    static Optional<String> kindOfThingWhoseNameThisIs(String gap) {
-        return nameWithoutTheNameEnding(gap).flatMap(ResourceNames::kindOfThingNamed);
+    static Optional<String> kindFromNameField(String gap) {
+        return stripNameSuffix(gap).flatMap(ResourceNames::kindOfThingNamed);
     }
 
     /**
      * A name with the ending a thing's name is written with taken off: {@code product} out of
      * {@code productName}, {@code topic} out of {@code topic_name}.
      */
-    static Optional<String> nameWithoutTheNameEnding(String name) {
+    static Optional<String> stripNameSuffix(String name) {
         return withoutTheEnding(name, NAME_ENDINGS);
     }
 
@@ -225,7 +225,7 @@ final class ResourceNames {
      */
     static boolean isTheNameOf(String property, String kind) {
         return property.equalsIgnoreCase(A_THINGS_NAME)
-                || kindOfThingWhoseNameThisIs(property).filter(kind::equals).isPresent();
+                || kindFromNameField(property).filter(kind::equals).isPresent();
     }
 
     /** The parts of an address between its slashes, with no empty part. */

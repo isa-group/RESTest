@@ -514,11 +514,6 @@
                     </dependencies>
                     <configuration>
                         <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
-                        <!-- propertyExpansion breaks non-ASCII paths. The plugin applies this file
-                             too, but without the SuppressionFilter of checkstyle.xml the cache of
-                             Checkstyle hides the findings of a removed entry until a clean build.
-                        -->
-                        <suppressionsLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/suppressions.xml</suppressionsLocation>
                         <consoleOutput>true</consoleOutput>
                         <violationSeverity>error</violationSeverity>
                         <failOnViolation>true</failOnViolation>

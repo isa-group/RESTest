@@ -86,7 +86,7 @@ class MutatingStrategyTest {
             assertThat(built.mutation()).isEmpty();
             assertThat(built.intent()).isEqualTo(Intent.UNKNOWN);
         }
-        assertThat(generator.whatListensToTheRun())
+        assertThat(generator.runListeners())
                 .describedAs("the memory of accepted requests is listening")
                 .hasSize(1).first().isInstanceOf(AcceptedRequests.class);
     }
@@ -120,7 +120,7 @@ class MutatingStrategyTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, off);
 
-        assertThat(generator.whatListensToTheRun()).isEmpty();
+        assertThat(generator.runListeners()).isEmpty();
         for (int draw = 0; draw < 50; draw++) {
             assertThat(generator.generate(LIST_PETS).orElseThrow().mutation()).isEmpty();
         }
@@ -137,7 +137,7 @@ class MutatingStrategyTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, Settings.from(everyKindOff));
 
-        assertThat(generator.whatListensToTheRun())
+        assertThat(generator.runListeners())
                 .describedAs("nothing is listening, so nothing is drawn for a change that cannot "
                         + "be made, and the seed repeats the run")
                 .isEmpty();
@@ -219,7 +219,7 @@ class MutatingStrategyTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 changesFirst, Settings.defaults());
 
-        assertThat(generator.canBuildTheLikeliestRequest()).isTrue();
+        assertThat(generator.hasLikeliestStrategy()).isTrue();
         assertThat(generator.likeliestRequest(LIST_PETS).orElseThrow().mutation()).isEmpty();
         assertThat(generator.testableOperations()).containsExactly(LIST_PETS, ADD_PET);
     }
@@ -244,7 +244,7 @@ class MutatingStrategyTest {
     }
 
     private static void tell(RandomTestCaseGenerator generator, Interaction interaction) {
-        for (RunListener listener : generator.whatListensToTheRun()) {
+        for (RunListener listener : generator.runListeners()) {
             listener.on(new RunEvent.InteractionCompleted(Instant.EPOCH, interaction));
         }
     }

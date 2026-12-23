@@ -171,7 +171,7 @@ final class Creations {
     // (ObservedValueProvider.kindsOfThingFor), one kind only: a series deletes what it finds here.
     private static Optional<String> kindOfThingFor(String path, String gap) {
         return ResourceNames.kindOfThingBefore(path, gap)
-                .or(() -> ResourceNames.kindOfThingInTheName(gap));
+                .or(() -> ResourceNames.kindFromIdField(gap));
     }
 
     private static Optional<Under> under(Operation operation, Address address,

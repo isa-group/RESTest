@@ -66,69 +66,16 @@ import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 
 /**
- * The short series of requests a run sends around a thing it created itself.
+ * The short series of requests a run sends about a thing it created. Each step after the creation
+ * is built once the answer to the one before has arrived, so that it can carry the identifier the
+ * API returned for the thing. The kinds are the {@link Shape}s; {@link SeriesPlan} plans the steps.
  *
- * <p>Some faults only show across several requests. An API may say it deleted a thing and still
- * hand it back when asked; fail on a second deletion of the same thing; let something be added under
- * a thing that no longer exists; break when the same creation arrives twice; give a different result
- * when the same replacement is sent twice; or change a thing merely because it was read. No single
- * request reaches any of those, however well it is chosen. A series does: it creates something of
- * its own and then sends a short, fixed list of requests about it, each one built only once the
- * answer to the one before has arrived, so that it carries the identifier the API gave the thing.
- *
- * <p>Every series asks one question, and nothing in it that is not a read may change what the
- * question is about. The six:
- *
- * <ul>
- *   <li><b>readAfterDelete</b> - create, read, delete, read again, and read what hangs from it: is a
- *       deleted thing gone for whoever reads it?</li>
- *   <li><b>deleteTwice</b> - create, delete, delete again: is a second deletion answered calmly?</li>
- *   <li><b>writeUnderDeleted</b> - create, delete, then one request that adds or changes something
- *       under it: can something still be written under a thing that no longer exists?</li>
- *   <li><b>putTwice</b> - create, replace, read, the same replacement again, read again: does
- *       repeating a replacement leave the same thing, and did it replace the whole of it?</li>
- *   <li><b>safeGet</b> - create, read, other reads, read again: does reading change anything?</li>
- *   <li><b>createTwice</b> - the same creation twice: does creating the same thing twice break
- *       anything?</li>
- * </ul>
- *
- * <p>A series begins when the way of building requests that sends them is drawn for a creation: that
- * creation is its first step. Which series is drawn among the ones that can be asked of what the
- * creation makes - {@link Creations} says where the thing lives and what hangs from it - and are
- * switched on. A step whose answer the question needs ends the series when it is not a success: a
- * creation refused makes nothing to ask about, and a deletion refused deletes nothing. A step that
- * only adds an observation is left out when it cannot be built.
- *
- * <p>The identifier is read from the creation's reply, the way a person would: a property named like
- * the gap it goes in, then one called {@code id}, then the kind of thing followed by id - in the
- * reply itself, or inside a wrapper around it, but never inside a list, which may be listing things
- * that were there before the creation. Nor is a value taken from the reply's body when the creation
- * was sent it in its own address: that names what the thing was made under, such as the owner of a
- * new pet. Only when the body carries none that fits is the {@code Location} header read, whose
- * address ends with the thing's own. Gaps before the thing's own are sent what the creation was
- * sent, which may well be something the run did not make, such as that owner; the thing's own gap,
- * and a body's own identifier where a step sends one, are sent the thing's identifier - one the API
- * gave back for what the series made, or, for a thing its creation names itself, as a topic is
- * named, the name it was given.
- *
- * <p>What a reply cannot tell apart is a creation that attaches a thing which already exists and
- * answers with it: adding a team to the ones allowed on a branch looks, address by address, like
- * adding a pet under an owner. A reply that lists what was attached is left alone, as every list is;
- * one that hands back the single thing attached would have it asked about, and deleted.
- *
- * <p>How much of a reply is read does not depend on how much the memory of what the API returned
- * reads, so switching that memory off leaves the series alone. A reply is read whenever the engine
- * kept all of it, and no value read out of one is sent longer, written out, than the text it was
- * read from: a number such as {@code 1e2147483647} is a dozen characters in a reply and two thousand
- * million in an address. A word is read as a number only when it is no longer than the longest
- * number a reply may carry, since reading a number takes longer the longer it is.
- *
- * <p>Every step says so on the request - see {@link SequenceStep} - naming the kind of series, the
- * step, and the earlier exchanges it follows, so that a stored run can be judged later. What a
- * series learns stays with it: the memory of what the API returned does not hear its replies.
- *
- * <p>Used from one thread, the one that builds requests. The answers reach it through the
- * {@link Scheduler}, which hears them from whichever thread they arrive on.
+ * <p>A series starts when the strategy that sends series is drawn for a creation that can start
+ * one, and ends early when a step its question needs is not answered with a success. The choice of
+ * series and the later steps draw from sources of their own. A creation that attaches an existing
+ * thing and answers with it reads as one that made it: the series asks about that thing, and may
+ * delete it. Used from the thread that builds requests only: the {@link Scheduler} queues the
+ * answers from any thread and passes them on from that one.
  */
 final class Sequences {
 
@@ -140,31 +87,21 @@ final class Sequences {
     private final RandomGenerator steps;
     private final Filler filler;
     private final Map<OperationId, List<Shape>> possible;
-    /** In the order the steps were built, so that the oldest is the one forgotten. */
+    // In the order the steps were built, so that the oldest is the one forgotten.
     private final Map<TestCaseId, Open> awaiting = new LinkedHashMap<>();
 
     /**
      * Series for the things these creations make.
      *
-     * @param model the API
-     * @param creations what each creation makes, and where it lives
-     * @param settings which series are switched on
-     * @param hops how far through names pointing at other names a shape is followed: as far as
-     *     anything the run builds is ever nested
-     * @param mostAwaited how many steps may await their answers at once: as many as a run keeps
-     *     awaiting an answer, and as many again answered but not yet read. Beyond it the oldest is
-     *     forgotten and its series ends - which a run never reaches, and which keeps a generator
-     *     asked for requests by something that never hands the answers back from keeping every
-     *     series it began
-     * @param shapes where the choice of series, and of what to write under a deleted thing, comes
-     *     from - numbers of its own, so choosing never moves the ordinary requests on
-     * @param steps where the optional parameters of the steps that draw them come from, for the same
-     *     reason
-     * @param filler how one request is built
+     * @param settings which series are on
+     * @param hops how many references a shape is followed through at most
+     * @param mostAwaited how many steps may await their answers at once: past it, the oldest is
+     *     forgotten and its series goes no further
+     * @param draws the sources a series draws from, apart from those of the ordinary requests
      * @throws IllegalArgumentException if {@code hops} or {@code mostAwaited} is less than one
      */
     Sequences(ApiModel model, Creations creations, SequenceSettings settings, int hops,
-            int mostAwaited, RandomGenerator shapes, RandomGenerator steps, Filler filler) {
+            int mostAwaited, Draws draws, Filler filler) {
         this.model = Objects.requireNonNull(model, "model");
         this.creations = Objects.requireNonNull(creations, "creations");
         Objects.requireNonNull(settings, "settings");
@@ -178,8 +115,9 @@ final class Sequences {
                     + "answer, not " + mostAwaited);
         }
         this.mostAwaited = mostAwaited;
-        this.shapes = Objects.requireNonNull(shapes, "shapes");
-        this.steps = Objects.requireNonNull(steps, "steps");
+        Objects.requireNonNull(draws, "draws");
+        this.shapes = Objects.requireNonNull(draws.shapes(), "shapes");
+        this.steps = Objects.requireNonNull(draws.steps(), "steps");
         this.filler = Objects.requireNonNull(filler, "filler");
         Map<OperationId, List<Shape>> byCreation = new LinkedHashMap<>();
         for (Operation operation : model.operations()) {
@@ -212,25 +150,21 @@ final class Sequences {
     }
 
     /**
-     * How many steps the series a step belongs to plans, its creation included, asked while the
-     * step awaits its answer - which is how a test tells a series that went all the way from one
-     * that stopped short.
-     *
-     * @param step a step that was built and not yet heard
-     * @return the number of steps, or zero for a request that awaits nothing here
+     * How many steps the series of this step plans, its creation included, while the step awaits
+     * its answer; zero for a request that awaits nothing here.
      */
     int stepsPlanned(TestCase step) {
         Open open = awaiting.get(Objects.requireNonNull(step, "step").id());
-        return open == null ? 0 : open.plan.size() + 1;
+        return open == null ? 0 : SeriesPlan.lastStep(open.plan);
     }
 
     /**
      * The first step of a series about what this creation makes: the creation itself.
      *
-     * @param creation the creation, one {@link #startsOn} said yes to
+     * @param creation a creation {@link #startsOn} said yes to
      * @param values where the creation's values come from
      * @param later where the values of the later steps come from
-     * @return the creation as the first step, or nothing when a value it requires could not be found
+     * @return nothing when a value the creation requires could not be found
      */
     Optional<TestCase> begin(Operation creation, ValueProvider values, ValueProvider later) {
         List<Shape> here = possible.get(Objects.requireNonNull(creation, "creation").id());
@@ -248,7 +182,7 @@ final class Sequences {
                 built.get().body(), Intent.UNKNOWN,
                 SequenceStep.first(shape.named(), shape.firstStep()));
         Open open = new Open(shape, made, plan, later);
-        open.sent.put(1, first);
+        open.sent.put(SeriesPlan.CREATION, first);
         await(first, open);
         return Optional.of(first);
     }
@@ -273,7 +207,7 @@ final class Sequences {
         answer.ifPresent(heard -> open.exchanges.put(number, heard.id()));
         status.ifPresent(code -> open.statuses.put(number, code));
         boolean succeeded = status.filter(StatusCodes::isSuccess).isPresent();
-        if (number == 1) {
+        if (number == SeriesPlan.CREATION) {
             if (!succeeded) {
                 return end(open);
             }
@@ -302,9 +236,9 @@ final class Sequences {
      * The request for a step, built now.
      *
      * @param next the step
-     * @return the request, or nothing when it cannot be built: an identifier that does not fit, a
-     *     value the operation requires that nothing has, an earlier step it repeats that was never
-     *     sent
+     * @return nothing when the series is over or the request cannot be built: no identifier that
+     *     fits, a value the operation requires that nothing has, or an earlier step to send again
+     *     that was never sent
      */
     Optional<TestCase> build(Next next) {
         Objects.requireNonNull(next, "next");
@@ -323,7 +257,6 @@ final class Sequences {
         return built;
     }
 
-    /** Keeps a step until its answer is heard, the oldest forgotten beyond the most awaited. */
     private void await(TestCase step, Open open) {
         awaiting.put(step.id(), open);
         if (awaiting.size() > mostAwaited) {
@@ -339,10 +272,10 @@ final class Sequences {
     }
 
     private static Optional<Next> following(Open open, int step) {
-        return step > open.plan.size() + 1 ? end(open) : Optional.of(new Next(open, step));
+        return step > SeriesPlan.lastStep(open.plan)
+                ? end(open) : Optional.of(new Next(open, step));
     }
 
-    /** A step that sends an earlier one again, unchanged. */
     private Optional<TestCase> again(Open open, int step, Planned planned) {
         TestCase earlier = open.sent.get(planned.copyOf());
         if (earlier == null) {
@@ -352,10 +285,9 @@ final class Sequences {
                 earlier.body(), intentOf(open, planned), recorded(open, step, planned)));
     }
 
-    /** A step built afresh, the thing's identifier and what the creation was sent put in place. */
     private Optional<TestCase> fresh(Open open, int step, Planned planned) {
         Target target = planned.target();
-        TestCase creation = open.sent.get(1);
+        TestCase creation = open.sent.get(SeriesPlan.CREATION);
         Map<String, GeneratedValue> pinned = new LinkedHashMap<>();
         Optional<GeneratedValue> identifier = Optional.empty();
         if (target.gap().isPresent()) {
@@ -386,18 +318,14 @@ final class Sequences {
                 recorded(open, step, planned)));
     }
 
-    /**
-     * What is expected of a step: what its plan says, except after a deletion the API only
-     * accepted. {@code 202 Accepted} promises the deletion without saying it is done, so a thing
-     * read or written under a moment later may rightly still be there, and a refusal is not
-     * expected of what follows.
-     */
+    // The plan's intent, except that no refusal is expected after a deletion answered 202, which
+    // RFC 9110, section 15.3.3, defines as accepted for processing and not yet completed.
     private static Intent intentOf(Open open, Planned planned) {
         if (planned.intent() != Intent.REFUSAL_EXPECTED) {
             return planned.intent();
         }
         for (int earlier : planned.follows()) {
-            if (earlier > 1
+            if (earlier > SeriesPlan.CREATION
                     && open.planned(earlier).target().operation().method() == HttpMethod.DELETE
                     && Integer.valueOf(202).equals(open.statuses.get(earlier))) {
                 return Intent.UNKNOWN;
@@ -406,7 +334,7 @@ final class Sequences {
         return Intent.REFUSAL_EXPECTED;
     }
 
-    /** Where a step stands, naming the earlier exchanges it follows that were answered. */
+    // Names only the earlier exchanges it follows that were answered.
     private static SequenceStep recorded(Open open, int step, Planned planned) {
         List<InteractionId> follows = new ArrayList<>();
         for (int earlier : planned.follows()) {
@@ -418,21 +346,9 @@ final class Sequences {
         return new SequenceStep(open.shape.named(), step, follows, planned.description());
     }
 
-    // --- the thing's identifier ----------------------------------------------------------------
-
-    /**
-     * The identifier of the thing the series created, for a gap in this operation's address.
-     *
-     * <p>Read from the creation's reply first, and only then from its {@code Location} header. In
-     * the reply, three rules in turn: a property named like one of the gaps the thing's own
-     * addresses have, then one called {@code id} or {@code _id}, then the kind of thing followed by
-     * id. A property that is only written like an identifier - {@code ownerId} inside a pet - is not
-     * taken: it is some other thing's. Nor is a value in the body the creation was sent in its own
-     * address, which a reply that hands back the thing the new one was made under would otherwise
-     * offer. The price is a new thing whose identifier happens to be its parent's, which is then
-     * found only in the {@code Location} header, if at all: the header names the thing's own address,
-     * so what it says is not refused.
-     */
+    // From the reply, in turn: a member named like this parameter or one of the thing's own
+    // addresses has, id or _id, the thing's kind followed by id; then the Location header. A member
+    // whose value the creation sent in its own path is skipped: that names what it was made under.
     private Optional<GeneratedValue> identifierFor(Open open, Operation operation, String gap) {
         Optional<Parameter> declared = operation.parameter(gap, ParameterLocation.PATH);
         HttpResponseRecord response = open.created.response().orElse(null);
@@ -448,7 +364,7 @@ final class Sequences {
         List<Predicate<String>> rules = List.of(
                 gaps::contains,
                 ResourceNames::isABareIdentifier,
-                name -> kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
+                name -> kind.isPresent() && ResourceNames.kindFromIdField(name)
                         .filter(kind.get()::equals).isPresent());
         for (Predicate<String> rule : rules) {
             for (Map<String, JsonValue> thing : reply.things()) {
@@ -459,7 +375,7 @@ final class Sequences {
                     Optional<JsonValue> fits = fitting(member.getValue(), schema,
                             ParameterLocation.PATH, reply.size(), gap);
                     if (fits.isPresent()
-                            && !reply.itsAddress().contains(asAnAddressWritesIt(fits.get()))) {
+                            && !reply.itsAddress().contains(formatPathValue(fits.get()))) {
                         return Optional.of(new GeneratedValue(fits.get(),
                                 new ValueOrigin.Derived(open.created.id(), "the '"
                                         + member.getKey() + "' of what " + open.createdBy()
@@ -481,17 +397,17 @@ final class Sequences {
         return Optional.empty();
     }
 
-    /** What the creation's answer says, read the first time a step needs it and kept after. */
+    // Read the first time a step needs it, and kept.
     private static Reply replyOf(Open open, HttpResponseRecord response) {
         if (open.reply == null) {
-            // Only a reply the engine kept all of: the engine's limit is the only one, since the
-            // memory's, meant for the listings a run reads by the thousand, is not this one's.
+            // Integer.MAX_VALUE, so that only the engine's limit on a reply applies, not the
+            // memory's longestReplyRead.
             List<Map<String, JsonValue>> things = ObservedValues.readable(response,
                     Integer.MAX_VALUE).map(Sequences::thingsIn).orElse(List.of());
             Set<String> itsAddress = new HashSet<>();
-            for (ParameterValue sent : open.sent.get(1).parameterValues()) {
+            for (ParameterValue sent : open.sent.get(SeriesPlan.CREATION).parameterValues()) {
                 if (sent.location() == ParameterLocation.PATH) {
-                    itsAddress.add(asAnAddressWritesIt(sent.value()));
+                    itsAddress.add(formatPathValue(sent.value()));
                 }
             }
             open.reply = new Reply(things, response.body().map(Payload::size).orElse(0),
@@ -500,14 +416,9 @@ final class Sequences {
         return open.reply;
     }
 
-    /**
-     * The things a creation's reply may be about, outermost first: the reply, when it is one
-     * object, and what is inside an object with nothing in it named like an identifier, which is
-     * usually a wrapper around the thing. Never what is inside a list: a creation that answers with
-     * a list may be listing things that were there before it. How deep a reply can go is the
-     * reader's to limit, and it does. Of each thing only its words and numbers are kept, which are
-     * all an identifier can be, so that a series does not hold on to the whole of a large reply.
-     */
+    // The reply when it is an object, then the objects in one with no member named like an
+    // identifier, which wraps the thing; never in a list, which may hold things made before. Only
+    // strings and numbers are kept, all an identifier can be. JsonText limits the depth.
     private static List<Map<String, JsonValue>> thingsIn(JsonValue reply) {
         List<Map<String, JsonValue>> found = new ArrayList<>();
         if (reply instanceof JsonValue.JsonObject thing) {
@@ -534,11 +445,8 @@ final class Sequences {
         }
     }
 
-    /**
-     * A word or a number the way an address carries it, so that {@code 12} and {@code "12"} are
-     * one value there. Anything else is written as JSON, which no word or number is.
-     */
-    private static String asAnAddressWritesIt(JsonValue value) {
+    // So that 12 and "12" compare as one value; any other value as its toString.
+    private static String formatPathValue(JsonValue value) {
         return switch (value) {
             case JsonValue.JsonString text -> text.value();
             case JsonValue.JsonNumber number -> number.value().stripTrailingZeros().toPlainString();
@@ -546,13 +454,9 @@ final class Sequences {
         };
     }
 
-    /**
-     * The thing's identifier, as it is written in a {@code Location} header whose address ends with
-     * one of the thing's own addresses. The end rather than the whole, because an API behind a base
-     * address often leaves the base out: pet-clinic answers a creation under {@code /petclinic/api}
-     * with {@code /api/owners/895}. Each part of the address is read with its escapes undone, once
-     * it has been told apart from the others: {@code a%2Fb} is one part, the word {@code a/b}.
-     */
+    // The segment at the place of the last parameter, when the path ends like one of the thing's
+    // own addresses; the end only, as the server's base path may differ. Segments are split
+    // before they are unescaped: a%2Fb is one segment, a/b.
     private static Optional<String> fromTheLocation(String location, Creations.Creation creation) {
         String path;
         try {
@@ -594,51 +498,23 @@ final class Sequences {
         return Optional.empty();
     }
 
-    /** One part of an address with its escapes undone, or nothing when they are not escapes. */
     private static Optional<String> unescaped(String part) {
         try {
-            // A plus in an address is a plus; only a form turns it into a space.
+            // URLDecoder reads + as a space, as form encoding writes one; in a path, + stands for
+            // itself, a sub-delimiter of RFC 3986, section 2.2.
             return Optional.of(URLDecoder.decode(part.replace("+", "%2B"), StandardCharsets.UTF_8));
         } catch (IllegalArgumentException badlyEscaped) {
             return Optional.empty();
         }
     }
 
-    /**
-     * A value the API returned, as one that could go where this shape is declared: no longer,
-     * written out, than the text it was read from; a word or a number of the kind wanted; in the
-     * form declared; and sendable there.
-     *
-     * <p>An address writes a number and a word the same way, so a number written as a word is read
-     * as the number it is where a number is wanted - when it is no longer than a reply may write a
-     * number - and a number is written as a word where a word is wanted in a place named the way
-     * identifiers are: {@code {reviewId}}, but not {@code {team_slug}}, which a thing's number is
-     * not.
-     *
-     * @param place the name of the gap or the property the value would go in
-     */
+    // The first candidate no longer, written out, than longest, of a kind and in the form the
+    // shape wants, and sendable there. place: the name of the parameter or property it goes in.
     private Optional<JsonValue> fitting(JsonValue value, CanonicalSchema wanted,
             ParameterLocation where, int longest, String place) {
-        List<JsonValue> candidates = new ArrayList<>();
-        if (value instanceof JsonValue.JsonString || value instanceof JsonValue.JsonNumber) {
-            candidates.add(value);
-        }
-        if (value instanceof JsonValue.JsonString text && wanted instanceof NumberSchema
-                && text.value().length() <= JsonText.LONGEST_NUMBER_IN_A_REPLY) {
-            try {
-                candidates.add(JsonValue.of(new BigDecimal(text.value())));
-            } catch (NumberFormatException notANumber) {
-                // Only a word, which the shape wants none of.
-            }
-        }
-        if (value instanceof JsonValue.JsonNumber number && wanted instanceof StringSchema
-                && ResourceNames.looksLikeAnIdentifier(place)
-                && ObservedValues.smallEnoughToSend(number, longest)) {
-            candidates.add(JsonValue.of(number.value().toPlainString()));
-        }
-        for (JsonValue candidate : candidates) {
-            // The length first, before anything writes the value out: every later question does,
-            // and a number like 1e2147483647 written out does not fit in memory.
+        for (JsonValue candidate : candidates(value, wanted, longest, place)) {
+            // The length first: a later check may write the value out, and 1e2147483647 written
+            // out does not fit in memory.
             if (ObservedValues.smallEnoughToSend(candidate, longest)
                     && Shapes.couldSatisfy(model, candidate, wanted, hops)
                     && ObservedValueProvider.inTheDeclaredForm(candidate, wanted)
@@ -649,12 +525,34 @@ final class Sequences {
         return Optional.empty();
     }
 
-    /**
-     * A body with the thing's own identifier put where the body declares one: a property named like
-     * the gap, or the kind of thing followed by id, and for a request about the thing itself one
-     * called {@code id}. A property the API only ever returns is left alone, since a request does not
-     * carry it.
-     */
+    // In this order: the value itself, if a string or a number; where a number is wanted, the
+    // number a string of at most LONGEST_NUMBER_IN_A_REPLY characters reads as; where a string is
+    // wanted under a name like an identifier, such as reviewId, a short enough number's digits.
+    private static List<JsonValue> candidates(JsonValue value, CanonicalSchema wanted, int longest,
+            String place) {
+        List<JsonValue> candidates = new ArrayList<>();
+        if (value instanceof JsonValue.JsonString || value instanceof JsonValue.JsonNumber) {
+            candidates.add(value);
+        }
+        if (value instanceof JsonValue.JsonString text && wanted instanceof NumberSchema
+                && text.value().length() <= JsonText.LONGEST_NUMBER_IN_A_REPLY) {
+            try {
+                candidates.add(JsonValue.of(new BigDecimal(text.value())));
+            } catch (NumberFormatException notANumber) {
+                // Not a number, which is what the shape wants.
+            }
+        }
+        if (value instanceof JsonValue.JsonNumber number && wanted instanceof StringSchema
+                && ResourceNames.looksLikeAnIdentifier(place)
+                && ObservedValues.smallEnoughToSend(number, longest)) {
+            candidates.add(JsonValue.of(number.value().toPlainString()));
+        }
+        return candidates;
+    }
+
+    // Into the first declared property it fits: one named like the gap, the thing's kind followed
+    // by id, or, for a request about the thing itself, id or _id. Never into a property the API
+    // only returns, which a request does not carry.
     private BodyValue withTheThingsIdentifier(Open open, Target target, BodyValue body,
             JsonValue identifier) {
         if (!(body.value() instanceof JsonValue.JsonObject sent) || body.sentAs().isPresent()) {
@@ -673,13 +571,13 @@ final class Sequences {
             String name = property.getKey();
             boolean itsIdentifier = name.equals(gap)
                     || target.aboutTheThingItself() && ResourceNames.isABareIdentifier(name)
-                    || kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
+                    || kind.isPresent() && ResourceNames.kindFromIdField(name)
                             .filter(kind.get()::equals).isPresent();
             if (!itsIdentifier || Shapes.onlyEverReturned(model, property.getValue(), hops)) {
                 continue;
             }
-            // A word the identifier was found as may be read as a number here, and may not grow in
-            // the reading; a number goes as it already was found fit to go.
+            // A string may be read as a number here, no longer written out than the string; a
+            // number was already found short enough.
             int asLong = identifier instanceof JsonValue.JsonString word
                     ? word.value().length() : Integer.MAX_VALUE;
             Optional<JsonValue> fits = fitting(identifier,
@@ -695,10 +593,8 @@ final class Sequences {
         return body;
     }
 
-    /**
-     * The sources a step is built from, with these gaps in its address answered first. Only a whole
-     * gap is answered, never a part of one or a value somewhere else with the same name.
-     */
+    // A whole path parameter of one of these names is answered from pinned; a piece of one, or a
+    // value of the same name elsewhere, still asks the sources.
     private static ValueProvider pinning(ValueProvider values, Map<String, GeneratedValue> pinned) {
         if (pinned.isEmpty()) {
             return values;
@@ -720,8 +616,6 @@ final class Sequences {
             }
         };
     }
-
-    // --- what each series sends ----------------------------------------------------------------
 
     // Whether this series can be asked of what this creation makes, from its addresses alone.
     private static boolean canAsk(Shape shape, Creations.Creation creation) {
@@ -750,8 +644,6 @@ final class Sequences {
         };
     }
 
-    // --- the pieces ----------------------------------------------------------------------------
-
     /** How one request of a series is built, by whatever builds every other request. */
     @FunctionalInterface
     interface Filler {
@@ -759,29 +651,42 @@ final class Sequences {
         /**
          * One request for an operation.
          *
-         * @param operation the operation
-         * @param values where its values come from
          * @param optionalParameters where the choice of which optional parameters to send comes
-         *     from, or nothing to send none of them and a body wherever one is described - the
-         *     request an operation is likeliest to accept
-         * @return the request, or nothing when a value it requires could not be found
+         *     from, or nothing for the request the operation is likeliest to accept
+         * @return nothing when a value it requires could not be found
          */
         Optional<TestCase> fill(Operation operation, ValueProvider values,
                 Optional<RandomGenerator> optionalParameters);
     }
 
+    /**
+     * The sources a series draws from, apart from those of the ordinary requests.
+     *
+     * @param shapes which series a creation starts, and which write goes under a deleted thing
+     * @param steps where the steps after the creation draw from: their optional parameters here,
+     *     and their values through the sources {@link #begin} is given as {@code later}
+     */
+    record Draws(RandomGenerator shapes, RandomGenerator steps) {
+    }
+
     /** The kinds of series, each with its name, its first step and the setting of that name. */
     enum Shape {
 
+        /** Create, read, delete, read again, and read what is under it: is it gone? */
         READ_AFTER_DELETE("readAfterDelete", "create a thing to read after deleting it",
                 SequenceSettings::readAfterDelete),
+        /** Create, delete, delete again: is the second deletion answered without a server error? */
         DELETE_TWICE("deleteTwice", "create a thing to delete twice",
                 SequenceSettings::deleteTwice),
+        /** Create, delete, then one write under it: can something be written under it still? */
         WRITE_UNDER_DELETED("writeUnderDeleted",
                 "create a thing to write under once it has been deleted",
                 SequenceSettings::writeUnderDeleted),
+        /** Create, replace, read, replace the same again, read again: is it the same both times? */
         PUT_TWICE("putTwice", "create a thing to replace twice", SequenceSettings::putTwice),
+        /** Create, read, other reads, read again: did reading change anything? */
         SAFE_GET("safeGet", "create a thing to read around", SequenceSettings::safeGet),
+        /** The same creation twice: is the second answered without a server error? */
         CREATE_TWICE("createTwice", "create a thing, to send the same creation again",
                 SequenceSettings::createTwice);
 
@@ -809,19 +714,12 @@ final class Sequences {
         }
     }
 
-    /**
-     * What a series reads out of its creation's answer, once for all its steps.
-     *
-     * @param things the words and numbers of each object in the reply that may be the thing: the
-     *     reply, and what a wrapper around it holds
-     * @param size how long the reply was, in bytes; nothing read out of it is sent longer than this
-     * @param itsAddress the values the creation was sent in its own address, as an address writes
-     *     them
-     */
+    // Read once for all the steps. things: of thingsIn; size: the reply's length in bytes, past
+    // which no value read from it is sent; itsAddress: what the creation sent in its path.
     private record Reply(List<Map<String, JsonValue>> things, int size, Set<String> itsAddress) {
     }
 
-    /** One series under way. */
+    // One series under way.
     private static final class Open {
 
         private final Shape shape;
@@ -844,21 +742,15 @@ final class Sequences {
         }
 
         private Planned planned(int step) {
-            return plan.get(step - 2);
+            return SeriesPlan.step(plan, step);
         }
 
-        /** The creation as a person would name it, such as {@code POST /owners}. */
         private String createdBy() {
             return creation.creation().method() + " " + creation.creation().path();
         }
     }
 
-    /**
-     * The next step of a series under way, not yet built.
-     *
-     * <p>Built only once there is room to send it, like every other request, and by the same one
-     * thread.
-     */
+    /** The next step of a series under way, not yet built. */
     static final class Next {
 
         private final Open open;
@@ -869,7 +761,6 @@ final class Sequences {
             this.step = step;
         }
 
-        /** The operation the step sends. */
         Operation operation() {
             return planned().target().operation();
         }

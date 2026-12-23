@@ -80,7 +80,7 @@ final class WhereAValueCanGo {
     }
 
     /**
-     * The places of this operation's request, and the reasons {@link #whyNothingWouldUseIt} gives.
+     * The places of this operation's request, and the reasons {@link #unusedTargetReason} gives.
      *
      * @param model the API, which resolves the shapes the document names by reference
      */
@@ -113,7 +113,7 @@ final class WhereAValueCanGo {
                     .forEach(place -> unused.putIfAbsent(place, A_BODY_SHOWN_IN_FULL));
         }
         return new WhereAValueCanGo(places, open, unused,
-                RequestBuilder.cannotBeSentWithABody(operation.method()));
+                RequestBuilder.disallowsRequestBody(operation.method()));
     }
 
     /**
@@ -137,7 +137,7 @@ final class WhereAValueCanGo {
                 || place.startsWith(prefix + ValueRequest.EVERY_ELEMENT);
     }
 
-    Optional<String> whyNothingWouldUseIt(String place) {
+    Optional<String> unusedTargetReason(String place) {
         // Decided by the name, not by the places found, so that it covers the places below a shape
         // that is not followed.
         if (noBodyIsSent && (place.equals(ValueRequest.THE_BODY) || isInsideTheBody(place))) {
@@ -148,7 +148,7 @@ final class WhereAValueCanGo {
 
     /**
      * Whether no body can be sent with this operation's method, as
-     * {@link RequestBuilder#cannotBeSentWithABody} decides.
+     * {@link RequestBuilder#disallowsRequestBody} decides.
      */
     boolean noBodyIsSent() {
         return noBodyIsSent;

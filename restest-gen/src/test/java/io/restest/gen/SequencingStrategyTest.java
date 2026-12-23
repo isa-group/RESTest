@@ -161,9 +161,9 @@ class SequencingStrategyTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 seriesFirst, Settings.defaults());
 
-        assertThat(generator.canBuildTheLikeliestRequest()).isTrue();
+        assertThat(generator.hasLikeliestStrategy()).isTrue();
         assertThat(generator.likeliestRequest(ADD_THING).orElseThrow().sequence()).isEmpty();
-        assertThat(generator.dependsOnTheApisAnswers())
+        assertThat(generator.dependsOnResponses())
                 .describedAs("a series builds its later steps from its earlier answers, so the "
                         + "seed alone does not repeat a run that sends one")
                 .isTrue();
@@ -179,7 +179,7 @@ class SequencingStrategyTest {
                 plain, Settings.defaults());
 
         assertThat(generator.sequences()).isEmpty();
-        assertThat(generator.dependsOnTheApisAnswers()).isFalse();
+        assertThat(generator.dependsOnResponses()).isFalse();
     }
 
     @Test
@@ -191,7 +191,7 @@ class SequencingStrategyTest {
                 List.of(), onlySeries(), Settings.defaults());
 
         assertThat(generator.sequences()).isEmpty();
-        assertThat(generator.dependsOnTheApisAnswers())
+        assertThat(generator.dependsOnResponses())
                 .describedAs("no creation, so no series, so nothing built from an answer")
                 .isFalse();
     }

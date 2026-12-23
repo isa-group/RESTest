@@ -114,11 +114,4 @@
                 value="/COMPILATION_UNIT/RECORD_DEF[IDENT[@text='Settings']]/OBJBLOCK/METHOD_DEF[IDENT[@text='written'] and count(PARAMETERS/PARAMETER_DEF)=1 and PARAMETERS/PARAMETER_DEF/TYPE/IDENT[@text='SettingKey']]"/>
     </module>
   </module>
-  <!-- Temporary exceptions; the filter goes once every module is swept (ADR-0049). The build names
-       the file in checkstyle.suppressions.file rather than config_loc, for the reason pom.xml
-       gives; an IDE must define that property too. -->
-  <module name="SuppressionFilter">
-    <property name="file" value="${checkstyle.suppressions.file}"/>
-    <property name="optional" value="false"/>
-  </module>
 </module>

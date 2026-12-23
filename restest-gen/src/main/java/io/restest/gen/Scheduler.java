@@ -95,7 +95,7 @@ public final class Scheduler {
         }
         // No opening lap when every strategy pushes at the API, since the lap sends the likeliest
         // requests.
-        this.lap = settings.openingLap() && generator.canBuildTheLikeliestRequest()
+        this.lap = settings.openingLap() && generator.hasLikeliestStrategy()
                 ? OpeningLap.steps(operations) : List.of();
         this.patience = settings.openingLapPatience();
         this.series = generator.sequences().orElse(null);

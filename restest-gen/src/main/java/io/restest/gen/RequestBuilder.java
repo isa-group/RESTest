@@ -109,7 +109,7 @@ public final class RequestBuilder {
         }
         // After the parameters, so that an operation one of them already stops is told about that
         // parameter, whatever its body.
-        if (operation.requiresBody() && cannotBeSentWithABody(operation.method())) {
+        if (operation.requiresBody() && disallowsRequestBody(operation.method())) {
             return Optional.of("it requires a request body, and RESTest cannot send one with a "
                     + operation.method() + " request");
         }
@@ -126,7 +126,7 @@ public final class RequestBuilder {
      * them; RFC 9110 gives a body on {@code GET}, {@code HEAD} or {@code DELETE} no defined
      * meaning, and forbids one on {@code TRACE}.
      */
-    static boolean cannotBeSentWithABody(HttpMethod method) {
+    static boolean disallowsRequestBody(HttpMethod method) {
         return method == HttpMethod.GET || method == HttpMethod.HEAD;
     }
 

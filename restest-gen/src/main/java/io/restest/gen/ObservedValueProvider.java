@@ -145,7 +145,7 @@ public final class ObservedValueProvider implements ValueProvider {
     private List<Kind> kindsOfThingFor(ValueRequest request) {
         List<Kind> kinds = new ArrayList<>();
         if (namedLikeAName(request)) {
-            ResourceNames.nameWithoutTheNameEnding(request.name())
+            ResourceNames.stripNameSuffix(request.name())
                     .ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                             .ifPresent(kept -> kinds.add(new Kind(kept, written, false))));
             if (!kinds.isEmpty()) {
@@ -157,9 +157,9 @@ public final class ObservedValueProvider implements ValueProvider {
                         request.name()))
                 .ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                         .ifPresent(kept -> kinds.add(new Kind(kept, written, true))));
-        Optional<String> inTheName = ResourceNames.nameWithoutTheIdentifierEnding(request.name());
+        Optional<String> inTheName = ResourceNames.stripIdSuffix(request.name());
         if (inTheName.isEmpty() && seen.settings().pluralIdentifiers()) {
-            inTheName = ResourceNames.nameWithoutThePluralIdentifierEnding(request.name());
+            inTheName = ResourceNames.stripIdsSuffix(request.name());
         }
         inTheName.ifPresent(written -> ResourceNames.kindOfThingNamed(written)
                 .filter(kept -> kinds.stream().noneMatch(kind -> kind.kept().equals(kept)))
@@ -209,7 +209,7 @@ public final class ObservedValueProvider implements ValueProvider {
         }
         for (Kind kind : kinds) {
             List<ObservedValues.Observation> things =
-                    seen.underTheKindOfThingTheyAre().thingsOfKind(kind.kept());
+                    seen.byResourceKind().thingsOfKind(kind.kept());
             List<PropertyMatch> steps = new ArrayList<>();
             if (likeness == Likeness.CONVINCING) {
                 steps.add(name -> name.equals(request.name()));
@@ -326,7 +326,7 @@ public final class ObservedValueProvider implements ValueProvider {
             return Optional.empty();
         }
         List<ObservedValues.Observation> remembered =
-                seen.underTheNameOfTheirShape().observationsFor(request);
+                seen.byShapeName().observationsFor(request);
         List<Sendable> sendable = new ArrayList<>();
         for (ObservedValues.Observation what : remembered) {
             if (what.value() instanceof JsonValue.JsonObject thing) {

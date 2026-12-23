@@ -194,7 +194,7 @@ class LikeliestRequestTest {
                 .describedAs("before the API has said anything, the sample is the best there is")
                 .isEqualTo(JsonValue.of("cluster-1"));
 
-        generator.whatListensToTheRun().get(0).on(new RunEvent.InteractionCompleted(
+        generator.runListeners().get(0).on(new RunEvent.InteractionCompleted(
                 Instant.EPOCH, answered("getKafkaCluster", "{\"cluster_id\": \"Xk3p9\"}")));
 
         ParameterValue sent = generator.likeliestRequest(getCluster).orElseThrow()
@@ -235,8 +235,8 @@ class LikeliestRequestTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(listOwners), SEED,
                 List.of(), documentOnly);
 
-        assertThat(generator.whatListensToTheRun()).isEmpty();
-        assertThat(generator.canBuildTheLikeliestRequest()).isTrue();
+        assertThat(generator.runListeners()).isEmpty();
+        assertThat(generator.hasLikeliestStrategy()).isTrue();
         for (int draw = 0; draw < 50; draw++) {
             assertThat(valueOf(generator.likeliestRequest(listOwners), "lastName"))
                     .describedAs("the plan weights invention far above the sample, and one request "
@@ -297,7 +297,7 @@ class LikeliestRequestTest {
         RandomTestCaseGenerator onlyPushes = new RandomTestCaseGenerator(model(SEARCH), SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Plans.onlyPushing());
 
-        assertThat(onlyPushes.canBuildTheLikeliestRequest()).isFalse();
+        assertThat(onlyPushes.hasLikeliestStrategy()).isFalse();
         assertThat(onlyPushes.likeliestRequest(SEARCH)).isEmpty();
     }
 

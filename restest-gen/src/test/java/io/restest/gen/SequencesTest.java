@@ -689,8 +689,8 @@ class SequencesTest {
                 .hasSizeGreaterThan(1);
         CountingDraws shapes = new CountingDraws(SEED);
         Sequences series = new Sequences(PET_CLINIC, creations,
-                only(Sequences.Shape.WRITE_UNDER_DELETED), 8, 16, shapes,
-                new SplittableRandom(SEED),
+                only(Sequences.Shape.WRITE_UNDER_DELETED), 8, 16,
+                new Sequences.Draws(shapes, new SplittableRandom(SEED)),
                 (operation, values, optional) -> Optional.of(TestCase.of(operation.id(),
                         List.of())));
         ValueProvider nothing = request -> Optional.empty();

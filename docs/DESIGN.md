@@ -312,9 +312,8 @@ how to reproduce it locally.
   the loop wait shows in it.
 - **The rules of the code**: on the production code of every module, Checkstyle holds each rule of
   the [coding conventions](code-conventions.md) that
-  [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives a check. A frozen list of
-  the findings the code had when the checks came lets them pass until their module is swept. The
-  build does not check that the list shrinks; reviewers do.
+  [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives a check. An error fails
+  the build unless it is one of the permanent exceptions ADR-0049 keeps.
 - **Documentation held to the tool**: the reference pages that list the command line, the settings,
   the switches, the keys of `report.json` and the kinds of fault are checked against the tool on
   every build, every relative link is checked to lead somewhere, the pages are held to the shape the

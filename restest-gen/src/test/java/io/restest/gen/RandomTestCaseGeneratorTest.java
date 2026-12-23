@@ -244,7 +244,7 @@ class RandomTestCaseGeneratorTest {
                 model(FOUR_OPTIONAL_PARAMETERS), 20260926L, List.of(),
                 planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)), off);
 
-        ObservedValues memory = (ObservedValues) generator.whatListensToTheRun().get(0);
+        ObservedValues memory = (ObservedValues) generator.runListeners().get(0);
 
         assertThat(memory.settings().identifiersByResource()).isFalse();
         assertThat(memory.settings().identifiersByResourceFirst()).isFalse();
@@ -854,7 +854,7 @@ class RandomTestCaseGeneratorTest {
         assertThat(pushing)
                 .describedAs("a fair draw lands within three standard deviations of the share")
                 .isBetween((int) Math.floor(expected - spread), (int) Math.ceil(expected + spread));
-        assertThat(generator.sourcesThatPushAtTheApi()).containsExactly("fuzzing");
+        assertThat(generator.fuzzingDictionaryNames()).containsExactly("fuzzing");
     }
 
     @Test
@@ -888,7 +888,7 @@ class RandomTestCaseGeneratorTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 ApiModel.of("Pets", "1.0", List.of(search)), 20260918L, awkward,
                 Plans.pushing(share));
-        java.util.Set<String> refusing = generator.sourcesThatPushAtTheApi();
+        java.util.Set<String> refusing = generator.fuzzingDictionaryNames();
 
         return (int) IntStream.range(0, 1000)
                 .mapToObj(draw -> generator.generate(search).orElseThrow())
@@ -1223,7 +1223,7 @@ class RandomTestCaseGeneratorTest {
                 new RandomTestCaseGenerator(pets, 1L, List.of(), safeOnly);
 
         assertThat(generator.testableOperations()).containsExactly(listing);
-        assertThat(generator.operationsThePlanSetAside())
+        assertThat(generator.planExcludedOperations())
                 .describedAs("somebody asked for this one to be left alone, which is not the same "
                         + "as the document making it impossible, and a run that confused the two "
                         + "would report a plan working exactly as intended as a fault in the API")
@@ -1252,7 +1252,7 @@ class RandomTestCaseGeneratorTest {
 
         RandomTestCaseGenerator withAListToPushWith = new RandomTestCaseGenerator(pets, 1L,
                 List.of(Dictionaries.fuzzing().orElseThrow()), plan);
-        assertThat(withAListToPushWith.sourcesThatPushAtTheApi())
+        assertThat(withAListToPushWith.fuzzingDictionaryNames())
                 .describedAs("'my-good-values' was not handed over either, and that must not cost "
                         + "the nominal strategy its place")
                 .containsExactly("fuzzing");
@@ -1263,7 +1263,7 @@ class RandomTestCaseGeneratorTest {
 
         RandomTestCaseGenerator withNothingToPushWith =
                 new RandomTestCaseGenerator(pets, 1L, List.of(), plan);
-        assertThat(withNothingToPushWith.sourcesThatPushAtTheApi())
+        assertThat(withNothingToPushWith.fuzzingDictionaryNames())
                 .describedAs("nothing awkward to send, so the strategy that would have sent it is "
                         + "left out rather than spending half the run on invented values under "
                         + "another name")
@@ -1390,7 +1390,7 @@ class RandomTestCaseGeneratorTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 ApiModel.of("Pets", "1.0", List.of(search)), 4242L, List.of());
 
-        assertThat(generator.sourcesThatPushAtTheApi()).isEmpty();
+        assertThat(generator.fuzzingDictionaryNames()).isEmpty();
         for (int draw = 0; draw < 50; draw++) {
             assertThat(generator.generate(search).orElseThrow().parameterValues())
                     .allSatisfy(value -> assertThat(value.origin())
@@ -1499,8 +1499,8 @@ class RandomTestCaseGeneratorTest {
         RandomTestCaseGenerator doesNot = new RandomTestCaseGenerator(model(LIST_PETS), 20260922L,
                 List.of(), planOf(step(Campaign.Builtin.RANDOM)));
 
-        assertThat(asksForIt.whatListensToTheRun()).isNotEmpty();
-        assertThat(doesNot.whatListensToTheRun())
+        assertThat(asksForIt.runListeners()).isNotEmpty();
+        assertThat(doesNot.runListeners())
                 .describedAs("a run that does not watch its own replies is one the same starting "
                         + "number repeats exactly, and most runs should stay that way")
                 .isEmpty();
@@ -1517,7 +1517,7 @@ class RandomTestCaseGeneratorTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(getPet), 20260922L,
                 List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
 
-        generator.whatListensToTheRun().get(0).on(
+        generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(
                                 TestCase.of(OperationId.of("getPet"), List.of()),
@@ -1567,7 +1567,7 @@ class RandomTestCaseGeneratorTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(api, 20260922L, List.of(),
                 planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.OBSERVED),
                         step(Campaign.Builtin.RANDOM)));
-        generator.whatListensToTheRun().get(0).on(
+        generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(
                                 TestCase.of(OperationId.of("updatePet"), List.of()),
@@ -1617,7 +1617,7 @@ class RandomTestCaseGeneratorTest {
                 .withSchemas(Map.of("A", SchemaReference.to("B"), "B", SchemaReference.to("A")));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(roundAndRound, 20260922L,
                 List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
-        generator.whatListensToTheRun().get(0).on(
+        generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(
                                 TestCase.of(OperationId.of("addThing"), List.of()),
