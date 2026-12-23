@@ -426,8 +426,9 @@ final class SchemaConverter {
         return List.copyOf(new LinkedHashSet<>(stated));
     }
 
+    // The name after the last slash of any $ref, not only a schema's.
     // Drops the file: ./other.yaml#/components/schemas/Pet reads as the Pet of this document.
-    private static String refName(String ref) {
+    static String refName(String ref) {
         Objects.requireNonNull(ref, "ref");
         int lastSlash = ref.lastIndexOf('/');
         return lastSlash < 0 ? ref : ref.substring(lastSlash + 1);
