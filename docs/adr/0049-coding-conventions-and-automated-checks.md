@@ -1,6 +1,6 @@
 # ADR-0049: Coding conventions and automated checks
 
-**Status:** Accepted, amended on 17 and 22 December 2026
+**Status:** Accepted, amended on 17, 22 and 23 December 2026
 **Date:** 2026-12-13
 
 ## Context
@@ -264,3 +264,19 @@ of "What a module sweep must reach" asks.
   pull request shows the evidence.
 - Two permanent exceptions remain: the complexity of `fromLetters`, and the length of
   `Settings.written(SettingKey)` in `restest-core`, which the amendment of 17 December 2026 adds.
+
+## Amendment (23 December 2026): a limit on a line of code
+
+**Date:** 2026-12-23
+
+C5 limits the lines with comment text to 100 columns. Nothing limited a line of code.
+
+- **The build refuses a line of production code over 120 columns,** with `LineLength`, in the
+  `validate` phase like the other checks. It is blocking, and has no exception. Like the default of
+  `LineLength`, it skips the `package` and `import` lines.
+- At `e4cd3e82`, 83 lines of production code are over 100 columns, and none is over 120.
+- **Reason:** a limit that keeps every line of code as it is today, without reflowing any. A limit
+  of 100 would flag the 83.
+- The 100 columns of comment text stay with reviewers, as "Comment rules no check holds yet" says:
+  `LineLength` reads lines as text, so it cannot tell a line with comment text from one without.
+- The temporary exceptions and their file are gone since #496, so the new check starts with none.
