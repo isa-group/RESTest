@@ -59,9 +59,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ResponseSchemaOracle extends SaysWhyNot {
 
-    private static final String JSON_SUFFIX = "+json";
-    private static final String JSON_TYPE = "application/json";
-
     // Both guarded by this object's lock; reader is null while no usable document is prepared.
     private Reader reader;
     private ApiModel preparedFor;
@@ -132,7 +129,7 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
                     ? WhyNotJudged.NO_SHAPE_DECLARED
                     : WhyNotJudged.SHAPE_UNUSABLE);
         }
-        if (!isJson(mediaType.get())) {
+        if (!Payload.isJson(mediaType.get())) {
             return Judgement.couldNot(WhyNotJudged.NOT_JSON);
         }
         if (isTruncated(response)) {
@@ -248,11 +245,6 @@ public final class ResponseSchemaOracle extends SaysWhyNot {
                 .filter(line -> !line.isEmpty())
                 .findFirst()
                 .orElseGet(() -> e.getClass().getSimpleName());
-    }
-
-    private static boolean isJson(String mediaType) {
-        String bare = mediaType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
-        return bare.equals(JSON_TYPE) || bare.endsWith(JSON_SUFFIX);
     }
 
     // One API's document, registered under URI so that its local references resolve. Remote

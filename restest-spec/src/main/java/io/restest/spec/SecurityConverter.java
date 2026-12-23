@@ -146,8 +146,7 @@ final class SecurityConverter {
             if (!visited.add(reference)) {
                 return null;
             }
-            int lastSlash = reference.lastIndexOf('/');
-            current = declared.get(lastSlash < 0 ? reference : reference.substring(lastSlash + 1));
+            current = declared.get(SchemaConverter.refName(reference));
         }
         return null;
     }
