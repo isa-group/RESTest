@@ -48,88 +48,14 @@ import java.util.SplittableRandom;
 import java.util.random.RandomGenerator;
 
 /**
- * Decides what to try against an API: which operation, and what to put in every parameter of it.
+ * Builds the requests of a run: which operation, and a value for every parameter and body it
+ * sends. A {@link Campaign} says where the values come from and how much of the run each strategy
+ * gets. Optional parameters and bodies go in some of the time; a strategy may also change a request
+ * the API accepted, or start a series from a creation.
  *
- * <p>This is where the tool stops needing to be told anything. Given an API's description it works
- * out which operations it can attempt at all, and for each attempt it fills in every parameter the
- * API requires. Optional parameters are included some of the time and left out the rest, because an
- * API behaves differently depending on which of them arrive and a tool that always sent all of them
- * would only ever see one of those behaviours. How many of them arrive on any one request is decided
- * before which ones are, and decided to favour few: the request that asks for nothing beyond what
- * the API strictly requires stays one this sends often, whatever else the operation happens to
- * offer, rather than one that becomes rarer the more of them there are to choose from.
- *
- * <p>Where the values come from is not decided here any more. A <em>plan</em> says it - which
- * sources are asked, in what order, which of them are chosen among rather than ranked, how much of
- * the run goes on requests meant to work as against requests meant to push at the API, and which of
- * the API's operations may be touched at all. A run given no plan of its own follows the one
- * RESTest carries. {@code PlannedSources} turns the names in a plan into the things that answer: a
- * list of values somebody wrote, the samples in the document, a value invented to fit the shape.
- *
- * <p>Operations that take a body get one: the shape the document declares is filled in the same way
- * every other value is, so creating and updating things is tested rather than skipped. The body is
- * sent as JSON where the document offers it and as the fields of a web form otherwise.
- *
- * <p>It can also build, for any operation, the one request that operation is most likely to accept,
- * which is what a run sends each operation first. That request carries everything the API requires
- * and nothing it does not, except a body wherever the document describes one, because an operation
- * that takes a body rarely works without it whatever the document says. Its values come from the
- * same sources as an ordinary request, asked one after another instead of chosen among, in the order
- * most likely to be accepted: the closed list of values the document accepts, where it states one;
- * then a value the API has already handed back, then a list somebody wrote, then the document's own
- * sample, then its default, and only then one invented to fit. Building it
- * draws on numbers of its own, so asking for it changes nothing about the ordinary requests that
- * follow.
- *
- * <p>Not every operation can be attempted even so, and the ones that cannot are named rather than
- * quietly skipped: one whose parameters are written in a way requests cannot yet be assembled for,
- * one that requires a value nothing can invent, one whose body is only offered in a form this
- * cannot write - a file upload, say - and a {@code GET} or a {@code HEAD} that insists on a body,
- * which the client that sends requests refuses to build, are each reported with the reason. A run
- * that tests eleven of an API's twenty operations should say so.
- *
- * <p>Every generator is given a number to start from, and the same number produces the same
- * decisions, on any machine and on any Java runtime. That is what makes a surprising result worth
- * investigating: it can be reproduced rather than chased. What is not repeated is the label each
- * test case is filed under, which is drawn fresh every time so that two runs happening at once
- * cannot both claim the same one. Two generators in one program never affect each other.
- *
- * <p>The randomness comes from a source every Java runtime is required to carry, on every release,
- * rather than from the best one a particular runtime happens to offer. Choosing by name would make
- * both halves of that promise conditional: the same number would mean one thing where the named
- * source is installed and something else where it is not, and on a runtime carrying only the
- * compulsory parts of an older Java - a small container image, say - the tool would refuse to start
- * at all.
- *
- * <p>Whether the same number produces the same <em>requests</em> depends on the plan, and on one
- * thing in it. A plan that asks for what the API has already sent back gets values that depend on
- * what the API answered, and an API answers differently on a different day - so starting a run like
- * that from the same number gets a similar run rather than the same one, which is one of the
- * reasons every request it did send is worth keeping. Every other source reads the document, which
- * says the same thing every time. The same goes for a plan with a way of building requests that
- * changes one thing in a request the API accepted, since which requests were accepted is the API's
- * answer too. A run says for itself which kind it is: there is something to listen to its replies
- * with only when the plan asked for a source with a memory, or for changes to accepted requests.
- *
- * <p>Such a change is made by taking one of the requests the API has accepted for the operation
- * and changing exactly one thing in it, so that whatever the API does next can be put down to that
- * one change. Until the API has accepted something for the operation, or when nothing in what it
- * accepted can be changed, the request is built the ordinary way from that strategy's own sources.
- *
- * <p>A plan may also have a way of building requests that sends series. When it is drawn for an
- * operation that creates something, that creation becomes the first request of a short series about
- * the thing it creates - read it, delete it, read it again - whose later requests are built one at a
- * time, as the answers come in, with the identifier the API gave the thing. The series draw on
- * numbers of their own, so whichever of them is chosen, and whenever their answers arrive, the
- * ordinary requests are drawn from the numbers they would have been drawn from anyway.
- *
- * <p>Every request says what was expected of it: a request pushing at the API with awkward values
- * expects nothing in particular and says so as pushing; a changed request says whether its change
- * breaks what the document states; a step of a series says what came before it, and expects a
- * refusal where what came before was the API deleting the thing it asks about; everything else
- * expects nothing in particular.
- *
- * <p>One generator belongs to one sequence of decisions, so it is used from one thread at a time.
+ * <p>The same seed gives the same decisions, though not the same requests when they depend on the
+ * API's answers ({@link #dependsOnTheApisAnswers()}); the identifier of each test case is drawn
+ * afresh. Two generators never affect each other, and one is used from one thread at a time.
  */
 public final class RandomTestCaseGenerator {
 
@@ -143,34 +69,19 @@ public final class RandomTestCaseGenerator {
     private final Mutations mutations;
     private final Campaign campaign;
     private final List<Strategy> strategies;
-
-    /**
-     * How the one request an operation is most likely to accept is filled in, or {@code null} when
-     * the plan has no way of building a request meant to work.
-     */
+    // Null when every strategy of the plan pushes at the API.
     private final Strategy likeliest;
     private final int sharesInTotal;
     private final List<Operation> testable;
     private final Map<OperationId, String> untestable;
     private final List<OperationId> setAsideByThePlan;
-
-    /**
-     * The series a creation may start, or {@code null} when the plan has no way of building
-     * requests that sends them, every series is switched off, or no creation can start one.
-     */
+    // Null when no strategy sends series, every series is off, or no creation can start one.
     private final Sequences sequences;
-
-    /**
-     * For each way of building requests that sends series, by its name, where the values of the
-     * steps after the creation come from: its own sources, drawing on numbers of their own.
-     */
+    // For each strategy that sends series, by name: its sources for the steps after the creation,
+    // drawing from a source of their own.
     private final Map<String, ValueProvider> laterSteps;
 
-    /**
-     * A generator for this API, starting from a number of the system's choosing.
-     *
-     * @param model the API to test
-     */
+    /** A generator for this API, starting from a seed of the system's choosing. */
     public RandomTestCaseGenerator(ApiModel model) {
         this(model, new SplittableRandom().nextLong());
     }
@@ -178,19 +89,16 @@ public final class RandomTestCaseGenerator {
     /**
      * A generator for this API using only the dictionaries that travel with the tool.
      *
-     * @param model the API to test
-     * @param seed the number the whole run's randomness is derived from
+     * @param seed the number every draw of the run derives from
      */
     public RandomTestCaseGenerator(ApiModel model, long seed) {
         this(model, seed, Dictionaries.fuzzing().map(List::of).orElse(List.of()));
     }
 
     /**
-     * A generator for this API using these lists of values, following the plan RESTest carries.
+     * A generator for this API using these dictionaries, following the plan RESTest carries.
      *
-     * @param model the API to test
-     * @param seed the number the whole run's randomness is derived from
-     * @param dictionaries the lists of values to draw on
+     * @param seed the number every draw of the run derives from
      */
     public RandomTestCaseGenerator(ApiModel model, long seed, List<Dictionary> dictionaries) {
         this(model, seed, dictionaries, Campaigns.carried());
@@ -199,14 +107,8 @@ public final class RandomTestCaseGenerator {
     /**
      * A generator for this API, following the plan it is given.
      *
-     * <p>The plan says where values come from and how much of the run goes on each way of building
-     * a request. The same number produces the same decisions every time, as long as no source the
-     * plan names has a memory of what the API has already answered.
-     *
-     * @param model the API to test
-     * @param seed the number the whole run's randomness is derived from
-     * @param dictionaries the lists of values to draw on, the plan deciding which are used where
-     * @param campaign the plan to follow
+     * @param seed the number every draw of the run derives from
+     * @param dictionaries the dictionaries to draw on, the plan deciding which are used where
      */
     public RandomTestCaseGenerator(ApiModel model, long seed, List<Dictionary> dictionaries,
             Campaign campaign) {
@@ -214,17 +116,11 @@ public final class RandomTestCaseGenerator {
     }
 
     /**
-     * The same, told how the tool itself should behave while it does it.
+     * A generator for this API, following the plan it is given, with these settings: what an
+     * invented value may look like and which changes and series are on, among others.
      *
-     * <p>The plan says where values come from and how much of the run each way of building a
-     * request gets. The settings say how the tool behaves within it, such as what an invented
-     * value may look like and which changes and series are switched on.
-     *
-     * @param model the API to test
-     * @param seed the number the whole run's randomness is derived from
-     * @param dictionaries the lists of values to draw on, the plan deciding which are used where
-     * @param campaign the plan to follow
-     * @param settings how the tool behaves
+     * @param seed the number every draw of the run derives from
+     * @param dictionaries the dictionaries to draw on, the plan deciding which are used where
      */
     public RandomTestCaseGenerator(ApiModel model, long seed, List<Dictionary> dictionaries,
             Campaign campaign, Settings settings) {
@@ -233,17 +129,11 @@ public final class RandomTestCaseGenerator {
         Objects.requireNonNull(campaign, "campaign");
         this.seed = seed;
         Objects.requireNonNull(dictionaries, "dictionaries");
-        // Built directly rather than asked for by the name of an algorithm. The better-sounding
-        // names - L64X128MixRandom and the rest of that family - are only compulsory from Java 23
-        // on. On 21 and 22 they live in a separate, optional module, jdk.random, which the official
-        // eclipse-temurin JRE images for those two releases do not carry, and neither does anything
-        // jlink produces unless it is asked. Since 21 is the oldest release this tool supports,
-        // asking by name means the tool cannot start on the oldest runtime it promises to run on.
-        // This one is in java.base on every release, which every runtime has by definition.
+        // L64X128MixRandom fails without jdk.random, an optional module on Java 21 and 22.
         this.random = new SplittableRandom(seed);
         this.campaign = campaign;
-        // Only when the plan asks for it. A run whose plan says nothing about what the API has
-        // returned does not listen to its own replies at all, and stays repeatable from its seed.
+        // Only when the plan names the observed source: otherwise nothing listens to the replies
+        // for values.
         this.observed = PlannedSources.namesWhatTheApiReturns(campaign)
                 ? new ObservedValues(model, settings.memory()) : null;
         PlannedSources.Ingredients ingredients = new PlannedSources.Ingredients(dictionaries, model,
@@ -256,13 +146,12 @@ public final class RandomTestCaseGenerator {
         // testability() asks the values chosen on the next line, and seriesSetup the operations
         // testability() finds testable, so these three keep this order.
         this.values = valuesForTestability();
-        this.likeliest = strategyForTheLikeliestRequest(ingredients);
+        this.likeliest = likeliestStrategy(ingredients);
         Testability testability = testability();
         this.setAsideByThePlan = List.copyOf(testability.setAside());
         this.testable = List.copyOf(testability.testable());
-        // Not Map.copyOf, whose order is randomised per process: the command line quotes the first
-        // operation that cannot be tested, and the same command would name another on each run.
-        // Wrapping keeps document order without a second copy.
+        // Not Map.copyOf, whose iteration order is unspecified and, in the JDK, differs between
+        // runs: the command line names the first operation that cannot be tested.
         this.untestable = Collections.unmodifiableMap(testability.untestable());
         SeriesSetup series = seriesSetup(ingredients, this.testable);
         this.sequences = series.sequences();
@@ -270,10 +159,8 @@ public final class RandomTestCaseGenerator {
     }
 
     private MutationSetup mutationSetup(List<Dictionary> dictionaries) {
-        // Only when the plan has a way of building requests that changes accepted ones, and the
-        // settings leave at least one kind of change switched on. Otherwise
-        // nothing listens for accepted requests, and such a strategy builds its requests exactly as
-        // an ordinary one with the same sources would, drawing the same numbers.
+        // Otherwise nothing listens for accepted requests, and a strategy that changes them builds
+        // its requests as an ordinary one with the same sources would, drawing the same numbers.
         if (this.strategies.stream().noneMatch(Strategy::mutatesAccepted)
                 || !Mutations.anythingSwitchedOn(settings.mutation())) {
             return new MutationSetup(null, null);
@@ -296,7 +183,7 @@ public final class RandomTestCaseGenerator {
                 .values();
     }
 
-    private Strategy strategyForTheLikeliestRequest(PlannedSources.Ingredients ingredients) {
+    private Strategy likeliestStrategy(PlannedSources.Ingredients ingredients) {
         // The plan's strategy that valuesForTestability picks, chosen by the same rule, or none
         // when every strategy pushes; its groups of sources ranked rather than drawn among. Its
         // numbers come from a copy of the seed, since a split of the generator's own moves it on.
@@ -317,14 +204,12 @@ public final class RandomTestCaseGenerator {
         Map<OperationId, String> cannot = new LinkedHashMap<>();
         List<OperationId> setAside = new ArrayList<>();
         for (Operation operation : model.operations()) {
-            // Kept apart from the ones that cannot be tested, because they are not the same thing
-            // and a run that ran them together would be telling somebody their document was wrong
-            // when in fact their plan said not to bother.
+            // Apart from the untestable ones: nothing stops these but the plan.
             if (!campaign.operations().matches(operation)) {
                 setAside.add(operation.id());
                 continue;
             }
-            Optional<String> problem = whatStandsInTheWay(operation);
+            Optional<String> problem = untestableReason(operation);
             if (problem.isPresent()) {
                 cannot.put(operation.id(), problem.get());
             } else {
@@ -336,11 +221,9 @@ public final class RandomTestCaseGenerator {
 
     private SeriesSetup seriesSetup(PlannedSources.Ingredients ingredients,
             List<Operation> testable) {
-        // Series only where the plan sends them, some are switched on, and some creation can start
-        // one. Their numbers come from copies of the seed split after the one the likeliest request
-        // draws on: one for choosing which series a creation starts, one for the steps after it. A
-        // split of the generator's own source would move it on, and a second copy split first
-        // would give the likeliest request's own numbers over again.
+        // A copy of the seed, since a split of random would move it on. Its first split is the
+        // likeliest request's source, so it is skipped; the next decides which series a creation
+        // starts, and the one after draws for the steps after the creation.
         if (this.strategies.stream().noneMatch(Strategy::sendsSequences)
                 || !settings.sequences().anyOn()) {
             return new SeriesSetup(null, Map.of());
@@ -356,8 +239,8 @@ public final class RandomTestCaseGenerator {
                         PlannedSources.valuesFor(planned, ingredients.drawingOn(steps)));
             }
         }
-        // Every request a run may keep awaiting an answer, and as many again answered and not
-        // yet read: the most steps that can be waiting at once.
+        // Twice the requests a run may keep awaiting an answer, workAheadFactor times
+        // maxConcurrency, to leave room for answers not yet passed on.
         int mostAwaited = (int) Math.min(Integer.MAX_VALUE, 2L
                 * settings.schedule().workAheadFactor() * settings.engine().maxConcurrency());
         Sequences possible = new Sequences(model, Creations.among(testable),
@@ -379,13 +262,7 @@ public final class RandomTestCaseGenerator {
     private record SeriesSetup(Sequences sequences, Map<String, ValueProvider> laterSteps) {
     }
 
-    /**
-     * The number this generator's decisions come from.
-     *
-     * <p>Worth recording with the results even when a run cannot be repeated from it: an odd result
-     * among ten repetitions is worth going back to, and going back to it means generating again
-     * rather than sending the same requests again.
-     */
+    /** The number this generator's decisions come from. */
     public long seed() {
         return seed;
     }
@@ -395,44 +272,23 @@ public final class RandomTestCaseGenerator {
         return testable;
     }
 
-    /**
-     * The operations that cannot be attempted yet, and why, for the run to report - in the order the
-     * document declares them, so that whoever runs the same command twice is told the same thing
-     * twice.
-     */
+    /** The operations that cannot be attempted, and why, in document order. */
     public Map<OperationId, String> untestableOperations() {
         return untestable;
     }
 
     /**
-     * The operations this run's plan told it to leave alone.
-     *
-     * <p>Different from the ones that cannot be tested, and worth keeping apart: those are
-     * something wrong with the document, these are something somebody asked for. A run that
-     * confused the two would report a plan working exactly as intended as a problem with the API.
-     *
-     * @return them, in the order the document declares them, empty when the plan set none aside
+     * The operations the plan excludes, in the order the document declares them. None of them is
+     * among {@link #untestableOperations()}.
      */
     public List<OperationId> operationsThePlanSetAside() {
         return setAsideByThePlan;
     }
 
     /**
-     * What has to be told about every exchange, when the plan asks for something that needs telling.
-     *
-     * <p>Two things do: the source that reuses what the API has already sent back, and the memory
-     * of the requests the API accepted, which a way of building requests that changes them draws
-     * on. Neither can know anything unless somebody passes on what came back. Whoever runs the tests
-     * subscribes each of these to the run's stream of announcements, the same way a report or a rule
-     * is subscribed.
-     *
-     * <p>Empty for every other plan, and it being empty rather than a listener that does nothing is
-     * the point: a run whose plan remembers nothing the API replied does not watch the replies at
-     * all. Whether it is repeatable from its starting number is a separate question - see
-     * {@link #dependsOnTheApisAnswers()} - since a series needs no memory to depend on them.
-     *
-     * @return what to subscribe, in the order to subscribe it, or nothing when this plan has no
-     *     part that remembers what the API answered
+     * What to subscribe to the events of the run, in this order: the memory of observed values,
+     * when the plan names that source, and the memory of accepted requests, when a strategy changes
+     * them and a kind of change is on. Empty otherwise: such a run does not watch the replies.
      */
     public List<RunListener> whatListensToTheRun() {
         List<RunListener> listening = new ArrayList<>(2);
@@ -446,12 +302,9 @@ public final class RandomTestCaseGenerator {
     }
 
     /**
-     * Whether what this run sends depends on what the API answers, so that starting it again from
-     * the same number gets a similar run rather than the same one.
-     *
-     * <p>It does whenever something listens to the replies - see {@link #whatListensToTheRun()} -
-     * and whenever a creation can start a series, whose later requests are built from their
-     * earlier answers, and only once those answers are in.
+     * Whether what this run sends depends on what the API answers, so that the same seed gives a
+     * similar run rather than the same one: when {@link #whatListensToTheRun()} is not empty, or a
+     * creation can start a series.
      */
     public boolean dependsOnTheApisAnswers() {
         return !whatListensToTheRun().isEmpty() || sequences != null;
@@ -476,9 +329,9 @@ public final class RandomTestCaseGenerator {
     }
 
     /**
-     * The names of the lists, not of the strategies, that this run pushes at the API with:
-     * {@code fuzzing} when one of its strategies pushes, and none otherwise. The run leaves such a
-     * strategy out when it holds no list of that name.
+     * The names of the dictionaries, not of the strategies, this run pushes at the API with:
+     * {@code fuzzing} when one of its strategies pushes, and none otherwise. A strategy that
+     * pushes is left out of a run that holds no dictionary of that name.
      */
     public java.util.Set<String> sourcesThatPushAtTheApi() {
         return strategies.stream().anyMatch(Strategy::pushesAtTheApi)
@@ -489,8 +342,7 @@ public final class RandomTestCaseGenerator {
     /**
      * A test case for one of the operations that can be attempted, chosen at random.
      *
-     * @return the test case, or empty if this API has no operation that can be attempted at all, or
-     *     if the one chosen this time could not be filled in
+     * @return empty when no operation can be attempted, or the one drawn could not be filled in
      */
     public Optional<TestCase> generate() {
         if (testable.isEmpty()) {
@@ -502,34 +354,28 @@ public final class RandomTestCaseGenerator {
     /**
      * A test case for one particular operation.
      *
-     * @param operation the operation to build a test case for
-     * @return the test case, or empty if a parameter the API requires could not be given a value
-     *     this time
+     * @return empty when the operation cannot be attempted, or a value it requires could not be
+     *     found this time
      */
     public Optional<TestCase> generate(Operation operation) {
         Objects.requireNonNull(operation, "operation");
         if (untestable.containsKey(operation.id())) {
-            // Asked for one of the operations this generator has already said it cannot attempt.
-            // Building a test case anyway would produce a request nobody could send - a body that
-            // cannot be written, or a parameter written in a way the request cannot carry.
+            // One untestableOperations names: a request built for it could not be sent, or would
+            // lack a value it requires.
             return Optional.empty();
         }
         return fill(operation);
     }
 
     /**
-     * The one request this operation is most likely to accept: everything the API requires, none
-     * of its optional parameters, and a body wherever the document describes one, since an
-     * operation that takes a body rarely works without it - except one a {@code GET} or a
-     * {@code HEAD} merely accepts, which the client that sends requests refuses to build.
+     * The one request this operation is most likely to accept: every required value, no optional
+     * parameter, and the body unless it is optional and the method is {@code GET} or {@code HEAD}.
+     * Its values come from the strategy {@link #values()} comes from, with the sources of each
+     * group asked in turn, the enumeration first and invention last. It draws from a source of its
+     * own, so what {@link #generate} builds after it is the same whether or not it was asked for.
      *
-     * <p>Its values come from the strategy {@link #values()} comes from, each from the first source
-     * that has one, a group's sources ranked from the closed list of accepted values to invention.
-     * It draws on numbers of its own, so what {@link #generate} builds after it is the same
-     * whether or not it was asked for.
-     *
-     * @return the request, or empty if a value the API requires could not be found, the operation
-     *     cannot be attempted, or every strategy of the plan pushes at the API
+     * @return empty when a value it requires could not be found, the operation cannot be attempted,
+     *     or every strategy of the plan pushes at the API
      */
     Optional<TestCase> likeliestRequest(Operation operation) {
         Objects.requireNonNull(operation, "operation");
@@ -539,12 +385,7 @@ public final class RandomTestCaseGenerator {
         return fill(operation, likeliest, new Likeliest());
     }
 
-    /**
-     * Whether this generator can build the request an operation is most likely to accept.
-     *
-     * <p>It cannot when every way the plan builds a request is meant to push at the API, because
-     * then nothing in the plan says where a value anybody believes in would come from.
-     */
+    /** Whether the plan has a strategy for the likeliest request: none when every one pushes. */
     boolean canBuildTheLikeliestRequest() {
         return likeliest != null;
     }
@@ -561,11 +402,9 @@ public final class RandomTestCaseGenerator {
             }
         }
         if (strategy.sendsSequences() && sequences != null && sequences.startsOn(operation)) {
-            // A creation drawn for this way of building requests is the first step of a series
-            // about what it creates. Whether it starts one is read off the document, drawing
-            // nothing, so an operation that starts none is built below exactly as it would have
-            // been. One that cannot be built is not built again the ordinary way: a second go
-            // would draw the numbers twice.
+            // startsOn draws nothing, so an operation that starts no series is built below as it
+            // would have been. A creation that cannot be built is not built again the ordinary
+            // way, which would draw twice.
             return sequences.begin(operation, strategy.values(),
                     laterSteps.get(strategy.name()));
         }
@@ -609,19 +448,13 @@ public final class RandomTestCaseGenerator {
                 optionalRemaining++;
             }
         }
-        // Given the count, each optional parameter goes in with the chance of how many are still
-        // wanted out of how many are left: every subset of that size is equally likely. With
-        // optionalParametersBySize off, each has a coin of its own. Likeliest leaves out every one.
         boolean bySize = settings.generation().optionalParametersBySize();
         int stillToInclude = filling instanceof Drawn(RandomGenerator decisions) && bySize
-                ? howManyOptionalParametersToInclude(optionalRemaining, decisions) : 0;
+                ? chooseOptionalParameterCount(optionalRemaining, decisions) : 0;
         for (Parameter parameter : operation.parameters()) {
             if (!parameter.required()) {
-                boolean include = filling instanceof Drawn(RandomGenerator decisions) && (!bySize
-                        ? decisions.nextDouble() < settings.generation().optionalBodyChance()
-                        : stillToInclude > 0 && (stillToInclude == optionalRemaining
-                                || decisions.nextDouble()
-                                        < (double) stillToInclude / optionalRemaining));
+                boolean include = includesNextOptional(filling, bySize, stillToInclude,
+                        optionalRemaining);
                 optionalRemaining--;
                 if (include) {
                     stillToInclude--;
@@ -642,17 +475,27 @@ public final class RandomTestCaseGenerator {
                 ? Optional.empty()
                 : body(operation, declared.get(), strategy, filling);
         if (declared.isPresent() && body.isEmpty() && declared.get().required()) {
-            // An API that says it needs a body will refuse a request without one whatever else is
-            // in it, so there is nothing to learn from sending it.
+            // The document requires a body, and none could be built.
             return Optional.empty();
         }
         return Optional.of(TestCase.of(operation.id(), chosen, body,
                 intentOf(strategy, chosen, body)));
     }
 
+    // Under Drawn, with optionalParametersBySize on, the chance of how many are still wanted out of
+    // how many are left, so that every subset of the drawn count is equally likely; with it off, a
+    // coin of optionalBodyChance. Never under Likeliest.
+    private boolean includesNextOptional(Filling filling, boolean bySize, int stillToInclude,
+            int optionalRemaining) {
+        return filling instanceof Drawn(RandomGenerator decisions) && (!bySize
+                ? decisions.nextDouble() < settings.generation().optionalBodyChance()
+                : stillToInclude > 0 && (stillToInclude == optionalRemaining
+                        || decisions.nextDouble() < (double) stillToInclude / optionalRemaining));
+    }
+
     // A strategy that pushes can build a request with no awkward value, such as one for an
-    // operation without parameters or body. It is not PUSHING, since an ordinary strategy could
-    // build it too. A body counts as awkward whatever its values are.
+    // operation without parameters or body: not PUSHING, since an ordinary strategy could build it
+    // too. Any body makes it PUSHING, whatever its values.
     private static Intent intentOf(Strategy strategy, List<ParameterValue> chosen,
             Optional<BodyValue> body) {
         if (!strategy.pushesAtTheApi()) {
@@ -665,21 +508,9 @@ public final class RandomTestCaseGenerator {
         return carriesSomethingAwkward ? Intent.PUSHING : Intent.UNKNOWN;
     }
 
-    /**
-     * How many of an operation's optional parameters this request includes.
-     *
-     * <p>Drawn before any of them are chosen individually. Starts at zero, and whether to add one
-     * more - the first as much as any later one - is its own chance, asked again after every one
-     * added, so the count may stop anywhere from zero up to how many there are. That chance is
-     * more often no than yes, which is what keeps the request asking for nothing but what the API
-     * insists on a request this sends often, whatever else the operation offers - rather than one
-     * it all but never reaches once there are several such things to decide.
-     *
-     * @param howManyThereAre how many optional parameters the operation has
-     * @param decisions where the chances come from
-     * @return how many of them this request will try to include, never more than that
-     */
-    private int howManyOptionalParametersToInclude(int howManyThereAre,
+    // From zero, one more while a draw falls under optionalParameterContinueChance, up to
+    // howManyThereAre: the first is as likely as any later one, so a smaller count is likelier.
+    private int chooseOptionalParameterCount(int howManyThereAre,
             RandomGenerator decisions) {
         int howManyToInclude = 0;
         while (howManyToInclude < howManyThereAre
@@ -712,31 +543,19 @@ public final class RandomTestCaseGenerator {
         }
         return writableBody(operation, declared, mediaType.get(), strategy.values())
                 .map(value -> new BodyValue(mediaType.get(),
-                        withoutWhatTheServerWrites(value.value()), value.origin()));
+                        withoutHalProperties(value.value()), value.origin()));
     }
 
-    /**
-     * A complete body as it is sent: without {@code _links} and {@code _embedded}, which HAL keeps
-     * for what a server writes, unless {@code generation.omitHalProperties} is off. Here rather
-     * than anywhere a body is put together, because every body ends up here, whatever it was made
-     * from.
-     */
-    private JsonValue withoutWhatTheServerWrites(JsonValue body) {
+    // Without _links and _embedded, which HAL reserves for what a server writes, unless
+    // generation.omitHalProperties is off. Every body fill builds passes here, whatever its source.
+    private JsonValue withoutHalProperties(JsonValue body) {
         return settings.generation().omitHalProperties()
                 ? HalProperties.withoutTheServersOwn(body)
                 : body;
     }
 
-    /**
-     * A body for this media type that can actually be written out as it.
-     *
-     * <p>Drawn more than once, because whether it can is a property of the value rather than of the
-     * shape: a document describing a web form as a shape that allows anything is describing one
-     * that is sometimes an object with fields to name and sometimes a bare word with none. Asking
-     * once would report such an operation as untestable whenever the first draw came out badly.
-     * The same eight attempts invention already makes when it is looking for a value a request
-     * could carry.
-     */
+    // Up to writableBodyAttempts draws: whether a value can be written as the media type depends
+    // on the value, as a form shape that allows anything gives an object only some of the time.
     private Optional<GeneratedValue> writableBody(Operation operation, RequestBodyModel declared,
             String mediaType, ValueProvider from) {
         for (int attempt = 0; attempt < settings.generation().writableBodyAttempts(); attempt++) {
@@ -752,44 +571,20 @@ public final class RandomTestCaseGenerator {
         return Optional.empty();
     }
 
-    /**
-     * Whether a value can be written out as this media type at all.
-     *
-     * <p>The fields of a web form are the members of an object, and there is nothing else to name
-     * them after; a document describing such a body as anything but an object describes a request
-     * nobody could send. Asked of the value rather than of the shape, because a shape allowing
-     * anything can produce either.
-     */
+    // The fields of a form are the members of an object.
     private static boolean canBeWrittenAs(String mediaType, JsonValue value) {
         return !RequestBuilder.isForm(mediaType) || value instanceof JsonValue.JsonObject;
     }
 
-    /**
-     * Why this operation cannot be attempted, if it cannot.
-     *
-     * <p>Four things stand in the way today, and each is a limit of what has been built rather than
-     * a fault in the specification: a parameter written down in a way requests cannot be assembled
-     * for; a body a {@code GET} or a {@code HEAD} insists on, which the client that sends requests
-     * refuses to build; a body that must be sent and cannot be written or filled in; and a required
-     * parameter no value can be found for - because its description allows none, because the parser
-     * could not read it, or because nothing available knows how to satisfy it.
-     *
-     * <p>The first two are asked first, because the document answers them on its own. An operation
-     * that could not be sent has no value drawn for it, so every later decision comes from the
-     * numbers it would have come from anyway.
-     *
-     * <p>Whether a value can be found for a required parameter is decided by trying, once, rather
-     * than by reasoning about the shape. Shapes that defeat the sources of values are not a list
-     * anybody can write down in advance, and an operation quietly failing to produce a test case on
-     * every attempt - while being reported as testable - is the outcome this check exists to
-     * prevent.
-     */
-    private Optional<String> whatStandsInTheWay(Operation operation) {
+    // What RequestBuilder cannot assemble first, since the document alone answers it and nothing is
+    // drawn; then the body; then each required parameter, tried once with the sources of values(),
+    // since no list says in advance which shapes they fail on.
+    private Optional<String> untestableReason(Operation operation) {
         Optional<String> unassemblable = RequestBuilder.whatCannotBeAssembled(operation);
         if (unassemblable.isPresent()) {
             return unassemblable;
         }
-        Optional<String> body = whatStandsInTheWayOfTheBody(operation);
+        Optional<String> body = untestableBodyReason(operation);
         if (body.isPresent()) {
             return body;
         }
@@ -806,11 +601,8 @@ public final class RandomTestCaseGenerator {
                 return Optional.of("the parameter '" + parameter.name() + "' is required and its "
                         + "description could not be read: " + unsupported.reason());
             }
-            // Asked of the ordinary way of building a request, always - even in a run spending all
-            // its time on values meant to be refused. The question is whether a value anybody
-            // believes in can be found for this parameter, and a list of awkward values answers for
-            // anything at all: a word of no letters satisfies nothing, and offering it here would
-            // report every operation as testable whatever its document said.
+            // values prefers a strategy that does not push: awkward values answer for any
+            // parameter, and would make every operation look testable.
             if (values.offer(ask(operation, parameter)).isEmpty()) {
                 return Optional.of("no value could be found for the required parameter '"
                         + parameter.name() + "'");
@@ -819,18 +611,9 @@ public final class RandomTestCaseGenerator {
         return Optional.empty();
     }
 
-    /**
-     * Why an operation's body stands in the way of attempting it, if it does.
-     *
-     * <p>Only a body the API insists on can stand in the way. One it merely accepts is left out of
-     * the requests that cannot carry it, and the operation is tested without it - which is a request
-     * the document says is legitimate.
-     *
-     * <p>Three things stop a required body: it is only offered in a shape this cannot write, such as
-     * a file upload; its description allows no value at all, or could not be read; or nothing has a
-     * value to offer for it. The last is decided by trying once, exactly as a required parameter is.
-     */
-    private Optional<String> whatStandsInTheWayOfTheBody(Operation operation) {
+    // Only a required body stands in the way: an optional one is left out where it cannot be
+    // sent, and the document allows the request without it.
+    private Optional<String> untestableBodyReason(Operation operation) {
         if (!operation.requiresBody()) {
             return Optional.empty();
         }
@@ -850,20 +633,13 @@ public final class RandomTestCaseGenerator {
             return Optional.of("it requires a request body and the description of that body could "
                     + "not be read: " + unsupported.reason());
         }
-        // Asked of the ordinary way of building a request, for the same reason a parameter is: the
-        // question is whether a body anybody believes in can be found, and a list of awkward values
-        // answers for anything at all.
-        // Asked of the value rather than of the shape. A document describing a web form as anything
-        // but an object describes a request with no fields to name - but a shape that allows
-        // several things, or anything at all, can still produce an object, and refusing those on
-        // sight would skip operations this can perfectly well test.
+        // values, for the reason a parameter asks it. A form is judged by the values drawn, not by
+        // its shape: one that allows anything can still give an object.
         if (writableBody(operation, declared, mediaType.get(), values).isPresent()) {
             return Optional.empty();
         }
-        // Nothing usable came out, and there are two reasons that can happen. Told apart by asking
-        // once more, and only on this path: a body nobody has a value for at all, or - for a web
-        // form alone, since anything at all can be written as JSON - values that keep coming out
-        // as something with no fields to name.
+        // One more draw, for a form only, tells values that are never objects from no value at
+        // all; any other media type can write any value.
         if (RequestBuilder.isForm(mediaType.get())
                 && values.offer(askForBody(operation, declared, mediaType.get())).isPresent()) {
             return Optional.of("it requires a request body sent as the fields of a web form, and "
@@ -873,12 +649,7 @@ public final class RandomTestCaseGenerator {
         return Optional.of("no value could be found for the request body this operation requires");
     }
 
-    /**
-     * Which way this request is being built.
-     *
-     * <p>Drawn once per request rather than once per value, because the whole point of the division
-     * is that one request is built one way throughout.
-     */
+    // Drawn once per request, so that one request is built one way throughout.
     private Strategy nextStrategy() {
         if (strategies.size() == 1) {
             return strategies.get(0);
@@ -893,32 +664,16 @@ public final class RandomTestCaseGenerator {
         return strategies.get(strategies.size() - 1);
     }
 
-    /**
-     * What to ask the sources of values about one parameter of one operation.
-     *
-     * <p>The parameter's own sample values travel with the question rather than being folded into
-     * the shape, because a shape the document named once may be used by dozens of parameters and a
-     * sample belongs to the one that declared it.
-     */
+    // The parameter's examples travel apart from its shape, which other parameters may share. The
+    // name of a referenced shape travels too: the memory of observed values keeps replies under it.
     private ValueRequest ask(Operation operation, Parameter parameter) {
-        // The name survives being resolved: a shape the document declared once and named is worth
-        // recognising again, because the API's own replies are kept under it, and an Owner the API
-        // sent back is found by being asked about an Owner, not about "an object with four
-        // properties".
         Optional<String> shape = parameter.schema() instanceof SchemaReference reference
                 ? Optional.of(reference.name()) : Optional.empty();
         return new ValueRequest(operation.id(), parameter.name(), parameter.name(),
                 parameter.location(), resolved(parameter.schema()), parameter.examples(), shape);
     }
 
-    /**
-     * What to ask the sources of values about the body of a request.
-     *
-     * <p>The same question a parameter gets, with the body's shape and the samples the document
-     * wrote beside that media type - a whole body an author showed working, which is the most
-     * valuable thing a document can offer here. The shape's name travels too, so that an
-     * {@code Owner} the API itself sent back answers when an {@code Owner} is what it wants sent.
-     */
+    // As for a parameter, with the examples of this media type.
     private ValueRequest askForBody(Operation operation, RequestBodyModel body, String mediaType) {
         BodyContent content = body.contentFor(mediaType).orElseThrow();
         Optional<String> shape = content.schema() instanceof SchemaReference reference
@@ -927,13 +682,6 @@ public final class RandomTestCaseGenerator {
                 ParameterLocation.BODY, resolved(content.schema()), content.examples(), shape);
     }
 
-    /**
-     * The shape itself, when the specification refers to one it defined elsewhere by name.
-     *
-     * <p>Only the first step is followed here. A name pointing at another name is followed by whoever
-     * invents the value, which is also where a shape that contains itself is stopped from being
-     * followed for ever.
-     */
     private CanonicalSchema resolved(CanonicalSchema schema) {
         return schema instanceof SchemaReference reference
                 ? model.resolve(reference).orElse(schema)
