@@ -54,9 +54,9 @@ import java.util.random.RandomGenerator;
  * the API accepted, or start a series from a creation.
  *
  * <p>The same seed and the same answers give the same requests; a run that depends on the API's
- * answers ({@link #dependsOnResponses()}) may differ when they do. The identifier of each test
- * case is drawn afresh. Two generators never affect each other, and one is used from one thread at
- * a time.
+ * answers ({@link #dependsOnResponses()}) may differ when its answers do. The identifier of each
+ * test case is drawn afresh. Two generators never affect each other, and one is used from one
+ * thread at a time.
  */
 public final class RandomTestCaseGenerator {
 

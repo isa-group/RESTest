@@ -43,7 +43,7 @@ final class NumberWidths {
     }
 
     /**
-     * For the width the format of this shape names, in any case: a number past its largest, one
+     * For the width the format of this shape names, in any case: a number past its largest, another
      * past its smallest and, inside a body, the number of {@code farPast}, in this order. One the
      * shape allows anyway, by a bound or by its enumeration, is left out. Empty for a format that
      * names no width.
