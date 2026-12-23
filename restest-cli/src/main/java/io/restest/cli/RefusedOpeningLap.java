@@ -119,7 +119,7 @@ final class RefusedOpeningLap {
         }
     }
 
-    // Not given yet, given as no, or given as this refusal: a refusal not given cannot be built.
+    // Not given yet, given as no, or given as a refusal, which only a decision given can hold.
     private record Decision(boolean given, Optional<Unauthorized> refusal) {
 
         static final Decision NOT_GIVEN = new Decision(false, Optional.empty());
@@ -128,7 +128,7 @@ final class RefusedOpeningLap {
         Decision {
             Objects.requireNonNull(refusal, "refusal");
             if (!given && refusal.isPresent()) {
-                throw new IllegalArgumentException("a refusal is a decision given");
+                throw new IllegalArgumentException("a refusal comes only with a decision given");
             }
         }
     }

@@ -201,7 +201,7 @@ production code.
 
 | Alternative | Rejected because |
 |---|---|
-| A limit on the length of a line of code | C5 already limits the lines with comment text |
+| A limit on the length of a line of code | C5 already limits the lines with comment text; the amendment of 23 December 2026 adopts one for production code |
 | `MissingSwitchDefault`, a `default` in every `switch` | no check tells whether a `switch` already covers every value; reviewers judge it |
 | `IllegalCatch`, no broad `catch` | no check tells whether a broad `catch` stands at an isolation boundary; reviewers judge it |
 | `MagicNumber`, no bare number | it cannot tell a fact from a tuning decision, and [ADR-0025](0025-settings.md) governs decisions |
