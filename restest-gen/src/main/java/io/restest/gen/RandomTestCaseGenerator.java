@@ -362,7 +362,8 @@ public final class RandomTestCaseGenerator {
                 * settings.schedule().workAheadFactor() * settings.engine().maxConcurrency());
         Sequences possible = new Sequences(model, Creations.among(testable),
                 settings.sequences(), settings.generation().hardNestingDepth(),
-                Math.max(1, mostAwaited), shapes, steps, this::fillForASeries);
+                Math.max(1, mostAwaited), new Sequences.Draws(shapes, steps),
+                this::fillForASeries);
         return possible.startsAny()
                 ? new SeriesSetup(possible, Collections.unmodifiableMap(byStrategy))
                 : new SeriesSetup(null, Map.of());

@@ -28,11 +28,11 @@ import java.util.random.RandomGenerator;
 /**
  * The steps of each kind of series after its creation, planned when the series begins.
  *
- * <p>Each kind has a method, which returns the steps in order: the one at index {@code i} is step
- * {@code i + 2}, the creation being step {@link #CREATION}. A step names the steps it follows, and
- * the one it sends again, by the number the plan returned when it added them. A method expects a
- * creation its kind can be asked of, judged from the creation's addresses by whatever draws the
- * kind, and throws an unchecked exception for any other.
+ * <p>Each kind has a method that returns the steps in order. The creation is step
+ * {@link #CREATION} and is not in the list; {@link #step} finds a later step by its number. A step
+ * names the steps it follows, and the one it sends again, by number. A method expects a creation
+ * its kind can be asked of, judged from the creation's addresses by whatever draws the kind, and
+ * throws an unchecked exception for any other.
  */
 final class SeriesPlan {
 
@@ -80,9 +80,8 @@ final class SeriesPlan {
     /**
      * The steps of a write under a deleted thing, for a creation with one write under it at least.
      *
-     * @param shapes the numbers the kind of series was drawn from, so that the draws keep their
-     *     order: the write is drawn from them before any step is added when the creation has
-     *     several, and nothing is drawn when it has one
+     * @param shapes the source the kind of series was drawn from: the write is drawn from it when
+     *     the creation has several, and nothing is drawn when it has one
      */
     static List<Planned> writeUnderDeleted(Creations.Creation creation, RandomGenerator shapes) {
         Target delete = onTheThing(creation.first(HttpMethod.DELETE).orElseThrow());
@@ -158,6 +157,16 @@ final class SeriesPlan {
                 .toList();
     }
 
+    /** The planned step of this number, which is later than {@link #CREATION}. */
+    static Planned step(List<Planned> plan, int number) {
+        return plan.get(number - (CREATION + 1));
+    }
+
+    /** The number of the last step of a plan: {@link #CREATION} for an empty one. */
+    static int lastStep(List<Planned> plan) {
+        return plan.size() + CREATION;
+    }
+
     // A step the question needs: the series ends when it is not answered with a success, and
     // nothing is expected of it but that success.
     private int needed(Target target, String description, int... follows) {
@@ -180,14 +189,14 @@ final class SeriesPlan {
     // never sent.
     private int again(int copyOf, Intent intent, String description, int... follows) {
         requireEarlier(copyOf);
-        Target target = copyOf == CREATION ? creation : steps.get(copyOf - 2).target();
+        Target target = copyOf == CREATION ? creation : step(steps, copyOf).target();
         return add(new Planned(target, copyOf, false, false, earlier(follows), intent,
                 description));
     }
 
     private int add(Planned step) {
         steps.add(step);
-        return steps.size() + 1;
+        return lastStep(steps);
     }
 
     private List<Integer> earlier(int... numbers) {
@@ -200,8 +209,8 @@ final class SeriesPlan {
     }
 
     private void requireEarlier(int number) {
-        if (number < CREATION || number > steps.size() + 1) {
-            throw new IllegalArgumentException("step " + (steps.size() + 2)
+        if (number < CREATION || number > lastStep(steps)) {
+            throw new IllegalArgumentException("step " + (lastStep(steps) + 1)
                     + " can only name an earlier step, not " + number);
         }
     }
