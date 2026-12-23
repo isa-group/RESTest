@@ -274,7 +274,7 @@ public final class ObservedValues implements RunListener {
     static Optional<JsonValue> readable(HttpResponseRecord response, int longestReplyRead) {
         Payload body = response.body().orElse(null);
         if (body == null || body.truncated() || body.size() == 0
-                || body.size() > longestReplyRead || !isJson(body.mediaType())) {
+                || body.size() > longestReplyRead || !Payload.isJson(body.mediaType())) {
             return Optional.empty();
         }
         try {
@@ -284,14 +284,6 @@ public final class ObservedValues implements RunListener {
             // ResponseSchemaOracle reports it; there is nothing here to record.
             return Optional.empty();
         }
-    }
-
-    // application/json, or a type with the +json suffix of RFC 6839, section 3.1.
-    private static boolean isJson(String mediaType) {
-        String announced = mediaType.toLowerCase(Locale.ROOT);
-        int parameters = announced.indexOf(';');
-        String type = (parameters < 0 ? announced : announced.substring(0, parameters)).trim();
-        return type.equals("application/json") || type.endsWith("+json");
     }
 
     // The shape name of one returned object: for a reply that is a list of Owner, Owner.

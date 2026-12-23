@@ -17,6 +17,7 @@ package io.restest.core.execution;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -81,6 +82,15 @@ public record Payload(byte[] content, String mediaType, Optional<Long> wireLengt
                     + "nothing was actually dropped");
         }
         return new Payload(retained, mediaType, Optional.of(wireLength));
+    }
+
+    /**
+     * Whether a reply of this media type is JSON: {@code application/json} or a type with the
+     * {@code +json} suffix of RFC 6839, section 3.1, its parameters, spaces and case ignored.
+     */
+    public static boolean isJson(String mediaType) {
+        String type = mediaType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        return type.equals("application/json") || type.endsWith("+json");
     }
 
     /** A copy of the bytes, so that changing it changes no payload. */
