@@ -20,6 +20,7 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.LineNumberReader;
 import java.io.Reader;
+import java.io.Serial;
 import java.io.StreamTokenizer;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -66,7 +67,7 @@ final class FilesOfArguments {
     /** A file of arguments that is there, and could not be read. */
     static final class CannotBeRead extends Exception {
 
-        @java.io.Serial
+        @Serial
         private static final long serialVersionUID = 1L;
 
         CannotBeRead(String said) {

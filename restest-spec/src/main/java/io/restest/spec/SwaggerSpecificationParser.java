@@ -36,6 +36,7 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 import io.swagger.v3.parser.core.models.SwaggerParseResult;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Serial;
 import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -260,7 +261,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
 
     private static final class DocumentTooLargeException extends IOException {
 
-        @java.io.Serial
+        @Serial
         private static final long serialVersionUID = 1L;
     }
 
