@@ -19,19 +19,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class EncodingTest {
 
     @Test
-    @DisplayName("percent-encoding keeps the edges of each unreserved range and escapes what is next to them")
-    void percent_keeps_the_unreserved_characters_and_escapes_their_neighbours() {
+    @DisplayName("percent-encoding keeps the edges of each unreserved range")
+    void percent_keeps_the_unreserved_characters() {
         assertThat(Encoding.percent("09azAZ-._~")).isEqualTo("09azAZ-._~");
-        assertThat(Encoding.percent("/")).isEqualTo("%2F");
-        assertThat(Encoding.percent(":")).isEqualTo("%3A");
-        assertThat(Encoding.percent("@")).isEqualTo("%40");
-        assertThat(Encoding.percent("[")).isEqualTo("%5B");
-        assertThat(Encoding.percent("`")).isEqualTo("%60");
-        assertThat(Encoding.percent("{")).isEqualTo("%7B");
+    }
+
+    // The ASCII neighbours of each unreserved range: / and : around 0-9, @ and [ around A-Z,
+    // ` and { around a-z.
+    @ParameterizedTest
+    @CsvSource({
+            "/, %2F",
+            ":, %3A",
+            "@, %40",
+            "[, %5B",
+            "`, %60",
+            "{, %7B"
+    })
+    @DisplayName("percent-encoding escapes the characters next to each unreserved range")
+    void percent_escapes_the_neighbours_of_the_unreserved_ranges(String text, String written) {
+        assertThat(Encoding.percent(text)).isEqualTo(written);
+    }
+
+    @Test
+    @DisplayName("percent-encoding writes each UTF-8 byte of a character, and a space")
+    void percent_escapes_every_byte_of_a_character() {
         assertThat(Encoding.percent("é")).isEqualTo("%C3%A9");
         assertThat(Encoding.percent(" ")).isEqualTo("%20");
     }

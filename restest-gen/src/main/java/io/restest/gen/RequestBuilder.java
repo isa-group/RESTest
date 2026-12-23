@@ -289,7 +289,6 @@ public final class RequestBuilder {
         return FORM.equals(mediaType);
     }
 
-    // For a request, whose document may offer */*; a reply is judged by Payload.isJson.
     private static boolean isJson(String mediaType) {
         return "application/json".equals(mediaType) || mediaType.endsWith("+json")
                 || isJsonWildcard(mediaType);

@@ -22,8 +22,7 @@ import java.util.Locale;
 /**
  * The ways a text is written inside an address, a web form, a JSON string or a web page. An API
  * that repeats a key back may write it in any of them, so {@code KeyFinder} looks for each.
- * {@link #percent} is how {@link Placing} writes a key into a query or a form, and how the
- * generator writes the values of a request's address and its cookies.
+ * {@link #percent} is how {@code Placing} writes a key into a query or a form.
  */
 public final class Encoding {
 
@@ -31,8 +30,9 @@ public final class Encoding {
     }
 
     /**
-     * The text as an address or a form carries it: letters, digits and {@code - . _ ~} as they are,
-     * every other byte as a percent sign and two capital hexadecimal digits.
+     * The text as an address or a form carries it, its UTF-8 bytes: letters, digits and
+     * {@code - . _ ~} as they are, every other byte as a percent sign and two capital hexadecimal
+     * digits.
      */
     public static String percent(String text) {
         return percent(text, true);

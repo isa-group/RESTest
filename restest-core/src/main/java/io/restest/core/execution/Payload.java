@@ -85,8 +85,8 @@ public record Payload(byte[] content, String mediaType, Optional<Long> wireLengt
     }
 
     /**
-     * Whether a reply of this media type is JSON: {@code application/json} or a type with the
-     * {@code +json} suffix of RFC 6839, section 3.1, its parameters, spaces and case ignored.
+     * Whether a media type names JSON: {@code application/json} or a type with the {@code +json}
+     * suffix of RFC 6839, section 3.1, its parameters, spaces and case ignored.
      */
     public static boolean isJson(String mediaType) {
         String type = mediaType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
