@@ -570,7 +570,7 @@ class RunLoopTest {
                     clock.holdListenerFor(Duration.ofMillis(300));
                 }
             });
-            generator.whatListensToTheRun().forEach(events::subscribe);
+            generator.runListeners().forEach(events::subscribe);
             events.subscribe(event -> {
                 if (event instanceof RunEvent.TestCasePlanned sent) {
                     planned.add(sent.testCase());
@@ -1619,7 +1619,7 @@ class RunLoopTest {
         RandomTestCaseGenerator generator = generator();
         try (MovedClock.OpenEvents open = itsOwn.openEvents()) {
             EventStream events = open.stream();
-            generator.whatListensToTheRun().forEach(events::subscribe);
+            generator.runListeners().forEach(events::subscribe);
             Scheduler scheduler = new Scheduler(generator, WITH_A_FIRST_ROUND,
                     itsOwn.instant().plus(BUDGET), itsOwn, events::publish);
             RunLoop.run(scheduler, "https://api.example", usualLimits(),

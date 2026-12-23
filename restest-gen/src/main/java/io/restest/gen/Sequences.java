@@ -363,7 +363,7 @@ final class Sequences {
         List<Predicate<String>> rules = List.of(
                 gaps::contains,
                 ResourceNames::isABareIdentifier,
-                name -> kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
+                name -> kind.isPresent() && ResourceNames.kindFromIdField(name)
                         .filter(kind.get()::equals).isPresent());
         for (Predicate<String> rule : rules) {
             for (Map<String, JsonValue> thing : reply.things()) {
@@ -570,7 +570,7 @@ final class Sequences {
             String name = property.getKey();
             boolean itsIdentifier = name.equals(gap)
                     || target.aboutTheThingItself() && ResourceNames.isABareIdentifier(name)
-                    || kind.isPresent() && ResourceNames.kindOfThingInTheName(name)
+                    || kind.isPresent() && ResourceNames.kindFromIdField(name)
                             .filter(kind.get()::equals).isPresent();
             if (!itsIdentifier || Shapes.onlyEverReturned(model, property.getValue(), hops)) {
                 continue;

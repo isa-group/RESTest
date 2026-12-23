@@ -208,7 +208,7 @@ class IdentifiersByResourceAcrossTheCorpusTest {
     private static List<String> kindsFor(String path, String gap) {
         List<String> kinds = new ArrayList<>();
         ResourceNames.kindOfThingBefore(path, gap).ifPresent(kinds::add);
-        ResourceNames.kindOfThingInTheName(gap).filter(kind -> !kinds.contains(kind))
+        ResourceNames.kindFromIdField(gap).filter(kind -> !kinds.contains(kind))
                 .ifPresent(kinds::add);
         return kinds;
     }

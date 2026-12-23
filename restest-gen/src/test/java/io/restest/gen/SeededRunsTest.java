@@ -173,7 +173,7 @@ class SeededRunsTest {
                     Dictionaries.fuzzing().map(List::of).orElse(List.of()), plan, settings);
             Scheduler scheduler = new Scheduler(generator, settings.schedule(),
                     NOW.plusSeconds(60), InstantSource.fixed(NOW), announced -> { });
-            List<RunListener> listening = generator.whatListensToTheRun();
+            List<RunListener> listening = generator.runListeners();
             SimulatedApi api = new SimulatedApi(model);
             Run run = new Run();
             int rounds = 0;

@@ -61,7 +61,7 @@ final class NamesTheDocumentAsksFor {
                 names.add(parameter.name());
                 namesInside(parameter.schema(), model, names, shapesEntered, 0);
             }
-            if (RequestBuilder.cannotBeSentWithABody(operation.method())) {
+            if (RequestBuilder.disallowsRequestBody(operation.method())) {
                 continue;
             }
             operation.requestBody().ifPresent(body -> RequestBuilder.mediaTypeToSend(body)

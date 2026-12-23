@@ -54,7 +54,7 @@ final class PlannedSources {
     }
 
     /** Whether a strategy of this plan names the source {@code observed}, in a group or alone. */
-    static boolean namesWhatTheApiReturns(Campaign campaign) {
+    static boolean usesObservedValues(Campaign campaign) {
         return campaign.strategies().stream()
                 .flatMap(strategy -> strategy.sources().stream())
                 .flatMap(entry -> entry.sources().stream())

@@ -68,8 +68,8 @@ public final class ObservedValues implements RunListener {
     private final MemorySettings settings;
     private final Function<String, Set<String>> answeredBy;
     private final Remembered underTheirOwnNames;
-    private final Remembered underTheNameOfTheirShape;
-    private final Resources underTheKindOfThingTheyAre;
+    private final Remembered byShapeName;
+    private final Resources byResourceKind;
 
     /** With {@link MemorySettings#defaults()}. */
     public ObservedValues(ApiModel model) {
@@ -90,8 +90,8 @@ public final class ObservedValues implements RunListener {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.answeredBy = Objects.requireNonNull(answeredBy, "answeredBy");
         this.underTheirOwnNames = new Remembered(Remembered.Under.NAME, settings);
-        this.underTheNameOfTheirShape = new Remembered(Remembered.Under.SHAPE, settings);
-        this.underTheKindOfThingTheyAre = new Resources(settings);
+        this.byShapeName = new Remembered(Remembered.Under.SHAPE, settings);
+        this.byResourceKind = new Resources(settings);
     }
 
     MemorySettings settings() {
@@ -102,13 +102,13 @@ public final class ObservedValues implements RunListener {
         return underTheirOwnNames;
     }
 
-    Remembered underTheNameOfTheirShape() {
-        return underTheNameOfTheirShape;
+    Remembered byShapeName() {
+        return byShapeName;
     }
 
     /** Empty for the whole run while {@link MemorySettings#identifiersByResource()} is off. */
-    Resources underTheKindOfThingTheyAre() {
-        return underTheKindOfThingTheyAre;
+    Resources byResourceKind() {
+        return byResourceKind;
     }
 
     @Override
@@ -219,7 +219,7 @@ public final class ObservedValues implements RunListener {
                     }
                 });
                 if (!single.isEmpty()) {
-                    underTheKindOfThingTheyAre.remember(kind,
+                    byResourceKind.remember(kind,
                             new JsonValue.JsonObject(single), from);
                 }
                 // Judged by the names the thing came with rather than by what was kept of it: a
@@ -253,7 +253,7 @@ public final class ObservedValues implements RunListener {
     // written out in full would be, and never where an identifier is: name is not written like one.
     private void rememberTheNamedThing(JsonValue word, String kind, InteractionId from) {
         if (smallEnoughToSend(word)) {
-            underTheKindOfThingTheyAre.remember(kind,
+            byResourceKind.remember(kind,
                     new JsonValue.JsonObject(Map.of(ResourceNames.A_THINGS_NAME, word)), from);
         }
     }
@@ -332,7 +332,7 @@ public final class ObservedValues implements RunListener {
         }
         if (reply instanceof JsonValue.JsonObject thing) {
             shape.ifPresent(named ->
-                    underTheNameOfTheirShape.remember(named, thing, from));
+                    byShapeName.remember(named, thing, from));
             rememberNamedPieces(thing, new Learned(HeardIn.REPLY, Optional.empty(), from), 0);
         }
     }

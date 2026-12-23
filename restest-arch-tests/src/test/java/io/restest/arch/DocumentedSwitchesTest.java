@@ -393,17 +393,17 @@ class DocumentedSwitchesTest {
         // the file worth checking: the series left on, or the changes left on, and the run still
         // depends on the API.
         assertThat(generator(withCreations, withoutTheMemory,
-                Settings.from(Map.of("mutation.violations", "false"))).dependsOnTheApisAnswers())
+                Settings.from(Map.of("mutation.violations", "false"))).dependsOnResponses())
                 .describedAs("with the series on, a run of this document depends on what the API "
                         + "answers; if it did not, this check would prove nothing")
                 .isTrue();
         assertThat(generator(withCreations, withoutTheMemory, Settings.from(allOff(series())))
-                .dependsOnTheApisAnswers())
+                .dependsOnResponses())
                 .describedAs("with the changes on, a run of this document depends on what the API "
                         + "answers; if it did not, this check would prove nothing")
                 .isTrue();
         assertThat(generator(withCreations, withoutTheMemory, Settings.from(valuesIn(fileUnder(
-                THE_SEED)))).dependsOnTheApisAnswers())
+                THE_SEED)))).dependsOnResponses())
                 .describedAs("handed the page's plan and its file for getting the seed back, a run "
                         + "still depends on what the API answers, so the seed does not repeat it")
                 .isFalse();

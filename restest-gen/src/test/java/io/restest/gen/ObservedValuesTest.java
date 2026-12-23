@@ -731,7 +731,7 @@ class ObservedValuesTest {
 
             seen.on(reply(200, "application/json", "[\"Rex\", \"Tom\", 7]"));
 
-            assertThat(seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(seen.byResourceKind().thingsOfKind("pet"))
                     .extracting(ObservedValues.Observation::value)
                     .containsExactly(named(JsonValue.of("Rex")), named(JsonValue.of("Tom")),
                             named(JsonValue.of(7)));
@@ -744,7 +744,7 @@ class ObservedValuesTest {
 
             seen.on(reply(200, "application/json", "{\"data\": [\"Rex\"]}"));
 
-            assertThat(seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(seen.byResourceKind().thingsOfKind("pet"))
                     .extracting(ObservedValues.Observation::value)
                     .containsExactly(named(JsonValue.of("Rex")));
         }
@@ -757,7 +757,7 @@ class ObservedValuesTest {
             seen.on(reply(200, "application/json",
                     "[{\"name\": \"Rex\", \"tags\": [\"small\", \"loud\"]}]"));
 
-            assertThat(seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(seen.byResourceKind().thingsOfKind("pet"))
                     .extracting(ObservedValues.Observation::value)
                     .containsExactly(named(JsonValue.of("Rex")));
         }
@@ -773,7 +773,7 @@ class ObservedValuesTest {
 
             seen.on(reply(200, "application/json", "[\"Rex\", \"Rexanne\"]"));
 
-            assertThat(seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(seen.byResourceKind().thingsOfKind("pet"))
                     .extracting(ObservedValues.Observation::value)
                     .containsExactly(named(JsonValue.of("Rex")));
         }
@@ -795,7 +795,7 @@ class ObservedValuesTest {
                                     "application/json"))),
                     Instant.EPOCH, Duration.ofMillis(3))));
 
-            assertThat(seen.underTheKindOfThingTheyAre().thingsOfKind("pet")).isEmpty();
+            assertThat(seen.byResourceKind().thingsOfKind("pet")).isEmpty();
         }
 
         @Test
@@ -811,7 +811,7 @@ class ObservedValuesTest {
 
                 seen.on(reply(200, "application/json", "[\"Rex\"]"));
 
-                assertThat(seen.underTheKindOfThingTheyAre().size())
+                assertThat(seen.byResourceKind().size())
                         .describedAs(byResource ? "with the names of things off"
                                 : "with nothing kept by kind, though the names of things are on")
                         .isZero();
@@ -1040,7 +1040,7 @@ class ObservedValuesTest {
     }
 
     private static List<JsonValue> shapesUnder(ObservedValues seen, String shape) {
-        return seen.underTheNameOfTheirShape().valuesFor(new ValueRequest(GET_PET, "body", "body",
+        return seen.byShapeName().valuesFor(new ValueRequest(GET_PET, "body", "body",
                 ParameterLocation.BODY, PET, List.of(), Optional.of(shape)));
     }
 

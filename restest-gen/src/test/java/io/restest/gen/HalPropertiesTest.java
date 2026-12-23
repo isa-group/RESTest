@@ -283,7 +283,7 @@ class HalPropertiesTest {
                         Optional.of(Payload.of(reply.getBytes(StandardCharsets.UTF_8),
                                 "application/json"))),
                 Instant.EPOCH, Duration.ofMillis(3));
-        for (RunListener listener : generator.whatListensToTheRun()) {
+        for (RunListener listener : generator.runListeners()) {
             listener.on(new RunEvent.InteractionCompleted(Instant.EPOCH, answered));
         }
     }

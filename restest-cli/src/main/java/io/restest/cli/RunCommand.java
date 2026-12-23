@@ -566,7 +566,7 @@ final class RunCommand implements Callable<Integer> {
             });
         }
         // Before the rules and the reports: the next request is built from what these learn.
-        run.generator().whatListensToTheRun().forEach(events::subscribe);
+        run.generator().runListeners().forEach(events::subscribe);
         OracleListener rules = OracleListener.standard(run.model(), run.settings().checks(),
                 events);
         events.subscribe(rules);
@@ -641,7 +641,7 @@ final class RunCommand implements Callable<Integer> {
         run.generator().untestableOperations().forEach((operation, reason) ->
                 events.publish(new RunEvent.OperationSkipped(said, operation, reason)));
         // Not skipped: the plan asked for these to be left alone, and a report keeps them apart.
-        run.generator().operationsThePlanSetAside().forEach(operation ->
+        run.generator().planExcludedOperations().forEach(operation ->
                 events.publish(new RunEvent.OperationSetAside(said, operation)));
     }
 
@@ -677,7 +677,7 @@ final class RunCommand implements Callable<Integer> {
     private int nothingToTest(PrintWriter err, ApiModel model, RandomTestCaseGenerator generator) {
         var refused = generator.untestableOperations();
         List<SpecificationIssue> unreadable = model.unreadableOperations();
-        int setAside = generator.operationsThePlanSetAside().size();
+        int setAside = generator.planExcludedOperations().size();
         // The plan first, when it set aside every operation it judged: blaming the document would
         // report a plan working as intended as a problem with the API. Those that could not be
         // read are said too, since the plan never judged them.
@@ -707,7 +707,7 @@ final class RunCommand implements Callable<Integer> {
 
     private void describe(PrintWriter out, ApiModel model, RandomTestCaseGenerator generator,
             SettingsInEffect configuration, List<Operation> testable, CredentialPlan credentials) {
-        int setAside = generator.operationsThePlanSetAside().size();
+        int setAside = generator.planExcludedOperations().size();
         // Every operation the document describes, including the ones it could not be read for.
         out.println(testable.size() + " of "
                 + (testable.size() + generator.untestableOperations().size()
@@ -723,7 +723,7 @@ final class RunCommand implements Callable<Integer> {
         }
         // The seed was just printed, and here it does not repeat the run: what is sent depends on
         // the API's replies, and a run that waits when told to skips turns when the API says.
-        if (generator.dependsOnTheApisAnswers()
+        if (generator.dependsOnResponses()
                 || configuration.settings().schedule().waitWhenToldTo()) {
             out.println("  what it sends depends on the API's own replies, so the seed alone does "
                     + "not repeat this run" + (keepTheRun ? "" : "; --store keeps what it sent"));

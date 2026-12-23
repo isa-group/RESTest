@@ -113,13 +113,13 @@ class IdentifiersByResourceTest {
             assertThat(ResourceNames.kindOfThingBefore("/pettypes/{petTypeId}", "petTypeId"))
                     .contains("pettype");
             assertThat(ResourceNames.kindOfThingBefore("/{petId}", "petId")).isEmpty();
-            assertThat(ResourceNames.kindOfThingInTheName("petId")).contains("pet");
-            assertThat(ResourceNames.kindOfThingInTheName("movieId"))
+            assertThat(ResourceNames.kindFromIdField("petId")).contains("pet");
+            assertThat(ResourceNames.kindFromIdField("movieId"))
                     .isEqualTo(ResourceNames.kindOfThingAt("/movies"));
-            assertThat(ResourceNames.kindOfThingInTheName("hospital_id")).contains("hospital");
-            assertThat(ResourceNames.kindOfThingInTheName("vetID")).contains("vet");
-            assertThat(ResourceNames.kindOfThingInTheName("name")).isEmpty();
-            assertThat(ResourceNames.kindOfThingInTheName("id"))
+            assertThat(ResourceNames.kindFromIdField("hospital_id")).contains("hospital");
+            assertThat(ResourceNames.kindFromIdField("vetID")).contains("vet");
+            assertThat(ResourceNames.kindFromIdField("name")).isEmpty();
+            assertThat(ResourceNames.kindFromIdField("id"))
                     .describedAs("a bare id names no kind of thing")
                     .isEmpty();
         }
@@ -149,7 +149,7 @@ class IdentifiersByResourceTest {
             api.replies("listPetTypes", 200, "[{\"id\": 1, \"name\": \"cat\"},"
                     + " {\"id\": 2, \"name\": \"dog\"}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("pettype")).hasSize(2);
+            assertThat(api.seen.byResourceKind().thingsOfKind("pettype")).hasSize(2);
         }
 
         @Test
@@ -159,7 +159,7 @@ class IdentifiersByResourceTest {
             api.replies("listClusters", 200, "{\"kind\": \"KafkaClusterList\","
                     + " \"data\": [{\"kind\": \"KafkaCluster\", \"cluster_id\": \"abc\"}]}");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("cluster"))
+            assertThat(api.seen.byResourceKind().thingsOfKind("cluster"))
                     .extracting(ObservedValues.Observation::value)
                     .contains(JsonValue.object(Map.of(
                             "kind", JsonValue.of("KafkaCluster"),
@@ -173,7 +173,7 @@ class IdentifiersByResourceTest {
             api.replies("listPets", 200,
                     "[{\"_id\": \"65f0\", \"name\": \"Rex\", \"owner\": {\"id\": 7}}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(api.seen.byResourceKind().thingsOfKind("pet"))
                     .describedAs("the pet's owner is an owner, not a pet - even when the pet "
                             + "spells its own identifier _id")
                     .extracting(ObservedValues.Observation::value)
@@ -187,7 +187,7 @@ class IdentifiersByResourceTest {
             Api api = new Api();
             api.replies("listPets", 200, "[{\"id\": null, \"owner\": {\"id\": 7}}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("pet"))
+            assertThat(api.seen.byResourceKind().thingsOfKind("pet"))
                     .describedAs("the owner inside it is not filed as a pet")
                     .isEmpty();
         }
@@ -198,7 +198,7 @@ class IdentifiersByResourceTest {
             Api api = new Api();
             api.replies("deletePetType", 200, "{\"id\": 1, \"name\": \"cat\"}");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("pettype")).isEmpty();
+            assertThat(api.seen.byResourceKind().thingsOfKind("pettype")).isEmpty();
         }
 
         @Test
@@ -207,7 +207,7 @@ class IdentifiersByResourceTest {
             Api api = new Api(settings(false, true));
             api.replies("listPetTypes", 200, "[{\"id\": 1, \"name\": \"cat\"}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().size()).isZero();
+            assertThat(api.seen.byResourceKind().size()).isZero();
             assertThat(api.offers("getPetType", "petTypeId", AN_INTEGER))
                     .describedAs("off, a gap is filled by its own name alone")
                     .isEmpty();
@@ -222,7 +222,7 @@ class IdentifiersByResourceTest {
                 api.replies("listPetTypes", 200, "[{\"id\": " + identifier + "}]");
             }
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("pettype"))
+            assertThat(api.seen.byResourceKind().thingsOfKind("pettype"))
                     .hasSize(most);
         }
 
@@ -237,7 +237,7 @@ class IdentifiersByResourceTest {
             api.replies("listPetTypes", 200, "[{\"id\": 1}]");
             api.replies("listFlights", 200, "[{\"id\": 2}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().size()).isEqualTo(1);
+            assertThat(api.seen.byResourceKind().size()).isEqualTo(1);
         }
     }
 
@@ -537,11 +537,11 @@ class IdentifiersByResourceTest {
             assertThat(List.of("name", "Name", "_name", "username", "filename", "hostname",
                     "nameOfProduct"))
                     .noneMatch(ResourceNames::looksLikeAName);
-            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("productName"))
+            assertThat(ResourceNames.kindFromNameField("productName"))
                     .contains("product");
-            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("secret_name"))
+            assertThat(ResourceNames.kindFromNameField("secret_name"))
                     .contains("secret");
-            assertThat(ResourceNames.kindOfThingWhoseNameThisIs("configurations_NAME"))
+            assertThat(ResourceNames.kindFromNameField("configurations_NAME"))
                     .isEqualTo(ResourceNames.kindOfThingNamed("configuration"));
             assertThat(List.of("name", "NAME", "Name", "productName", "product_name"))
                     .allMatch(property -> ResourceNames.isTheNameOf(property, "product"));
@@ -702,7 +702,7 @@ class IdentifiersByResourceTest {
             api.replies("listProducts", 200, "[\"car\"]");
             api.replies("listProducts", 200, "[{\"id\": 2, \"name\": \"bike\"}]");
 
-            assertThat(api.seen.underTheKindOfThingTheyAre().thingsOfKind("product"))
+            assertThat(api.seen.byResourceKind().thingsOfKind("product"))
                     .describedAs("a list of names is not kept as things")
                     .extracting(ObservedValues.Observation::value)
                     .containsExactly(JsonValue.object(Map.of(
@@ -853,7 +853,7 @@ class IdentifiersByResourceTest {
     }
 
     private static Optional<String> kindInThePluralName(String gap) {
-        return ResourceNames.nameWithoutThePluralIdentifierEnding(gap)
+        return ResourceNames.stripIdsSuffix(gap)
                 .flatMap(ResourceNames::kindOfThingNamed);
     }
 }

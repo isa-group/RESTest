@@ -54,7 +54,7 @@ import java.util.random.RandomGenerator;
  * the API accepted, or start a series from a creation.
  *
  * <p>The same seed gives the same decisions, though not the same requests when they depend on the
- * API's answers ({@link #dependsOnTheApisAnswers()}); the identifier of each test case is drawn
+ * API's answers ({@link #dependsOnResponses()}); the identifier of each test case is drawn
  * afresh. Two generators never affect each other, and one is used from one thread at a time.
  */
 public final class RandomTestCaseGenerator {
@@ -74,7 +74,7 @@ public final class RandomTestCaseGenerator {
     private final int sharesInTotal;
     private final List<Operation> testable;
     private final Map<OperationId, String> untestable;
-    private final List<OperationId> setAsideByThePlan;
+    private final List<OperationId> planExcludedOperations;
     // Null when no strategy sends series, every series is off, or no creation can start one.
     private final Sequences sequences;
     // For each strategy that sends series, by name: its sources for the steps after the creation,
@@ -134,7 +134,7 @@ public final class RandomTestCaseGenerator {
         this.campaign = campaign;
         // Only when the plan names the observed source: otherwise nothing listens to the replies
         // for values.
-        this.observed = PlannedSources.namesWhatTheApiReturns(campaign)
+        this.observed = PlannedSources.usesObservedValues(campaign)
                 ? new ObservedValues(model, settings.memory()) : null;
         PlannedSources.Ingredients ingredients = new PlannedSources.Ingredients(dictionaries, model,
                 random, observed, settings.generation());
@@ -148,7 +148,7 @@ public final class RandomTestCaseGenerator {
         this.values = valuesForTestability();
         this.likeliest = likeliestStrategy(ingredients);
         Testability testability = testability();
-        this.setAsideByThePlan = List.copyOf(testability.setAside());
+        this.planExcludedOperations = List.copyOf(testability.setAside());
         this.testable = List.copyOf(testability.testable());
         // Not Map.copyOf, whose iteration order is unspecified and, in the JDK, differs between
         // runs: the command line names the first operation that cannot be tested.
@@ -281,8 +281,8 @@ public final class RandomTestCaseGenerator {
      * The operations the plan excludes, in the order the document declares them. None of them is
      * among {@link #untestableOperations()}.
      */
-    public List<OperationId> operationsThePlanSetAside() {
-        return setAsideByThePlan;
+    public List<OperationId> planExcludedOperations() {
+        return planExcludedOperations;
     }
 
     /**
@@ -290,7 +290,7 @@ public final class RandomTestCaseGenerator {
      * when the plan names that source, and the memory of accepted requests, when a strategy changes
      * them and a kind of change is on. Empty otherwise: such a run does not watch the replies.
      */
-    public List<RunListener> whatListensToTheRun() {
+    public List<RunListener> runListeners() {
         List<RunListener> listening = new ArrayList<>(2);
         if (observed != null) {
             listening.add(observed);
@@ -303,11 +303,11 @@ public final class RandomTestCaseGenerator {
 
     /**
      * Whether what this run sends depends on what the API answers, so that the same seed gives a
-     * similar run rather than the same one: when {@link #whatListensToTheRun()} is not empty, or a
+     * similar run rather than the same one: when {@link #runListeners()} is not empty, or a
      * creation can start a series.
      */
-    public boolean dependsOnTheApisAnswers() {
-        return !whatListensToTheRun().isEmpty() || sequences != null;
+    public boolean dependsOnResponses() {
+        return !runListeners().isEmpty() || sequences != null;
     }
 
     /**
@@ -333,7 +333,7 @@ public final class RandomTestCaseGenerator {
      * {@code fuzzing} when one of its strategies pushes, and none otherwise. A strategy that
      * pushes is left out of a run that holds no dictionary of that name.
      */
-    public java.util.Set<String> sourcesThatPushAtTheApi() {
+    public java.util.Set<String> fuzzingDictionaryNames() {
         return strategies.stream().anyMatch(Strategy::pushesAtTheApi)
                 ? java.util.Set.of(FuzzingList.NAME)
                 : java.util.Set.of();
@@ -386,7 +386,7 @@ public final class RandomTestCaseGenerator {
     }
 
     /** Whether the plan has a strategy for the likeliest request: none when every one pushes. */
-    boolean canBuildTheLikeliestRequest() {
+    boolean hasLikeliestStrategy() {
         return likeliest != null;
     }
 
@@ -529,7 +529,7 @@ public final class RandomTestCaseGenerator {
             // Left out where the client refuses a body, with nothing drawn: a draw would move the
             // numbers every later decision comes from. Otherwise a coin decides under Drawn, and
             // Likeliest keeps it.
-            boolean leftOut = RequestBuilder.cannotBeSentWithABody(operation.method())
+            boolean leftOut = RequestBuilder.disallowsRequestBody(operation.method())
                     || (filling instanceof Drawn(RandomGenerator decisions)
                             && decisions.nextDouble()
                                     >= settings.generation().optionalBodyChance());
