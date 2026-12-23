@@ -38,11 +38,18 @@ itself never sees it.
 
 ## Glossary
 
-Terms used throughout the repository, in commit messages and in pull requests. The terms a user meets
-are defined once, in [the glossary of the manual](manual/11-glossary.md): among them **OAS** (there
-*OpenAPI document*), **black-box testing**, **idle time** (*idle*), the **opening lap** and its
-stages, **fuzzing** (*pushing*), **WFC** (the *catalogue*), and **security scheme** and **API key**
-(*key*). The terms below are those only contributors meet.
+Terms used throughout the repository, in commit messages and in pull requests. The terms below are
+those only contributors meet.
+
+[The glossary of the manual](manual/11-glossary.md) defines the terms a user meets. Among them:
+
+- **OAS**, there *OpenAPI document*;
+- **black-box testing**;
+- **idle time**, there *idle*;
+- the **opening lap** and its *stages*;
+- **fuzzing**, there *pushing*;
+- **WFC**, there the *catalogue*;
+- **security scheme** and **API key**, there *key*.
 
 | Term | Plain-language meaning |
 |---|---|
@@ -65,25 +72,25 @@ stages, **fuzzing** (*pushing*), **WFC** (the *catalogue*), and **security schem
 ### Words of the code
 
 Identifiers take the word of the code; prose, comments and Javadoc take the word for users
-([ADR-0052](adr/0052-one-word-for-each-concept.md)). This table pairs them. A name in brackets is
-the one the code has until the renames of ADR-0052 are made.
+([ADR-0052](adr/0052-one-word-for-each-concept.md)). This table pairs them. A name after "was" is the
+one the code has until the renames of ADR-0052 are made.
 
-| Word for users | Word of the code |
-|---|---|
-| plan | `Campaign` |
-| series | `Sequence`, as in `Sequences` |
-| step, one request of a series | step, as in `SequenceStep` |
-| reply | `Response`, in the HTTP model types such as `HttpResponseRecord` |
-| sample | `example`, the keyword of OpenAPI |
-| stage, a group of the opening lap | `Stage` (`OpeningLap.Step`) |
-| — | `Instruction`, what the scheduler tells the request loop to do next (`Scheduler.Step`) |
-| — | segment, one element of a path into a value (`steps`) |
-| where a key goes; `in` in `report.json` | `Place` |
-| — | placeholder, the `{name}` of a path template (`Operation.placeOf`) |
-| the place in the request a dictionary names | path |
-| stopped from outside | `StopSignals` (`StopsFromOutside`) |
-| cut short | `StopFromOutside` |
-| answered | answered, as a verb |
+| Concept | Word for users | Word of the code |
+|---|---|---|
+| The file that says how a run builds its requests | plan | `Campaign` |
+| A few requests about a thing a run created | series | `Sequence`, as in `Sequences` |
+| One request of a series | step | step, as in `SequenceStep` |
+| What the API sends back | reply | `Response`, in the HTTP model types such as `HttpResponseRecord` |
+| A value the document writes down to show a real one | sample | `example`, the keyword of OpenAPI |
+| A group of the opening lap | stage | `Stage`, was `OpeningLap.Step` |
+| What the scheduler tells the request loop to do next | — | `Instruction`, was `Scheduler.Step` |
+| An element of a path into a value | — | segment, was `steps`, `STEP` or `step` |
+| Where in a request a key travels | where a key goes; `in` in `report.json` | `Place` |
+| The `{name}` of a path template | — | placeholder, was `Operation.placeOf` |
+| A path a dictionary names in a request | the place in the request | path |
+| How the program hears that it is told to stop | stopped from outside | `StopSignals`, was `StopsFromOutside` |
+| The stop of one run from outside | cut short | `StopFromOutside` |
+| An answer to a request | answered | answered, as a verb |
 
 ## Design principles
 
@@ -472,7 +479,7 @@ its development branch, which its documentation site follows, adds a pool of ide
 
 [Dredd](https://github.com/apiaryio/dredd) is a JavaScript contract-testing tool. It executes the
 examples embedded in an OAS document against the running API and checks that the replies match.
-Stateful sequences require hand-written hook scripts (JavaScript or Python). Dredd is well suited to
+Stateful series require hand-written hook scripts (JavaScript or Python). Dredd is well suited to
 regression-testing documented behaviour but is not designed to discover undocumented bugs.
 
 ### RESTest 1.x

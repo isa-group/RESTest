@@ -175,6 +175,8 @@ The rule:
 - More than four words is a reason to review a name, never to refuse it. Keep a long name when a
   shorter one loses meaning.
 - A public declaration is renamed only after a compatibility check.
+- One word for each concept: the word of the code, the names no rename touches and the names to
+  retire are in [ADR-0052](adr/0052-one-word-for-each-concept.md).
 
 What the build checks:
 

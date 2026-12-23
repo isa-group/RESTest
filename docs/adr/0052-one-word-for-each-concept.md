@@ -36,8 +36,10 @@ Examples, at commit `e4cd3e82`:
 - **One constant name, two meanings:** `ObservedValues.NAME` is the plan word `observed`;
   `ObservedValues.Remembered.Under.NAME` is a kind of key of a memory.
 - **The two glossaries disagree.** `docs/DESIGN.md` says *response* and *sequence*; the manual says
-  *reply* and *series*. Four terms are defined in both: black-box testing, the OpenAPI document,
-  idle time and the opening lap. Neither glossary links the other.
+  *reply* and *series*. Neither glossary links the other.
+- **Seven terms are defined in both,** three of them under another word:
+  - black-box testing, the OpenAPI document (OAS), idle time and the opening lap;
+  - fuzzing (*pushing* in the manual), WFC (*catalogue*), security scheme and API key (*key*).
 
 Some words are public, and users and programs read them:
 
@@ -59,6 +61,11 @@ Some words are public, and users and programs read them:
   word for users: `CheckSettings.replyOffSchema` mirrors `checks.replyOffSchema`.
 - **A name that is already clear stays.** This record retires names, not words: the table of §4
   lists each name it retires.
+- **Reply in a new identifier.** It says `Response` where it names the HTTP message in the model. It
+  says `reply` only where it mirrors a protected name of §3 or a name §5 keeps. Any other name joins
+  the table of §4 first.
+- **"Step" is a term of RESTest for one request of a series only.** The three uses of "step" §5
+  keeps are the ordinary word, not a term.
 
 The code already follows the rule for comments: the Javadoc of `HttpResponseRecord` begins "A reply
 read whole", that of `Sequences` "The short series of requests", that of `Campaign` "The plan a run
@@ -73,7 +80,7 @@ follows".
 | One request of a series | step (`SequenceStep`) | step | The same word; `sequence.step` in `report.json` |
 | What the API sends back | `Response` in the HTTP model types | reply | The HTTP standard, OkHttp and swagger-parser say response; the manual says reply |
 | A value the document writes down to show a real one | `example` | sample | `example` is the OpenAPI keyword, the plan word and the origin `example` in `report.json` |
-| A group of the opening lap | `Stage` (row 2 of §4) | stage | The same word; "step" keeps one meaning, a request of a series |
+| A group of the opening lap | `Stage` (row 2 of §4) | stage | The same word; "step" keeps one meaning among the terms of RESTest, a request of a series |
 | What the scheduler tells the request loop to do next | `Instruction` (row 1) | — | Users never see it |
 | An element of a path into a value | segment (rows 6 to 10) | — | As in a JSON pointer; "path" is the whole |
 | Where in a request a key travels | `Place` | where a key goes; `in` in `report.json` | `Place` keeps one meaning; the other places move |
@@ -81,7 +88,7 @@ follows".
 | A path a dictionary names in a request | path (rows 22 and 23) | the place in the request, as `docs/dictionary-format.md` says | `body.owner.email` is a path |
 | How the program hears that it is told to stop, such as by Ctrl-C | `StopSignals` (row 27) | stopped from outside | It hears the signal |
 | The stop of one run from outside | `StopFromOutside` | cut short | It stays |
-| An answer to a request | answered, as a verb | answered | `answered` is an outcome in `report.json` and `run.sqlite`. The noun is reply or response, except for what came back whatever it was, a reply or a failure (§5) |
+| An answer to a request | answered, as a verb | answered | `answered` is an outcome in `report.json` and `run.sqlite`. The noun *answer* means what came back to a request, a reply or a failure (§5); a reply alone is a reply or a response |
 
 ### 3. The protected names
 
@@ -143,12 +150,18 @@ No rename touches these names. An identifier that mirrors one keeps its word.
   - `Campaign.Builtin.EXAMPLE`, `ValueOrigin.Declared.Statement.EXAMPLE`, `ObservedValues.NAME`;
   - `Place.Where` and its `reportWord`.
 - **The 17 names the naming review of Checkstyle warns about,** such as `WhereAValueCanGo` and
-  `NamesTheDocumentAsksFor`. No row of §4 changes one of them.
+  `NamesTheDocumentAsksFor`. `./mvnw validate` prints them. No row of §4 changes one of them.
 
 ### 4. The table of renames
 
 A later change renames these names once, from this table, with the comments and tests that name
-them. A method keeps the new names of its parameters too.
+them. Where a row renames a parameter, each method that has it uses the new name.
+
+The same change rewrites two texts RESTest prints, to say "stage" for "step":
+
+- the meaning of `schedule.openingLapPatience`, which `--print-settings` prints and
+  `docs/settings.md` copies;
+- the refusal of a negative `schedule.openingLapPatience`.
 
 Each row names the file and line of its declaration at `e4cd3e82`. A file is named by its module and
 package: `gen/Scheduler.java` is `restest-gen/src/main/java/io/restest/gen/Scheduler.java`, and
@@ -167,29 +180,30 @@ such as `:48`, is in the file of the row.
 | 8 | `ObservedValueProvider.Value.steps`, the parameter `steps` of `valuesInside` (`gen/ObservedValueProvider.java:474`, `:477`) | `segments` | The path to a value inside a returned object | Row 6 |
 | 9 | `ValueRequest.STEP` (`core/gen/ValueRequest.java:55`), the text `"."` | `PATH_SEPARATOR` | What separates the segments of `body.tags[].label` | It is a separator, not a step |
 | 10 | `SpecificationDocument.step` (`oracles/SpecificationDocument.java:256`), `HidingTolerance.anyStep` (`oracles/HidingTolerance.java:130`) | `segment`, `anySegment` | One segment of a JSON pointer, or of a path the validator gives | Row 6 |
-| 11 | The field `Sequences.steps` (`gen/Sequences.java:87`), `Sequences.Draws.steps` (`:669`), the local `steps` of `RandomTestCaseGenerator.seriesSetup` (`gen/RandomTestCaseGenerator.java:236`) | `laterStepDraws`, `Draws.laterSteps`, `laterStepDraws` | The random generator for the optional parameters and the values of the steps after the creation | A generator is named after what it draws |
-| 12 | The local `steps` of `CampaignDocument` (`gen/CampaignDocument.java:164`) | `entries` | The entries of the `sources` of a strategy | `Campaign.Entry` is their type |
-| 13 | `SeriesPlan` (`gen/SeriesPlan.java:37`) | `SequenceSteps` | The steps of each kind of series after its creation | Sequence in the code; "plan" is the plan file |
+| 11 | The field `Sequences.steps` (`gen/Sequences.java:87`), the component `Sequences.Draws.steps` (`:669`), the local `steps` of `RandomTestCaseGenerator.seriesSetup` (`gen/RandomTestCaseGenerator.java:236`) | `laterStepDraws`, `Draws.laterStepDraws`, `laterStepDraws` | The random generator for the optional parameters and the values of the steps after the creation | A generator is named after what it draws, with one name in all three places; row 34 renames the map of sources beside it |
+| 12 | The local `steps` of `CampaignDocument` (`gen/CampaignDocument.java:164`) | `items` | The raw items of the `sources` of a strategy, as the plan writes them | Each item becomes a `Campaign.Entry`, which the local `sources` (`:157`) holds |
+| 13 | `SeriesPlan` (`gen/SeriesPlan.java:37`) | `StepsOfASequence` | What gives the steps after the creation, for each kind of series | Sequence in the code; "plan" is the plan file. A plural such as `SequenceSteps` would be one letter from `SequenceStep` |
 | 14 | `SeriesSetup`, `seriesSetup` (`gen/RandomTestCaseGenerator.java:264`, `:224`) | `SequenceSetup`, `sequenceSetup` | What setting up the series returns | Sequence in the code |
 | 15 | `RandomTestCaseGenerator.fillForASeries` (`:421`) | `fillForASequence` | How one request of a series is filled | Sequence in the code; the strategy name `"series"` it builds stays |
 | 16 | The field `Scheduler.series` (`gen/Scheduler.java:59`) | `sequences` | The `Sequences` of the run, null when it sends none | It holds a `Sequences`, as `generator.sequences()` does |
 | 17 | `ReplyTally.seriesBegun`, `seriesNotBegun` and their getters (`report/ReplyTally.java:44`, `:45`, `:118`, `:123`); `ConsoleReport.printSeries` (`report/ConsoleReport.java:371`) | `sequencesBegun`, `sequencesNotBegun`, `printSequences` | Series whose creation was accepted, or not; the console lines about them | Sequence in the code |
 | 18 | `RandomTestCaseGenerator.planExcludedOperations`, the component `Testability.planExcluded` (`gen/RandomTestCaseGenerator.java:78`, `:286`, `:261`) | `campaignExcludedOperations`, `campaignExcluded` | The operations the `operations` of the plan leaves out | `Campaign` in the code |
 | 19 | `Operation.placeOf` (`core/model/Operation.java:163`) | `placeholderOf` | `{petId}` for `petId` | It returns the placeholder |
-| 20 | `Creations.Placed` (`gen/Creations.java:315`), `Creations.Under.placed()` (`:339`), the parameter `placed` of `SeriesPlan.onTheThing` (`gen/SeriesPlan.java:222`) | `Creations.Addressed`, `addressed()`, `addressed` | An operation at an address that takes the identifier of the thing, and in which gap | `Place` is where a key travels; `Creations.Address.with` already returns it |
-| 21 | `Mutations.Place`, `placesIn`, `addPlacesInside`, the parameters `place` (`gen/Mutations.java:818`, `:217`, `:242`) | `Mutations.Site`, `sitesIn`, `addSitesInside`, `site` | One value of a request a mutation can change | Same reason |
-| 22 | `WhereAValueCanGo.places`, `Walker.places`, the parameters `place` of `has`, `isInsideTheBody`, `unusedTargetReason` (`gen/WhereAValueCanGo.java:69`, `:184`, `:125`, `:131`, `:140`) | `paths`, `paths`, `path` | A path a dictionary entry can name, such as `body.owner.email` | Same reason |
-| 23 | The parameter `place` of `Dictionaries.unusedEntryReason(place, entryPlaces, ...)`, its local `entryPlaces` (`gen/Dictionaries.java:397`, `:361`); `DictionaryDocument.BY_OPERATION_AND_PLACE` (`gen/DictionaryDocument.java:44`) | `path`, `entryPaths`; `BY_OPERATION_AND_PARAMETER` | Row 22; the constant holds `operationAndParameter` | Row 22; the constant says its value |
-| 24 | `ImpliedFormats.Place` (`gen/ImpliedFormats.java:86`) | `ImpliedFormats.NamedValue` | The name, its words and the description of a parameter or property | Same reason |
-| 25 | `RandomValueProvider.Place` (`gen/RandomValueProvider.java:84`) | `RandomValueProvider.ImpliedFormatKey` | The key of the cache of implied formats | Same reason |
+| 20 | `Creations.Placed` (`gen/Creations.java:315`), `Creations.Under.placed()` (`:339`), the parameter `placed` of `SeriesPlan.onTheThing` (`gen/SeriesPlan.java:222`) | `Creations.OperationOnTheThing`, `operationOnTheThing()`, `operationOnTheThing` | An operation that takes the identifier of the thing, and in which gap | `Place` is where a key travels (§2); the parameter is named after its type, as `under` is in `SeriesPlan.underIt` |
+| 21 | `Mutations.Place`, `placesIn`, `addPlacesInside`, the parameters `place` (`gen/Mutations.java:818`, `:217`, `:242`) | `Mutations.Site`, `sitesIn`, `addSitesInside`, `site` | One value of a request a mutation can change | `Place` is where a key travels (§2); a mutation changes a site, as in a mutation site |
+| 22 | `WhereAValueCanGo.places`, `Walker.places`, the parameters `place` of `has`, `isInsideTheBody`, `unusedTargetReason` (`gen/WhereAValueCanGo.java:69`, `:184`, `:125`, `:131`, `:140`) | `paths`, `paths`, `path` | A path a dictionary entry can name, such as `body.owner.email` | `Place` is where a key travels (§2); a dictionary names a path |
+| 23 | The parameter `place` of `Dictionaries.unusedEntryReason(place, entryPlaces, ...)`, its local `entryPlaces` (`gen/Dictionaries.java:397`, `:361`); `DictionaryDocument.BY_OPERATION_AND_PLACE` (`gen/DictionaryDocument.java:44`) | `path`, `entryPaths`; `BY_OPERATION_AND_PARAMETER` | Row 22; the constant holds `operationAndParameter` | The path of row 22: `Place` is where a key travels (§2); the constant says its value |
+| 24 | `ImpliedFormats.Place` (`gen/ImpliedFormats.java:86`) | `ImpliedFormats.DescribedName` | The name, its words and the description of a parameter or property | `Place` is where a key travels (§2); the record holds a name and what describes it, no value |
+| 25 | `RandomValueProvider.Place` (`gen/RandomValueProvider.java:84`) | `RandomValueProvider.ImpliedFormatKey` | The key of the cache of implied formats | `Place` is where a key travels (§2); the record is the key of a cache |
 | 26 | The parameters `place` of `Sequences.fitting` and `Sequences.candidates` (`gen/Sequences.java:513`, `:531`) | `name` | The name of the parameter or property an identifier goes in | It holds a name |
 | 27 | `StopsFromOutside` (`cli/StopsFromOutside.java:26`), the fields and parameters `stops` (`cli/Restest.java:146`, `:160`, `:202`, `:386`, `:389`; `cli/RunCommand.java:271`, `:281`) | `StopSignals`, `signals` | How the program hears Ctrl-C, `kill` or `docker stop` | One letter from `StopFromOutside`, which stays |
-| 28 | `ObservedValues.Remembered.Under.NAME` (`gen/ObservedValues.java:453`) | `Under.OWN_NAME` | A memory keyed by the name of the property or parameter | `ObservedValues.NAME` is the plan word `observed` |
-| 29 | `Restest.answer` (`cli/Restest.java:158`) | `exitCodeOf` | Runs the command and returns its exit code | An answer is a reply |
-| 30 | `RefusedOpeningLap.answer` (`cli/RefusedOpeningLap.java:45`) | `verdict` | Whether the lap was refused | Same reason |
-| 31 | `ObservedValues.answeredBy`, `NamesTheDocumentAsksFor.answeredBy` (`gen/ObservedValues.java:69`, `gen/NamesTheDocumentAsksFor.java:84`) | `keptUnder` | The names a value heard in a reply is kept under | Same reason |
-| 32 | The local `answers` of `WeightedGroup.offer` (`gen/WeightedGroup.java:68`) | `offers` | What the sources of a group offer | Same reason |
-| 33 | The parameter `samples` of `ExampleValueProvider.usable` and the local `samples` of `WhereAValueCanGo.hasSendableBodyExample` (`gen/ExampleValueProvider.java:68`, `gen/WhereAValueCanGo.java:165`) | `examples` | The examples of the document | `example` in the code |
+| 28 | `ObservedValues.Remembered.Under.NAME`, `Under.SHAPE` (`gen/ObservedValues.java:453`, `:455`) | `Under.OWN_NAME`, `Under.SHAPE_NAME` | What a memory keys a value by: the name of the property or parameter, or the name the document gives the shape of a whole object | `ObservedValues.NAME` is the plan word `observed`; the field `byShapeName` already says shape name. `Remembered.toString` derives "by name" and "by shape" from the constant (`:507`): the rename writes the two texts out, so that they stay |
+| 29 | `Restest.answer` (`cli/Restest.java:158`) | `exitCodeOf` | Runs the command and returns its exit code | An answer is what came back to a request, a reply or a failure (§5); this is not one |
+| 30 | `RefusedOpeningLap.answer` (`cli/RefusedOpeningLap.java:45`) | `decision` | Whether the lap was refused: null until decided, empty for no | An answer is what came back to a request, a reply or a failure (§5); this is not one: it holds the decision about the refusal. `verdict` would be read as the type `Verdict` of the run |
+| 31 | `ObservedValues.answeredBy`, `NamesTheDocumentAsksFor.answeredBy` (`gen/ObservedValues.java:69`, `gen/NamesTheDocumentAsksFor.java:84`) | `keptUnder` | The names a value heard in a reply is kept under | An answer is what came back to a request, a reply or a failure (§5); this is not one |
+| 32 | The local `answers` of `WeightedGroup.offer` (`gen/WeightedGroup.java:68`) | `offeredValues` | The values the sources of a group offer | An answer is what came back to a request, a reply or a failure (§5); this is not one. `offers` would be one letter from the local `offered` of the same loop |
+| 33 | The parameter `samples` of `ExampleValueProvider.usable`, its lambda variable `sample`, and the local `samples` of `WhereAValueCanGo.hasSendableBodyExample` (`gen/ExampleValueProvider.java:68`, `:70`, `gen/WhereAValueCanGo.java:165`) | `examples`, `example`, `examples` | The examples of the document | `example` in the code |
+| 34 | The field `RandomTestCaseGenerator.laterSteps` (`gen/RandomTestCaseGenerator.java:83`) and the component `SeriesSetup.laterSteps` (`:264`) | `sourcesOfLaterSteps` | The value providers of the steps after the creation, by strategy | Row 11 gives the generator a name of its own; this map keeps one too, so the two cannot be taken for each other |
 
 ### 5. The names checked and kept
 
@@ -223,10 +237,14 @@ such as `:48`, is in the file of the row.
   in that context, such as `Scheduler.Step` or `OpeningLap.steps(`. A search for an isolated word,
   such as step, place, answer or plan, finds every name this record keeps.
 - **Users see one change: the groups of the opening lap are stages.** The pages of `docs/` say so
-  from this record on. The meaning of `schedule.openingLapPatience` and the refusal of a negative
-  patience say "step" until the rename, because a test holds `docs/settings.md` to `SettingKey`. No
-  key, member, value or exit code changes.
+  from this record on.
+- **Two printed texts say "step" until the rename** (§4): the meaning of
+  `schedule.openingLapPatience` and the refusal of a negative patience. A test holds
+  `docs/settings.md` to `SettingKey`, so the page changes with the code.
+- **No key, member, value or exit code changes.**
 - **New code takes these names** from now on.
+- **The change that applies §4** removes the `was` names of "Words of the code" in `docs/DESIGN.md`,
+  and marks §4 as applied.
 - **The glossaries agree.** `docs/manual/11-glossary.md` defines every term a user meets. "Glossary"
   in `docs/DESIGN.md` defines the terms only contributors meet, links the manual for the others, and
   pairs each word for users with its word of the code.
