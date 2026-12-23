@@ -169,6 +169,7 @@ final class WrongValues {
                     && (number.kind() != NumberKind.INTEGER
                             || new BigDecimal(word).stripTrailingZeros().scale() <= 0);
             case BooleanSchema ignored -> word.equals("true") || word.equals("false");
+            // Only a number and a boolean refuse a word by how it is written.
             default -> true;
         };
     }

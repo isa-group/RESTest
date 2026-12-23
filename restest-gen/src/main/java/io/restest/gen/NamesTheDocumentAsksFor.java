@@ -19,11 +19,18 @@ import io.restest.core.gen.ValueRequest;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
 import io.restest.core.model.Parameter;
+import io.restest.core.schema.AnySchema;
 import io.restest.core.schema.ArraySchema;
+import io.restest.core.schema.BooleanSchema;
 import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.ChoiceSchema;
+import io.restest.core.schema.NothingSchema;
+import io.restest.core.schema.NullSchema;
+import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaReference;
+import io.restest.core.schema.StringSchema;
+import io.restest.core.schema.UnsupportedSchema;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -121,9 +128,14 @@ final class NamesTheDocumentAsksFor {
                     depth + 1);
             case ChoiceSchema choice -> choice.alternatives().forEach(one ->
                     namesInside(one, model, names, shapesEntered, depth + 1));
-            default -> {
-                // No other kind of shape holds named values.
-            }
+            // No other kind of shape holds named values.
+            case AnySchema ignored -> { }
+            case BooleanSchema ignored -> { }
+            case NothingSchema ignored -> { }
+            case NullSchema ignored -> { }
+            case NumberSchema ignored -> { }
+            case StringSchema ignored -> { }
+            case UnsupportedSchema ignored -> { }
         }
     }
 }

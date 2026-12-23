@@ -24,11 +24,16 @@ import io.restest.core.model.ParameterLocation;
 import io.restest.core.model.RequestBodyModel;
 import io.restest.core.schema.AnySchema;
 import io.restest.core.schema.ArraySchema;
+import io.restest.core.schema.BooleanSchema;
 import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.ChoiceSchema;
+import io.restest.core.schema.NothingSchema;
+import io.restest.core.schema.NullSchema;
+import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaMetadata;
 import io.restest.core.schema.SchemaReference;
+import io.restest.core.schema.StringSchema;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -227,10 +232,13 @@ final class WhereAValueCanGo {
                 case AnySchema ignored -> openPathPrefixes.add(path);
                 case io.restest.core.schema.UnsupportedSchema ignored -> openPathPrefixes.add(path);
                 case SchemaReference ignored -> openPathPrefixes.add(path);
-                default -> {
-                    // No places below a string, a number, a boolean, null or a schema that allows
-                    // nothing.
-                }
+                // No places below a string, a number, a boolean, null or a schema that allows
+                // nothing.
+                case BooleanSchema ignored -> { }
+                case NothingSchema ignored -> { }
+                case NullSchema ignored -> { }
+                case NumberSchema ignored -> { }
+                case StringSchema ignored -> { }
             }
         }
     }
