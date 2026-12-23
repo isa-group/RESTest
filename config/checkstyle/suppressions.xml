@@ -1,9 +1,0 @@
-<?xml version="1.0"?>
-<!DOCTYPE suppressions PUBLIC "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
-    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
-<!-- Temporary exceptions: the findings the code had when the checks came, one entry per file and
-     rule (ADR-0049, C15). Entries are only removed: a sweep removes those of its module and adds
-     none. The file goes once every module is swept. -->
-<suppressions>
-  <!-- restest-gen -->
-</suppressions>

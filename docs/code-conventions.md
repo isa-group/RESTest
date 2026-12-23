@@ -256,7 +256,7 @@ The rule:
   must reach.
 - Before its module is swept, a change makes no existing finding of C12 to C14 worse. A method over
   a limit does not grow further past it, and a file over 1,000 lines does not grow.
-- New code meets C12 to C14, also in a file with temporary entries.
+- New code meets C12 to C14.
 - Changing an element does not require clearing all of its debt: its existing findings of C12 to
   C14. C11 governs the comments of a changed declaration.
 - `@SuppressWarnings("checkstyle:…")` and `// CHECKSTYLE:OFF` have no effect. C10 still allows a
@@ -270,17 +270,10 @@ Permanent exceptions:
 - A new one needs the explicit approval of a maintainer, a technical reason written down, the exact
   element and rule, and a new or amending ADR.
 
-Temporary exceptions:
-
-- A temporary exception lets an existing finding pass until its module is swept.
-- One entry per file and rule.
-- The entries only decrease. They go once every module is swept.
-
 What the build checks:
 
-- Errors and warnings. It skips what a permanent or a temporary entry names.
+- Errors and warnings. It skips what a permanent exception names.
 
 What reviewers check:
 
-- A new finding that a temporary entry hides.
 - That no existing finding gets worse.
