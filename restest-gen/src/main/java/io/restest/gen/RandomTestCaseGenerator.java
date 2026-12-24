@@ -155,9 +155,9 @@ public final class RandomTestCaseGenerator {
         // Not Map.copyOf, whose iteration order is unspecified and, in the JDK, differs between
         // runs: the command line names the first operation that cannot be tested.
         this.untestable = Collections.unmodifiableMap(testability.untestable());
-        SequenceSetup series = sequenceSetup(ingredients, this.testable);
-        this.sequences = series.sequences();
-        this.sourcesOfLaterSteps = series.sourcesOfLaterSteps();
+        SequenceSetup sequenceSetup = sequenceSetup(ingredients, this.testable);
+        this.sequences = sequenceSetup.sequences();
+        this.sourcesOfLaterSteps = sequenceSetup.sourcesOfLaterSteps();
     }
 
     private MutationSetup mutationSetup(List<Dictionary> dictionaries) {
@@ -205,11 +205,11 @@ public final class RandomTestCaseGenerator {
     private Testability testability() {
         List<Operation> canBeTried = new ArrayList<>();
         Map<OperationId, String> cannot = new LinkedHashMap<>();
-        List<OperationId> planExcluded = new ArrayList<>();
+        List<OperationId> campaignExcluded = new ArrayList<>();
         for (Operation operation : model.operations()) {
             // Kept apart from the untestable ones, and not checked: the plan excludes them.
             if (!campaign.operations().matches(operation)) {
-                planExcluded.add(operation.id());
+                campaignExcluded.add(operation.id());
                 continue;
             }
             Optional<String> problem = untestableReason(operation);
@@ -219,7 +219,7 @@ public final class RandomTestCaseGenerator {
                 canBeTried.add(operation);
             }
         }
-        return new Testability(canBeTried, cannot, planExcluded);
+        return new Testability(canBeTried, cannot, campaignExcluded);
     }
 
     private SequenceSetup sequenceSetup(PlannedSources.Ingredients ingredients,

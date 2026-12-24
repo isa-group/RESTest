@@ -219,7 +219,7 @@ final class CampaignDocument {
                         YamlText.asText(said, "a '" + DICTIONARY + "'", describedAs), describedAs));
             }
             case WEIGHTED -> group(said, where, describedAs);
-            default -> throw new IllegalStateException("a step written as " + ways.getFirst());
+            default -> throw new IllegalStateException("an item written as " + ways.getFirst());
         };
     }
 

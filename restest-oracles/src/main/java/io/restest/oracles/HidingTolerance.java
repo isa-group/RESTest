@@ -81,7 +81,7 @@ final class HidingTolerance {
     }
 
     private static boolean hidingMayExplain(Error error) {
-        if (anySegment(error.getInstanceLocation(), step -> step.contains(Secrets.MARKER))
+        if (anySegment(error.getInstanceLocation(), segment -> segment.contains(Secrets.MARKER))
                 || dependsOnTheRest(error.getEvaluationPath())) {
             return true;
         }
@@ -113,8 +113,8 @@ final class HidingTolerance {
             return true;
         }
         boolean isName = false;
-        for (int step = 0; step < path.getNameCount(); step++) {
-            String word = String.valueOf(path.getName(step));
+        for (int segment = 0; segment < path.getNameCount(); segment++) {
+            String word = String.valueOf(path.getName(segment));
             if (isName) {
                 isName = false;
             } else if (DEPENDS_ON_THE_REST.contains(word)) {
@@ -131,8 +131,8 @@ final class HidingTolerance {
         if (path == null) {
             return true;
         }
-        for (int step = 0; step < path.getNameCount(); step++) {
-            if (test.test(String.valueOf(path.getName(step)))) {
+        for (int segment = 0; segment < path.getNameCount(); segment++) {
+            if (test.test(String.valueOf(path.getName(segment)))) {
                 return true;
             }
         }
