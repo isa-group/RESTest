@@ -134,10 +134,10 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
         }
     }
 
-    /** One step of a strategy's sources: a single source, or a group to choose among. */
+    /** One item of a strategy's sources: a single source, or a group to choose among. */
     public sealed interface Entry {
 
-        /** The sources this step names, which is one of them or all of a group's. */
+        /** The sources this item names, which is one of them or all of a group's. */
         List<Source> sources();
 
         /** One source, asked on its own. */

@@ -88,8 +88,8 @@ class OpeningLapCommandTest {
                 "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS,
                 "--seed", "20260923", "--out", directory.toString(), "--store");
 
-        // In the order they went out. Within a step the requests are sent together, so the two
-        // lists may go either way round; between steps the order is the point.
+        // In the order they went out. Within a stage the requests are sent together, so the two
+        // lists may go either way round; between stages the order is the point.
         List<String> sent = firstOperationsSent(directory, 4);
         assertThat(sent.subList(0, 2)).containsExactlyInAnyOrder("listPets", "listShelters");
         assertThat(sent.subList(2, 4)).containsExactly("addPet", "getPet");

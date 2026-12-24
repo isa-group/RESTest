@@ -83,11 +83,11 @@ final class ImpliedFormats {
         }
     }
 
-    private record Place(String name, List<String> words, String description) {
+    private record DescribedName(String name, List<String> words, String description) {
     }
 
     private interface Rule {
-        Optional<Implied> match(Place place);
+        Optional<Implied> match(DescribedName described);
     }
 
     // The words a description may start with before it names the kind, such as "a valid".
@@ -119,7 +119,7 @@ final class ImpliedFormats {
     private static final Pattern A_CODE_FOR = Pattern.compile(
             "\\b(country|currency|language|locale)[ -](codes?|tags?)\\b", Pattern.CASE_INSENSITIVE);
 
-    // Read in this order; the first rule that recognises a place decides.
+    // Read in this order; the first rule that recognises a described name decides.
     private static final List<Rule> RULES = List.of(
             // First a template or a sample date: the most precise thing a description can say.
             template("T1"),
@@ -169,7 +169,7 @@ final class ImpliedFormats {
     }
 
     /**
-     * What the name and the description of a place imply it is meant to be.
+     * What the name and the description of a parameter or property imply it is meant to be.
      *
      * @param name the name of the parameter or property, or of the list a piece belongs to
      * @param description the description, or null
@@ -177,9 +177,9 @@ final class ImpliedFormats {
      */
     static Optional<Implied> of(String name, String description) {
         Objects.requireNonNull(name, "name");
-        Place place = new Place(name, wordsOf(name), description == null ? "" : description);
+        DescribedName described = new DescribedName(name, wordsOf(name), description == null ? "" : description);
         for (Rule rule : RULES) {
-            Optional<Implied> implied = rule.match(place);
+            Optional<Implied> implied = rule.match(described);
             if (implied.isPresent()) {
                 return implied;
             }
@@ -203,8 +203,8 @@ final class ImpliedFormats {
     }
 
     private static Rule template(String id) {
-        return place -> {
-            Matcher found = A_TEMPLATE.matcher(place.description());
+        return described -> {
+            Matcher found = A_TEMPLATE.matcher(described.description());
             Optional<DateTimeTemplate> longest = Optional.empty();
             while (found.find()) {
                 // Separators at the end, such as the dot of a sentence, are not part of the
@@ -223,8 +223,8 @@ final class ImpliedFormats {
     }
 
     private static Rule sample(String id) {
-        return place -> {
-            Matcher found = A_SAMPLE.matcher(place.description());
+        return described -> {
+            Matcher found = A_SAMPLE.matcher(described.description());
             while (found.find()) {
                 Optional<DateTimeTemplate> read = DateTimeTemplate.fromSample(found.group(1));
                 if (read.isPresent()) {
@@ -237,29 +237,29 @@ final class ImpliedFormats {
 
     private static Rule contains(String id, String expression, Kind kind) {
         Pattern pattern = Pattern.compile(expression, Pattern.CASE_INSENSITIVE);
-        return place -> pattern.matcher(place.description()).find()
+        return described -> pattern.matcher(described.description()).find()
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
     private static Rule containsUnless(String id, String expression, String unless, Kind kind) {
         Pattern pattern = Pattern.compile(expression, Pattern.CASE_INSENSITIVE);
         Pattern not = Pattern.compile(unless, Pattern.CASE_INSENSITIVE);
-        return place -> pattern.matcher(place.description()).find()
-                && !not.matcher(place.description()).find()
+        return described -> pattern.matcher(described.description()).find()
+                && !not.matcher(described.description()).find()
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
     private static Rule containsBoth(String id, String one, String other, Kind kind) {
         Pattern first = Pattern.compile(one, Pattern.CASE_INSENSITIVE);
         Pattern second = Pattern.compile(other, Pattern.CASE_INSENSITIVE);
-        return place -> first.matcher(place.description()).find()
-                && second.matcher(place.description()).find()
+        return described -> first.matcher(described.description()).find()
+                && second.matcher(described.description()).find()
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
     private static Rule startsWith(String id, String expression, Kind kind) {
         Pattern pattern = Pattern.compile(AT_THE_START + expression, Pattern.CASE_INSENSITIVE);
-        return place -> pattern.matcher(place.description()).find()
+        return described -> pattern.matcher(described.description()).find()
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
@@ -267,18 +267,18 @@ final class ImpliedFormats {
     // of the name is that kind or its short form, or the name is its initials, such as cc.
     // Otherwise the description only mentions such a code.
     private static Rule codeMatchingName(String id) {
-        return place -> {
-            String joined = String.join("", place.words());
+        return described -> {
+            String joined = String.join("", described.words());
             if (joined.isEmpty()) {
                 return Optional.empty();
             }
-            Matcher found = A_CODE_FOR.matcher(place.description());
+            Matcher found = A_CODE_FOR.matcher(described.description());
             while (found.find()) {
                 String kind = found.group(1).toLowerCase(Locale.ROOT);
                 String initials = kind.charAt(0) + found.group(2).substring(0, 1)
                         .toLowerCase(Locale.ROOT);
                 boolean matchesName = joined.equals(initials)
-                        || place.words().stream().anyMatch(word ->
+                        || described.words().stream().anyMatch(word ->
                                 word.equals(kind) || SHORT_FOR.get(kind).contains(word));
                 if (matchesName) {
                     return Optional.of(new Implied(switch (kind) {
@@ -294,21 +294,21 @@ final class ImpliedFormats {
 
     // A name of two words or more whose last is at: createdAt, arrives_at.
     private static Rule lastWordAt(String id, Kind kind) {
-        return place -> place.words().size() > 1 && place.words().getLast().equals("at")
+        return described -> described.words().size() > 1 && described.words().getLast().equals("at")
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
     // A rule read only when the description does not match the expression.
     private static Rule unless(String expression, Rule rule) {
         Pattern not = Pattern.compile(expression, Pattern.CASE_INSENSITIVE);
-        return place -> not.matcher(place.description()).find() ? Optional.empty()
-                : rule.match(place);
+        return described -> not.matcher(described.description()).find() ? Optional.empty()
+                : rule.match(described);
     }
 
     // A name that is one of these and nothing more: login, but not lastLogin.
     private static Rule wholeName(String id, Kind kind, String... names) {
         Set<String> wanted = Set.of(names);
-        return place -> place.words().size() == 1 && wanted.contains(place.words().getFirst())
+        return described -> described.words().size() == 1 && wanted.contains(described.words().getFirst())
                 ? Optional.of(new Implied(kind, id, Optional.empty())) : Optional.empty();
     }
 
@@ -316,8 +316,8 @@ final class ImpliedFormats {
     // homepage, billing_email in email.
     private static Rule endsIn(String id, Kind kind, String... endings) {
         Set<String> wanted = Set.of(endings);
-        return place -> {
-            List<String> words = place.words();
+        return described -> {
+            List<String> words = described.words();
             for (int last = Math.min(3, words.size()); last >= 1; last--) {
                 if (wanted.contains(String.join("", words.subList(words.size() - last,
                         words.size())))) {

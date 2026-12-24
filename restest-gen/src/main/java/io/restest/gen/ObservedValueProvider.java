@@ -452,7 +452,7 @@ public final class ObservedValueProvider implements ValueProvider {
                             .filter(offered -> !offered.equals(value.was()));
                     if (fresh.isPresent()) {
                         JsonValue changed =
-                                Shapes.replaced(chosen.value(), value.steps(), fresh.get());
+                                Shapes.replaced(chosen.value(), value.segments(), fresh.get());
                         return new GeneratedValue(changed, new ValueOrigin.Derived(chosen.from(),
                                 thing + ", with '" + value.asked().path() + "' changed"));
                     }
@@ -471,11 +471,11 @@ public final class ObservedValueProvider implements ValueProvider {
     }
 
     // was is carried because a replacement equal to it is no replacement.
-    private record Value(List<Object> steps, JsonValue was, ValueRequest asked) {
+    private record Value(List<Object> segments, JsonValue was, ValueRequest asked) {
     }
 
     private void valuesInside(JsonValue value, CanonicalSchema declared, ValueRequest asked,
-            List<Object> steps, List<Value> into, int depth) {
+            List<Object> segments, List<Value> into, int depth) {
         if (depth > deepestLevelRead()) {
             return;
         }
@@ -483,7 +483,7 @@ public final class ObservedValueProvider implements ValueProvider {
             thing.members().forEach((name, member) -> {
                 CanonicalSchema property = object.properties().get(name);
                 if (property != null) {
-                    List<Object> down = new ArrayList<>(steps);
+                    List<Object> down = new ArrayList<>(segments);
                     down.add(name);
                     valuesInside(member, resolved(property),
                             asked.about(name, resolved(property)), down, into, depth + 1);
@@ -493,7 +493,7 @@ public final class ObservedValueProvider implements ValueProvider {
         }
         if (value instanceof JsonValue.JsonArray list && declared instanceof ArraySchema elements) {
             for (int at = 0; at < list.elements().size(); at++) {
-                List<Object> down = new ArrayList<>(steps);
+                List<Object> down = new ArrayList<>(segments);
                 down.add(at);
                 valuesInside(list.elements().get(at), resolved(elements.items()),
                         asked.aboutAPieceOf(resolved(elements.items())), down, into, depth + 1);
@@ -502,9 +502,9 @@ public final class ObservedValueProvider implements ValueProvider {
         }
         // Single values only: replacing an object or a list would replace most of what the API
         // returned.
-        if (!steps.isEmpty() && !(value instanceof JsonValue.JsonObject)
+        if (!segments.isEmpty() && !(value instanceof JsonValue.JsonObject)
                 && !(value instanceof JsonValue.JsonArray)) {
-            into.add(new Value(List.copyOf(steps), value, asked));
+            into.add(new Value(List.copyOf(segments), value, asked));
         }
     }
 

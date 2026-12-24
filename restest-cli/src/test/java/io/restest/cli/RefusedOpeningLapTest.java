@@ -111,7 +111,7 @@ class RefusedOpeningLapTest {
 
         lap.settled(Optional.of(401), false);
         assertThat(lap.refused())
-                .describedAs("a 401 that comes after the answer was given changes nothing")
+                .describedAs("a 401 that comes after the decision was given changes nothing")
                 .isEmpty();
     }
 

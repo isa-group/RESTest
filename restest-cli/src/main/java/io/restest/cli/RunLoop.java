@@ -41,8 +41,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 /**
  * Spends a run's time. It asks the {@link Scheduler} what to send until the time is up, and sends
  * each request without waiting for the answers before it while fewer than
- * {@link Limits#workAhead()} wait for one; between the steps of the opening lap it waits for the
- * step's answers, up to a limit. Each answer is dealt with on the thread it arrives on, whatever
+ * {@link Limits#workAhead()} wait for one; between the stages of the opening lap it waits for the
+ * stage's answers, up to a limit. Each answer is dealt with on the thread it arrives on, whatever
  * the order. The loop stops early at {@link Limits#mostRequests()}, after a first ordinary round
  * whose every turn failed to build its request, at the end of a round once as many requests as
  * may be in flight went unanswered and none had been answered, and when its {@link Watchers} stop
@@ -171,8 +171,8 @@ final class RunLoop {
     }
 
     // Does what the scheduler says. Its counts sent, notGenerated, notAssembled, passes,
-    // turnsSentOrSkipped and sentInThisStep, its flags and refused are touched by the loop's thread
-    // only. The threads of the answers use only shared and the semaphore of the step.
+    // turnsSentOrSkipped and sentInThisStage, its flags and refused are touched by the loop's
+    // thread only. The threads of the answers use only shared and the semaphore of the stage.
     private static final class Deciding {
 
         private final Scheduler scheduler;
@@ -202,9 +202,9 @@ final class RunLoop {
         private boolean skippedThisPass;
         private boolean unbuiltThisPass;
 
-        // One permit for each answer to a request of the current step of the opening lap.
-        private Semaphore stepAnswered = new Semaphore(0);
-        private int sentInThisStep;
+        // One permit for each answer to a request of the current stage of the opening lap.
+        private Semaphore stageAnswered = new Semaphore(0);
+        private int sentInThisStage;
 
         // Present only when the loop stops because of it: a lap that settles while the run waits
         // for its last answers did not stop the run.
@@ -230,26 +230,26 @@ final class RunLoop {
             while (goesOn && !watchers.stop().asked()) {
                 // finishPass and sendOrSkip answer whether the run goes on.
                 goesOn = switch (scheduler.next()) {
-                    case Scheduler.Step.TimeIsUp ignored -> false;
-                    case Scheduler.Step.WaitForTheAnswers waiting -> {
-                        finishLapStep(waiting);
+                    case Scheduler.Instruction.TimeIsUp ignored -> false;
+                    case Scheduler.Instruction.WaitForTheAnswers waiting -> {
+                        finishStage(waiting);
                         yield true;
                     }
-                    case Scheduler.Step.EndOfAPass end -> finishPass(end);
-                    case Scheduler.Step.Send turn -> sendOrSkip(turn);
+                    case Scheduler.Instruction.EndOfAPass end -> finishPass(end);
+                    case Scheduler.Instruction.Send turn -> sendOrSkip(turn);
                 };
             }
         }
 
-        private void finishLapStep(Scheduler.Step.WaitForTheAnswers waiting) {
-            waitForTheStep(stepAnswered, sentInThisStep, waiting.atMost(), events,
+        private void finishStage(Scheduler.Instruction.WaitForTheAnswers waiting) {
+            waitForTheStage(stageAnswered, sentInThisStage, waiting.atMost(), events,
                     watchers.stop(), clock);
-            // A new one, so that an answer too late for its step does not count for the next.
-            stepAnswered = new Semaphore(0);
-            sentInThisStep = 0;
+            // A new one, so that an answer too late for its stage does not count for the next.
+            stageAnswered = new Semaphore(0);
+            sentInThisStage = 0;
         }
 
-        private boolean finishPass(Scheduler.Step.EndOfAPass end) {
+        private boolean finishPass(Scheduler.Instruction.EndOfAPass end) {
             if (!end.ofTheOpeningLap()) {
                 passes++;
                 // Every ordinary turn so far failed to build its request.
@@ -289,7 +289,7 @@ final class RunLoop {
             }
         }
 
-        private boolean sendOrSkip(Scheduler.Step.Send turn) {
+        private boolean sendOrSkip(Scheduler.Instruction.Send turn) {
             // An ordinary turn means that the lap is over, or that the run has none.
             if (!turn.inTheOpeningLap()) {
                 watchers.lap().lapIsOver();
@@ -343,7 +343,7 @@ final class RunLoop {
         }
 
         // A step of a series is handed back as not built, so that its series goes on or ends.
-        private void skip(Scheduler.Step.Send turn) {
+        private void skip(Scheduler.Instruction.Send turn) {
             scheduler.notSent(turn);
             skippedThisPass = true;
             if (!turn.inTheOpeningLap()) {
@@ -351,7 +351,7 @@ final class RunLoop {
             }
         }
 
-        private void buildAndSend(Scheduler.Step.Send turn) {
+        private void buildAndSend(Scheduler.Instruction.Send turn) {
             Optional<TestCase> testCase = scheduler.testCaseFor(turn);
             HttpRequestRecord request = testCase
                     .map(planned -> assemble(turn.operation(), planned, baseUrl))
@@ -370,11 +370,11 @@ final class RunLoop {
             events.publish(new RunEvent.TestCasePlanned(clock.instant(), testCase.get()));
             boolean inTheLap = turn.inTheOpeningLap();
             takeSlot();
-            send(shared, testCase.get(), request, inTheLap ? stepAnswered : null, inTheLap);
+            send(shared, testCase.get(), request, inTheLap ? stageAnswered : null, inTheLap);
             sent++;
             sentThisPass = true;
             if (inTheLap) {
-                sentInThisStep++;
+                sentInThisStage++;
             } else {
                 turnsSentOrSkipped++;
             }
@@ -401,17 +401,17 @@ final class RunLoop {
     }
 
     // Each answer is dealt with as soon as it arrives, whatever the order of the requests, so that
-    // one slow operation does not hold up the others. stepAnswered is the step's semaphore when the
-    // request is sent, null outside the opening lap.
+    // one slow operation does not hold up the others. stageAnswered is the stage's semaphore when
+    // the request is sent, null outside the opening lap.
     private static void send(SharedWithAnswers shared, TestCase testCase, HttpRequestRecord request,
-            Semaphore stepAnswered, boolean inTheLap) {
+            Semaphore stageAnswered, boolean inTheLap) {
         if (inTheLap) {
             shared.watchers().lap().sentInTheLap();
         }
         try {
             shared.engine().sendAsync(testCase, request).whenComplete((interaction, wentWrong) -> {
-                // First, before the slot and the step are given back, so that the loop, when either
-                // lets it go on, already knows what this request brought to the lap.
+                // First, before the slot and the stage are given back, so that the loop, when
+                // either lets it go on, already knows what this request brought to the lap.
                 shared.watchers().lap().settled(wentWrong != null || interaction == null
                         ? Optional.empty() : interaction.statusCode(), inTheLap);
                 try {
@@ -443,10 +443,10 @@ final class RunLoop {
                         }
                     } finally {
                         shared.slots().release();
-                        // After the announcement, never before: whoever waits on the step waits to
+                        // After the announcement, never before: whoever waits on the stage waits to
                         // know that what came back is on its way to every listener.
-                        if (stepAnswered != null) {
-                            stepAnswered.release();
+                        if (stageAnswered != null) {
+                            stageAnswered.release();
                         }
                     }
                 }
@@ -454,8 +454,8 @@ final class RunLoop {
         } catch (RuntimeException couldNotEvenBeStarted) {
             shared.watchers().lap().settled(Optional.empty(), inTheLap);
             shared.slots().release();
-            if (stepAnswered != null) {
-                stepAnswered.release();
+            if (stageAnswered != null) {
+                stageAnswered.release();
             }
             throw couldNotEvenBeStarted;
         }
@@ -478,16 +478,16 @@ final class RunLoop {
         }
     }
 
-    // Waits for the answers to the requests of the step, then for the listeners to hear them: the
-    // next step is built from what the listeners of the generator have heard. Both share the limit.
-    // The idle time of the second is the tool's own, not quiet the API asked for.
-    private static void waitForTheStep(Semaphore stepAnswered, int sentInThisStep, Duration atMost,
+    // Waits for the answers to the requests of the stage, then for the listeners to hear them: the
+    // next stage is built from what the listeners of the generator have heard. Both share the
+    // limit. The idle time of the second is the tool's own, not quiet the API asked for.
+    private static void waitForTheStage(Semaphore stageAnswered, int sentInThisStage, Duration atMost,
             EventStream events, StopFromOutside stop, WaitingClock clock) {
         // The monotonic reading, not the wall clock, which may be set meanwhile. It goes round
         // rather than overflows, so the time left is the end less now, however far off the end is.
         long giveUpAt = clock.nanoTime() + WaitingClock.nanosIn(atMost);
         try {
-            while (!clock.tryAcquire(stepAnswered, sentInThisStep,
+            while (!clock.tryAcquire(stageAnswered, sentInThisStage,
                     aLookAtMost(giveUpAt - clock.nanoTime()))) {
                 if (stop.asked() || clock.nanoTime() - giveUpAt >= 0) {
                     return;

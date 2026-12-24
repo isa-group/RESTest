@@ -262,12 +262,12 @@ class ARunCutShortTest {
         return api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount();
     }
 
-    private int run(Function<EngineSettings, HttpEngine> engines, StopsFromOutside stops,
+    private int run(Function<EngineSettings, HttpEngine> engines, StopSignals signals,
             String... arguments) {
         PrintWriter out = new PrintWriter(screen);
         PrintWriter err = new PrintWriter(problems);
         try {
-            return Restest.run(arguments, out, err, Map.of(), engines, stops);
+            return Restest.run(arguments, out, err, Map.of(), engines, signals);
         } finally {
             out.flush();
             err.flush();
@@ -278,7 +278,7 @@ class ARunCutShortTest {
      * An order to stop, given once something is true, and carried out on a thread of its own the
      * way Java carries out its own: what the run arranged is run, and waited for.
      */
-    static final class StopWhen implements StopsFromOutside {
+    static final class StopWhen implements StopSignals {
 
         private final BooleanSupplier when;
         private volatile Thread carriedOut;

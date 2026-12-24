@@ -38,8 +38,8 @@ final class SpecificationDocument {
     /** The URI the document is registered under, so that its references resolve; never fetched. */
     static final String URI = "https://restest.invalid/specification";
 
-    // With ASCII letters and digits, the characters step() writes as they are. A + is escaped: the
-    // checker decodes a step that holds a % with URLDecoder, which reads a + as a space.
+    // With ASCII letters and digits, the characters segment() writes as they are. A + is escaped:
+    // the checker decodes a segment that holds a % with URLDecoder, which reads a + as a space.
     private static final String WRITTEN_AS_IS = "-._~";
 
     // So that a cycle ends: a reply behind this many references or more is out of reach.
@@ -119,8 +119,8 @@ final class SpecificationDocument {
         if (declared.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
         }
-        String trail = "#/paths/" + step(operation.path()) + "/" + step(method)
-                + "/responses/" + step(statusKey.get());
+        String trail = "#/paths/" + segment(operation.path()) + "/" + segment(method)
+                + "/responses/" + segment(statusKey.get());
         Optional<Node> reply = followReferences(declared.get(), trail);
         if (reply.isEmpty()) {
             return Shape.Missing.OUT_OF_REACH;
@@ -140,7 +140,7 @@ final class SpecificationDocument {
         if (!hasSchema) {
             return Shape.Missing.NONE_GIVEN;
         }
-        return new Shape.At(reply.get().trail() + "/content/" + step(contentKey.get())
+        return new Shape.At(reply.get().trail() + "/content/" + segment(contentKey.get())
                 + "/schema");
     }
 
@@ -169,7 +169,7 @@ final class SpecificationDocument {
 
     // A document may write a name as it is or percent-encoded, and a name may hold a %, so each
     // is tried as written, then with its %XX escapes undone. The trail returned is written afresh
-    // with step().
+    // with segment().
     private Optional<Node> resolve(String pointer) {
         Node here = new Node("#", root);
         for (String written : pointer.substring(2).split("/", -1)) {
@@ -190,7 +190,7 @@ final class SpecificationDocument {
 
     private Optional<Node> child(Node parent, String name) {
         return objectMember(parent.value(), name)
-                .map(value -> new Node(parent.trail() + "/" + step(name), value));
+                .map(value -> new Node(parent.trail() + "/" + segment(name), value));
     }
 
     // RFC 6901, section 4: ~1 is undone before ~0.
@@ -252,8 +252,8 @@ final class SpecificationDocument {
         return (parameters < 0 ? mediaType : mediaType.substring(0, parameters)).trim();
     }
 
-    // A step of a JSON pointer (RFC 6901), percent-encoded for a URI fragment (RFC 3986).
-    private static String step(String name) {
+    // A segment of a JSON pointer (RFC 6901), percent-encoded for a URI fragment (RFC 3986).
+    private static String segment(String name) {
         String pointer = name.replace("~", "~0").replace("/", "~1");
         StringBuilder escaped = new StringBuilder(pointer.length());
         for (byte b : pointer.getBytes(StandardCharsets.UTF_8)) {

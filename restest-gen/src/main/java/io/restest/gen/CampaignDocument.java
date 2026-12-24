@@ -166,15 +166,15 @@ final class CampaignDocument {
             sources.add(new Campaign.Entry.Single(
                     new Campaign.Source.OneList(FuzzingList.NAME)));
         }
-        List<JsonValue> steps = YamlText.asList(required(stated, "sources", describedAs),
+        List<JsonValue> items = YamlText.asList(required(stated, "sources", describedAs),
                 where + "'s 'sources'", describedAs);
-        if (steps.isEmpty()) {
+        if (items.isEmpty()) {
             throw new JsonException(describedAs + ": " + where + " has no sources, and every "
                     + "strategy needs at least one: it is where values come from, and for a "
                     + "strategy of kind fuzzing it is what is asked where RESTest's own awkward "
                     + "values have nothing to send");
         }
-        for (JsonValue held : steps) {
+        for (JsonValue held : items) {
             sources.add(entry(YamlText.asObject(held, "a source of " + where, describedAs),
                     where, describedAs));
         }
@@ -182,7 +182,7 @@ final class CampaignDocument {
                 kind == Kind.SEQUENCES);
     }
 
-    // The word a step is written under says which of the three it is, so that none is guessed from
+    // The word an item is written under says which of the three it is, so that none is guessed from
     // its shape.
     private static Campaign.Entry entry(JsonValue.JsonObject stated, String where,
             String describedAs) {
@@ -219,7 +219,7 @@ final class CampaignDocument {
                         YamlText.asText(said, "a '" + DICTIONARY + "'", describedAs), describedAs));
             }
             case WEIGHTED -> group(said, where, describedAs);
-            default -> throw new IllegalStateException("a step written as " + ways.getFirst());
+            default -> throw new IllegalStateException("an item written as " + ways.getFirst());
         };
     }
 

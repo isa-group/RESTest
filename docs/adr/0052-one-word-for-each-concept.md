@@ -1,6 +1,6 @@
 # ADR-0052: One word for each concept
 
-**Status:** Accepted
+**Status:** Accepted, amended on 24 December 2026
 **Date:** 2026-12-23
 
 ## Context
@@ -154,6 +154,9 @@ No rename touches these names. An identifier that mirrors one keeps its word.
 
 ### 4. The table of renames
 
+**Applied on 24 December 2026,** by the change the next paragraph describes, as the amendment at
+the end of this record says.
+
 A later change renames these names once, from this table, with the comments and tests that name
 them. Where a row renames a parameter, each method that has it uses the new name.
 
@@ -199,7 +202,7 @@ such as `:48`, is in the file of the row.
 | 27 | `StopsFromOutside` (`cli/StopsFromOutside.java:26`), the fields and parameters `stops` (`cli/Restest.java:146`, `:160`, `:202`, `:386`, `:389`; `cli/RunCommand.java:271`, `:281`) | `StopSignals`, `signals` | How the program hears Ctrl-C, `kill` or `docker stop` | One letter from `StopFromOutside`, which stays |
 | 28 | `ObservedValues.Remembered.Under.NAME`, `Under.SHAPE` (`gen/ObservedValues.java:453`, `:455`) | `Under.OWN_NAME`, `Under.SHAPE_NAME` | What a memory keys a value by: the name of the property or parameter, or the name the document gives the shape of a whole object | `ObservedValues.NAME` is the plan word `observed`; the field `byShapeName` already says shape name. `Remembered.toString` derives "by name" and "by shape" from the constant (`:507`): the rename writes the two texts out, so that they stay |
 | 29 | `Restest.answer` (`cli/Restest.java:158`) | `exitCodeOf` | Runs the command and returns its exit code | An answer is what came back to a request, a reply or a failure (§5); this is not one |
-| 30 | `RefusedOpeningLap.answer` (`cli/RefusedOpeningLap.java:45`) | `decision` | Whether the lap was refused: null until decided, empty for no | An answer is what came back to a request, a reply or a failure (§5); this is not one: it holds the decision about the refusal. `verdict` would be read as the type `Verdict` of the run |
+| 30 | `RefusedOpeningLap.answer` (`cli/RefusedOpeningLap.java:45`) | `decision` | The decision about the refusal: not given yet, no, or refused | An answer is what came back to a request, a reply or a failure (§5); this is not one: it holds the decision about the refusal. `verdict` would be read as the type `Verdict` of the run |
 | 31 | `ObservedValues.answeredBy`, `NamesTheDocumentAsksFor.answeredBy` (`gen/ObservedValues.java:69`, `gen/NamesTheDocumentAsksFor.java:84`) | `keptUnder` | The names a value heard in a reply is kept under | An answer is what came back to a request, a reply or a failure (§5); this is not one |
 | 32 | The local `answers` of `WeightedGroup.offer` (`gen/WeightedGroup.java:68`) | `offeredValues` | The values the sources of a group offer | An answer is what came back to a request, a reply or a failure (§5); this is not one. `offers` would be one letter from the local `offered` of the same loop |
 | 33 | The parameter `samples` of `ExampleValueProvider.usable`, its lambda variable `sample`, and the local `samples` of `WhereAValueCanGo.hasSendableBodyExample` (`gen/ExampleValueProvider.java:68`, `:70`, `gen/WhereAValueCanGo.java:165`) | `examples`, `example`, `examples` | The examples of the document | `example` in the code |
@@ -261,3 +264,21 @@ such as `:48`, is in the file of the row.
 | `Stage` in the code and *step* for users | Two words for one thing |
 | *Step* everywhere for the groups of the lap | Two meanings of one word |
 | Rename `CredentialPlan` to `KeyRoutes`, with its records | 15 Java files change, 8 of them production code, for a name the qualifier already makes clear |
+
+## Amendment (24 December 2026): the table of renames is applied
+
+**Date:** 2026-12-24
+
+- **Every name of §4 has its new name,** in production code, in the tests and in the comments that
+  name it. Locals, loop variables, lambda parameters and other parameters that hold a renamed type
+  or concept take the word of their row too, and so do the messages that name one: `Site site` in
+  `Mutations`, the parameters `stageAnswered` and `sentInThisStage` of `RunLoop.send` and
+  `waitForTheStage`, the parameter `path` of `WhereAValueCanGo.isUnder`, and the message "the site"
+  of `Mutations`, for example.
+- **The two texts of §4 say "stage":** the meaning of `schedule.openingLapPatience`, and the
+  refusal of a negative patience.
+- **Row 20** renames `Creations.Placed` and the parameter of `onTheThing` only:
+  `Creations.Under.placed()` was removed before the renames.
+- **Row 30** gave the meaning of the field when it could be null. It now says what the field holds:
+  the decision about the refusal, not given yet, no, or refused.
+- "Words of the code" in `docs/DESIGN.md` no longer gives the old names.

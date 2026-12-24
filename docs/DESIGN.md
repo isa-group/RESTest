@@ -73,8 +73,7 @@ The table below holds the terms only contributors meet.
 ### Words of the code
 
 Identifiers take the word of the code; prose, comments and Javadoc take the word for users
-([ADR-0052](adr/0052-one-word-for-each-concept.md)). This table pairs them. A name after "was" is the
-one the code has until the renames of ADR-0052 are made.
+([ADR-0052](adr/0052-one-word-for-each-concept.md)). This table pairs them.
 
 | Concept | Word for users | Word of the code |
 |---|---|---|
@@ -83,13 +82,13 @@ one the code has until the renames of ADR-0052 are made.
 | One request of a series | step | step, as in `SequenceStep` |
 | What the API sends back | reply | `Response`, in the HTTP model types such as `HttpResponseRecord` |
 | A value the document writes down to show a real one | sample | `example`, the keyword of OpenAPI |
-| A group of the opening lap | stage | `Stage`, was `OpeningLap.Step` |
-| What the scheduler tells the request loop to do next | — | `Instruction`, was `Scheduler.Step` |
-| An element of a path into a value | — | segment, was `steps`, `STEP` or `step` |
+| A group of the opening lap | stage | `Stage` |
+| What the scheduler tells the request loop to do next | — | `Instruction` |
+| An element of a path into a value | — | segment |
 | Where in a request a key travels | where a key goes; `in` in `report.json` | `Place` |
-| The `{name}` of a path template | — | placeholder, was `Operation.placeOf` |
+| The `{name}` of a path template | — | placeholder |
 | A path a dictionary names in a request | the place in the request | path |
-| How the program hears that it is told to stop | stopped from outside | `StopSignals`, was `StopsFromOutside` |
+| How the program hears that it is told to stop | stopped from outside | `StopSignals` |
 | The stop of one run from outside | cut short | `StopFromOutside` |
 | An answer to a request | answered | answered, as a verb |
 

@@ -40,7 +40,6 @@ import io.restest.core.settings.MemorySettings;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,7 +65,7 @@ public final class ObservedValues implements RunListener {
 
     private final ApiModel model;
     private final MemorySettings settings;
-    private final Function<String, Set<String>> answeredBy;
+    private final Function<String, Set<String>> keptUnder;
     private final Remembered underTheirOwnNames;
     private final Remembered byShapeName;
     private final Resources byResourceKind;
@@ -77,20 +76,20 @@ public final class ObservedValues implements RunListener {
     }
 
     public ObservedValues(ApiModel model, MemorySettings settings) {
-        this(model, settings, NamesTheDocumentAsksFor.in(model)::answeredBy);
+        this(model, settings, NamesTheDocumentAsksFor.in(model)::keptUnder);
     }
 
     /**
-     * @param answeredBy the names under which a name heard in a reply or a request is kept; empty
+     * @param keptUnder the names under which a name heard in a reply or a request is kept; empty
      *     for none
      */
     ObservedValues(ApiModel model, MemorySettings settings,
-            Function<String, Set<String>> answeredBy) {
+            Function<String, Set<String>> keptUnder) {
         this.model = Objects.requireNonNull(model, "model");
         this.settings = Objects.requireNonNull(settings, "settings");
-        this.answeredBy = Objects.requireNonNull(answeredBy, "answeredBy");
-        this.underTheirOwnNames = new Remembered(Remembered.Under.NAME, settings);
-        this.byShapeName = new Remembered(Remembered.Under.SHAPE, settings);
+        this.keptUnder = Objects.requireNonNull(keptUnder, "keptUnder");
+        this.underTheirOwnNames = new Remembered(Remembered.Under.OWN_NAME, settings);
+        this.byShapeName = new Remembered(Remembered.Under.SHAPE_NAME, settings);
         this.byResourceKind = new Resources(settings);
     }
 
@@ -155,7 +154,7 @@ public final class ObservedValues implements RunListener {
                     || hidden(value)) {
                 continue;
             }
-            for (String name : answeredBy.apply(parameter.name())) {
+            for (String name : keptUnder.apply(parameter.name())) {
                 underTheirOwnNames.remember(name, value, parameter.name(), learned);
             }
             // A parameter that is an object or a list has named pieces too, as a body does.
@@ -340,7 +339,7 @@ public final class ObservedValues implements RunListener {
             if (value instanceof JsonValue.JsonNull) {
                 continue;
             }
-            Set<String> askedAs = answeredBy.apply(piece.getKey());
+            Set<String> askedAs = keptUnder.apply(piece.getKey());
             // Kept only when it could be sent, but looked inside either way: a reply's wrapper that
             // also carries a photo too large to send still carries the token next to it, and each
             // piece inside is measured on its own when it is kept.
@@ -442,9 +441,9 @@ public final class ObservedValues implements RunListener {
         /** What a value is kept under, and so found by. */
         enum Under {
             /** The name of the property or parameter: a petId is a petId at any depth. */
-            NAME,
+            OWN_NAME,
             /** The name the document gives the shape of a whole object. */
-            SHAPE
+            SHAPE_NAME
         }
 
         private final Under under;
@@ -473,8 +472,8 @@ public final class ObservedValues implements RunListener {
 
         private Optional<String> keyFor(ValueRequest request) {
             return switch (under) {
-                case NAME -> Optional.of(request.name());
-                case SHAPE -> request.shape();
+                case OWN_NAME -> Optional.of(request.name());
+                case SHAPE_NAME -> request.shape();
             };
         }
 
@@ -495,8 +494,11 @@ public final class ObservedValues implements RunListener {
 
         @Override
         public String toString() {
-            return "what this run has seen, by "
-                    + under.name().toLowerCase(Locale.ROOT) + " (" + byKey.size() + " so far)";
+            String by = switch (under) {
+                case OWN_NAME -> "name";
+                case SHAPE_NAME -> "shape";
+            };
+            return "what this run has seen, by " + by + " (" + byKey.size() + " so far)";
         }
     }
 

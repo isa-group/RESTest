@@ -36,14 +36,14 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The names under which a request to this API asks for a value, and which of them a name heard in a
- * reply answers.
+ * The names under which a request to this API asks for a value, and the names a value heard in a
+ * reply is kept under.
  *
- * <p>The memory of observed values keeps a value only under the names this answers. A name answers
- * only itself, and only when an operation asks for it. The names are read once from the document:
- * each parameter, {@code body} for a body, and each property inside either, down to a fixed depth,
- * a list going by the name of its property. A body on a {@code GET} or a {@code HEAD} adds none,
- * nor does a read-only property or what it holds.
+ * <p>The memory of observed values keeps a value only under the names {@link #keptUnder} gives:
+ * the name it was heard with, when an operation asks for it, and none otherwise. The names are read
+ * once from the document: each parameter, {@code body} for a body, and each property inside either,
+ * down to a fixed depth, a list going by the name of its property. A body on a {@code GET} or a
+ * {@code HEAD} adds none, nor does a read-only property or what it holds.
  */
 final class NamesTheDocumentAsksFor {
 
@@ -82,13 +82,13 @@ final class NamesTheDocumentAsksFor {
     }
 
     /**
-     * The names the document asks for that a name heard in a reply answers: the name itself when
+     * The names under which a value heard in a reply with this name is kept: the name itself when
      * some operation asks for it, and nothing otherwise.
      *
      * @param heard the name a value came with in a reply
      * @return the names to keep the value under, empty when no operation would ever ask for it
      */
-    Set<String> answeredBy(String heard) {
+    Set<String> keptUnder(String heard) {
         Objects.requireNonNull(heard, "heard");
         return names.contains(heard) ? Set.of(heard) : Set.of();
     }

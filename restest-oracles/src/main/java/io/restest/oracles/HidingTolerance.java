@@ -81,7 +81,7 @@ final class HidingTolerance {
     }
 
     private static boolean hidingMayExplain(Error error) {
-        if (anyStep(error.getInstanceLocation(), step -> step.contains(Secrets.MARKER))
+        if (anySegment(error.getInstanceLocation(), segment -> segment.contains(Secrets.MARKER))
                 || dependsOnTheRest(error.getEvaluationPath())) {
             return true;
         }
@@ -106,15 +106,15 @@ final class HidingTolerance {
     }
 
     // A null path means the checker gave none, so the hiding may explain the objection. A member
-    // may be called else or dependencies, so a step that names a member is told apart from a word
-    // of the shape by the word before it.
+    // may be called else or dependencies, so a segment that names a member is told apart from a
+    // word of the shape by the word before it.
     private static boolean dependsOnTheRest(NodePath path) {
         if (path == null) {
             return true;
         }
         boolean isName = false;
-        for (int step = 0; step < path.getNameCount(); step++) {
-            String word = String.valueOf(path.getName(step));
+        for (int at = 0; at < path.getNameCount(); at++) {
+            String word = String.valueOf(path.getName(at));
             if (isName) {
                 isName = false;
             } else if (DEPENDS_ON_THE_REST.contains(word)) {
@@ -127,12 +127,12 @@ final class HidingTolerance {
     }
 
     // A null path means the checker gave none, so the hiding may explain the objection.
-    private static boolean anyStep(NodePath path, Predicate<String> test) {
+    private static boolean anySegment(NodePath path, Predicate<String> test) {
         if (path == null) {
             return true;
         }
-        for (int step = 0; step < path.getNameCount(); step++) {
-            if (test.test(String.valueOf(path.getName(step)))) {
+        for (int at = 0; at < path.getNameCount(); at++) {
+            if (test.test(String.valueOf(path.getName(at)))) {
                 return true;
             }
         }

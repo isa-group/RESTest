@@ -263,11 +263,11 @@ final class Creations {
          *
          * @return the operation and the address it is at, or nothing when none declares it
          */
-        Optional<Placed> first(HttpMethod method) {
+        Optional<OperationOnTheThing> first(HttpMethod method) {
             for (Address address : own) {
                 Operation operation = address.operations().get(method);
                 if (operation != null) {
-                    return Optional.of(new Placed(operation, address.gap(), address.shared()));
+                    return Optional.of(new OperationOnTheThing(operation, address.gap(), address.shared()));
                 }
             }
             return Optional.empty();
@@ -298,10 +298,10 @@ final class Creations {
             operations = Collections.unmodifiableMap(copied);
         }
 
-        /** The operation declared at this address with this method, placed. */
-        Optional<Placed> with(HttpMethod method) {
+        /** The operation declared here with this method, as an operation on the thing. */
+        Optional<OperationOnTheThing> with(HttpMethod method) {
             return Optional.ofNullable(operations.get(method))
-                    .map(operation -> new Placed(operation, gap, shared));
+                    .map(operation -> new OperationOnTheThing(operation, gap, shared));
         }
     }
 
@@ -312,9 +312,9 @@ final class Creations {
      * @param shared the gaps before it that take what the creation was sent, by the name each has
      *     here and the name it has in the creation's address
      */
-    record Placed(Operation operation, String gap, Map<String, String> shared) {
+    record OperationOnTheThing(Operation operation, String gap, Map<String, String> shared) {
 
-        Placed {
+        OperationOnTheThing {
             Objects.requireNonNull(operation, "operation");
             Objects.requireNonNull(gap, "gap");
             shared = Collections.unmodifiableMap(new LinkedHashMap<>(shared));

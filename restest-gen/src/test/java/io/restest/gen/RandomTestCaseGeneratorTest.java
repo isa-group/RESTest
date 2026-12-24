@@ -1223,7 +1223,7 @@ class RandomTestCaseGeneratorTest {
                 new RandomTestCaseGenerator(pets, 1L, List.of(), safeOnly);
 
         assertThat(generator.testableOperations()).containsExactly(listing);
-        assertThat(generator.planExcludedOperations())
+        assertThat(generator.campaignExcludedOperations())
                 .describedAs("somebody asked for this one to be left alone, which is not the same "
                         + "as the document making it impossible, and a run that confused the two "
                         + "would report a plan working exactly as intended as a fault in the API")

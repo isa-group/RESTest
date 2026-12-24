@@ -34,14 +34,14 @@ import java.util.random.RandomGenerator;
  * its kind can be asked of, judged from the creation's addresses by whatever draws the kind, and
  * throws an unchecked exception for any other.
  */
-final class SeriesPlan {
+final class StepsOfASequence {
 
     static final int CREATION = 1;
 
     private final Target creation;
     private final List<Planned> steps = new ArrayList<>();
 
-    private SeriesPlan(Creations.Creation creation) {
+    private StepsOfASequence(Creations.Creation creation) {
         this.creation = new Target(creation.creation(), Optional.empty(), Map.of(), false);
     }
 
@@ -51,7 +51,7 @@ final class SeriesPlan {
                 .or(() -> creation.first(HttpMethod.GET)).orElseThrow());
         Target delete = onTheThing(both.flatMap(address -> address.with(HttpMethod.DELETE))
                 .or(() -> creation.first(HttpMethod.DELETE)).orElseThrow());
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         int readIt = plan.needed(read, "read what was created: it should be there", CREATION);
         int deleted = plan.needed(delete, "delete it", CREATION);
         plan.again(readIt, Intent.REFUSAL_EXPECTED,
@@ -70,7 +70,7 @@ final class SeriesPlan {
 
     static List<Planned> deleteTwice(Creations.Creation creation) {
         Target delete = onTheThing(creation.first(HttpMethod.DELETE).orElseThrow());
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         int deleted = plan.needed(delete, "delete what was created", CREATION);
         plan.again(deleted, Intent.UNKNOWN, "delete it again: not found and a success are both "
                 + "right answers, a server error is not", CREATION, deleted);
@@ -89,7 +89,7 @@ final class SeriesPlan {
         Creations.Under chosen = writes.size() == 1
                 ? writes.get(0) : writes.get(shapes.nextInt(writes.size()));
         HttpMethod method = chosen.operation().method();
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         int deleted = plan.needed(delete, "delete what was created", CREATION);
         plan.observing(underIt(chosen),
                 method == HttpMethod.DELETE ? Intent.UNKNOWN : Intent.REFUSAL_EXPECTED,
@@ -108,7 +108,7 @@ final class SeriesPlan {
                 .or(() -> creation.first(HttpMethod.PUT)).orElseThrow());
         Target read = onTheThing(both.flatMap(address -> address.with(HttpMethod.GET))
                 .or(() -> creation.first(HttpMethod.GET)).orElseThrow());
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         int replaced = plan.needed(put, "replace what was created", CREATION);
         int readIt = plan.observing(read, Intent.UNKNOWN, "read it: it should be what was sent",
                 CREATION, replaced);
@@ -125,7 +125,7 @@ final class SeriesPlan {
                 .filter(address -> address.operations().containsKey(HttpMethod.GET))
                 .findFirst().orElseThrow();
         Target read = onTheThing(at.with(HttpMethod.GET).orElseThrow());
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         int readIt = plan.needed(read, "read what was created", CREATION);
         if (read.operation().parameters().stream().anyMatch(declared -> !declared.required())) {
             plan.withSomeOptionalParameters(read, "read it with some of its optional parameters",
@@ -141,7 +141,7 @@ final class SeriesPlan {
     }
 
     static List<Planned> createTwice(Creations.Creation creation) {
-        SeriesPlan plan = new SeriesPlan(creation);
+        StepsOfASequence plan = new StepsOfASequence(creation);
         plan.again(CREATION, Intent.UNKNOWN, "the same creation again: refused as a duplicate or "
                 + "made twice, but not a server error", CREATION);
         return plan.steps();
@@ -219,8 +219,9 @@ final class SeriesPlan {
         return List.copyOf(steps);
     }
 
-    private static Target onTheThing(Creations.Placed placed) {
-        return new Target(placed.operation(), Optional.of(placed.gap()), placed.shared(), true);
+    private static Target onTheThing(Creations.OperationOnTheThing operationOnTheThing) {
+        return new Target(operationOnTheThing.operation(), Optional.of(operationOnTheThing.gap()),
+                operationOnTheThing.shared(), true);
     }
 
     private static Target underIt(Creations.Under under) {

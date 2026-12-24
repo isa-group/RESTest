@@ -25,17 +25,17 @@ import java.util.Optional;
 import java.util.random.RandomGenerator;
 
 /**
- * Several sources of values, all asked, with one of their answers chosen by chance in proportion to
- * the weights of the sources that answered.
+ * Several sources of values, all asked, with one of the values they offer chosen by chance in
+ * proportion to the weights of the sources that offered one.
  *
- * <p>Unlike {@link ValueProviderChain}, which takes the first answer, it hears every source: a
- * parameter with one sample in the document would otherwise get that sample in every request. A
- * source with no answer takes no part in the choice, so the shares a run achieves can differ from
+ * <p>Unlike {@link ValueProviderChain}, which takes the first value offered, it hears every source:
+ * a parameter with one sample in the document would otherwise get that sample in every request. A
+ * source that offers none takes no part in the choice, so the shares a run achieves can differ from
  * the weights of the plan.
  */
 public final class WeightedGroup implements ValueProvider {
 
-    /** One source and how much of the choice it gets when it answers. */
+    /** One source and how much of the choice it gets when it offers a value. */
     public record Weighted(ValueProvider source, int weight) {
 
         public Weighted {
@@ -65,12 +65,12 @@ public final class WeightedGroup implements ValueProvider {
     @Override
     public Optional<GeneratedValue> offer(ValueRequest request) {
         Objects.requireNonNull(request, "request");
-        List<GeneratedValue> answers = new ArrayList<>();
+        List<GeneratedValue> offeredValues = new ArrayList<>();
         List<Integer> weights = new ArrayList<>();
         int total = 0;
         for (Weighted held : sources) {
-            // A source that throws counts as one with no answer, as in ValueProviderChain, so that
-            // a broken source does not end the run.
+            // A source that throws counts as one that offers nothing, as in ValueProviderChain, so
+            // that a broken source does not end the run.
             Optional<GeneratedValue> offered;
             try {
                 offered = held.source().offer(request);
@@ -78,22 +78,22 @@ public final class WeightedGroup implements ValueProvider {
                 offered = Optional.empty();
             }
             if (offered.isPresent()) {
-                answers.add(offered.get());
+                offeredValues.add(offered.get());
                 weights.add(held.weight());
                 total += held.weight();
             }
         }
-        if (answers.isEmpty()) {
+        if (offeredValues.isEmpty()) {
             return Optional.empty();
         }
         int drawn = random.nextInt(total);
-        for (int at = 0; at < answers.size(); at++) {
+        for (int at = 0; at < offeredValues.size(); at++) {
             drawn -= weights.get(at);
             if (drawn < 0) {
-                return Optional.of(answers.get(at));
+                return Optional.of(offeredValues.get(at));
             }
         }
-        return Optional.of(answers.get(answers.size() - 1));
+        return Optional.of(offeredValues.get(offeredValues.size() - 1));
     }
 
     /** The sources this group asks, with their weights. */

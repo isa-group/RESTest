@@ -57,9 +57,9 @@ class NamesTheDocumentAsksForTest {
                         Parameter.of("filter", ParameterLocation.QUERY, false,
                                 ObjectSchema.of(Map.of("colour", StringSchema.of())))))));
 
-        assertThat(names.answeredBy("petId")).containsExactly("petId");
-        assertThat(names.answeredBy("filter")).containsExactly("filter");
-        assertThat(names.answeredBy("colour")).containsExactly("colour");
+        assertThat(names.keptUnder("petId")).containsExactly("petId");
+        assertThat(names.keptUnder("filter")).containsExactly("filter");
+        assertThat(names.keptUnder("colour")).containsExactly("colour");
         assertThat(names.size()).isEqualTo(3);
     }
 
@@ -81,7 +81,7 @@ class NamesTheDocumentAsksForTest {
 
         assertThat(List.of("body", "address", "town", "pets", "petName", "contact", "email",
                 "phone", "labels", "text"))
-                .allSatisfy(name -> assertThat(names.answeredBy(name))
+                .allSatisfy(name -> assertThat(names.keptUnder(name))
                         .describedAs(name).containsExactly(name));
         assertThat(names.size())
                 .describedAs("a member of a map has no name of its own, only what is inside it")
@@ -101,9 +101,9 @@ class NamesTheDocumentAsksForTest {
 
         NamesTheDocumentAsksFor names = NamesTheDocumentAsksFor.in(model);
 
-        assertThat(names.answeredBy("parent")).containsExactly("parent");
-        assertThat(names.answeredBy("children")).containsExactly("children");
-        assertThat(names.answeredBy("name")).containsExactly("name");
+        assertThat(names.keptUnder("parent")).containsExactly("parent");
+        assertThat(names.keptUnder("children")).containsExactly("children");
+        assertThat(names.keptUnder("name")).containsExactly("name");
         assertThat(names.size()).isEqualTo(4);
     }
 
@@ -115,23 +115,23 @@ class NamesTheDocumentAsksForTest {
                         .withRequestBody(RequestBodyModel.json(
                                 ObjectSchema.of(Map.of("pageSize", StringSchema.of())), true))));
 
-        assertThat(names.answeredBy("body")).isEmpty();
-        assertThat(names.answeredBy("pageSize")).isEmpty();
+        assertThat(names.keptUnder("body")).isEmpty();
+        assertThat(names.keptUnder("pageSize")).isEmpty();
     }
 
     @Test
-    @DisplayName("a name answers only itself, written exactly as the document writes it")
-    void a_name_answers_only_itself() {
+    @DisplayName("a name is kept under only itself, written exactly as the document writes it")
+    void a_name_is_kept_under_only_itself() {
         NamesTheDocumentAsksFor names = NamesTheDocumentAsksFor.in(anApi(
                 Operation.of(HttpMethod.POST, "/user/refresh-token")
                         .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
                                 "refreshToken", StringSchema.of(),
                                 "count", NumberSchema.of(NumberKind.INTEGER))), true))));
 
-        assertThat(names.answeredBy("refreshToken")).containsExactly("refreshToken");
-        assertThat(names.answeredBy("RefreshToken")).isEmpty();
-        assertThat(names.answeredBy("token")).isEmpty();
-        assertThat(names.answeredBy("org.springframework.boot.autoconfigure.data.mongo"
+        assertThat(names.keptUnder("refreshToken")).containsExactly("refreshToken");
+        assertThat(names.keptUnder("RefreshToken")).isEmpty();
+        assertThat(names.keptUnder("token")).isEmpty();
+        assertThat(names.keptUnder("org.springframework.boot.autoconfigure.data.mongo"
                 + ".MongoDataAutoConfiguration")).isEmpty();
     }
 
@@ -144,8 +144,8 @@ class NamesTheDocumentAsksForTest {
                                 "name", StringSchema.of(),
                                 "pet", SchemaReference.to("Missing"))), true))));
 
-        assertThat(names.answeredBy("name")).containsExactly("name");
-        assertThat(names.answeredBy("pet")).containsExactly("pet");
+        assertThat(names.keptUnder("name")).containsExactly("name");
+        assertThat(names.keptUnder("pet")).containsExactly("pet");
     }
 
     @Test
@@ -159,8 +159,8 @@ class NamesTheDocumentAsksForTest {
                 Operation.of(HttpMethod.POST, "/deep")
                         .withRequestBody(RequestBodyModel.json(deep, true))));
 
-        assertThat(names.answeredBy("level4999")).containsExactly("level4999");
-        assertThat(names.answeredBy("level0"))
+        assertThat(names.keptUnder("level4999")).containsExactly("level4999");
+        assertThat(names.keptUnder("level0"))
                 .describedAs("read only so far down")
                 .isEmpty();
     }
@@ -177,8 +177,8 @@ class NamesTheDocumentAsksForTest {
                 Operation.of(HttpMethod.POST, "/pets")
                         .withRequestBody(RequestBodyModel.json(pet, true))));
 
-        assertThat(names.answeredBy("name")).containsExactly("name");
-        assertThat(names.answeredBy("id")).isEmpty();
+        assertThat(names.keptUnder("name")).containsExactly("name");
+        assertThat(names.keptUnder("id")).isEmpty();
     }
 
     private static ApiModel anApi(Operation operation) {

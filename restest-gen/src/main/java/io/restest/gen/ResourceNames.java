@@ -72,7 +72,7 @@ final class ResourceNames {
      */
     static Optional<String> fixedPartBefore(String path, String gap) {
         List<String> parts = partsOf(path);
-        int at = parts.indexOf(Operation.placeOf(gap));
+        int at = parts.indexOf(Operation.placeholderOf(gap));
         return at > 0 && !isAGap(parts.get(at - 1)) ? Optional.of(parts.get(at - 1))
                 : Optional.empty();
     }

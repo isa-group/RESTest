@@ -273,20 +273,20 @@ final class RunCommand implements Callable<Integer> {
 
     private final Function<EngineSettings, HttpEngine> engines;
 
-    private final StopsFromOutside stops;
+    private final StopSignals signals;
 
     private final WaitingClock clock;
 
     /**
      * A command started in {@code environment}. {@code engines} makes its engine from the engine's
-     * settings, {@code stops} tells it that the program is to stop, and {@code clock}, the run's,
+     * settings, {@code signals} tells it that the program is to stop, and {@code clock}, the run's,
      * counts its budget.
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops, WaitingClock clock) {
+            StopSignals signals, WaitingClock clock) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.engines = Objects.requireNonNull(engines, "engines");
-        this.stops = Objects.requireNonNull(stops, "stops");
+        this.signals = Objects.requireNonNull(signals, "signals");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -353,7 +353,7 @@ final class RunCommand implements Callable<Integer> {
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
         StopFromOutside stop = new StopFromOutside(clock);
-        StopsFromOutside.Arrangement heard = stops.whenStopped(() -> stoppedFromOutside(stop,
+        StopSignals.Arrangement heard = signals.whenStopped(() -> stoppedFromOutside(stop,
                 settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
             try {
@@ -646,7 +646,7 @@ final class RunCommand implements Callable<Integer> {
         run.generator().untestableOperations().forEach((operation, reason) ->
                 events.publish(new RunEvent.OperationSkipped(said, operation, reason)));
         // Not skipped: the plan asked for these to be left alone, and a report keeps them apart.
-        run.generator().planExcludedOperations().forEach(operation ->
+        run.generator().campaignExcludedOperations().forEach(operation ->
                 events.publish(new RunEvent.OperationSetAside(said, operation)));
     }
 
@@ -682,7 +682,7 @@ final class RunCommand implements Callable<Integer> {
     private int nothingToTest(PrintWriter err, ApiModel model, RandomTestCaseGenerator generator) {
         var refused = generator.untestableOperations();
         List<SpecificationIssue> unreadable = model.unreadableOperations();
-        int setAside = generator.planExcludedOperations().size();
+        int setAside = generator.campaignExcludedOperations().size();
         // The plan first, when it set aside every operation it judged: blaming the document would
         // report a plan working as intended as a problem with the API. Those that could not be
         // read are said too, since the plan never judged them.
@@ -712,7 +712,7 @@ final class RunCommand implements Callable<Integer> {
 
     private void describe(PrintWriter out, ApiModel model, RandomTestCaseGenerator generator,
             SettingsInEffect configuration, List<Operation> testable, CredentialPlan credentials) {
-        int setAside = generator.planExcludedOperations().size();
+        int setAside = generator.campaignExcludedOperations().size();
         // Every operation the document describes, including the ones it could not be read for.
         out.println(testable.size() + " of "
                 + (testable.size() + generator.untestableOperations().size()

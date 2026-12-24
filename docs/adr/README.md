@@ -104,4 +104,4 @@ so records written from now on cite none.
 | [0049](0049-coding-conventions-and-automated-checks.md) | Coding conventions and automated checks | Accepted, amended on 17, 22, 23 and 24 December 2026 |
 | [0050](0050-coverage-and-mutation-thresholds.md) | Coverage and mutation thresholds | Accepted, amended on 15 December 2026; its reason for leaving out `restest-cli` changed by ADR-0051 |
 | [0051](0051-the-request-loop-waits-through-its-clock.md) | The request loop waits through the clock it is given | Accepted |
-| [0052](0052-one-word-for-each-concept.md) | One word for each concept: the word of the code, the word for users, the names no rename touches and the table of renames | Accepted |
+| [0052](0052-one-word-for-each-concept.md) | One word for each concept: the word of the code, the word for users, the names no rename touches and the table of renames | Accepted, amended on 24 December 2026 |

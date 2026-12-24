@@ -76,12 +76,12 @@ public final class RandomTestCaseGenerator {
     private final int sharesInTotal;
     private final List<Operation> testable;
     private final Map<OperationId, String> untestable;
-    private final List<OperationId> planExcludedOperations;
+    private final List<OperationId> campaignExcludedOperations;
     // Null when no strategy sends series, every series is off, or no creation can start one.
     private final Sequences sequences;
     // For each strategy that sends series, by name: its sources for the steps after the creation,
     // drawing from a source of their own.
-    private final Map<String, ValueProvider> laterSteps;
+    private final Map<String, ValueProvider> sourcesOfLaterSteps;
 
     /** A generator for this API, starting from a seed of the system's choosing. */
     public RandomTestCaseGenerator(ApiModel model) {
@@ -145,19 +145,19 @@ public final class RandomTestCaseGenerator {
         MutationSetup mutation = mutationSetup(dictionaries);
         this.accepted = mutation.accepted();
         this.mutations = mutation.mutations();
-        // testability() asks the values chosen on the next line, and seriesSetup the operations
+        // testability() asks the values chosen on the next line, and sequenceSetup the operations
         // testability() finds testable, so these three keep this order.
         this.values = valuesForTestability();
         this.likeliest = likeliestStrategy(ingredients);
         Testability testability = testability();
-        this.planExcludedOperations = List.copyOf(testability.planExcluded());
+        this.campaignExcludedOperations = List.copyOf(testability.campaignExcluded());
         this.testable = List.copyOf(testability.testable());
         // Not Map.copyOf, whose iteration order is unspecified and, in the JDK, differs between
         // runs: the command line names the first operation that cannot be tested.
         this.untestable = Collections.unmodifiableMap(testability.untestable());
-        SeriesSetup series = seriesSetup(ingredients, this.testable);
-        this.sequences = series.sequences();
-        this.laterSteps = series.laterSteps();
+        SequenceSetup sequenceSetup = sequenceSetup(ingredients, this.testable);
+        this.sequences = sequenceSetup.sequences();
+        this.sourcesOfLaterSteps = sequenceSetup.sourcesOfLaterSteps();
     }
 
     private MutationSetup mutationSetup(List<Dictionary> dictionaries) {
@@ -205,11 +205,11 @@ public final class RandomTestCaseGenerator {
     private Testability testability() {
         List<Operation> canBeTried = new ArrayList<>();
         Map<OperationId, String> cannot = new LinkedHashMap<>();
-        List<OperationId> planExcluded = new ArrayList<>();
+        List<OperationId> campaignExcluded = new ArrayList<>();
         for (Operation operation : model.operations()) {
             // Kept apart from the untestable ones, and not checked: the plan excludes them.
             if (!campaign.operations().matches(operation)) {
-                planExcluded.add(operation.id());
+                campaignExcluded.add(operation.id());
                 continue;
             }
             Optional<String> problem = untestableReason(operation);
@@ -219,27 +219,27 @@ public final class RandomTestCaseGenerator {
                 canBeTried.add(operation);
             }
         }
-        return new Testability(canBeTried, cannot, planExcluded);
+        return new Testability(canBeTried, cannot, campaignExcluded);
     }
 
-    private SeriesSetup seriesSetup(PlannedSources.Ingredients ingredients,
+    private SequenceSetup sequenceSetup(PlannedSources.Ingredients ingredients,
             List<Operation> testable) {
         // A copy of the seed, since a split of random would move it on. Its first split is the
         // likeliest request's source, so it is skipped; the next decides which series a creation
         // starts, and the one after draws for the steps after the creation.
         if (this.strategies.stream().noneMatch(Strategy::sendsSequences)
                 || !settings.sequences().anyOn()) {
-            return new SeriesSetup(null, Map.of());
+            return new SequenceSetup(null, Map.of());
         }
         SplittableRandom root = new SplittableRandom(seed);
         root.split();
         RandomGenerator shapes = root.split();
-        RandomGenerator steps = root.split();
+        RandomGenerator laterStepDraws = root.split();
         Map<String, ValueProvider> byStrategy = new LinkedHashMap<>();
         for (Campaign.PlannedStrategy planned : campaign.strategies()) {
             if (planned.sendsSequences()) {
                 byStrategy.put(planned.name(),
-                        PlannedSources.valuesFor(planned, ingredients.drawingOn(steps)));
+                        PlannedSources.valuesFor(planned, ingredients.drawingOn(laterStepDraws)));
             }
         }
         // Twice the requests a run may keep awaiting an answer, workAheadFactor times
@@ -248,21 +248,21 @@ public final class RandomTestCaseGenerator {
                 * settings.schedule().workAheadFactor() * settings.engine().maxConcurrency());
         Sequences candidate = new Sequences(model, Creations.among(testable),
                 settings.sequences(), settings.generation().hardNestingDepth(),
-                Math.max(1, mostAwaited), new Sequences.Draws(shapes, steps),
-                this::fillForASeries);
+                Math.max(1, mostAwaited), new Sequences.Draws(shapes, laterStepDraws),
+                this::fillForASequence);
         return candidate.startsAny()
-                ? new SeriesSetup(candidate, Collections.unmodifiableMap(byStrategy))
-                : new SeriesSetup(null, Map.of());
+                ? new SequenceSetup(candidate, Collections.unmodifiableMap(byStrategy))
+                : new SequenceSetup(null, Map.of());
     }
 
     private record MutationSetup(AcceptedRequests accepted, Mutations mutations) {
     }
 
     private record Testability(List<Operation> testable,
-            Map<OperationId, String> untestable, List<OperationId> planExcluded) {
+            Map<OperationId, String> untestable, List<OperationId> campaignExcluded) {
     }
 
-    private record SeriesSetup(Sequences sequences, Map<String, ValueProvider> laterSteps) {
+    private record SequenceSetup(Sequences sequences, Map<String, ValueProvider> sourcesOfLaterSteps) {
     }
 
     /** The number this generator's decisions come from. */
@@ -284,8 +284,8 @@ public final class RandomTestCaseGenerator {
      * The operations the plan excludes, in the order the document declares them. None of them is
      * among {@link #untestableOperations()}.
      */
-    public List<OperationId> planExcludedOperations() {
-        return planExcludedOperations;
+    public List<OperationId> campaignExcludedOperations() {
+        return campaignExcludedOperations;
     }
 
     /**
@@ -411,7 +411,7 @@ public final class RandomTestCaseGenerator {
             // would have been. A creation that cannot be built is not built again the ordinary
             // way, which would draw twice.
             return sequences.begin(operation, strategy.values(),
-                    laterSteps.get(strategy.name()));
+                    sourcesOfLaterSteps.get(strategy.name()));
         }
         return fill(operation, strategy, new Drawn(random));
     }
@@ -419,7 +419,7 @@ public final class RandomTestCaseGenerator {
     // One request of a series, filled as the likeliest request is when no source of optional
     // parameters is given. A later step that draws them has a source of its own, since drawing
     // from the generator's numbers when an answer arrives would change what it builds next.
-    private Optional<TestCase> fillForASeries(Operation operation, ValueProvider values,
+    private Optional<TestCase> fillForASequence(Operation operation, ValueProvider values,
             Optional<RandomGenerator> optionalParameters) {
         if (untestable.containsKey(operation.id())) {
             return Optional.empty();

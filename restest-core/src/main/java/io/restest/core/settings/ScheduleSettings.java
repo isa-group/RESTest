@@ -103,7 +103,7 @@ public record ScheduleSettings(
         }
         if (openingLapPatience.isNegative()) {
             throw new IllegalArgumentException("openingLapPatience cannot be negative; zero means "
-                    + "each step of the opening lap goes on without waiting for the one before: "
+                    + "each stage of the opening lap goes on without waiting for the one before: "
                     + openingLapPatience);
         }
     }

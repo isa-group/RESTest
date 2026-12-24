@@ -682,10 +682,10 @@ class SequencesTest {
     void the_write_under_a_deleted_thing_draws_once_or_not_at_all() {
         Creations creations = Creations.among(PET_CLINIC.operations());
         Operation addPet = operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets");
-        assertThat(SeriesPlan.writesUnder(creations.of(addPet).orElseThrow()))
+        assertThat(StepsOfASequence.writesUnder(creations.of(addPet).orElseThrow()))
                 .extracting(under -> under.operation().method() + " " + under.operation().path())
                 .containsExactly("POST /owners/{ownerId}/pets/{petId}/visits");
-        assertThat(SeriesPlan.writesUnder(creations.of(ADD_OWNER).orElseThrow()))
+        assertThat(StepsOfASequence.writesUnder(creations.of(ADD_OWNER).orElseThrow()))
                 .hasSizeGreaterThan(1);
         CountingDraws shapes = new CountingDraws(SEED);
         Sequences series = new Sequences(PET_CLINIC, creations,

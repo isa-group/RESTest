@@ -93,7 +93,7 @@ class RunOrderTest {
 
         List<String> lines = new ArrayList<>();
         while (lines.size() < REQUESTS) {
-            if (scheduler.next() instanceof Scheduler.Step.Send send) {
+            if (scheduler.next() instanceof Scheduler.Instruction.Send send) {
                 lines.add(written(scheduler.testCaseFor(send)));
             }
         }
@@ -116,7 +116,7 @@ class RunOrderTest {
         List<String> lines = new ArrayList<>();
         int inTheRound = 0;
         while (lines.size() < REQUESTS) {
-            if (scheduler.next() instanceof Scheduler.Step.Send send) {
+            if (scheduler.next() instanceof Scheduler.Instruction.Send send) {
                 String line = written(scheduler.testCaseFor(send));
                 if (send.inTheOpeningLap()) {
                     inTheRound++;
