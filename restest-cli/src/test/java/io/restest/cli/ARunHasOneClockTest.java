@@ -175,7 +175,7 @@ class ARunHasOneClockTest {
     }
 
     // In a directory of its own, and with nothing left of the run before.
-    private void run(StopsFromOutside stops, String document, Duration budget, String... more) {
+    private void run(StopSignals signals, String document, Duration budget, String... more) {
         clock = new OneDayAhead();
         runs++;
         out = directory.resolve("run-" + runs);
@@ -187,7 +187,7 @@ class ARunHasOneClockTest {
         arguments.addAll(List.of(more));
         PrintWriter outWriter = new PrintWriter(screen);
         PrintWriter errWriter = new PrintWriter(problems);
-        new CommandLine(new RunCommand(Map.of(), OkHttpEngine::new, stops, clock))
+        new CommandLine(new RunCommand(Map.of(), OkHttpEngine::new, signals, clock))
                 .setOut(outWriter).setErr(errWriter).execute(arguments.toArray(String[]::new));
         outWriter.flush();
         errWriter.flush();
@@ -201,7 +201,7 @@ class ARunHasOneClockTest {
         return api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount();
     }
 
-    private static StopsFromOutside neverStopped() {
+    private static StopSignals neverStopped() {
         return stop -> () -> { };
     }
 

@@ -89,7 +89,7 @@ class NamesAskedForAcrossTheCorpusTest {
             }
             declared += inReplies.size();
             askedFor += (int) inReplies.stream()
-                    .filter(name -> !names.answeredBy(name).isEmpty()).count();
+                    .filter(name -> !names.keptUnder(name).isEmpty()).count();
         }
 
         assertThat(askedFor + " of " + declared)

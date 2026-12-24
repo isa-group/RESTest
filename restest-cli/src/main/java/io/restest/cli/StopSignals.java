@@ -23,7 +23,7 @@ import java.util.Objects;
  * sets off itself, since a real signal would end the tests too.
  */
 @FunctionalInterface
-interface StopsFromOutside {
+interface StopSignals {
 
     /**
      * Arranges for {@code stop} to run when the program is told to stop, until the arrangement is
@@ -46,7 +46,7 @@ interface StopsFromOutside {
      * {@code docker stop} once its time is up. In a JVM started with {@code -Xrs}, a signal runs no
      * hook.
      */
-    static StopsFromOutside shutdownHook() {
+    static StopSignals shutdownHook() {
         return stop -> {
             Objects.requireNonNull(stop, "stop");
             Runtime runtime = Runtime.getRuntime();

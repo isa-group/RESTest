@@ -42,11 +42,11 @@ final class RefusedOpeningLap {
 
     // The decision about the refusal, read without the lock: once it is given, lapIsOver, settled
     // and refused take none.
-    private volatile Decision answer;
+    private volatile Decision decision;
 
     private RefusedOpeningLap(boolean asked, InstantSource clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.answer = asked ? Decision.NOT_GIVEN : Decision.NO;
+        this.decision = asked ? Decision.NOT_GIVEN : Decision.NO;
     }
 
     /**
@@ -68,7 +68,7 @@ final class RefusedOpeningLap {
 
     /** The opening lap has sent all it will. Calling it again changes nothing. */
     void lapIsOver() {
-        if (answer.given()) {
+        if (decision.given()) {
             return;
         }
         synchronized (lock) {
@@ -78,7 +78,7 @@ final class RefusedOpeningLap {
 
     /** A request settled, with the status of its reply, or empty when no reply came. */
     void settled(Optional<Integer> statusCode, boolean inTheLap) {
-        if (answer.given()) {
+        if (decision.given()) {
             return;
         }
         synchronized (lock) {
@@ -92,8 +92,8 @@ final class RefusedOpeningLap {
                 somethingElseCameBack = true;
             }
             // The decision can only be no now, so it is given at once, not when the lap is over.
-            if (somethingElseCameBack && !answer.given()) {
-                answer = Decision.NO;
+            if (somethingElseCameBack && !decision.given()) {
+                decision = Decision.NO;
             }
         }
     }
@@ -104,18 +104,18 @@ final class RefusedOpeningLap {
      * settled, or as soon as it can only be no. A given decision never changes.
      */
     Optional<Unauthorized> refused() {
-        Decision current = answer;
+        Decision current = decision;
         if (current.given()) {
             return current.refusal();
         }
         synchronized (lock) {
-            if (!answer.given() && lapOver && lapSettled >= lapRequests) {
-                answer = lapRequests > 0 && !somethingElseCameBack
+            if (!decision.given() && lapOver && lapSettled >= lapRequests) {
+                decision = lapRequests > 0 && !somethingElseCameBack
                         ? new Decision(true,
                                 Optional.of(new Unauthorized(clock.instant(), lapRequests)))
                         : Decision.NO;
             }
-            return answer.refusal();
+            return decision.refusal();
         }
     }
 

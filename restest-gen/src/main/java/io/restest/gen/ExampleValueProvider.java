@@ -65,9 +65,9 @@ public final class ExampleValueProvider implements ValueProvider {
 
     // For a value nested in one that goes in the path, this is stricter than needed: a property
     // whose value is empty still writes its name.
-    private static List<JsonValue> usable(List<JsonValue> samples, ParameterLocation location) {
-        return samples.stream()
-                .filter(sample -> RequestBuilder.canBeSentFrom(sample, location))
+    private static List<JsonValue> usable(List<JsonValue> examples, ParameterLocation location) {
+        return examples.stream()
+                .filter(example -> RequestBuilder.canBeSentFrom(example, location))
                 .toList();
     }
 

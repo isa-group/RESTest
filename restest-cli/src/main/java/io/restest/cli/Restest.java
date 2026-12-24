@@ -133,19 +133,19 @@ public final class Restest {
      */
     static int run(String[] arguments, PrintWriter out, PrintWriter err,
             Map<String, String> environment, Function<EngineSettings, HttpEngine> engines) {
-        return run(arguments, out, err, environment, engines, StopsFromOutside.shutdownHook());
+        return run(arguments, out, err, environment, engines, StopSignals.shutdownHook());
     }
 
     /**
      * As {@link #run(String[], PrintWriter, PrintWriter, Map, Function)}, hearing a stop from
-     * outside from {@code stops} rather than from Java: a test stops a run when it chooses, without
-     * stopping the program the tests run in.
+     * outside from {@code signals} rather than from Java: a test stops a run when it chooses,
+     * without stopping the program the tests run in.
      */
     static int run(String[] arguments, PrintWriter out, PrintWriter err,
             Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops) {
+            StopSignals signals) {
         try {
-            return answer(arguments, out, err, environment, engines, stops);
+            return exitCodeOf(arguments, out, err, environment, engines, signals);
         } catch (Throwable failure) {
             // What escapes, such as running out of memory, which the framework lets through, would
             // end the program with 1, the number of an error found in the API. Caught here, not
@@ -154,12 +154,12 @@ public final class Restest {
         }
     }
 
-    // The command itself; run adds the answer to whatever escapes the framework.
-    private static int answer(String[] arguments, PrintWriter out, PrintWriter err,
+    // The command itself; run gives an exit code to whatever escapes the framework.
+    private static int exitCodeOf(String[] arguments, PrintWriter out, PrintWriter err,
             Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops) {
-        CommandLine restest = commandLine(out, err, environment, engines, stops);
-        // No argument is a mistake: the usage and the answer 2 say so, where a silent success
+            StopSignals signals) {
+        CommandLine restest = commandLine(out, err, environment, engines, signals);
+        // No argument is a mistake: the usage and the exit code 2 say so, where a silent success
         // would not.
         if (arguments.length == 0) {
             restest.usage(err);
@@ -194,14 +194,14 @@ public final class Restest {
     static CommandLine commandLine(PrintWriter out, PrintWriter err,
             Map<String, String> environment) {
         return commandLine(out, err, environment, OkHttpEngine::new,
-                StopsFromOutside.shutdownHook());
+                StopSignals.shutdownHook());
     }
 
     private static CommandLine commandLine(PrintWriter out, PrintWriter err,
             Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops) {
+            StopSignals signals) {
         CommandLine restest =
-                new CommandLine(new Restest(), new StartedIn(environment, engines, stops));
+                new CommandLine(new Restest(), new StartedIn(environment, engines, signals));
         // The help ends with the page a coding agent learns RESTest from, since an agent reads
         // first the help of a tool it does not know. The page is this version's, which only the
         // running program knows, so the lines are added here and not in the annotation.
@@ -240,13 +240,13 @@ public final class Restest {
     }
 
     // Names the failure and prints its stack trace, for whoever reports it. Saying so can fail in
-    // turn, out of memory say, and the answer is given all the same.
+    // turn, out of memory say, and the exit code is returned all the same.
     private static int saysItBroke(Throwable failure, PrintWriter err) {
         try {
             err.println("restest: the run could not be completed: " + failure);
             failure.printStackTrace(err);
         } catch (Throwable whileSayingSo) {
-            // Nothing is left to say it with. The answer still goes out.
+            // Nothing is left to say it with. The exit code still goes out.
         }
         return ExitCode.TOOL_FAILED;
     }
@@ -383,19 +383,19 @@ public final class Restest {
 
         private final Map<String, String> environment;
         private final Function<EngineSettings, HttpEngine> engines;
-        private final StopsFromOutside stops;
+        private final StopSignals signals;
 
         StartedIn(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-                StopsFromOutside stops) {
+                StopSignals signals) {
             this.environment = Objects.requireNonNull(environment, "environment");
             this.engines = Objects.requireNonNull(engines, "engines");
-            this.stops = Objects.requireNonNull(stops, "stops");
+            this.signals = Objects.requireNonNull(signals, "signals");
         }
 
         @Override
         public <K> K create(Class<K> kind) throws Exception {
             return kind == RunCommand.class
-                    ? kind.cast(new RunCommand(environment, engines, stops,
+                    ? kind.cast(new RunCommand(environment, engines, signals,
                             WaitingClock.system()))
                     : CommandLine.defaultFactory().create(kind);
         }

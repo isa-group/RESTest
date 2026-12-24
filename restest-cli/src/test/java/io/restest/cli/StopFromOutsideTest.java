@@ -143,7 +143,7 @@ class StopFromOutsideTest {
     @DisplayName("Java's own arrangement is undone once the run is over, and undoing it twice is harmless")
     void the_shutdown_hook_is_undone() {
         AtomicBoolean ran = new AtomicBoolean();
-        StopsFromOutside.Arrangement heard = StopsFromOutside.shutdownHook()
+        StopSignals.Arrangement heard = StopSignals.shutdownHook()
                 .whenStopped(() -> ran.set(true));
 
         assertThatCode(() -> {

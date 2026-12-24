@@ -273,20 +273,20 @@ final class RunCommand implements Callable<Integer> {
 
     private final Function<EngineSettings, HttpEngine> engines;
 
-    private final StopsFromOutside stops;
+    private final StopSignals signals;
 
     private final WaitingClock clock;
 
     /**
      * A command started in {@code environment}. {@code engines} makes its engine from the engine's
-     * settings, {@code stops} tells it that the program is to stop, and {@code clock}, the run's,
+     * settings, {@code signals} tells it that the program is to stop, and {@code clock}, the run's,
      * counts its budget.
      */
     RunCommand(Map<String, String> environment, Function<EngineSettings, HttpEngine> engines,
-            StopsFromOutside stops, WaitingClock clock) {
+            StopSignals signals, WaitingClock clock) {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.engines = Objects.requireNonNull(engines, "engines");
-        this.stops = Objects.requireNonNull(stops, "stops");
+        this.signals = Objects.requireNonNull(signals, "signals");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -353,7 +353,7 @@ final class RunCommand implements Callable<Integer> {
         // is still reading the document does not begin; one told while it tests is given the time
         // to leave behind what it found - and no more.
         StopFromOutside stop = new StopFromOutside(clock);
-        StopsFromOutside.Arrangement heard = stops.whenStopped(() -> stoppedFromOutside(stop,
+        StopSignals.Arrangement heard = signals.whenStopped(() -> stoppedFromOutside(stop,
                 settings.schedule(), RunDirectory.reportsOf(settings), err));
         try (heard) {
             try {
