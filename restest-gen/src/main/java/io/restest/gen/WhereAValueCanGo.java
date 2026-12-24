@@ -140,7 +140,7 @@ final class WhereAValueCanGo {
     }
 
     private static boolean isUnder(String place, String prefix) {
-        return place.startsWith(prefix + ValueRequest.STEP)
+        return place.startsWith(prefix + ValueRequest.PATH_SEPARATOR)
                 || place.startsWith(prefix + ValueRequest.EVERY_ELEMENT);
     }
 
@@ -214,7 +214,7 @@ final class WhereAValueCanGo {
                 case ObjectSchema object -> object.properties().forEach((name, property) -> {
                     // The other properties an object allows are not places: none has a name the
                     // document gives.
-                    String below = path + ValueRequest.STEP + name;
+                    String below = path + ValueRequest.PATH_SEPARATOR + name;
                     places.add(below);
                     Optional<String> why =
                             property.metadata().access() == SchemaMetadata.Access.READ_ONLY

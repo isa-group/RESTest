@@ -41,8 +41,8 @@ import java.util.Map;
  * fits the shape, which shape a reference names, whether a property is read-only, and the value
  * with one piece replaced or removed.
  *
- * <p>Steps lead to a piece of a value: a property name, a {@code String}, steps into an object, and
- * a position, an {@code Integer}, into a list.
+ * <p>Segments lead to a piece of a value: a property name, a {@code String}, is a segment into an
+ * object, and a position, an {@code Integer}, one into a list.
  */
 final class Shapes {
 
@@ -135,49 +135,49 @@ final class Shapes {
     }
 
     /**
-     * The value with the one at the end of these steps replaced.
+     * The value with the one at the end of these segments replaced.
      *
-     * <p>A missing property is added. A step that does not fit, such as a position in an object,
+     * <p>A missing property is added. A segment that does not fit, such as a position in an object,
      * leaves the value as it is. A position outside its list throws
-     * {@link IndexOutOfBoundsException}, and a step past a missing property throws
+     * {@link IndexOutOfBoundsException}, and a segment past a missing property throws
      * {@link NullPointerException}.
      */
-    static JsonValue replaced(JsonValue in, List<Object> steps, JsonValue with) {
-        return replaced(in, steps, 0, with);
+    static JsonValue replaced(JsonValue in, List<Object> segments, JsonValue with) {
+        return replaced(in, segments, 0, with);
     }
 
-    private static JsonValue replaced(JsonValue in, List<Object> steps, int at, JsonValue with) {
-        if (at == steps.size()) {
+    private static JsonValue replaced(JsonValue in, List<Object> segments, int at, JsonValue with) {
+        if (at == segments.size()) {
             return with;
         }
-        if (steps.get(at) instanceof String name && in instanceof JsonValue.JsonObject thing) {
+        if (segments.get(at) instanceof String name && in instanceof JsonValue.JsonObject thing) {
             Map<String, JsonValue> members = new LinkedHashMap<>(thing.members());
-            members.put(name, replaced(members.get(name), steps, at + 1, with));
+            members.put(name, replaced(members.get(name), segments, at + 1, with));
             return new JsonValue.JsonObject(members);
         }
-        if (steps.get(at) instanceof Integer index && in instanceof JsonValue.JsonArray list) {
+        if (segments.get(at) instanceof Integer index && in instanceof JsonValue.JsonArray list) {
             List<JsonValue> elements = new ArrayList<>(list.elements());
-            elements.set(index, replaced(elements.get(index), steps, at + 1, with));
+            elements.set(index, replaced(elements.get(index), segments, at + 1, with));
             return new JsonValue.JsonArray(elements);
         }
         return in;
     }
 
     /**
-     * The value without the property at the end of these steps. It is as it was when a step finds
-     * nothing, or when the last step is no property name; a negative position throws
+     * The value without the property at the end of these segments. It is as it was when a segment
+     * finds nothing, or when the last segment is no property name; a negative position throws
      * {@link IndexOutOfBoundsException}.
      */
-    static JsonValue removed(JsonValue in, List<Object> steps) {
-        if (steps.isEmpty()) {
+    static JsonValue removed(JsonValue in, List<Object> segments) {
+        if (segments.isEmpty()) {
             return in;
         }
-        return removed(in, steps, 0);
+        return removed(in, segments, 0);
     }
 
-    private static JsonValue removed(JsonValue in, List<Object> steps, int at) {
-        boolean last = at == steps.size() - 1;
-        if (steps.get(at) instanceof String name && in instanceof JsonValue.JsonObject thing) {
+    private static JsonValue removed(JsonValue in, List<Object> segments, int at) {
+        boolean last = at == segments.size() - 1;
+        if (segments.get(at) instanceof String name && in instanceof JsonValue.JsonObject thing) {
             if (!thing.members().containsKey(name)) {
                 return in;
             }
@@ -185,14 +185,14 @@ final class Shapes {
             if (last) {
                 members.remove(name);
             } else {
-                members.put(name, removed(members.get(name), steps, at + 1));
+                members.put(name, removed(members.get(name), segments, at + 1));
             }
             return new JsonValue.JsonObject(members);
         }
-        if (!last && steps.get(at) instanceof Integer index
+        if (!last && segments.get(at) instanceof Integer index
                 && in instanceof JsonValue.JsonArray list && index < list.elements().size()) {
             List<JsonValue> elements = new ArrayList<>(list.elements());
-            elements.set(index, removed(elements.get(index), steps, at + 1));
+            elements.set(index, removed(elements.get(index), segments, at + 1));
             return new JsonValue.JsonArray(elements);
         }
         return in;

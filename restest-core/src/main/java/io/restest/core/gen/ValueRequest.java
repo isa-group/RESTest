@@ -26,8 +26,8 @@ import java.util.Optional;
 /**
  * What a source of values is asked: a value for one parameter, the body, or a piece of either.
  *
- * @param name the parameter's name, {@code body} for the body, or the last named step of a piece:
- *     {@code email} in {@code body.owner.email}, {@code tags} in {@code tags[]}
+ * @param name the parameter's name, {@code body} for the body, or the last named segment of a
+ *     piece: {@code email} in {@code body.owner.email}, {@code tags} in {@code tags[]}
  * @param path the way to the value: {@code ownerId}, {@code body}, {@code body.owner.email}, or
  *     {@code body.tags[].label}, where {@code []} stands for every element of a list
  * @param schema the shape of the value; it can be a {@link io.restest.core.schema.SchemaReference},
@@ -45,14 +45,14 @@ public record ValueRequest(
         Optional<String> shape) {
 
     /**
-     * The name and the first step of the path of a request body, which has no name in OpenAPI 3.
-     * With {@link #STEP} and {@link #EVERY_ELEMENT}, it spells the places a dictionary names, such
-     * as {@code body.tags[].label}.
+     * The name and the first segment of the path of a request body, which has no name in OpenAPI
+     * 3. With {@link #PATH_SEPARATOR} and {@link #EVERY_ELEMENT}, it spells the paths a dictionary
+     * names, such as {@code body.tags[].label}.
      */
     public static final String THE_BODY = "body";
 
-    /** What separates one step of a path from the next. */
-    public static final String STEP = ".";
+    /** What separates one segment of a path from the next. */
+    public static final String PATH_SEPARATOR = ".";
 
     /** Stands for every element of a list in a path, in place of an index. */
     public static final String EVERY_ELEMENT = "[]";
@@ -108,7 +108,7 @@ public record ValueRequest(
      * are dropped.
      */
     public ValueRequest about(String property, CanonicalSchema value) {
-        return new ValueRequest(operation, property, path + STEP + property, location, value,
+        return new ValueRequest(operation, property, path + PATH_SEPARATOR + property, location, value,
                 List.of(), Optional.empty());
     }
 

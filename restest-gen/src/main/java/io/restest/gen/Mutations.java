@@ -239,7 +239,7 @@ final class Mutations {
     // Each declared property of an object, and one element of a list drawn at random, since all
     // its elements share one shape. A property the API only returns is skipped, as a request does
     // not carry it; a choice of shapes, or a shape that allows anything, is not entered.
-    private void addPlacesInside(JsonValue value, CanonicalSchema declared, List<Object> steps,
+    private void addPlacesInside(JsonValue value, CanonicalSchema declared, List<Object> segments,
             String path, int depth, List<Place> into) {
         if (depth >= generation.hardNestingDepth()) {
             return;
@@ -251,8 +251,8 @@ final class Mutations {
                 if (property == null || Shapes.onlyEverReturned(model, property, hops())) {
                     return;
                 }
-                List<Object> down = followedBy(steps, name);
-                String there = path + ValueRequest.STEP + name;
+                List<Object> down = followedBy(segments, name);
+                String there = path + ValueRequest.PATH_SEPARATOR + name;
                 into.add(new Place(ParameterLocation.BODY, there, down, property,
                         resolved(property), member, object.required().contains(name)));
                 addPlacesInside(member, property, down, there, depth + 1, into);
@@ -260,7 +260,7 @@ final class Mutations {
         } else if (shape instanceof ArraySchema list && value instanceof JsonValue.JsonArray elements
                 && !elements.elements().isEmpty()) {
             int at = random.nextInt(elements.elements().size());
-            List<Object> down = followedBy(steps, at);
+            List<Object> down = followedBy(segments, at);
             String there = path + ValueRequest.EVERY_ELEMENT;
             JsonValue element = elements.elements().get(at);
             into.add(new Place(ParameterLocation.BODY, there, down, list.items(),
@@ -280,7 +280,7 @@ final class Mutations {
         }
         return switch (operator) {
             case DROP_REQUIRED -> place.required() && (place.inTheBody()
-                    ? place.steps().getLast() instanceof String
+                    ? place.segments().getLast() instanceof String
                     : canOmitOrMove(place));
             case WRONG_LOCATION -> !place.inTheBody() && place.required()
                     && canOmitOrMove(place) && !destinations(place, operation).isEmpty();
@@ -405,9 +405,9 @@ final class Mutations {
             BodyValue was = body.orElseThrow();
             BodyValue changed = switch (edit) {
                 case Edit.Replace replace -> new BodyValue(was.mediaType(),
-                        Shapes.replaced(was.value(), place.steps(), replace.with()), was.origin());
+                        Shapes.replaced(was.value(), place.segments(), replace.with()), was.origin());
                 case Edit.Remove ignored -> new BodyValue(was.mediaType(),
-                        Shapes.removed(was.value(), place.steps()), was.origin());
+                        Shapes.removed(was.value(), place.segments()), was.origin());
                 case Edit.Move ignored -> was;
                 case Edit.Rewrite rewrite -> was.withTextSent(was.mediaType(), rewrite.text());
                 // The value as JSON text, so that only the media type changes: under a form's
@@ -820,16 +820,16 @@ final class Mutations {
         return generation.hardNestingDepth();
     }
 
-    private static List<Object> followedBy(List<Object> steps, Object step) {
-        List<Object> down = new ArrayList<>(steps);
-        down.add(step);
+    private static List<Object> followedBy(List<Object> segments, Object segment) {
+        List<Object> down = new ArrayList<>(segments);
+        down.add(segment);
         return List.copyOf(down);
     }
 
-    // path: a parameter's name, or the path into the body a Mutation records; steps: that path
-    // as property names and list positions, empty outside a body; declared: the shape where the
-    // value is used, maybe a reference; shape: declared, resolved.
-    private record Place(ParameterLocation location, String path, List<Object> steps,
+    // path: a parameter's name, or the path into the body a Mutation records; segments: that
+    // path as property names and list positions, empty outside a body; declared: the shape
+    // where the value is used, maybe a reference; shape: declared, resolved.
+    private record Place(ParameterLocation location, String path, List<Object> segments,
             CanonicalSchema declared, CanonicalSchema shape, JsonValue value, boolean required) {
 
         boolean inTheBody() {
@@ -837,7 +837,7 @@ final class Mutations {
         }
 
         boolean isTheBody() {
-            return inTheBody() && steps.isEmpty();
+            return inTheBody() && segments.isEmpty();
         }
 
         String described() {
