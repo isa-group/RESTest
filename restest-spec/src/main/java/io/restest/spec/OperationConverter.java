@@ -225,7 +225,7 @@ final class OperationConverter {
                 .filter(parameter -> !operation.carries(parameter))
                 .forEach(parameter -> issues.add(SpecificationIssue.leftOut(subject.location(),
                         subject.id(), "the path parameter '" + parameter.name() + "' has no '"
-                                + Operation.placeOf(parameter.name()) + "' in the path '"
+                                + Operation.placeholderOf(parameter.name()) + "' in the path '"
                                 + operation.path() + "', so no request can carry it; it is left "
                                 + "out")));
         return operation.withParameters(

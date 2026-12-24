@@ -510,10 +510,10 @@ final class Sequences {
     }
 
     // The first candidate no longer, written out, than longest, of a kind and in the form the
-    // shape wants, and sendable there. place: the name of the parameter or property it goes in.
+    // shape wants, and sendable there. name: the name of the parameter or property it goes in.
     private Optional<JsonValue> fitting(JsonValue value, CanonicalSchema wanted,
-            ParameterLocation where, int longest, String place) {
-        for (JsonValue candidate : candidates(value, wanted, longest, place)) {
+            ParameterLocation where, int longest, String name) {
+        for (JsonValue candidate : candidates(value, wanted, longest, name)) {
             // The length first: a later check may write the value out, and 1e2147483647 written
             // out does not fit in memory.
             if (ObservedValues.smallEnoughToSend(candidate, longest)
@@ -530,7 +530,7 @@ final class Sequences {
     // number a string of at most LONGEST_NUMBER_IN_A_REPLY characters reads as; where a string is
     // wanted under a name like an identifier, such as reviewId, a short enough number's digits.
     private static List<JsonValue> candidates(JsonValue value, CanonicalSchema wanted, int longest,
-            String place) {
+            String name) {
         List<JsonValue> candidates = new ArrayList<>();
         if (value instanceof JsonValue.JsonString || value instanceof JsonValue.JsonNumber) {
             candidates.add(value);
@@ -544,7 +544,7 @@ final class Sequences {
             }
         }
         if (value instanceof JsonValue.JsonNumber number && wanted instanceof StringSchema
-                && ResourceNames.looksLikeAnIdentifier(place)
+                && ResourceNames.looksLikeAnIdentifier(name)
                 && ObservedValues.smallEnoughToSend(number, longest)) {
             candidates.add(JsonValue.of(number.value().toPlainString()));
         }

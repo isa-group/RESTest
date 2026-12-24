@@ -76,12 +76,12 @@ public final class RandomValueProvider implements ValueProvider {
     private final ValueProvider inside;
     private final GenerationSettings settings;
     private final Map<Spelling, Optional<MatchingStrings>> spellings;
-    // Worked out once per place: its name and description do not change during a run.
-    private final Map<Place, Optional<ImpliedFormats.Implied>> implied;
+    // Worked out once per key: a parameter's name and description do not change during a run.
+    private final Map<ImpliedFormatKey, Optional<ImpliedFormats.Implied>> implied;
     private final Map<OperationId, Boolean> makesSomething = new HashMap<>();
     private RandomValueProvider creationValueProvider;
 
-    private record Place(OperationId operation, ParameterLocation location, String name,
+    private record ImpliedFormatKey(OperationId operation, ParameterLocation location, String name,
             Optional<String> beside) {
     }
 
@@ -108,10 +108,10 @@ public final class RandomValueProvider implements ValueProvider {
     }
 
     // Shares its caches with the copy that passes over what the API returned, so that each pattern
-    // and place is read once.
+    // and key is read once.
     private RandomValueProvider(ApiModel model, RandomGenerator random, ValueProvider inside,
             GenerationSettings settings, Map<Spelling, Optional<MatchingStrings>> spellings,
-            Map<Place, Optional<ImpliedFormats.Implied>> implied) {
+            Map<ImpliedFormatKey, Optional<ImpliedFormats.Implied>> implied) {
         this.model = Objects.requireNonNull(model, "model");
         this.random = Objects.requireNonNull(random, "random");
         this.inside = Objects.requireNonNull(inside, "inside");
@@ -252,7 +252,7 @@ public final class RandomValueProvider implements ValueProvider {
 
     // Draws a value of the kind the name or description implies, only where no kind, closed list or
     // sample is given, any of which says more than a name could; a password is marked only to be
-    // hidden, so it is still read by its name. A place nothing implies draws nothing from random.
+    // hidden, so it is still read by its name. A name nothing implies draws nothing from random.
     private Optional<String> ofTheKindImplied(ValueRequest request, StringSchema schema,
             long lowest, long stated, Optional<MatchingStrings> spelling) {
         if (!settings.impliedFormats()
@@ -261,9 +261,9 @@ public final class RandomValueProvider implements ValueProvider {
                 || !schema.metadata().examples().isEmpty() || !request.examples().isEmpty()) {
             return Optional.empty();
         }
-        Place place = new Place(request.operation(), request.location(), request.name(),
+        ImpliedFormatKey key = new ImpliedFormatKey(request.operation(), request.location(), request.name(),
                 schema.metadata().description());
-        Optional<ImpliedFormats.Implied> kind = implied.computeIfAbsent(place,
+        Optional<ImpliedFormats.Implied> kind = implied.computeIfAbsent(key,
                 ignored -> ImpliedFormats.of(request.name(), descriptionOf(request, schema)));
         if (kind.isEmpty() || random.nextDouble() >= settings.impliedFormatChance()) {
             return Optional.empty();

@@ -357,20 +357,20 @@ public final class Dictionaries {
                 if (named.getValue().isEmpty() && why.equals(NO_SUCH_OPERATION)) {
                     emptyAndMissing.add(named.getKey());
                 }
-                named.getValue().keySet().forEach(place ->
+                named.getValue().keySet().forEach(path ->
                         byReason.computeIfAbsent(why, ignored -> new ArrayList<>())
-                                .add(place + " in " + named.getKey()));
+                                .add(path + " in " + named.getKey()));
                 continue;
             }
-            WhereAValueCanGo entryPlaces = WhereAValueCanGo.in(operation, model);
+            WhereAValueCanGo entryPaths = WhereAValueCanGo.in(operation, model);
             // On a GET or a HEAD the reason given is the method, not the whole body, which is not
             // sent either.
             boolean wholeBodyIsSupplied = givenAWholeBody.contains(named.getKey())
-                    && !entryPlaces.noBodyIsSent();
-            for (String place : named.getValue().keySet()) {
-                unusedEntryReason(place, entryPlaces, wholeBodyIsSupplied).ifPresent(why ->
+                    && !entryPaths.noBodyIsSent();
+            for (String path : named.getValue().keySet()) {
+                unusedEntryReason(path, entryPaths, wholeBodyIsSupplied).ifPresent(why ->
                         byReason.computeIfAbsent(why, ignored -> new ArrayList<>())
-                                .add(place + " in " + named.getKey()));
+                                .add(path + " in " + named.getKey()));
             }
         }
         if (!emptyAndMissing.isEmpty()) {
@@ -398,14 +398,14 @@ public final class Dictionaries {
         problems.add(said.toString());
     }
 
-    private static Optional<String> unusedEntryReason(String place, WhereAValueCanGo entryPlaces,
+    private static Optional<String> unusedEntryReason(String path, WhereAValueCanGo entryPaths,
             boolean wholeBodyIsSupplied) {
-        if (!entryPlaces.has(place)) {
+        if (!entryPaths.has(path)) {
             return Optional.of("no such parameter or piece of a body in that operation");
         }
-        if (wholeBodyIsSupplied && WhereAValueCanGo.isInsideTheBody(place)) {
+        if (wholeBodyIsSupplied && WhereAValueCanGo.isInsideTheBody(path)) {
             return Optional.of("a piece of a body that is supplied whole, which is sent instead");
         }
-        return entryPlaces.unusedTargetReason(place);
+        return entryPaths.unusedTargetReason(path);
     }
 }

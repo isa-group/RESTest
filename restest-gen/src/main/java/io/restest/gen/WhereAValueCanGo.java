@@ -73,14 +73,14 @@ final class WhereAValueCanGo {
     static final String A_BODY_NEVER_SENT =
             "a body, or a piece of one, on a GET or a HEAD, which RESTest never sends";
 
-    private final Set<String> places;
+    private final Set<String> paths;
     private final Set<String> openPathPrefixes;
     private final Map<String, String> thatNothingWouldUse;
     private final boolean noBodyIsSent;
 
-    private WhereAValueCanGo(Set<String> places, Set<String> openPathPrefixes,
+    private WhereAValueCanGo(Set<String> paths, Set<String> openPathPrefixes,
             Map<String, String> thatNothingWouldUse, boolean noBodyIsSent) {
-        this.places = places;
+        this.paths = paths;
         this.openPathPrefixes = openPathPrefixes;
         this.thatNothingWouldUse = thatNothingWouldUse;
         this.noBodyIsSent = noBodyIsSent;
@@ -92,7 +92,7 @@ final class WhereAValueCanGo {
      * @param model the API, which resolves the shapes the document names by reference
      */
     static WhereAValueCanGo in(Operation operation, ApiModel model) {
-        Set<String> places = new LinkedHashSet<>();
+        Set<String> paths = new LinkedHashSet<>();
         Set<String> open = new LinkedHashSet<>();
         Map<String, String> unused = new LinkedHashMap<>();
 
@@ -101,56 +101,56 @@ final class WhereAValueCanGo {
             byName.computeIfAbsent(parameter.name(), ignored -> new ArrayList<>()).add(parameter);
         }
         byName.forEach((name, declared) -> {
-            places.add(name);
+            paths.add(name);
             // An entry for a name feeds every parameter of that name, and what settles one need not
             // settle the other, so the reasons found for a name declared twice are dropped.
             Map<String, String> judgement = declared.size() == 1 ? unused : new LinkedHashMap<>();
-            Walker walker = new Walker(model, places, open, judgement);
+            Walker walker = new Walker(model, paths, open, judgement);
             declared.forEach(parameter -> walker.walk(name, parameter.schema(),
                     parameter.location(), Optional.empty(), true, 0, new LinkedHashSet<>()));
         });
 
         body(operation, model).ifPresent(schema -> {
-            places.add(ValueRequest.THE_BODY);
-            new Walker(model, places, open, unused).walk(ValueRequest.THE_BODY, schema,
+            paths.add(ValueRequest.THE_BODY);
+            new Walker(model, paths, open, unused).walk(ValueRequest.THE_BODY, schema,
                     ParameterLocation.BODY, Optional.empty(), true, 0, new LinkedHashSet<>());
         });
         if (hasSendableBodyExample(operation, model)) {
-            places.stream().filter(WhereAValueCanGo::isInsideTheBody)
-                    .forEach(place -> unused.putIfAbsent(place, A_BODY_SHOWN_IN_FULL));
+            paths.stream().filter(WhereAValueCanGo::isInsideTheBody)
+                    .forEach(path -> unused.putIfAbsent(path, A_BODY_SHOWN_IN_FULL));
         }
-        return new WhereAValueCanGo(places, open, unused,
+        return new WhereAValueCanGo(paths, open, unused,
                 RequestBuilder.disallowsRequestBody(operation.method()));
     }
 
     /**
-     * Whether the request has this place.
+     * Whether the request has this path.
      *
      * <p>A place below one whose shape is not followed counts as present. Below means after a whole
      * step: {@code body.citizenship} is not below {@code body.city}.
      */
-    boolean has(String place) {
-        return places.contains(place)
-                || openPathPrefixes.stream().anyMatch(prefix -> isUnder(place, prefix));
+    boolean has(String path) {
+        return paths.contains(path)
+                || openPathPrefixes.stream().anyMatch(prefix -> isUnder(path, prefix));
     }
 
-    /** Whether this place is a piece of the request body rather than the body itself. */
-    static boolean isInsideTheBody(String place) {
-        return isUnder(place, ValueRequest.THE_BODY);
+    /** Whether this path is a piece of the request body rather than the body itself. */
+    static boolean isInsideTheBody(String path) {
+        return isUnder(path, ValueRequest.THE_BODY);
     }
 
-    private static boolean isUnder(String place, String prefix) {
-        return place.startsWith(prefix + ValueRequest.PATH_SEPARATOR)
-                || place.startsWith(prefix + ValueRequest.EVERY_ELEMENT);
+    private static boolean isUnder(String path, String prefix) {
+        return path.startsWith(prefix + ValueRequest.PATH_SEPARATOR)
+                || path.startsWith(prefix + ValueRequest.EVERY_ELEMENT);
     }
 
-    Optional<String> unusedTargetReason(String place) {
+    Optional<String> unusedTargetReason(String path) {
         // Decided by the name, not by the places found, so that it covers the places below a shape
         // that is not followed.
-        if (noBodyIsSent && (place.equals(ValueRequest.THE_BODY) || isInsideTheBody(place))) {
+        if (noBodyIsSent && (path.equals(ValueRequest.THE_BODY) || isInsideTheBody(path))) {
             return Optional.of(A_BODY_NEVER_SENT);
         }
-        return Optional.ofNullable(thatNothingWouldUse.get(place));
+        return Optional.ofNullable(thatNothingWouldUse.get(path));
     }
 
     /**
@@ -169,11 +169,11 @@ final class WhereAValueCanGo {
         if (content.isEmpty()) {
             return false;
         }
-        List<JsonValue> samples = content.get().examples().isEmpty()
+        List<JsonValue> examples = content.get().examples().isEmpty()
                 ? resolved(content.get().schema(), model).metadata().examples()
                 : content.get().examples();
-        return samples.stream()
-                .anyMatch(sample -> RequestBuilder.canBeSentFrom(sample, ParameterLocation.BODY));
+        return examples.stream()
+                .anyMatch(example -> RequestBuilder.canBeSentFrom(example, ParameterLocation.BODY));
     }
 
     private static Optional<CanonicalSchema> body(Operation operation, ApiModel model) {
@@ -186,9 +186,9 @@ final class WhereAValueCanGo {
                 .map(schema -> resolved(schema, model));
     }
 
-    // walk fills places, openPathPrefixes and reasons; a parameter name declared twice gets a
+    // walk fills paths, openPathPrefixes and reasons; a parameter name declared twice gets a
     // reasons map of its own, which is dropped.
-    private record Walker(ApiModel model, Set<String> places, Set<String> openPathPrefixes,
+    private record Walker(ApiModel model, Set<String> paths, Set<String> openPathPrefixes,
             Map<String, String> reasons) {
 
         void walk(String path, CanonicalSchema declared, ParameterLocation where,
@@ -215,7 +215,7 @@ final class WhereAValueCanGo {
                     // The other properties an object allows are not places: none has a name the
                     // document gives.
                     String below = path + ValueRequest.PATH_SEPARATOR + name;
-                    places.add(below);
+                    paths.add(below);
                     Optional<String> why =
                             property.metadata().access() == SchemaMetadata.Access.READ_ONLY
                                     ? Optional.of(ONLY_EVER_RETURNED) : carried;
@@ -224,7 +224,7 @@ final class WhereAValueCanGo {
                 });
                 case ArraySchema list -> {
                     String element = path + ValueRequest.EVERY_ELEMENT;
-                    places.add(element);
+                    paths.add(element);
                     walk(element, list.items(), where, carried, true, depth + 1,
                             shapesAlreadyEntered);
                 }

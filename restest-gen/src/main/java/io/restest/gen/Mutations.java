@@ -66,7 +66,7 @@ import java.util.random.RandomGenerator;
  * request and the change.
  *
  * <p>The kinds of change are the {@link Operator}s the settings leave on. A kind is drawn among
- * those with somewhere to go in the request, then a place for it. A path parameter is never left
+ * those with somewhere to go in the request, then a site for it. A path parameter is never left
  * out, moved or emptied; a header that {@link RequestBuilder} or the HTTP client may write is never
  * left out or moved; and a body sent as a form, or as text of its own, is not changed.
  */
@@ -178,35 +178,35 @@ final class Mutations {
         if (!anythingSwitchedOn(settings)) {
             return Optional.empty();
         }
-        List<Place> places = placesIn(operation, accepted.testCase());
-        Map<Operator, List<Place>> possible = new EnumMap<>(Operator.class);
+        List<Site> sites = sitesIn(operation, accepted.testCase());
+        Map<Operator, List<Site>> possible = new EnumMap<>(Operator.class);
         for (Operator operator : Operator.values()) {
             if (!operator.isOn(settings)) {
                 continue;
             }
-            List<Place> where = new ArrayList<>();
-            for (Place place : places) {
-                if (applies(operator, place, operation)) {
-                    where.add(place);
+            List<Site> where = new ArrayList<>();
+            for (Site site : sites) {
+                if (applies(operator, site, operation)) {
+                    where.add(site);
                 }
             }
             if (!where.isEmpty()) {
                 possible.put(operator, where);
             }
         }
-        // A kind first, then a place, so that a kind that goes to many places does not crowd out
-        // one with few. A place where the change turns out impossible is dropped and another
+        // A kind first, then a site, so that a kind that goes to many sites does not crowd out
+        // one with few. A site where the change turns out impossible is dropped and another
         // drawn.
         while (!possible.isEmpty()) {
             List<Operator> kinds = new ArrayList<>(possible.keySet());
             Operator operator = kinds.get(random.nextInt(kinds.size()));
-            List<Place> where = possible.get(operator);
-            Place place = where.remove(random.nextInt(where.size()));
+            List<Site> where = possible.get(operator);
+            Site site = where.remove(random.nextInt(where.size()));
             if (where.isEmpty()) {
                 possible.remove(operator);
             }
-            Optional<TestCase> changed = edit(operator, place, operation)
-                    .flatMap(edit -> applied(edit, operator, place, operation, accepted));
+            Optional<TestCase> changed = edit(operator, site, operation)
+                    .flatMap(edit -> applied(edit, operator, site, operation, accepted));
             if (changed.isPresent()) {
                 return changed;
             }
@@ -214,11 +214,11 @@ final class Mutations {
         return Optional.empty();
     }
 
-    private List<Place> placesIn(Operation operation, TestCase testCase) {
-        List<Place> places = new ArrayList<>();
+    private List<Site> sitesIn(Operation operation, TestCase testCase) {
+        List<Site> sites = new ArrayList<>();
         for (ParameterValue given : testCase.parameterValues()) {
             operation.parameter(given.name(), given.location()).ifPresent(declared ->
-                    places.add(new Place(given.location(), given.name(), List.of(),
+                    sites.add(new Site(given.location(), given.name(), List.of(),
                             declared.schema(), resolved(declared.schema()), given.value(),
                             declared.required())));
         }
@@ -227,20 +227,20 @@ final class Mutations {
                         && body.sentAs().isEmpty())
                 .ifPresent(body -> operation.requestBody().ifPresent(declared ->
                         declared.schemaFor(body.mediaType()).ifPresent(schema -> {
-                            places.add(new Place(ParameterLocation.BODY, ValueRequest.THE_BODY,
+                            sites.add(new Site(ParameterLocation.BODY, ValueRequest.THE_BODY,
                                     List.of(), schema, resolved(schema), body.value(),
                                     declared.required()));
-                            addPlacesInside(body.value(), schema, List.of(),
-                                    ValueRequest.THE_BODY, 0, places);
+                            addSitesInside(body.value(), schema, List.of(),
+                                    ValueRequest.THE_BODY, 0, sites);
                         })));
-        return places;
+        return sites;
     }
 
     // Each declared property of an object, and one element of a list drawn at random, since all
     // its elements share one shape. A property the API only returns is skipped, as a request does
     // not carry it; a choice of shapes, or a shape that allows anything, is not entered.
-    private void addPlacesInside(JsonValue value, CanonicalSchema declared, List<Object> segments,
-            String path, int depth, List<Place> into) {
+    private void addSitesInside(JsonValue value, CanonicalSchema declared, List<Object> segments,
+            String path, int depth, List<Site> into) {
         if (depth >= generation.hardNestingDepth()) {
             return;
         }
@@ -253,9 +253,9 @@ final class Mutations {
                 }
                 List<Object> down = followedBy(segments, name);
                 String there = path + ValueRequest.PATH_SEPARATOR + name;
-                into.add(new Place(ParameterLocation.BODY, there, down, property,
+                into.add(new Site(ParameterLocation.BODY, there, down, property,
                         resolved(property), member, object.required().contains(name)));
-                addPlacesInside(member, property, down, there, depth + 1, into);
+                addSitesInside(member, property, down, there, depth + 1, into);
             });
         } else if (shape instanceof ArraySchema list && value instanceof JsonValue.JsonArray elements
                 && !elements.elements().isEmpty()) {
@@ -263,109 +263,109 @@ final class Mutations {
             List<Object> down = followedBy(segments, at);
             String there = path + ValueRequest.EVERY_ELEMENT;
             JsonValue element = elements.elements().get(at);
-            into.add(new Place(ParameterLocation.BODY, there, down, list.items(),
+            into.add(new Site(ParameterLocation.BODY, there, down, list.items(),
                     resolved(list.items()), element, false));
-            addPlacesInside(element, list.items(), down, there, depth + 1, into);
+            addSitesInside(element, list.items(), down, there, depth + 1, into);
         }
     }
 
-    // Asked of each switched-on kind of change at each place: it may list what a change would draw
+    // Asked of each switched-on kind of change at each site: it may list what a change would draw
     // from, but builds no change.
-    private boolean applies(Operator operator, Place place, Operation operation) {
-        if (!operator.goesTo(place) || clientOverwritesHeader(place)) {
+    private boolean applies(Operator operator, Site site, Operation operation) {
+        if (!operator.goesTo(site) || clientOverwritesHeader(site)) {
             return false;
         }
-        if (operator.judgesTheShape() && !understood(place.shape())) {
+        if (operator.judgesTheShape() && !understood(site.shape())) {
             return false;
         }
         return switch (operator) {
-            case DROP_REQUIRED -> place.required() && (place.inTheBody()
-                    ? place.segments().getLast() instanceof String
-                    : canOmitOrMove(place));
-            case WRONG_LOCATION -> !place.inTheBody() && place.required()
-                    && canOmitOrMove(place) && !destinations(place, operation).isEmpty();
-            case WRONG_TYPE -> place.inTheBody()
-                    ? !wrongValues.kindsItIsNot(place.declared()).isEmpty()
-                    : !wrongValues.wordsItIsNot(place.shape(), place.location()).isEmpty();
-            case OUTSIDE_A_BOUND -> !stepsPastALimit(place).isEmpty();
-            case BREAK_AN_ENUMERATION -> !acceptedList(place).isEmpty();
-            case BREAK_A_PATTERN -> place.shape() instanceof StringSchema text
-                    && text.pattern().isPresent() && place.value() instanceof JsonValue.JsonString;
-            case BREAK_A_FORMAT -> !WrongValues.notQuite(place.shape(), place.value(),
-                    acceptedList(place)).isEmpty();
-            case SEND_NULL -> place.inTheBody() && !(place.value() instanceof JsonValue.JsonNull)
-                    && !mayBeNull(place);
-            case SEND_EMPTY -> canBeEmptied(place) && emptyIsForbidden(place);
-            case OVERSIZE -> statedMost(place).filter(most -> most < oversized(place)).isPresent();
-            case WRONG_ROOT -> !BodyBreakage.rootsItIsNot(place.value(), place.declared(), model,
+            case DROP_REQUIRED -> site.required() && (site.inTheBody()
+                    ? site.segments().getLast() instanceof String
+                    : canOmitOrMove(site));
+            case WRONG_LOCATION -> !site.inTheBody() && site.required()
+                    && canOmitOrMove(site) && !destinations(site, operation).isEmpty();
+            case WRONG_TYPE -> site.inTheBody()
+                    ? !wrongValues.kindsItIsNot(site.declared()).isEmpty()
+                    : !wrongValues.wordsItIsNot(site.shape(), site.location()).isEmpty();
+            case OUTSIDE_A_BOUND -> !stepsPastALimit(site).isEmpty();
+            case BREAK_AN_ENUMERATION -> !acceptedList(site).isEmpty();
+            case BREAK_A_PATTERN -> site.shape() instanceof StringSchema text
+                    && text.pattern().isPresent() && site.value() instanceof JsonValue.JsonString;
+            case BREAK_A_FORMAT -> !WrongValues.notQuite(site.shape(), site.value(),
+                    acceptedList(site)).isEmpty();
+            case SEND_NULL -> site.inTheBody() && !(site.value() instanceof JsonValue.JsonNull)
+                    && !mayBeNull(site);
+            case SEND_EMPTY -> canBeEmptied(site) && emptyIsForbidden(site);
+            case OVERSIZE -> statedMost(site).filter(most -> most < oversized(site)).isPresent();
+            case WRONG_ROOT -> !BodyBreakage.rootsItIsNot(site.value(), site.declared(), model,
                     hops()).isEmpty();
-            case EMPTY_BODY -> place.required();
+            case EMPTY_BODY -> site.required();
             case NOT_JSON -> true;
             case WRONG_CONTENT_TYPE -> !BodyBreakage.otherMediaTypes(operation).isEmpty();
-            case BEYOND_ITS_WIDTH -> !beyondItsWidth(place).isEmpty();
+            case BEYOND_ITS_WIDTH -> !beyondItsWidth(site).isEmpty();
         };
     }
 
-    // Empty when applies() let the change through and the place still has nothing to send: no
+    // Empty when applies() let the change through and the site still has nothing to send: no
     // value off the list, no variation the pattern refuses, no text that is not JSON.
-    private Optional<Edit> edit(Operator operator, Place place, Operation operation) {
+    private Optional<Edit> edit(Operator operator, Site site, Operation operation) {
         return switch (operator) {
             case DROP_REQUIRED -> Optional.of(new Edit.Remove("left out the required "
-                    + place.described()));
+                    + site.described()));
             case WRONG_LOCATION -> {
-                List<ParameterLocation> to = destinations(place, operation);
+                List<ParameterLocation> to = destinations(site, operation);
                 ParameterLocation chosen = to.get(random.nextInt(to.size()));
-                yield Optional.of(new Edit.Move(chosen, "moved the required " + place.described()
+                yield Optional.of(new Edit.Move(chosen, "moved the required " + site.described()
                         + " to " + where(chosen)));
             }
             case WRONG_TYPE -> {
                 JsonValue with;
-                List<JsonValue> kinds = place.inTheBody()
-                        ? wrongValues.kindsItIsNot(place.declared())
-                        : wrongValues.wordsItIsNot(place.shape(), place.location());
+                List<JsonValue> kinds = site.inTheBody()
+                        ? wrongValues.kindsItIsNot(site.declared())
+                        : wrongValues.wordsItIsNot(site.shape(), site.location());
                 with = kinds.get(random.nextInt(kinds.size()));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " for "
-                        + place.described() + ", declared as " + kindOf(place.shape())));
+                        + site.described() + ", declared as " + kindOf(site.shape())));
             }
             case OUTSIDE_A_BOUND -> {
-                List<Function<Place, Edit.Replace>> ways = stepsPastALimit(place);
-                yield Optional.of(ways.get(random.nextInt(ways.size())).apply(place));
+                List<Function<Site, Edit.Replace>> ways = stepsPastALimit(site);
+                yield Optional.of(ways.get(random.nextInt(ways.size())).apply(site));
             }
-            case BREAK_AN_ENUMERATION -> outsideTheList(place).map(with -> new Edit.Replace(with,
-                    "sent " + quoted(with) + " for " + place.described()
+            case BREAK_AN_ENUMERATION -> outsideTheList(site).map(with -> new Edit.Replace(with,
+                    "sent " + quoted(with) + " for " + site.described()
                             + ", which is not on its list of accepted values"));
-            case BREAK_A_PATTERN -> WrongValues.refusedByThePattern(place.shape(), place.value())
+            case BREAK_A_PATTERN -> WrongValues.refusedByThePattern(site.shape(), site.value())
                     .map(with -> new Edit.Replace(with, "sent " + quoted(with) + " for "
-                            + place.described() + ", which its pattern "
-                            + ((StringSchema) place.shape()).pattern().orElseThrow()
+                            + site.described() + ", which its pattern "
+                            + ((StringSchema) site.shape()).pattern().orElseThrow()
                             + " refuses"));
             case BREAK_A_FORMAT -> {
-                List<String> words = WrongValues.notQuite(place.shape(), place.value(),
-                        acceptedList(place));
+                List<String> words = WrongValues.notQuite(site.shape(), site.value(),
+                        acceptedList(site));
                 JsonValue with = JsonValue.of(words.get(random.nextInt(words.size())));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " for "
-                        + place.described() + ", which is not a valid "
-                        + WrongValues.formatOf(place.shape()).orElseThrow()));
+                        + site.described() + ", which is not a valid "
+                        + WrongValues.formatOf(site.shape()).orElseThrow()));
             }
             case SEND_NULL -> Optional.of(new Edit.Replace(JsonValue.NULL, "sent null for "
-                    + place.described() + ", which may not be null"));
-            case SEND_EMPTY -> emptyOfItsKind(place).map(with -> new Edit.Replace(with,
-                    "sent " + emptiness(with) + " for " + place.described()
+                    + site.described() + ", which may not be null"));
+            case SEND_EMPTY -> emptyOfItsKind(site).map(with -> new Edit.Replace(with,
+                    "sent " + emptiness(with) + " for " + site.described()
                             + ", which may not be empty"));
-            case OVERSIZE -> Optional.of(new Edit.Replace(oversizedValue(place), "sent "
-                    + size(place, oversized(place)) + " for " + place.described()
-                    + ", where the most allowed is " + statedMost(place).orElseThrow()));
+            case OVERSIZE -> Optional.of(new Edit.Replace(oversizedValue(site), "sent "
+                    + size(site, oversized(site)) + " for " + site.described()
+                    + ", where the most allowed is " + statedMost(site).orElseThrow()));
             case WRONG_ROOT -> {
-                List<JsonValue> roots = BodyBreakage.rootsItIsNot(place.value(), place.declared(),
+                List<JsonValue> roots = BodyBreakage.rootsItIsNot(site.value(), site.declared(),
                         model, hops());
                 JsonValue with = roots.get(random.nextInt(roots.size()));
                 yield Optional.of(new Edit.Replace(with, "sent " + quoted(with) + " as the body, "
-                        + "declared as " + kindOf(place.shape())));
+                        + "declared as " + kindOf(site.shape())));
             }
             case EMPTY_BODY -> Optional.of(new Edit.Rewrite("", "sent a body of no bytes at all, "
                     + "where a body is required"));
             case NOT_JSON -> {
-                List<Edit.Rewrite> ways = notJsonRewrites(place);
+                List<Edit.Rewrite> ways = notJsonRewrites(site);
                 yield ways.isEmpty()
                         ? Optional.empty() : Optional.of(ways.get(random.nextInt(ways.size())));
             }
@@ -376,38 +376,38 @@ final class Mutations {
                         + "media type " + chosen + ", which the description does not offer for it"));
             }
             case BEYOND_ITS_WIDTH -> {
-                List<Extreme> beyond = beyondItsWidth(place);
+                List<Extreme> beyond = beyondItsWidth(site);
                 Extreme chosen = beyond.get(random.nextInt(beyond.size()));
                 String digits = chosen.value().abs().toPlainString();
                 yield Optional.of(new Edit.Replace(JsonValue.of(chosen.value()), "sent "
                         + (digits.length() <= QUOTED_AT_MOST ? chosen.value().toPlainString()
                                 : "a number " + digits.length() + " digits long")
-                        + " for " + place.described() + ", " + chosen.what()));
+                        + " for " + site.described() + ", " + chosen.what()));
             }
         };
     }
 
     // The ways BodyBreakage.notJson lists, as edits and in its order, which the draw picks from.
-    private static List<Edit.Rewrite> notJsonRewrites(Place place) {
-        return BodyBreakage.notJson(place.value()).stream()
+    private static List<Edit.Rewrite> notJsonRewrites(Site site) {
+        return BodyBreakage.notJson(site.value()).stream()
                 .map(way -> new Edit.Rewrite(way.text(), way.description()))
                 .toList();
     }
 
     // Nothing when the change would leave the request as it was, or its value cannot be sent
     // where it goes.
-    private Optional<TestCase> applied(Edit edit, Operator operator, Place place,
+    private Optional<TestCase> applied(Edit edit, Operator operator, Site site,
             Operation operation, AcceptedRequests.Accepted accepted) {
         TestCase base = accepted.testCase();
         List<ParameterValue> values = new ArrayList<>(base.parameterValues());
         Optional<BodyValue> body = base.body();
-        if (place.inTheBody()) {
+        if (site.inTheBody()) {
             BodyValue was = body.orElseThrow();
             BodyValue changed = switch (edit) {
                 case Edit.Replace replace -> new BodyValue(was.mediaType(),
-                        Shapes.replaced(was.value(), place.segments(), replace.with()), was.origin());
+                        Shapes.replaced(was.value(), site.segments(), replace.with()), was.origin());
                 case Edit.Remove ignored -> new BodyValue(was.mediaType(),
-                        Shapes.removed(was.value(), place.segments()), was.origin());
+                        Shapes.removed(was.value(), site.segments()), was.origin());
                 case Edit.Move ignored -> was;
                 case Edit.Rewrite rewrite -> was.withTextSent(was.mediaType(), rewrite.text());
                 // The value as JSON text, so that only the media type changes: under a form's
@@ -420,12 +420,12 @@ final class Mutations {
             }
             body = Optional.of(changed);
         } else {
-            int at = indexOf(values, place);
+            int at = indexOf(values, site);
             ParameterValue was = values.get(at);
             switch (edit) {
                 case Edit.Replace replace -> {
                     if (replace.with().equals(was.value())
-                            || !RequestBuilder.canBeSentFrom(replace.with(), place.location())) {
+                            || !RequestBuilder.canBeSentFrom(replace.with(), site.location())) {
                         return Optional.empty();
                     }
                     values.set(at, ParameterValue.of(was.name(), was.location(), replace.with(),
@@ -440,29 +440,29 @@ final class Mutations {
                         + "a media type");
             }
         }
-        Mutation mutation = new Mutation(accepted.from(), operator.written(), place.location(),
-                place.path(), edit.description());
+        Mutation mutation = new Mutation(accepted.from(), operator.written(), site.location(),
+                site.path(), edit.description());
         // A refusal: each kind of change is meant to break what the document states.
         return Optional.of(TestCase.changed(operation.id(), values, body, Intent.REFUSAL_EXPECTED,
                 mutation));
     }
 
-    private static int indexOf(List<ParameterValue> values, Place place) {
+    private static int indexOf(List<ParameterValue> values, Site site) {
         for (int at = 0; at < values.size(); at++) {
             ParameterValue value = values.get(at);
-            if (value.location() == place.location() && value.name().equals(place.path())) {
+            if (value.location() == site.location() && value.name().equals(site.path())) {
                 return at;
             }
         }
-        throw new IllegalStateException("the place " + place.path() + " was found in this request "
+        throw new IllegalStateException("the site " + site.path() + " was found in this request "
                 + "and is no longer in it");
     }
 
     // Not a path parameter, which is part of the address, nor a header of WRITTEN_BY_THE_CLIENT.
-    private static boolean canOmitOrMove(Place place) {
-        return switch (place.location()) {
+    private static boolean canOmitOrMove(Site site) {
+        return switch (site.location()) {
             case QUERY, COOKIE -> true;
-            case HEADER -> !writtenByTheClient(place.path());
+            case HEADER -> !writtenByTheClient(site.path());
             case PATH, BODY -> false;
         };
     }
@@ -470,23 +470,23 @@ final class Mutations {
     // The query, a header or a cookie, other than where the parameter is, that the operation
     // declares nothing of its name in, that its name and value can travel in, and not a header of
     // WRITTEN_BY_THE_CLIENT.
-    private static List<ParameterLocation> destinations(Place place, Operation operation) {
+    private static List<ParameterLocation> destinations(Site site, Operation operation) {
         List<ParameterLocation> to = new ArrayList<>();
         for (ParameterLocation location : List.of(ParameterLocation.QUERY,
                 ParameterLocation.HEADER, ParameterLocation.COOKIE)) {
-            if (location == place.location()) {
+            if (location == site.location()) {
                 continue;
             }
             boolean taken = operation.parameters(location).stream().anyMatch(declared ->
                     location == ParameterLocation.HEADER
-                            ? declared.name().equalsIgnoreCase(place.path())
-                            : declared.name().equals(place.path()));
+                            ? declared.name().equalsIgnoreCase(site.path())
+                            : declared.name().equals(site.path()));
             boolean nameTravels = location == ParameterLocation.QUERY
-                    || TOKEN.matcher(place.path()).matches();
+                    || TOKEN.matcher(site.path()).matches();
             boolean clientsOwn = location == ParameterLocation.HEADER
-                    && writtenByTheClient(place.path());
+                    && writtenByTheClient(site.path());
             if (!taken && nameTravels && !clientsOwn
-                    && RequestBuilder.canBeSentFrom(place.value(), location)) {
+                    && RequestBuilder.canBeSentFrom(site.value(), location)) {
                 to.add(location);
             }
         }
@@ -497,9 +497,9 @@ final class Mutations {
         return WRITTEN_BY_THE_CLIENT.contains(header.toLowerCase(Locale.ROOT));
     }
 
-    private static boolean clientOverwritesHeader(Place place) {
-        return place.location() == ParameterLocation.HEADER
-                && WRITTEN_OVER_BY_THE_CLIENT.contains(place.path().toLowerCase(Locale.ROOT));
+    private static boolean clientOverwritesHeader(Site site) {
+        return site.location() == ParameterLocation.HEADER
+                && WRITTEN_OVER_BY_THE_CLIENT.contains(site.path().toLowerCase(Locale.ROOT));
     }
 
     private static String where(ParameterLocation location) {
@@ -530,10 +530,10 @@ final class Mutations {
     }
 
     // Each way builds its value only once drawn.
-    private List<Function<Place, Edit.Replace>> stepsPastALimit(Place place) {
-        List<Function<Place, Edit.Replace>> ways = new ArrayList<>();
-        switch (place.shape()) {
-            case NumberSchema number when place.value() instanceof JsonValue.JsonNumber -> {
+    private List<Function<Site, Edit.Replace>> stepsPastALimit(Site site) {
+        List<Function<Site, Edit.Replace>> ways = new ArrayList<>();
+        switch (site.shape()) {
+            case NumberSchema number when site.value() instanceof JsonValue.JsonNumber -> {
                 number.minimum().ifPresent(least -> ways.add(here -> number(here,
                         least.subtract(BigDecimal.ONE), "one below the smallest allowed, "
                                 + least.toPlainString())));
@@ -545,7 +545,7 @@ final class Mutations {
                 number.exclusiveMaximum().ifPresent(bound -> ways.add(here -> number(here, bound,
                         "which the description rules out as the largest")));
             }
-            case StringSchema text when place.value() instanceof JsonValue.JsonString word -> {
+            case StringSchema text when site.value() instanceof JsonValue.JsonString word -> {
                 int length = word.value().codePointCount(0, word.value().length());
                 text.minLength().filter(least -> least >= 1 && least - 1 < length)
                         .ifPresent(least -> ways.add(here -> new Edit.Replace(
@@ -558,12 +558,12 @@ final class Mutations {
                                         + characters(most + 1) + " for " + here.described()
                                         + ", one more than the most allowed, " + most)));
             }
-            case ArraySchema list when place.value() instanceof JsonValue.JsonArray elements -> {
+            case ArraySchema list when site.value() instanceof JsonValue.JsonArray elements -> {
                 int size = elements.elements().size();
                 // Outside a body an empty list is written as an empty string or not at all, which
                 // is not one item too few.
                 list.minItems().filter(least -> least >= 1 && least - 1 < size
-                                && (least > 1 || place.inTheBody()))
+                                && (least > 1 || site.inTheBody()))
                         .ifPresent(least -> ways.add(here -> new Edit.Replace(
                                 JsonValue.array(elements.elements().subList(0, least - 1)),
                                 "sent " + items(least - 1) + " for " + here.described()
@@ -584,23 +584,23 @@ final class Mutations {
         return ways;
     }
 
-    private static Edit.Replace number(Place place, BigDecimal value, String why) {
+    private static Edit.Replace number(Site site, BigDecimal value, String why) {
         JsonValue with = JsonValue.of(value);
         return new Edit.Replace(with, "sent " + value.toPlainString() + " for "
-                + place.described() + ", " + why);
+                + site.described() + ", " + why);
     }
 
     // The enumeration stated where the shape is used, or else the one of the shape itself.
-    private static List<JsonValue> acceptedList(Place place) {
-        List<JsonValue> stated = place.declared().metadata().enumeration();
-        return stated.isEmpty() ? place.shape().metadata().enumeration() : stated;
+    private static List<JsonValue> acceptedList(Site site) {
+        List<JsonValue> stated = site.declared().metadata().enumeration();
+        return stated.isEmpty() ? site.shape().metadata().enumeration() : stated;
     }
 
     // For strings, the first with its case inverted, which a comparison that ignores case lets
     // through, or with an X appended; for numbers, one above the largest; for one boolean, the
     // other.
-    private Optional<JsonValue> outsideTheList(Place place) {
-        List<JsonValue> list = acceptedList(place);
+    private Optional<JsonValue> outsideTheList(Site site) {
+        List<JsonValue> list = acceptedList(site);
         if (list.isEmpty()) {
             return Optional.empty();
         }
@@ -638,8 +638,8 @@ final class Mutations {
 
     // Nullable on the shape where it is used, on the one a reference names, or on any alternative
     // of a choice.
-    private boolean mayBeNull(Place place) {
-        return mayBeNull(place.declared(), 0);
+    private boolean mayBeNull(Site site) {
+        return mayBeNull(site.declared(), 0);
     }
 
     private boolean mayBeNull(CanonicalSchema shape, int depth) {
@@ -670,21 +670,21 @@ final class Mutations {
     // Not in the path, which is part of the address, nor a value already empty. Outside a body,
     // an empty list or object would be written as an empty string or not at all, so only a
     // string, a number or a boolean is emptied there.
-    private static boolean canBeEmptied(Place place) {
-        if (place.location() == ParameterLocation.PATH || isEmpty(place.value())) {
+    private static boolean canBeEmptied(Site site) {
+        if (site.location() == ParameterLocation.PATH || isEmpty(site.value())) {
             return false;
         }
-        return emptyOfItsKind(place).isPresent();
+        return emptyOfItsKind(site).isPresent();
     }
 
-    private static Optional<JsonValue> emptyOfItsKind(Place place) {
-        return switch (place.shape()) {
+    private static Optional<JsonValue> emptyOfItsKind(Site site) {
+        return switch (site.shape()) {
             case StringSchema ignored -> Optional.of(JsonValue.of(""));
-            case NumberSchema ignored when !place.inTheBody() -> Optional.of(JsonValue.of(""));
-            case BooleanSchema ignored when !place.inTheBody() -> Optional.of(JsonValue.of(""));
-            case ArraySchema ignored when place.inTheBody() ->
+            case NumberSchema ignored when !site.inTheBody() -> Optional.of(JsonValue.of(""));
+            case BooleanSchema ignored when !site.inTheBody() -> Optional.of(JsonValue.of(""));
+            case ArraySchema ignored when site.inTheBody() ->
                     Optional.of(JsonValue.array(List.of()));
-            case ObjectSchema ignored when place.inTheBody() ->
+            case ObjectSchema ignored when site.inTheBody() ->
                     Optional.of(JsonValue.object(Map.of()));
             // Only these five kinds have an empty value, each where it can be sent.
             default -> Optional.empty();
@@ -703,12 +703,12 @@ final class Mutations {
     // A minimum length, a pattern or an enumeration that refuses "", or a format of NEVER_EMPTY;
     // a minimum of items; a minimum of properties, or a required one a request carries; and any
     // number or boolean, which "" is not.
-    private boolean emptyIsForbidden(Place place) {
-        return switch (place.shape()) {
+    private boolean emptyIsForbidden(Site site) {
+        return switch (site.shape()) {
             case StringSchema text -> text.minLength().filter(least -> least >= 1).isPresent()
                     || (text.pattern().isPresent() && !MatchingStrings.allows(text.pattern(), ""))
-                    || (!acceptedList(place).isEmpty()
-                            && !acceptedList(place).contains(JsonValue.of("")))
+                    || (!acceptedList(site).isEmpty()
+                            && !acceptedList(site).contains(JsonValue.of("")))
                     || text.format().filter(NEVER_EMPTY::contains).isPresent();
             case ArraySchema list -> list.minItems().filter(least -> least >= 1).isPresent();
             case ObjectSchema object -> object.minProperties().filter(least -> least >= 1)
@@ -731,24 +731,24 @@ final class Mutations {
         };
     }
 
-    private static Optional<Integer> statedMost(Place place) {
-        return switch (place.shape()) {
-            case StringSchema text when place.value() instanceof JsonValue.JsonString ->
+    private static Optional<Integer> statedMost(Site site) {
+        return switch (site.shape()) {
+            case StringSchema text when site.value() instanceof JsonValue.JsonString ->
                     text.maxLength();
-            case ArraySchema list when place.value() instanceof JsonValue.JsonArray elements
+            case ArraySchema list when site.value() instanceof JsonValue.JsonArray elements
                     && !elements.elements().isEmpty() && !list.uniqueItems() -> list.maxItems();
             // Only a word and a list are oversized, each when it holds a value of its kind.
             default -> Optional.empty();
         };
     }
 
-    private int oversized(Place place) {
-        return place.shape() instanceof ArraySchema
+    private int oversized(Site site) {
+        return site.shape() instanceof ArraySchema
                 ? settings.oversizedItems() : settings.oversizedLength();
     }
 
-    private JsonValue oversizedValue(Place place) {
-        return switch (place.value()) {
+    private JsonValue oversizedValue(Site site) {
+        return switch (site.value()) {
             case JsonValue.JsonArray elements -> repeated(elements, settings.oversizedItems());
             case JsonValue.JsonString word ->
                     JsonValue.of(lengthened(word.value(), settings.oversizedLength()));
@@ -756,16 +756,16 @@ final class Mutations {
         };
     }
 
-    private static String size(Place place, int howMany) {
-        return place.shape() instanceof ArraySchema ? items(howMany) : characters(howMany);
+    private static String size(Site site, int howMany) {
+        return site.shape() instanceof ArraySchema ? items(howMany) : characters(howMany);
     }
 
-    private List<Extreme> beyondItsWidth(Place place) {
-        if (!(place.shape() instanceof NumberSchema number)
-                || !(place.value() instanceof JsonValue.JsonNumber)) {
+    private List<Extreme> beyondItsWidth(Site site) {
+        if (!(site.shape() instanceof NumberSchema number)
+                || !(site.value() instanceof JsonValue.JsonNumber)) {
             return List.of();
         }
-        return NumberWidths.beyondTheWidth(number, acceptedList(place), place.inTheBody(),
+        return NumberWidths.beyondTheWidth(number, acceptedList(site), site.inTheBody(),
                 this::farPast);
     }
 
@@ -829,7 +829,7 @@ final class Mutations {
     // path: a parameter's name, or the path into the body a Mutation records; segments: that
     // path as property names and list positions, empty outside a body; declared: the shape
     // where the value is used, maybe a reference; shape: declared, resolved.
-    private record Place(ParameterLocation location, String path, List<Object> segments,
+    private record Site(ParameterLocation location, String path, List<Object> segments,
             CanonicalSchema declared, CanonicalSchema shape, JsonValue value, boolean required) {
 
         boolean inTheBody() {
@@ -854,7 +854,7 @@ final class Mutations {
         }
     }
 
-    // What a change does to the value at its place.
+    // What a change does to the value at its site.
     private sealed interface Edit {
 
         String description();
@@ -923,17 +923,17 @@ final class Mutations {
             return written;
         }
 
-        /** Whether it may go to this place at all, before asking whether it has anything to do. */
-        boolean goesTo(Place place) {
+        /** Whether it may go to this site at all, before asking whether it has anything to do. */
+        boolean goesTo(Site site) {
             return switch (reach) {
-                case ONE_VALUE -> !place.isTheBody();
-                case THE_WHOLE_BODY -> place.isTheBody();
+                case ONE_VALUE -> !site.isTheBody();
+                case THE_WHOLE_BODY -> site.isTheBody();
                 case ANY_NUMBER -> true;
             };
         }
 
         /**
-         * Whether it needs a shape to judge by, so that it skips a place whose shape is not
+         * Whether it needs a shape to judge by, so that it skips a site whose shape is not
          * understood. Leaving a value out, an empty body, text that is not JSON and another media
          * type need none.
          */

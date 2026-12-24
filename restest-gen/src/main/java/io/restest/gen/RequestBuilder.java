@@ -147,7 +147,7 @@ public final class RequestBuilder {
                         + "different resource instead of filling the gap");
             }
             // Encoded, since a slash left as it is would start another path segment.
-            path = path.replace(Operation.placeOf(parameter.name()), Encoding.percent(written));
+            path = path.replace(Operation.placeholderOf(parameter.name()), Encoding.percent(written));
         }
         return path;
     }

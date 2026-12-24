@@ -219,8 +219,9 @@ final class StepsOfASequence {
         return List.copyOf(steps);
     }
 
-    private static Target onTheThing(Creations.Placed placed) {
-        return new Target(placed.operation(), Optional.of(placed.gap()), placed.shared(), true);
+    private static Target onTheThing(Creations.OperationOnTheThing operationOnTheThing) {
+        return new Target(operationOnTheThing.operation(), Optional.of(operationOnTheThing.gap()),
+                operationOnTheThing.shared(), true);
     }
 
     private static Target underIt(Creations.Under under) {

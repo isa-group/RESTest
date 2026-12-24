@@ -167,7 +167,7 @@ class OperationTest {
         assertThat(operation.carries(petId)).isTrue();
         assertThat(operation.carries(stray)).isFalse();
         assertThat(operation.carries(limit)).isTrue();
-        assertThat(Operation.placeOf("petId")).isEqualTo("{petId}");
+        assertThat(Operation.placeholderOf("petId")).isEqualTo("{petId}");
     }
 
     @Test

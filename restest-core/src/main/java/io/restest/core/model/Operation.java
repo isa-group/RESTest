@@ -159,18 +159,18 @@ public record Operation(
                 .or(() -> firstDeclaring(ResponseModel.DEFAULT));
     }
 
-    /** The place of a path parameter in the template: {@code {petId}} for {@code petId}. */
-    public static String placeOf(String name) {
+    /** The placeholder of a path parameter in the template: {@code {petId}} for {@code petId}. */
+    public static String placeholderOf(String name) {
         return "{" + Objects.requireNonNull(name, "name") + "}";
     }
 
     /**
      * Whether a request to this operation can carry the parameter: every parameter can, except one
-     * of the path whose place the path does not hold, whose value would go nowhere.
+     * of the path whose placeholder the path does not hold, whose value would go nowhere.
      */
     public boolean carries(Parameter parameter) {
         return parameter.location() != ParameterLocation.PATH
-                || path.contains(placeOf(parameter.name()));
+                || path.contains(placeholderOf(parameter.name()));
     }
 
     /** The parameters in the given location, in the order of {@link #parameters()}. */

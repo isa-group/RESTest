@@ -42,7 +42,7 @@ final class DictionaryDocument {
     private static final List<String> MEMBERS =
             List.of("version", "name", "description", "keyedBy", "values");
 
-    private static final String BY_OPERATION_AND_PLACE = "operationAndParameter";
+    private static final String BY_OPERATION_AND_PARAMETER = "operationAndParameter";
 
     private static final String BY_KIND_OF_VALUE = "type";
 
@@ -62,10 +62,10 @@ final class DictionaryDocument {
         String keyedBy = text(document, "keyedBy", describedAs);
         // Both said at once, so that a file wrong in both ways is fixed in one go.
         List<String> wrong = new ArrayList<>();
-        if (!BY_OPERATION_AND_PLACE.equals(keyedBy)) {
+        if (!BY_OPERATION_AND_PARAMETER.equals(keyedBy)) {
             wrong.add("says its values are keyed by '" + keyedBy + "'; a dictionary puts each "
                     + "list under its operation and the place in its request (keyedBy: "
-                    + BY_OPERATION_AND_PLACE + ")");
+                    + BY_OPERATION_AND_PARAMETER + ")");
         }
         if (FuzzingList.NAME.equals(name)) {
             // A plan names a dictionary by its name, so a file with this name would be taken for
@@ -77,13 +77,13 @@ final class DictionaryDocument {
             throw new JsonException(describedAs + " " + String.join(", and ", wrong));
         }
         Map<String, Map<String, List<JsonValue>>> perOperation = new LinkedHashMap<>();
-        values(document, describedAs).members().forEach((operation, places) -> {
+        values(document, describedAs).members().forEach((operation, paths) -> {
             Map<String, List<JsonValue>> named = new LinkedHashMap<>();
-            asObject(orNothingWritten(places),
+            asObject(orNothingWritten(paths),
                     "what is written under '" + operation + "'", describedAs)
                     .members()
-                    .forEach((place, held) -> named.put(place, listOf(held,
-                            "'" + place + "' in '" + operation + "'", describedAs)));
+                    .forEach((path, held) -> named.put(path, listOf(held,
+                            "'" + path + "' in '" + operation + "'", describedAs)));
             perOperation.put(operation, named);
         });
         return new ValueDictionary(name, perOperation);
