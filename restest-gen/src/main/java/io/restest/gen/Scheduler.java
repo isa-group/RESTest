@@ -205,9 +205,9 @@ public final class Scheduler {
     }
 
     /**
-     * Tells the scheduler that an instruction to send it gave will not be carried out, and nothing
-     * was built for it. A step of a series counts as one that could not be built: the series goes
-     * on without it, or ends.
+     * Tells the scheduler that a {@link Instruction.Send} it returned will not be carried out, and
+     * nothing was built for it. A step of a series counts as one that could not be built: the
+     * series goes on without it, or ends.
      */
     public void notSent(Instruction.Send send) {
         Objects.requireNonNull(send, "send");
@@ -240,7 +240,7 @@ public final class Scheduler {
         }
     }
 
-    /** One thing for the loop that sends requests to do. */
+    /** One instruction to the loop that sends requests, as {@link #next} returns it. */
     public sealed interface Instruction {
 
         /**

@@ -1594,9 +1594,9 @@ class MutationsTest {
     /** The value at the end of a path such as body.owner.email or body.tags[] in a request body. */
     private static JsonValue at(TestCase testCase, String path) {
         JsonValue here = testCase.body().orElseThrow().value();
-        for (String step : path.substring("body.".length()).split("\\.")) {
-            boolean element = step.endsWith("[]");
-            String name = element ? step.substring(0, step.length() - 2) : step;
+        for (String segment : path.substring("body.".length()).split("\\.")) {
+            boolean element = segment.endsWith("[]");
+            String name = element ? segment.substring(0, segment.length() - 2) : segment;
             here = ((JsonValue.JsonObject) here).members().get(name);
             if (element) {
                 // Whichever element was changed is the one that differs from what was accepted,

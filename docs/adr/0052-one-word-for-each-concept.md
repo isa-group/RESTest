@@ -154,7 +154,8 @@ No rename touches these names. An identifier that mirrors one keeps its word.
 
 ### 4. The table of renames
 
-**Applied on 24 December 2026,** as the amendment at the end of this record says.
+**Applied on 24 December 2026,** by the change the next paragraph describes, as the amendment at
+the end of this record says.
 
 A later change renames these names once, from this table, with the comments and tests that name
 them. Where a row renames a parameter, each method that has it uses the new name.
@@ -269,8 +270,11 @@ such as `:48`, is in the file of the row.
 **Date:** 2026-12-24
 
 - **Every name of §4 has its new name,** in production code, in the tests and in the comments that
-  name it. Locals, loop variables and lambda parameters that hold a renamed type or concept take
-  the word of their row too, such as `Site site` in `Mutations`.
+  name it. Locals, loop variables, lambda parameters and other parameters that hold a renamed type
+  or concept take the word of their row too, and so do the messages that name one: `Site site` in
+  `Mutations`, the parameters `stageAnswered` and `sentInThisStage` of `RunLoop.send` and
+  `waitForTheStage`, the parameter `path` of `WhereAValueCanGo.isUnder`, and the message "the site"
+  of `Mutations`, for example.
 - **The two texts of §4 say "stage":** the meaning of `schedule.openingLapPatience`, and the
   refusal of a negative patience.
 - **Row 20** renames `Creations.Placed` and the parameter of `onTheThing` only:

@@ -113,8 +113,8 @@ final class HidingTolerance {
             return true;
         }
         boolean isName = false;
-        for (int segment = 0; segment < path.getNameCount(); segment++) {
-            String word = String.valueOf(path.getName(segment));
+        for (int at = 0; at < path.getNameCount(); at++) {
+            String word = String.valueOf(path.getName(at));
             if (isName) {
                 isName = false;
             } else if (DEPENDS_ON_THE_REST.contains(word)) {
@@ -131,8 +131,8 @@ final class HidingTolerance {
         if (path == null) {
             return true;
         }
-        for (int segment = 0; segment < path.getNameCount(); segment++) {
-            if (test.test(String.valueOf(path.getName(segment)))) {
+        for (int at = 0; at < path.getNameCount(); at++) {
+            if (test.test(String.valueOf(path.getName(at)))) {
                 return true;
             }
         }

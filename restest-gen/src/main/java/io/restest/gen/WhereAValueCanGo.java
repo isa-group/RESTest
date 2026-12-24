@@ -126,8 +126,8 @@ final class WhereAValueCanGo {
     /**
      * Whether the request has this path.
      *
-     * <p>A place below one whose shape is not followed counts as present. Below means after a whole
-     * step: {@code body.citizenship} is not below {@code body.city}.
+     * <p>A path below one whose shape is not followed counts as present. Below means after a whole
+     * segment: {@code body.citizenship} is not below {@code body.city}.
      */
     boolean has(String path) {
         return paths.contains(path)

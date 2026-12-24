@@ -66,9 +66,9 @@ public final class Restest {
      * @param arguments what was typed after {@code restest}
      */
     public static void main(String[] arguments) {
-        int answer = ExitCode.TOOL_FAILED;
+        int exitCode = ExitCode.TOOL_FAILED;
         try {
-            answer = run(arguments);
+            exitCode = run(arguments);
         } catch (Throwable escaped) {
             // Running the command answers for whatever escapes it. What could still get here is a
             // failure in the few lines around it - making somewhere to write, and flushing it -
@@ -77,7 +77,7 @@ public final class Restest {
         } finally {
             // RESTest's number, whatever escaped: Java would otherwise end the program with 1, the
             // number of an error found in the API. A program a signal is ending keeps Java's.
-            System.exit(answer);
+            System.exit(exitCode);
         }
     }
 
@@ -85,10 +85,10 @@ public final class Restest {
      * Runs a command and answers the number the command ends with, without ending anything: 0, the
      * run found no error in the API, or a command that runs no test, such as {@code version}; 1, an
      * error found, or a warning when warnings fail the run; 2, a command line, plan, settings file
-     * or key that cannot be used; 3, nothing tested; 4, RESTest itself went wrong, also the answer
-     * to a failure that escapes the command, running out of memory included, whose stack trace goes
-     * to the error output; 5, the API stopped the run; 130, the run was stopped from outside. A
-     * program a signal stops ends with Java's number all the same, such as 130 for Ctrl-C or 143
+     * or key that cannot be used; 3, nothing tested; 4, RESTest itself went wrong, also the exit
+     * code of a failure that escapes the command, running out of memory included, whose stack trace
+     * goes to the error output; 5, the API stopped the run; 130, the run was stopped from outside.
+     * A program a signal stops ends with Java's number all the same, such as 130 for Ctrl-C or 143
      * for {@code kill}. After a failure that escapes, requests already sent may still be finishing,
      * for as long as the engine waits for a reply.
      *
