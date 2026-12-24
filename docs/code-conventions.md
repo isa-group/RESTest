@@ -49,7 +49,8 @@ extends or implements the member.
 - Implementation and XML comments: at most 3 non-empty content lines.
 - Lines containing comment text have at most 100 columns, including indentation.
 - Lines of production code, `package` and `import` lines aside, have at most 120 columns,
-  including indentation. The build checks them. Tests have no limit of this kind yet.
+  including indentation. The build checks them. C16 sets the same limit for tests, which
+  reviewers check until the build checks tests.
 - The limits above are maximums, not targets.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.
@@ -141,8 +142,8 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-The build checks some of these rules in production code. Reviewers check the rest, and every rule
-in tests and POM files.
+The build checks some of these rules in production code. Reviewers check the rest, every rule in
+POM files, and every rule in tests until the build checks tests.
 
 | What | Checked by |
 |---|---|
@@ -151,7 +152,7 @@ in tests and POM files.
 | A Javadoc right before the declaration it describes (C10) | the build |
 | No `TODO` (C10) | the build |
 | The sentence of a `module-info.java` (C2) | reviewers |
-| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until checks for tests are decided |
+| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until the build checks tests |
 | Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
 | The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
@@ -159,8 +160,8 @@ in tests and POM files.
 
 ## Code
 
-These rules bind production code: `src/main/java` of the eight modules. Each rule says what it
-asks, what the build checks and what reviewers check.
+C12 to C15 bind production code: `src/main/java` of the eight modules. C16 says how they apply to
+tests. Each rule says what it asks, what the build checks and what reviewers check.
 
 ### C12. Names
 
@@ -278,3 +279,62 @@ What the build checks:
 What reviewers check:
 
 - That no existing finding gets worse.
+- Tests, until the build checks them, as C16 says.
+
+### C16. Tests
+
+The rule:
+
+- Test code is `src/test/java` of the nine modules. A **test method** carries `@Test`,
+  `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` or `@TestTemplate`. A **helper** is any
+  other method of test code: setup, teardown and argument sources included.
+- C12 to C15 bind test methods and helpers as they bind production code, with the differences
+  below. ADR-0049 gives the count and the reason of each.
+
+The same in test methods and helpers:
+
+- **C14, every simple mistake.** `RandomTestCaseGeneratorTest` imports `assertThatExceptionOfType`
+  and never uses it.
+- **The forms of C12** for types, fields, parameters, local variables and constants, and the
+  warning for more than four words in these names. In `RandomValueProviderTest`, the
+  `static final` field `provider` is a constant, so it is named `PROVIDER`.
+- **120 columns for a line of code (C5),** the lines of a text block included. A `@CsvSource` line
+  of `HidingToleranceTest` has 161.
+- **80 lines, 7 parameters and a complexity of 15 (C13).** The test
+  `CredentialPlanTest.no_refusal_repeats_the_key` has 113 lines. The helper
+  `SimulatedApi.response` has a complexity of 19.
+- **1,000 lines for a file (C13).** `RunLoopTest` has 2,253.
+- **A copy of 100 tokens or more is refused,** as ADR-0049 sets for production code.
+  `IdentifiersByResourceAcrossTheCorpusTest` and `RequestBodiesAcrossTheCorpusTest` share 38
+  lines that walk the corpus.
+
+Different in a test method:
+
+- **Its name is the method name alone,** in `snake_case`, as a sentence that states the expected
+  behaviour: what the code under test does in the case.
+  `InteractionIdTest.a_blank_identifier_is_refused` states one. `KeyFinderTest.every_appearance`
+  names a topic and does not.
+- **No `@DisplayName`** on a test method or a nested class. JUnit shows the method name with
+  spaces for underscores, from one line of `junit-platform.properties` in each module. The change
+  that adds the checks of tests installs that file.
+- **No warning for more than four words** in its name.
+- **No limit of parameters for a parameterised test:** each parameter is a column of its data.
+  `SettingsTest.one_check_is_switched_off_alone` takes 9.
+- **A complexity of 5 at most.** `DocumentedLinksTest.every_link_leads_somewhere` has 10. A loop
+  over data stays allowed, with `describedAs` naming the item.
+
+No rule of its own:
+
+- **Sleeping, catching and looping.** Reviewers judge each. `StopFromOutsideTest` sleeps 20 ms
+  because `StopFromOutside` reads the system clock. C8 asks for a `//` on a synchronisation.
+
+What the build checks:
+
+- Nothing in tests yet. The change that adds the checks of tests makes the build check the rules
+  above that a check can hold.
+
+What reviewers check:
+
+- Every rule above, until the build checks it.
+- Whether the name of a test states the expected behaviour.
+- Sleeping, catching and looping in a test.

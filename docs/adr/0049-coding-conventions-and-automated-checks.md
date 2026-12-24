@@ -1,6 +1,6 @@
 # ADR-0049: Coding conventions and automated checks
 
-**Status:** Accepted, amended on 17, 22 and 23 December 2026
+**Status:** Accepted, amended on 17, 22, 23 and 24 December 2026
 **Date:** 2026-12-13
 
 ## Context
@@ -114,8 +114,9 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 ### How the build runs them
 
 - Checkstyle runs in the `validate` phase of every build, with no profile to activate.
-- It reads `src/main/java` only. Reviewers check the comment rules of tests until checks for tests
-  are decided.
+- It reads `src/main/java` only. The amendment of 24 December 2026 decides the rules for tests.
+  The build checks them when the change that adds the checks of tests lands. Until then,
+  reviewers check tests.
 - An error fails the build. The warnings of check 26 are printed, and do not.
 
 ### Permanent exceptions
@@ -280,3 +281,88 @@ C5 limits the lines with comment text to 100 columns. Nothing limited a line of 
 - The 100 columns of comment text stay with reviewers, as "Comment rules no check holds yet" says:
   `LineLength` reads lines as text, so it cannot tell a line with comment text from one without.
 - The temporary exceptions and their file are gone since #496, so the new check starts with none.
+
+## Amendment (24 December 2026): the rules for test code
+
+**Date:** 2026-12-24
+
+**C12 to C15 now bind tests.** The new rule [C16](../code-conventions.md#c16-tests) says how,
+and where a test method differs. Until this amendment, no rule said which of
+C12 to C15 binds a test, and the build checked none of them in tests. The maintainers decided each
+rule on 24 December 2026, from the counts below.
+
+The counts come from `src/test/java` of the nine modules at `9d14b0f8`.
+
+| What | Count |
+|---|---|
+| Test files | 240, with 68,551 lines, 52,327 of them lines of code |
+| Test methods | 2,459: 2,449 named in `snake_case`, 2,444 with a `@DisplayName` |
+| Pairs of a method name and a `@DisplayName` that share almost no word | 766 of 2,444; 15 have the same words in the same order |
+| `@DisplayName` texts over 100 characters | 418 |
+| `@DisplayName` texts with a symbol a method name cannot hold, such as `--auth` | 67 |
+| Test names over four words | 2,108, with a median of 7 |
+| Lines of code over 120 columns | 42: 26 in a `@DisplayName`, 9 in a text block that copies the output of a tool |
+| Methods over 80 lines | 5: 3 tests, 2 helpers |
+| Methods over 7 parameters | 2: a parameterised test with 9, a helper with 10 |
+| Methods over a complexity of 15 | 1, a helper with 19 |
+| Unused imports | 4 |
+| Names of the wrong form, besides the `snake_case` of tests | 2 |
+| Files over 1,000 lines | 8, the largest `RunLoopTest` with 2,253 |
+| Test methods over a complexity of 5 | 16, the highest with 10; 54 over 3, 110 over 2, 330 over 1 |
+| Test methods that call `Thread.sleep`, catch an exception, or loop | 6, 16 and 234 |
+| Copies of 100 tokens or more | 20, with 342 duplicated lines in 19 files |
+| Copies of 60 tokens or more | 103, with 1,363 duplicated lines in 57 files |
+
+### The decisions
+
+- **C14, the forms of C12, the 120 columns of C5 and the limits of C13 bind tests as production
+  code.** Reason: a long line, a long method or a simple mistake reads as badly in a test. The
+  checks report 56 findings, 26 of them on a `@DisplayName` that goes anyway.
+- **1,000 lines for a test file, as in production.** Reason: the reasons of the limit in
+  production hold in tests. 8 files exceed it.
+- **A test method is named in `snake_case`, with no warning for more than four words, and a
+  parameterised test has no limit of parameters.** Reason: 2,449 tests already use `snake_case`,
+  a sentence needs more than four words, and each parameter is a column of the data.
+- **A complexity of 5 at most in a test method, stricter than the 15 of production.** Reason: 16
+  of 2,444 exceed it. A test that branches asserts different things in different cases.
+- **No rule of its own for sleeping, catching or looping.** Reason: each of the 6 tests that sleep
+  waits on time that production code reads from the system clock, so removing it changes
+  production code. C8 already asks for a `//` on a synchronisation.
+- **100 tokens for a copy, as in production.** Reason: 20 copies. Smaller copies are mostly the
+  set-up of a case with its own data, which reads better where it is.
+- **The method name alone names a test, as a sentence that states the expected behaviour.**
+  `@DisplayName` goes from every test method and nested class. Reason: CI, Surefire and PIT
+  already print the method name, one name cannot drift, and the build can hold it. JUnit shows it
+  with spaces for underscores, from one line of `junit-platform.properties` in each module.
+
+The change that adds the checks of tests installs them and that file. Later changes, one for each
+module, rename the 2,444 tests and remove about 3,000 lines of annotations.
+
+| Alternative | Rejected because |
+|---|---|
+| Lines in a text block exempt from the 120 columns | 9 fewer findings, and `LineLength` reads text, so it cannot tell such a line apart |
+| 1,500 lines for a test file | 5 files of 1,041 to 1,178 lines would pass, and 3 would still exceed it |
+| No limit of length for a test file | 8 files of 1,041 to 2,253 lines would stay as they are |
+| `lowerCamelCase` for test methods | 2,454 renames, every method in `snake_case`, with no gain in reading |
+| A complexity of 15 in a test method, as in production | no test exceeds it, so it holds nothing |
+| No `if` or `switch` in a test method | 85 findings, most of them a loop that skips an item of a corpus, which is not a branch over what is asserted |
+| The build refuses `Thread.sleep` in a test | 6 findings that no change of tests alone can remove |
+| 60 tokens for a copy in tests | 103 copies, most of them the set-up of a case with its own data |
+| Both names: the method a short label, `@DisplayName` the sentence | no check can hold the two in step, so they drift again with each new test |
+| `@DisplayName` alone, the method name free | CI then prints a label nobody reviews |
+
+### How each count is made
+
+- **The checks:** Checkstyle 14.5.0 with `config/checkstyle/checkstyle.xml`, run on
+  `src/test/java` of the nine modules.
+- **The complexity of each test method:** the same, with `CyclomaticComplexity` at a maximum of 1,
+  a `switch` counting 1. The finding on each method with a test annotation gives its complexity.
+- **The copies:** CPD 7.17.0, one analysis per module, at 100 and at 60 tokens. The duplicated lines
+  of a copy are its lines times its occurrences after the first.
+- **The names:** each test method and its `@DisplayName`, read from source, with a text split over
+  several lines joined. Two names share almost no word when neither holds every word of the other
+  and fewer than a fifth of the words of the two are in both. A count that reads only a
+  `@DisplayName` on one line finds fewer pairs.
+- **Lines of code:** lines that are neither blank nor comment.
+- **Sleeping, catching and looping:** `Thread.sleep`, a `catch` and a loop, read in the body of
+  each test method.
