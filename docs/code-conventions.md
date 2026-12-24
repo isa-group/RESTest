@@ -49,8 +49,8 @@ extends or implements the member.
 - Implementation and XML comments: at most 3 non-empty content lines.
 - Lines containing comment text have at most 100 columns, including indentation.
 - Lines of production code, `package` and `import` lines aside, have at most 120 columns,
-  including indentation. The build checks them. C16 sets the same limit for tests, which
-  reviewers check until the build checks tests.
+  including indentation. The build checks them. C16 sets the same limit for tests: reviewers
+  check it, until a check of tests holds it.
 - The limits above are maximums, not targets.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.
@@ -142,8 +142,8 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-The build checks some of these rules in production code. Reviewers check the rest, and every rule
-in tests and POM files.
+The build checks some of these rules in production code. Reviewers check the rest, every rule in
+POM files, and every rule in tests, until a check of tests holds it.
 
 | What | Checked by |
 |---|---|
@@ -152,7 +152,7 @@ in tests and POM files.
 | A Javadoc right before the declaration it describes (C10) | the build |
 | No `TODO` (C10) | the build |
 | The sentence of a `module-info.java` (C2) | reviewers |
-| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until checks for tests are decided |
+| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until a check of tests holds it |
 | Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
 | The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
@@ -279,7 +279,7 @@ What the build checks:
 What reviewers check:
 
 - That no existing finding gets worse.
-- Tests, until the build checks them, as C16 says.
+- Every rule in tests, until a check of tests holds it, as C16 says.
 
 ### C16. Tests
 
@@ -293,9 +293,9 @@ The rule:
   gives the count and the reason of each.
 - Constructors and initializer blocks of test code follow C13 as in production.
 - A new test meets C16 from the start, with no `@DisplayName`, even in a class not yet brought to
-  C16. An existing test that a change only edits keeps its name.
+  C16. An existing test that a change only edits need not be renamed.
 
-Every method of test code:
+All test code:
 
 - **C14, every simple mistake.** `RandomTestCaseGeneratorTest` imports `assertThatExceptionOfType`
   and never uses it.
@@ -346,10 +346,9 @@ A nested test class:
 
 Sleeping and catching:
 
-- **A test does not sleep where the code under test takes a clock.** It moves that clock instead.
-  `StopFromOutsideTest` sleeps 20 ms, although `StopFromOutside` takes an `InstantSource`, so a
-  clock the test moves removes the sleep. `SqliteInteractionStoreTest` sleeps past
-  `MAX_BATCH_AGE`, which the store measures with `System.nanoTime()`, so that sleep stays. A sleep
+- **A test does not sleep where a clock the test moves can replace the wait,** even when the code
+  under test must first take that clock. `StopFromOutsideTest` sleeps 20 ms, although
+  `StopFromOutside` takes an `InstantSource`: a clock the test moves removes the sleep. A sleep
   that stays carries a `//`, as C8 asks for a synchronisation.
 - **Catching has no rule of its own.** Reviewers judge each `catch`.
 
@@ -360,6 +359,6 @@ What the build checks:
 
 What reviewers check:
 
-- Every rule above, until the build checks it.
+- Every rule above, until a check of tests holds it.
 - Whether the name of a test states the expected behaviour, concisely, in the words of the code.
-- Every wait in a test that a clock could replace, and every `catch`.
+- Every wait in a test, and every `catch`.

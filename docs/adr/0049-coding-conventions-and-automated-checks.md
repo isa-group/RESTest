@@ -309,7 +309,7 @@ The counts come from `src/test/java` of the nine modules at `9d14b0f8`.
 | Files over 1,000 lines | 8, the largest `RunLoopTest` with 2,253 |
 | Of the 2,462 test methods, those over a complexity of 5 | 16, the highest with 10; 54 over 3, 110 over 2, 323 over 1 |
 | Of the 2,462 test methods, those that call `Thread.sleep`, catch an exception, or loop | 6, 16 and 234 |
-| `Thread.sleep` calls in test code | 13: 6 in test methods, 7 in test doubles that simulate slow work |
+| `Thread.sleep` calls in test code | 13: 6 in test methods, 7 in support code |
 | Copies of 100 tokens or more | 20, with 342 duplicated lines in 19 files |
 | Copies of 60 tokens or more | 103, with 1,363 duplicated lines in 57 files |
 
@@ -330,11 +330,10 @@ The counts come from `src/test/java` of the nine modules at `9d14b0f8`.
 - **A complexity of 5 at most in a test method, stricter than the 15 of production.** A loop
   counts toward it, and each assertion inside a loop names its item. Reason: 16 of 2,462 exceed
   it. A test that branches asserts different things in different cases.
-- **No check of the build for sleeping or catching. A test does not sleep where the code under
-  test takes a clock: it moves that clock instead.** Reviewers watch for needless waits. Reason:
-  of the 6 test methods that sleep, 2 test code that already takes its clock, so a clock the test
-  moves removes the sleep. 3 wait on a real server, and 1 on `System.nanoTime()` that production
-  code reads.
+- **No check of the build for sleeping or catching. A test does not sleep where a clock the test
+  moves can replace the wait,** even when the code under test must first take that clock.
+  Reviewers watch every wait. Reason: a check cannot tell a wait a clock can replace from one it
+  cannot, and a clock the test moves makes the test fast and exact.
 - **100 tokens for a copy, as in production.** Reason: 20 copies. Smaller copies are mostly the
   set-up of a case with its own data, which reads better where it is.
 - **The method name alone names a test, as a concise sentence that states the expected
@@ -343,7 +342,7 @@ The counts come from `src/test/java` of the nine modules at `9d14b0f8`.
   method name, one name cannot drift, and the build can hold it. JUnit shows it with spaces for
   underscores, from one line of `junit-platform.properties` in each module.
 - **A new test meets C16 from the start, with no `@DisplayName`, even in a class not yet brought
-  to C16. An existing test that a change only edits keeps its name.** Reason: a new
+  to C16. An existing test that a change only edits need not be renamed.** Reason: a new
   `@DisplayName` is debt that a later change removes. The IDE shows such a class with two kinds of
   name until then.
 
@@ -359,7 +358,7 @@ annotations.
 | `lowerCamelCase` for test methods | 2,452 renames of test methods, with no gain in reading |
 | A complexity of 15 in a test method, as in production | no test exceeds it, so it holds nothing |
 | No `if` or `switch` in a test method | 85 findings, most of them a loop that skips an item of a corpus, which is not a branch over what is asserted |
-| The build refuses `Thread.sleep` in a test | 4 of the 6 sleeps in test methods wait on a real server or on `System.nanoTime()`, and 7 more simulate slow work in test doubles: a check cannot tell these from a needless wait |
+| The build refuses `Thread.sleep` in a test | 13 calls, 6 in test methods and 7 in support code, and a check cannot tell a wait a clock can replace from one it cannot |
 | 60 tokens for a copy in tests | 103 copies, most of them the set-up of a case with its own data |
 | Both names: the method a short label, `@DisplayName` the sentence | no check can hold the two in step, so they drift again with each new test |
 | `@DisplayName` alone, the method name free | CI then prints a label nobody reviews |
