@@ -22,19 +22,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The steps of the opening lap, in which a run sends every operation it can test once: the reads of
- * a path with no gap, then every {@code POST}, then the reads of a path with a gap such as
+ * The stages of the opening lap, in which a run sends every operation it can test once: the reads
+ * of a path with no gap, then every {@code POST}, then the reads of a path with a gap such as
  * {@code {petId}}, then every {@code PUT} and {@code PATCH}, and every {@code DELETE} last. A read
  * is a {@code GET}, {@code HEAD}, {@code OPTIONS}, {@code TRACE} or {@code QUERY}.
  *
- * <p>The {@link Scheduler} may wait for the answers between steps, so that a read can name what a
+ * <p>The {@link Scheduler} may wait for the answers between stages, so that a read can name what a
  * list or a creation just returned. A gap usually picks out one thing; where it does not, the
- * operation only goes one step later. Within a step, operations keep the order they are given in.
+ * operation only goes one stage later. Within a stage, operations keep the order they are given in.
  */
 final class OpeningLap {
 
-    /** What one step of the lap does, in the order the steps are taken. */
-    enum Step {
+    /** What one stage of the lap does, in the order the stages are taken. */
+    enum Stage {
         LISTS, CREATIONS, SINGLE_THINGS, CHANGES, DELETIONS
     }
 
@@ -42,27 +42,27 @@ final class OpeningLap {
     }
 
     /**
-     * These operations divided into the steps of the lap: one list per step that has an operation,
-     * in the order of {@link Step}, each in the order given.
+     * These operations divided into the stages of the lap: one list per stage that has an
+     * operation, in the order of {@link Stage}, each in the order given.
      */
-    static List<List<Operation>> steps(List<Operation> operations) {
-        Map<Step, List<Operation>> byStep = new EnumMap<>(Step.class);
+    static List<List<Operation>> stages(List<Operation> operations) {
+        Map<Stage, List<Operation>> byStage = new EnumMap<>(Stage.class);
         for (Operation operation : operations) {
-            byStep.computeIfAbsent(stepOf(operation), step -> new ArrayList<>()).add(operation);
+            byStage.computeIfAbsent(stageOf(operation), stage -> new ArrayList<>()).add(operation);
         }
-        // EnumMap walks its keys in the order the steps are declared, and a step with nothing in
-        // it is never added, so no step is ever waited on for nothing.
-        return byStep.values().stream().map(List::copyOf).toList();
+        // EnumMap walks its keys in the order the stages are declared, and a stage with nothing in
+        // it is never added, so no stage is ever waited on for nothing.
+        return byStage.values().stream().map(List::copyOf).toList();
     }
 
-    /** Which step of the lap this operation belongs to. */
-    static Step stepOf(Operation operation) {
+    /** Which stage of the lap this operation belongs to. */
+    static Stage stageOf(Operation operation) {
         return switch (operation.method()) {
             case GET, HEAD, OPTIONS, TRACE, QUERY ->
-                    namesOneThing(operation) ? Step.SINGLE_THINGS : Step.LISTS;
-            case POST -> Step.CREATIONS;
-            case PUT, PATCH -> Step.CHANGES;
-            case DELETE -> Step.DELETIONS;
+                    namesOneThing(operation) ? Stage.SINGLE_THINGS : Stage.LISTS;
+            case POST -> Stage.CREATIONS;
+            case PUT, PATCH -> Stage.CHANGES;
+            case DELETE -> Stage.DELETIONS;
         };
     }
 

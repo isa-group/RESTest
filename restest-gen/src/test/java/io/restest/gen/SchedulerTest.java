@@ -47,7 +47,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a run sends next, one step at a time, against a clock this test moves by hand.
+ * What a run sends next, one instruction at a time, against a clock this test moves by hand.
  */
 class SchedulerTest {
 
@@ -73,12 +73,12 @@ class SchedulerTest {
     private final List<String> announced = new ArrayList<>();
 
     @Test
-    @DisplayName("a run begins with a first round in steps, waiting after each, then goes round in "
-            + "the order the document declares")
-    void the_first_round_comes_first_in_steps() {
+    @DisplayName("a run begins with a first round in stages, waiting after each, then goes round "
+            + "in the order the document declares")
+    void the_first_round_comes_first_in_stages() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
-        assertThat(steps(scheduler, 11)).containsExactly(
+        assertThat(instructions(scheduler, 11)).containsExactly(
                 "send listPets (first round)", "wait 2s",
                 "send addPet (first round)", "wait 2s",
                 "send getPet (first round)", "wait 2s",
@@ -103,19 +103,20 @@ class SchedulerTest {
     void a_wait_ends_at_the_deadline_at_the_latest() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMillis(500));
 
-        assertThat(steps(scheduler, 2)).containsExactly("send listPets (first round)",
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets (first round)",
                 "wait 0.5s");
     }
 
     @Test
-    @DisplayName("told not to wait at all, the first round goes straight from one step to the next")
+    @DisplayName("told not to wait at all, the first round goes straight from one stage to the "
+            + "next")
     void no_patience_means_no_waiting() {
         ScheduleSettings impatient = new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), true, Duration.ZERO, false, 1_000, Duration.ofSeconds(5),
                 Duration.ofSeconds(1), true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
         Scheduler scheduler = scheduler(PETS, impatient, Duration.ofMinutes(1));
 
-        assertThat(steps(scheduler, 5)).containsExactly("send listPets (first round)",
+        assertThat(instructions(scheduler, 5)).containsExactly("send listPets (first round)",
                 "send addPet (first round)", "send getPet (first round)",
                 "end of the first round", "send getPet");
     }
@@ -125,7 +126,7 @@ class SchedulerTest {
     void switched_off_there_is_no_first_round() {
         Scheduler scheduler = scheduler(PETS, withoutAFirstRound(), Duration.ofMinutes(1));
 
-        assertThat(steps(scheduler, 5)).containsExactly("send getPet", "send addPet",
+        assertThat(instructions(scheduler, 5)).containsExactly("send getPet", "send addPet",
                 "send listPets", "end of a round", "send getPet");
         assertThat(announced).isEmpty();
     }
@@ -139,7 +140,7 @@ class SchedulerTest {
         Scheduler scheduler = new Scheduler(onlyPushes, ScheduleSettings.defaults(),
                 START.plusSeconds(60), clock, this::heard);
 
-        assertThat(steps(scheduler, 1)).containsExactly("send getPet");
+        assertThat(instructions(scheduler, 1)).containsExactly("send getPet");
         assertThat(announced).isEmpty();
     }
 
@@ -148,10 +149,11 @@ class SchedulerTest {
     void the_time_running_out_cuts_the_first_round_short() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofSeconds(1));
 
-        assertThat(steps(scheduler, 1)).containsExactly("send listPets (first round)");
+        assertThat(instructions(scheduler, 1)).containsExactly("send listPets (first round)");
         now = START.plusSeconds(1);
 
-        assertThat(steps(scheduler, 3)).containsExactly("time is up", "time is up", "time is up");
+        assertThat(instructions(scheduler, 3))
+                .containsExactly("time is up", "time is up", "time is up");
         assertThat(announced).containsExactly("began opening lap",
                 "finished opening lap (cut short)");
     }
@@ -168,7 +170,7 @@ class SchedulerTest {
 
         assertThat(announced).containsExactly("began opening lap",
                 "finished opening lap (cut short)");
-        assertThat(steps(scheduler, 1)).containsExactly("time is up");
+        assertThat(instructions(scheduler, 1)).containsExactly("time is up");
     }
 
     @Test
@@ -177,7 +179,7 @@ class SchedulerTest {
     void no_time_at_all_means_no_first_round() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ZERO);
 
-        assertThat(steps(scheduler, 1)).containsExactly("time is up");
+        assertThat(instructions(scheduler, 1)).containsExactly("time is up");
         scheduler.stop();
         assertThat(announced).isEmpty();
     }
@@ -186,12 +188,12 @@ class SchedulerTest {
     @DisplayName("a round that ended just as the time ran out is still counted as a round")
     void a_round_ending_at_the_deadline_is_counted() {
         Scheduler scheduler = scheduler(PETS, withoutAFirstRound(), Duration.ofSeconds(1));
-        assertThat(steps(scheduler, 3)).containsExactly("send getPet", "send addPet",
+        assertThat(instructions(scheduler, 3)).containsExactly("send getPet", "send addPet",
                 "send listPets");
 
         now = START.plusSeconds(5);
 
-        assertThat(steps(scheduler, 2)).containsExactly("end of a round", "time is up");
+        assertThat(instructions(scheduler, 2)).containsExactly("end of a round", "time is up");
     }
 
     @Test
@@ -201,10 +203,10 @@ class SchedulerTest {
         ApiModel search = ApiModel.of("Search", "1.0", List.of(SEARCH));
         Scheduler scheduler = scheduler(search, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
-        Scheduler.Step first = scheduler.next();
-        assertThat(first).isEqualTo(new Scheduler.Step.Send(SEARCH, true));
+        Scheduler.Instruction first = scheduler.next();
+        assertThat(first).isEqualTo(new Scheduler.Instruction.Send(SEARCH, true));
         for (int draw = 0; draw < 20; draw++) {
-            assertThat(scheduler.testCaseFor((Scheduler.Step.Send) first).orElseThrow()
+            assertThat(scheduler.testCaseFor((Scheduler.Instruction.Send) first).orElseThrow()
                     .parameterValues()).extracting(ParameterValue::name).containsExactly("q");
         }
     }
@@ -214,15 +216,15 @@ class SchedulerTest {
     void a_series_goes_before_the_ordinary_turn() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
 
-        assertThat(steps(scheduler, 1)).containsExactly("send getPet");
-        Scheduler.Step.Send creation = (Scheduler.Step.Send) scheduler.next();
+        assertThat(instructions(scheduler, 1)).containsExactly("send getPet");
+        Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         assertThat(creation.operation()).isEqualTo(ADD);
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
         assertThat(first.sequence()).isPresent();
 
         scheduler.heard(first, Optional.of(created(first)));
 
-        Scheduler.Step.Send again = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send again = (Scheduler.Instruction.Send) scheduler.next();
         assertThat(again.continuation())
                 .describedAs("the same creation again, before listPets, whose turn it was")
                 .isPresent();
@@ -230,19 +232,19 @@ class SchedulerTest {
         TestCase second = scheduler.testCaseFor(again).orElseThrow();
         assertThat(second.sequence().orElseThrow().step()).isEqualTo(2);
         assertThat(second.body()).isEqualTo(first.body());
-        assertThat(steps(scheduler, 1)).containsExactly("send listPets");
+        assertThat(instructions(scheduler, 1)).containsExactly("send listPets");
     }
 
     @Test
     @DisplayName("a request that is not a step of a series is heard and ignored")
     void an_ordinary_answer_changes_nothing() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
-        Scheduler.Step.Send read = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send read = (Scheduler.Instruction.Send) scheduler.next();
         TestCase ordinary = scheduler.testCaseFor(read).orElseThrow();
 
         scheduler.heard(ordinary, Optional.of(created(ordinary)));
 
-        assertThat(steps(scheduler, 1)).containsExactly("send addPet");
+        assertThat(instructions(scheduler, 1)).containsExactly("send addPet");
     }
 
     @Test
@@ -250,13 +252,13 @@ class SchedulerTest {
     void nothing_after_the_time_is_up() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofSeconds(5));
         scheduler.next();
-        Scheduler.Step.Send creation = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
 
         now = START.plusSeconds(5);
         scheduler.heard(first, Optional.of(created(first)));
 
-        assertThat(steps(scheduler, 1)).containsExactly("time is up");
+        assertThat(instructions(scheduler, 1)).containsExactly("time is up");
     }
 
     @Test
@@ -264,12 +266,12 @@ class SchedulerTest {
     void a_creation_without_an_answer_ends_its_series() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
         scheduler.next();
-        Scheduler.Step.Send creation = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
 
         scheduler.heard(first, Optional.empty());
 
-        assertThat(steps(scheduler, 1)).containsExactly("send listPets");
+        assertThat(instructions(scheduler, 1)).containsExactly("send listPets");
     }
 
     @Test
@@ -280,16 +282,16 @@ class SchedulerTest {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1),
                 new SequenceSettings(false, false, false, false, true, false));
         scheduler.next();
-        Scheduler.Step.Send creation = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
         scheduler.heard(first, Optional.of(answered(first, 201, "{\"name\":\"Rex\"}")));
 
-        Scheduler.Step.Send read = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send read = (Scheduler.Instruction.Send) scheduler.next();
         assertThat(read.continuation()).isPresent();
         assertThat(read.operation()).isEqualTo(GET);
         assertThat(scheduler.testCaseFor(read)).isEmpty();
 
-        assertThat(steps(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
     }
 
     @Test
@@ -298,26 +300,26 @@ class SchedulerTest {
     void a_step_not_sent_is_handed_back_unbuilt() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
         scheduler.next();
-        Scheduler.Step.Send creation = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
         scheduler.heard(first, Optional.of(created(first)));
-        Scheduler.Step.Send again = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send again = (Scheduler.Instruction.Send) scheduler.next();
         assertThat(again.continuation()).isPresent();
 
         scheduler.notSent(again);
 
-        assertThat(steps(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
     }
 
     @Test
     @DisplayName("an ordinary request that will not be sent changes nothing about what comes next")
     void an_ordinary_request_not_sent_changes_nothing() {
         Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
-        Scheduler.Step.Send read = (Scheduler.Step.Send) scheduler.next();
+        Scheduler.Instruction.Send read = (Scheduler.Instruction.Send) scheduler.next();
 
         scheduler.notSent(read);
 
-        assertThat(steps(scheduler, 1)).containsExactly("send addPet");
+        assertThat(instructions(scheduler, 1)).containsExactly("send addPet");
     }
 
     @Test
@@ -374,18 +376,18 @@ class SchedulerTest {
         }
     }
 
-    /** The next few steps, in words. */
-    private static List<String> steps(Scheduler scheduler, int howMany) {
+    /** The next few instructions, in words. */
+    private static List<String> instructions(Scheduler scheduler, int howMany) {
         List<String> said = new ArrayList<>();
-        for (int step = 0; step < howMany; step++) {
+        for (int instruction = 0; instruction < howMany; instruction++) {
             said.add(switch (scheduler.next()) {
-                case Scheduler.Step.Send send -> "send " + send.operation().id().value()
+                case Scheduler.Instruction.Send send -> "send " + send.operation().id().value()
                         + (send.inTheOpeningLap() ? " (first round)" : "");
-                case Scheduler.Step.WaitForTheAnswers wait ->
+                case Scheduler.Instruction.WaitForTheAnswers wait ->
                         "wait " + wait.atMost().toMillis() / 1000.0 + "s";
-                case Scheduler.Step.EndOfAPass end ->
+                case Scheduler.Instruction.EndOfAPass end ->
                         end.ofTheOpeningLap() ? "end of the first round" : "end of a round";
-                case Scheduler.Step.TimeIsUp ignored -> "time is up";
+                case Scheduler.Instruction.TimeIsUp ignored -> "time is up";
             });
         }
         return said.stream().map(line -> line.replace(".0s", "s")).toList();

@@ -122,7 +122,7 @@ schedule:
   interruptGrace: "2s"        # default
   # whether a run starts by sending every operation once, the request likeliest to work
   openingLap: true            # default
-  # how long each step of that opening lap waits for the answers to the one before
+  # how long each stage of that opening lap waits for the answers to the one before
   openingLapPatience: "2s"    # default
   # whether a run stops sending once the API has answered 401 to every request of its opening lap
   stopWhenTheOpeningLapIsRefused: true # default
@@ -424,7 +424,7 @@ spelling `--budget` takes.
 | `stragglerGrace` | `10s` | how long past the engine's own timeout, once the time is up, to wait for answers already asked for |
 | `interruptGrace` | `2s` | how long a run stopped from outside waits for answers already asked for |
 | `openingLap` | `true` | whether a run starts by sending every operation once, the request likeliest to work |
-| `openingLapPatience` | `2s` | how long each step of that opening lap waits for the answers to the one before |
+| `openingLapPatience` | `2s` | how long each stage of that opening lap waits for the answers to the one before |
 | `stopWhenTheOpeningLapIsRefused` | `true` | whether a run stops sending once the API has answered 401 to every request of its opening lap |
 | `waitWhenToldTo` | `true` | whether an operation the API answers 429, or 503 with Retry-After, is left alone for as long as the API asks |
 | `firstGuessedWait` | `1s` | how long it is left alone the first time the API does not say, doubled each time it is told again |

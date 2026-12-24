@@ -191,7 +191,7 @@ class RunLoopTest {
         // would always be that one request in flight.
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
 
-        // Without the first round, whose steps wait for their answers on purpose and have a limit
+        // Without the first round, whose stages wait for their answers on purpose and have a limit
         // of their own, checked further down. This is about every round after it.
         RunLoop.Outcome outcome = run(BUDGET, WITHOUT_A_FIRST_ROUND, listening -> { });
 
@@ -482,7 +482,7 @@ class RunLoopTest {
     @Test
     @DisplayName("a run begins by sending every operation once: the lists, then what creates, then "
             + "what reads one thing")
-    void the_first_round_sends_every_operation_once_in_steps() {
+    void the_first_round_sends_every_operation_once_in_stages() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         run(BUDGET, events -> events.subscribe(event -> {
@@ -503,8 +503,8 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a step of the first round is only sent once the step before it has been answered")
-    void each_step_of_the_first_round_waits_for_the_one_before() {
+    @DisplayName("a stage of the first round is only sent once the stage before it has been answered")
+    void each_stage_of_the_first_round_waits_for_the_one_before() {
         engine.takes(request -> request.method() == io.restest.core.model.HttpMethod.POST
                 ? Duration.ofMillis(300) : Duration.ofMillis(1));
 
@@ -521,10 +521,10 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("an answer left over from one step of the first round does not count for the next")
-    void a_step_of_the_first_round_waits_for_its_own_answers_only() {
-        // The list of shelters is answered after its step has given up on it, so the answer to the
-        // list of pets, the other request of that step, is left over.
+    @DisplayName("an answer left over from one stage of the first round does not count for the next")
+    void a_stage_of_the_first_round_waits_for_its_own_answers_only() {
+        // The list of shelters is answered after its stage has given up on it, so the answer to the
+        // list of pets, the other request of that stage, is left over.
         engine.takes(request -> request.url().endsWith("/shelters") ? Duration.ofSeconds(3)
                 : request.method() == HttpMethod.POST ? Duration.ofMillis(300)
                         : Duration.ofMillis(1));
@@ -533,7 +533,7 @@ class RunLoopTest {
                 withPatience(Duration.ofSeconds(2)), new StopFromOutside(clock), listening -> { });
 
         assertThat(engine.firstSent.get("addPet"))
-                .describedAs("the premise: the first step gave up on the list of shelters")
+                .describedAs("the premise: the first stage gave up on the list of shelters")
                 .isLessThan(engine.firstAnswered.get("listShelters"));
         assertThat(engine.firstSent.get("getPet"))
                 .describedAs("reading one pet waited for the pet being created to be answered")
@@ -541,13 +541,13 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a step of the first round is built only once what the step before brought back "
+    @DisplayName("a stage of the first round is built only once what the stage before brought back "
             + "has been heard by the memory of what the API returned")
-    void each_step_is_built_from_what_the_step_before_brought_back() {
-        // The list of pets names pet seven, and reading one pet is two steps later. A listener that
-        // is slow to hear the first list is subscribed ahead of the memory, so that answer is in
-        // long before the memory has heard it: waiting for the answers alone would build the read
-        // of one pet from nothing, and only waiting for them to be heard gets pet seven into it.
+    void each_stage_is_built_from_what_the_stage_before_brought_back() {
+        // The list of pets names pet seven, and reading one pet is two stages later. A listener
+        // that is slow to hear the first list is subscribed ahead of the memory, so that answer is
+        // in long before the memory has heard it: waiting for the answers alone would build that
+        // read from nothing, and only waiting for them to be heard gets pet seven into it.
         engine.repliesWith(testCase -> testCase.operation().value().equals("listPets")
                 ? "[{\"id\": 7, \"name\": \"Rex\", \"petId\": 7}]" : "[]");
         // With a creation's body never filled afresh. The name in it is the sign that the list was
@@ -582,9 +582,9 @@ class RunLoopTest {
                     watchers(new StopFromOutside(clock), scheduler), engine, events, clock);
         }
 
-        // The step straight after the list: the creation's body fills its name from the name
-        // the list brought back, which is kafka's shape - the list in one step, the creations in
-        // the next - and holds the wait after the very first step to account.
+        // The stage straight after the list: the creation's body fills its name from the name
+        // the list brought back, which is kafka's shape - the list in one stage, the creations in
+        // the next - and holds the wait after the very first stage to account.
         JsonValue createdWith = planned.stream()
                 .filter(testCase -> testCase.operation().value().equals("addPet"))
                 .findFirst()
@@ -608,9 +608,9 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a step of the first round waits as long as it may, although the hour of the "
+    @DisplayName("a stage of the first round waits as long as it may, although the hour of the "
             + "computer goes back meanwhile")
-    void a_step_of_the_first_round_does_not_follow_the_hour() {
+    void a_stage_of_the_first_round_does_not_follow_the_hour() {
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
         clock.after(Duration.ofMillis(100), () -> clock.moveTheHourBy(Duration.ofHours(-1)));
 
@@ -621,8 +621,8 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a step of the first round waits for the reports no longer than it may in all")
-    void a_step_of_the_first_round_waits_for_the_reports_no_longer_than_it_may() {
+    @DisplayName("a stage of the first round waits for the reports no longer than it may in all")
+    void a_stage_of_the_first_round_waits_for_the_reports_no_longer_than_it_may() {
         run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, model.operations().size(),
                 withPatience(NOT_ONLY_WHOLE_LOOKS), new StopFromOutside(clock),
                 events -> events.subscribe(heldOnceFor(Duration.ofSeconds(10))));
@@ -811,9 +811,9 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a run stopped from outside while a step of its first round waits for the reports "
+    @DisplayName("a run stopped from outside while a stage of its first round waits for the reports "
             + "does not wait for them either")
-    void a_stop_ends_the_wait_for_what_a_step_brought_back() {
+    void a_stop_ends_the_wait_for_what_a_stage_brought_back() {
         Duration stopped = Duration.ofMillis(400);
 
         RunLoop.Outcome outcome = run(Duration.ofSeconds(30), WORK_AHEAD, ANNOUNCEMENTS_ALLOWED,
@@ -821,7 +821,7 @@ class RunLoopTest {
                 events -> events.subscribe(heldOnceFor(Duration.ofSeconds(10))));
 
         assertThat(outcome.cutShort()).isTrue();
-        assertThat(engine.asked()).describedAs("the premise: the first step was still waiting")
+        assertThat(engine.asked()).describedAs("the premise: the first stage was still waiting")
                 .isEqualTo(2);
         assertThat(returnedAt).describedAs("%s", outcome)
                 .isBetween(stopped, stopped.plus(A_LOOK));
@@ -863,7 +863,7 @@ class RunLoopTest {
                 }));
 
         assertThat(returnedAt)
-                .describedAs("the step would have waited ten seconds for its answers, and the run "
+                .describedAs("the stage would have waited ten seconds for its answers, and the run "
                         + "waited only its grace for them")
                 .isBetween(stopped.plus(GRACE), stopped.plus(GRACE).plus(A_LOOK));
         assertThat(outcome.cutShort()).isTrue();
@@ -1004,9 +1004,9 @@ class RunLoopTest {
             RunLoop.Outcome outcome = run(Duration.ofMillis(2000), impatient, listening -> { });
 
             assertThat(outcome.refusedLap())
-                    .describedAs("waiting %s for each step: %s", patience, outcome).isEmpty();
+                    .describedAs("waiting %s for each stage: %s", patience, outcome).isEmpty();
             assertThat(outcome.sent())
-                    .describedAs("and the run went on sending, waiting %s for each step", patience)
+                    .describedAs("and the run went on sending, waiting %s for each stage", patience)
                     .isGreaterThan(model.operations().size() + WORK_AHEAD);
         }
     }
@@ -1098,7 +1098,7 @@ class RunLoopTest {
                     listening -> { });
 
             assertThat(outcome.refusedLap())
-                    .describedAs("waiting %s for each step: %s", patience, outcome).isPresent();
+                    .describedAs("waiting %s for each stage: %s", patience, outcome).isPresent();
             assertThat(outcome.sent())
                     .describedAs("the premise: it went on sending while it waited for the answer")
                     .isGreaterThan(model.operations().size());
@@ -1418,7 +1418,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a wait of the whole API during the opening lap delays its next step, and the lap "
+    @DisplayName("a wait of the whole API during the opening lap delays its next stage, and the lap "
             + "is still judged")
     void a_whole_api_wait_delays_the_opening_lap() {
         askForQuiet("1", "listPets", "listShelters");
@@ -1573,7 +1573,7 @@ class RunLoopTest {
             // carries a query, and no request can be built on one.
             int stepsAnswered = 0;
             while (stepsAnswered < 2) {
-                Scheduler.Step.Send turn = (Scheduler.Step.Send) scheduler.next();
+                Scheduler.Instruction.Send turn = (Scheduler.Instruction.Send) scheduler.next();
                 TestCase testCase = scheduler.testCaseFor(turn).orElseThrow();
                 if (testCase.sequence().isPresent()) {
                     scheduler.heard(testCase, Optional.of(answered(testCase,
@@ -1732,7 +1732,7 @@ class RunLoopTest {
                 ? List.of(Header.of("Retry-After", retryAfter)) : List.of());
     }
 
-    /** A run that begins with a first round, each step of which waits this long for the last. */
+    /** A run that begins with a first round, each stage of which waits this long for the last. */
     private static ScheduleSettings withPatience(Duration patience) {
         return new ScheduleSettings(WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
                 WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), true,

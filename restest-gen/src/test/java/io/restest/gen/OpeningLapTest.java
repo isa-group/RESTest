@@ -55,13 +55,13 @@ class OpeningLapTest {
 
     @Test
     @DisplayName("the round goes lists, creations, single things, changes, deletions, and within a "
-            + "step keeps the order the document declares")
-    void the_steps_come_in_their_order() {
-        // Declared in an order that is none of the steps', to show the steps decide it.
+            + "stage keeps the order the document declares")
+    void the_stages_come_in_their_order() {
+        // Declared in an order that is none of the stages', to show the stages decide it.
         List<Operation> declared = List.of(DELETE_PET, PATCH_PET, GET_PET, ADD_VISIT, LIST_PETS,
                 REPLACE_PET, ADD_PET, OPTIONS_PET, HEAD_PETS, LIST_OWNERS);
 
-        assertThat(OpeningLap.steps(declared)).containsExactly(
+        assertThat(OpeningLap.stages(declared)).containsExactly(
                 List.of(LIST_PETS, HEAD_PETS, LIST_OWNERS),
                 List.of(ADD_VISIT, ADD_PET),
                 List.of(GET_PET, OPTIONS_PET),
@@ -70,30 +70,30 @@ class OpeningLapTest {
     }
 
     @Test
-    @DisplayName("a step with nothing in it is left out rather than waited on for nothing")
-    void empty_steps_are_left_out() {
-        assertThat(OpeningLap.steps(List.of(GET_PET, LIST_PETS)))
+    @DisplayName("a stage with nothing in it is left out rather than waited on for nothing")
+    void empty_stages_are_left_out() {
+        assertThat(OpeningLap.stages(List.of(GET_PET, LIST_PETS)))
                 .containsExactly(List.of(LIST_PETS), List.of(GET_PET));
-        assertThat(OpeningLap.steps(List.of(DELETE_PET))).containsExactly(List.of(DELETE_PET));
-        assertThat(OpeningLap.steps(List.of())).isEmpty();
+        assertThat(OpeningLap.stages(List.of(DELETE_PET))).containsExactly(List.of(DELETE_PET));
+        assertThat(OpeningLap.stages(List.of())).isEmpty();
     }
 
     @Test
-    @DisplayName("every operation is in exactly one step, and every method has a step")
-    void every_method_has_a_step() {
+    @DisplayName("every operation is in exactly one stage, and every method has a stage")
+    void every_method_has_a_stage() {
         for (HttpMethod method : HttpMethod.values()) {
             Operation operation = Operation.of(method, "/things");
-            assertThat(OpeningLap.steps(List.of(operation)))
+            assertThat(OpeningLap.stages(List.of(operation)))
                     .describedAs("%s", method)
                     .containsExactly(List.of(operation));
         }
-        assertThat(OpeningLap.stepOf(Operation.of(HttpMethod.QUERY, "/things")))
-                .isEqualTo(OpeningLap.Step.LISTS);
-        assertThat(OpeningLap.stepOf(Operation.of(HttpMethod.TRACE, "/things/{id}",
-                List.of(inThePath("id"))))).isEqualTo(OpeningLap.Step.SINGLE_THINGS);
+        assertThat(OpeningLap.stageOf(Operation.of(HttpMethod.QUERY, "/things")))
+                .isEqualTo(OpeningLap.Stage.LISTS);
+        assertThat(OpeningLap.stageOf(Operation.of(HttpMethod.TRACE, "/things/{id}",
+                List.of(inThePath("id"))))).isEqualTo(OpeningLap.Stage.SINGLE_THINGS);
     }
 
-    @ParameterizedTest(name = "{0}: steps of {1}")
+    @ParameterizedTest(name = "{0}: stages of {1}")
     @CsvSource({
             "flight-search,    18 8 8 2 4",
             "gestao-hospital,  2 5 8 3 2",
@@ -101,11 +101,11 @@ class OpeningLapTest {
             "notebook-manager, 1 1 1 1 1",
             "pet-clinic,       7 8 7 7 6",
     })
-    @DisplayName("the five APIs the tool is measured on divide into the steps they were counted in")
+    @DisplayName("the five APIs the tool is measured on divide into the stages they were counted in")
     void the_priority_corpus_divides_as_counted(String api, String sizes) {
-        List<List<Operation>> steps = OpeningLap.steps(parse(api).operations());
+        List<List<Operation>> stages = OpeningLap.stages(parse(api).operations());
 
-        assertThat(steps.stream().map(step -> String.valueOf(step.size())).toList())
+        assertThat(stages.stream().map(stage -> String.valueOf(stage.size())).toList())
                 .containsExactly(sizes.trim().split(" "));
     }
 
@@ -113,32 +113,32 @@ class OpeningLapTest {
     @DisplayName("kafka's list of clusters goes alone and first, and everything that needs a "
             + "cluster's identifier waits for it")
     void kafka_asks_for_its_clusters_before_anything_needing_one() {
-        List<List<Operation>> steps = OpeningLap.steps(parse("kafka-rest-proxy").operations());
+        List<List<Operation>> stages = OpeningLap.stages(parse("kafka-rest-proxy").operations());
 
-        assertThat(steps.get(0)).extracting(Operation::path).containsExactly("/v3/clusters");
-        assertThat(steps.subList(1, steps.size()))
-                .allSatisfy(step -> assertThat(step).allSatisfy(operation ->
+        assertThat(stages.get(0)).extracting(Operation::path).containsExactly("/v3/clusters");
+        assertThat(stages.subList(1, stages.size()))
+                .allSatisfy(stage -> assertThat(stage).allSatisfy(operation ->
                         assertThat(operation.path()).contains("{cluster_id}")));
     }
 
     @Test
     @DisplayName("pet-clinic creates an owner before it asks for one, and deletes last")
     void pet_clinic_creates_before_it_reads_one_thing() {
-        List<List<Operation>> steps = OpeningLap.steps(parse("pet-clinic").operations());
+        List<List<Operation>> stages = OpeningLap.stages(parse("pet-clinic").operations());
 
-        assertThat(stepOf(steps, "addOwner")).isLessThan(stepOf(steps, "getOwner"));
-        assertThat(steps.get(steps.size() - 1))
+        assertThat(stageOf(stages, "addOwner")).isLessThan(stageOf(stages, "getOwner"));
+        assertThat(stages.get(stages.size() - 1))
                 .allSatisfy(operation -> assertThat(operation.method()).isEqualTo(HttpMethod.DELETE));
     }
 
-    private static int stepOf(List<List<Operation>> steps, String operationId) {
-        for (int step = 0; step < steps.size(); step++) {
-            if (steps.get(step).stream().anyMatch(operation ->
+    private static int stageOf(List<List<Operation>> stages, String operationId) {
+        for (int stage = 0; stage < stages.size(); stage++) {
+            if (stages.get(stage).stream().anyMatch(operation ->
                     operation.id().value().equals(operationId))) {
-                return step;
+                return stage;
             }
         }
-        throw new AssertionError(operationId + " is in no step");
+        throw new AssertionError(operationId + " is in no stage");
     }
 
     private static Parameter inThePath(String name) {

@@ -179,7 +179,7 @@ class SeededRunsTest {
             int rounds = 0;
             while (rounds < fullRounds) {
                 switch (scheduler.next()) {
-                    case Scheduler.Step.Send send -> {
+                    case Scheduler.Instruction.Send send -> {
                         Optional<TestCase> built = scheduler.testCaseFor(send);
                         if (built.isEmpty()) {
                             run.lines.add(RunOrderTest.written(built));
@@ -192,13 +192,13 @@ class SeededRunsTest {
                         listening.forEach(listener -> listener.on(heard));
                         scheduler.heard(built.get(), Optional.of(answered));
                     }
-                    case Scheduler.Step.EndOfAPass pass -> {
+                    case Scheduler.Instruction.EndOfAPass pass -> {
                         if (!pass.ofTheOpeningLap()) {
                             rounds++;
                         }
                     }
-                    case Scheduler.Step.WaitForTheAnswers ignored -> { }
-                    case Scheduler.Step.TimeIsUp ignored -> throw new IllegalStateException(
+                    case Scheduler.Instruction.WaitForTheAnswers ignored -> { }
+                    case Scheduler.Instruction.TimeIsUp ignored -> throw new IllegalStateException(
                             "the clock never moves, so the time is never up");
                 }
             }

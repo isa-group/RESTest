@@ -159,7 +159,7 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
             key("schedule", "openingLap", SettingKind.YES_OR_NO,
                     "whether a run starts by sending every operation once, the request likeliest to work"),
             key("schedule", "openingLapPatience", SettingKind.LENGTH_OF_TIME,
-                    "how long each step of that opening lap waits for the answers to the one before"),
+                    "how long each stage of that opening lap waits for the answers to the one before"),
             key("schedule", "stopWhenTheOpeningLapIsRefused", SettingKind.YES_OR_NO,
                     "whether a run stops sending once the API has answered 401 to every request "
                             + "of its opening lap"),

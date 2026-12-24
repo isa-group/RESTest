@@ -33,12 +33,12 @@ import java.util.function.Consumer;
 /**
  * Decides what a run sends next, and when its time is up.
  *
- * <p>It sends nothing itself: the loop that sends asks it for a {@link Step}, carries it out and
- * asks again. Unless the settings switch it off or every strategy pushes at the API, a run begins
- * with the {@link OpeningLap}, announced as a phase, with a wait for the answers after each of its
- * steps unless the patience is zero. Then it makes pass after pass over the testable operations in
- * order, a series ready for its next step going before the ordinary request. Each series has at
- * most one step awaiting its answer. It draws no random number itself.
+ * <p>It sends nothing itself: the loop that sends asks it for an {@link Instruction}, carries it
+ * out and asks again. Unless the settings switch it off or every strategy pushes at the API, a run
+ * begins with the {@link OpeningLap}, announced as a phase, with a wait for the answers after each
+ * of its stages unless the patience is zero. Then it makes pass after pass over the testable
+ * operations in order, a series ready for its next step going before the ordinary request. Each
+ * series has at most one step awaiting its answer. It draws no random number itself.
  *
  * <p>{@link #heard} may be called from any thread; the other methods from one.
  */
@@ -62,9 +62,9 @@ public final class Scheduler {
     // blocks, so telling the scheduler never waits.
     private final Queue<Ready> ready = new ConcurrentLinkedQueue<>();
 
-    // The step of the opening lap being sent, and how far through it.
-    private int step;
-    private int inStep;
+    // The stage of the opening lap being sent, and how far through it.
+    private int stage;
+    private int inStage;
     private boolean lapBegun;
     private boolean lapOver;
 
@@ -96,7 +96,7 @@ public final class Scheduler {
         // No opening lap when every strategy pushes at the API, since the lap sends the likeliest
         // requests.
         this.lap = settings.openingLap() && generator.hasLikeliestStrategy()
-                ? OpeningLap.steps(operations) : List.of();
+                ? OpeningLap.stages(operations) : List.of();
         this.patience = settings.openingLapPatience();
         this.series = generator.sequences().orElse(null);
     }
@@ -109,42 +109,42 @@ public final class Scheduler {
     /**
      * What to do next.
      *
-     * <p>Asked again after every step has been carried out. Once it has answered that the time is
-     * up, it goes on answering that.
+     * <p>Asked again after every instruction has been carried out. Once it has answered that the
+     * time is up, it goes on answering that.
      */
-    public Step next() {
+    public Instruction next() {
         if (passEndPending) {
             // Before the time is checked, so that a pass finished just before the deadline is still
             // counted.
             passEndPending = false;
-            return new Step.EndOfAPass(false);
+            return new Instruction.EndOfAPass(false);
         }
         if (stopped || !clock.instant().isBefore(deadline)) {
             stop();
-            return new Step.TimeIsUp();
+            return new Instruction.TimeIsUp();
         }
-        while (step < lap.size()) {
-            List<Operation> current = lap.get(step);
-            if (inStep < current.size()) {
+        while (stage < lap.size()) {
+            List<Operation> current = lap.get(stage);
+            if (inStage < current.size()) {
                 if (!lapBegun) {
-                    // Announced with the lap's first step rather than beforehand, so a run whose
+                    // Announced with the lap's first stage rather than beforehand, so a run whose
                     // time is up before the lap began has no opening lap to report.
                     lapBegun = true;
                     announce.accept(new RunEvent.PhaseStarted(clock.instant(), OPENING_LAP));
                 }
-                return new Step.Send(current.get(inStep++), true);
+                return new Instruction.Send(current.get(inStage++), true);
             }
-            step++;
-            inStep = 0;
+            stage++;
+            inStage = 0;
             if (!patience.isZero()) {
                 Duration left = Duration.between(clock.instant(), deadline);
-                return new Step.WaitForTheAnswers(patience.compareTo(left) < 0 ? patience : left);
+                return new Instruction.WaitForTheAnswers(patience.compareTo(left) < 0 ? patience : left);
             }
         }
         if (lapBegun && !lapOver) {
             lapOver = true;
             announce.accept(new RunEvent.PhaseFinished(clock.instant(), OPENING_LAP, false));
-            return new Step.EndOfAPass(true);
+            return new Instruction.EndOfAPass(true);
         }
         // A series ready for its next step goes before the ordinary turn, so that it goes on as
         // soon as there is room; one with no step left is dropped.
@@ -154,7 +154,7 @@ public final class Scheduler {
                 case Ready.NotBuilt unbuilt -> series.notBuilt(unbuilt.next());
             };
             if (following.isPresent()) {
-                return new Step.Send(following.get().operation(), false,
+                return new Instruction.Send(following.get().operation(), false,
                         Optional.of(new Continuation(following.get())));
             }
         }
@@ -163,14 +163,14 @@ public final class Scheduler {
             next = 0;
             passEndPending = true;
         }
-        return new Step.Send(operation, false);
+        return new Instruction.Send(operation, false);
     }
 
     /**
-     * The request for this step, built now; empty when none could be built. To be asked once there
-     * is room to send it, so that the request is built from what the API has said up to then.
+     * The request for this instruction, built now; empty when none could be built. To be asked once
+     * there is room to send it, so that the request is built from what the API has said up to then.
      */
-    public Optional<TestCase> testCaseFor(Step.Send send) {
+    public Optional<TestCase> testCaseFor(Instruction.Send send) {
         Objects.requireNonNull(send, "send");
         if (send.continuation().isPresent()) {
             Sequences.Next next = send.continuation().get().next;
@@ -205,11 +205,11 @@ public final class Scheduler {
     }
 
     /**
-     * Tells the scheduler that a step it proposed will not be sent, and nothing was built for it. A
-     * step of a series counts as one that could not be built: the series goes on without it, or
-     * ends.
+     * Tells the scheduler that an instruction to send it gave will not be carried out, and nothing
+     * was built for it. A step of a series counts as one that could not be built: the series goes
+     * on without it, or ends.
      */
-    public void notSent(Step.Send send) {
+    public void notSent(Instruction.Send send) {
         Objects.requireNonNull(send, "send");
         send.continuation().ifPresent(continuation ->
                 ready.add(new Ready.NotBuilt(continuation.next)));
@@ -241,7 +241,7 @@ public final class Scheduler {
     }
 
     /** One thing for the loop that sends requests to do. */
-    public sealed interface Step {
+    public sealed interface Instruction {
 
         /**
          * Send one request for this operation.
@@ -250,7 +250,7 @@ public final class Scheduler {
          * @param continuation the series this request is the next step of, if any
          */
         record Send(Operation operation, boolean inTheOpeningLap,
-                Optional<Continuation> continuation) implements Step {
+                Optional<Continuation> continuation) implements Instruction {
             public Send {
                 Objects.requireNonNull(operation, "operation");
                 Objects.requireNonNull(continuation, "continuation");
@@ -268,7 +268,7 @@ public final class Scheduler {
          *
          * @param atMost the longest to wait, never beyond the deadline
          */
-        record WaitForTheAnswers(Duration atMost) implements Step {
+        record WaitForTheAnswers(Duration atMost) implements Instruction {
             public WaitForTheAnswers {
                 Objects.requireNonNull(atMost, "atMost");
             }
@@ -279,11 +279,11 @@ public final class Scheduler {
          *
          * @param ofTheOpeningLap whether it was the opening lap
          */
-        record EndOfAPass(boolean ofTheOpeningLap) implements Step {
+        record EndOfAPass(boolean ofTheOpeningLap) implements Instruction {
         }
 
         /** The time is up: send nothing more. */
-        record TimeIsUp() implements Step {
+        record TimeIsUp() implements Instruction {
         }
     }
 
