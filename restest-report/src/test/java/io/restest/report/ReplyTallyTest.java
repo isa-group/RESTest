@@ -45,8 +45,8 @@ class ReplyTallyTest {
         assertThat(tally.pushing()).isZero();
         assertThat(tally.changed()).isZero();
         assertThat(tally.stepsByShape()).isEmpty();
-        assertThat(tally.seriesBegun()).isZero();
-        assertThat(tally.seriesNotBegun()).isZero();
+        assertThat(tally.sequencesBegun()).isZero();
+        assertThat(tally.sequencesNotBegun()).isZero();
     }
 
     @Test
@@ -115,8 +115,8 @@ class ReplyTallyTest {
 
         assertThat(tally.stepsByShape()).containsExactly(Map.entry("readAfterDelete", 4L),
                 Map.entry("createTwice", 1L));
-        assertThat(tally.seriesBegun()).isEqualTo(2);
-        assertThat(tally.seriesNotBegun()).isZero();
+        assertThat(tally.sequencesBegun()).isEqualTo(2);
+        assertThat(tally.sequencesNotBegun()).isZero();
     }
 
     @Test
@@ -127,8 +127,8 @@ class ReplyTallyTest {
         tally.note(Runs.neverAnswering(step(SequenceStep.first("deleteTwice", "create a thing"))));
 
         assertThat(tally.stepsByShape()).isEmpty();
-        assertThat(tally.seriesBegun()).isZero();
-        assertThat(tally.seriesNotBegun()).isEqualTo(2);
+        assertThat(tally.sequencesBegun()).isZero();
+        assertThat(tally.sequencesNotBegun()).isEqualTo(2);
         assertThat(tally.requests())
                 .describedAs("still requests, counted with every other")
                 .isEqualTo(2);

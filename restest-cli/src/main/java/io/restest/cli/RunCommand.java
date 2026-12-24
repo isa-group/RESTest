@@ -646,7 +646,7 @@ final class RunCommand implements Callable<Integer> {
         run.generator().untestableOperations().forEach((operation, reason) ->
                 events.publish(new RunEvent.OperationSkipped(said, operation, reason)));
         // Not skipped: the plan asked for these to be left alone, and a report keeps them apart.
-        run.generator().planExcludedOperations().forEach(operation ->
+        run.generator().campaignExcludedOperations().forEach(operation ->
                 events.publish(new RunEvent.OperationSetAside(said, operation)));
     }
 
@@ -682,7 +682,7 @@ final class RunCommand implements Callable<Integer> {
     private int nothingToTest(PrintWriter err, ApiModel model, RandomTestCaseGenerator generator) {
         var refused = generator.untestableOperations();
         List<SpecificationIssue> unreadable = model.unreadableOperations();
-        int setAside = generator.planExcludedOperations().size();
+        int setAside = generator.campaignExcludedOperations().size();
         // The plan first, when it set aside every operation it judged: blaming the document would
         // report a plan working as intended as a problem with the API. Those that could not be
         // read are said too, since the plan never judged them.
@@ -712,7 +712,7 @@ final class RunCommand implements Callable<Integer> {
 
     private void describe(PrintWriter out, ApiModel model, RandomTestCaseGenerator generator,
             SettingsInEffect configuration, List<Operation> testable, CredentialPlan credentials) {
-        int setAside = generator.planExcludedOperations().size();
+        int setAside = generator.campaignExcludedOperations().size();
         // Every operation the document describes, including the ones it could not be read for.
         out.println(testable.size() + " of "
                 + (testable.size() + generator.untestableOperations().size()

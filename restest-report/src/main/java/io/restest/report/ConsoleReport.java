@@ -349,7 +349,7 @@ public final class ConsoleReport implements RunListener {
             write("  " + replies.changed() + " of them changed one thing in a request the API had "
                     + "accepted");
         }
-        printSeries();
+        printSequences();
         finished.waited().ifPresent(this::printWaited);
         if (!serverErrors.none()) {
             write("  " + serverErrors.operationsAnswering500() + " operation(s) answered 500, "
@@ -368,9 +368,9 @@ public final class ConsoleReport implements RunListener {
                         + "(checks.failOnWarnings):");
     }
 
-    private void printSeries() {
-        long begun = replies.seriesBegun();
-        long notBegun = replies.seriesNotBegun();
+    private void printSequences() {
+        long begun = replies.sequencesBegun();
+        long notBegun = replies.sequencesNotBegun();
         if (begun > 0) {
             Map<String, Long> steps = replies.stepsByShape();
             write("  " + steps.values().stream().mapToLong(Long::longValue).sum() + " of them were "

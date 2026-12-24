@@ -56,7 +56,7 @@ public final class Scheduler {
     private final Consumer<? super RunEvent> announce;
 
     // null when the run sends no series.
-    private final Sequences series;
+    private final Sequences sequences;
 
     // Filled from any thread and drained by the one that decides: an unbounded queue that never
     // blocks, so telling the scheduler never waits.
@@ -98,7 +98,7 @@ public final class Scheduler {
         this.lap = settings.openingLap() && generator.hasLikeliestStrategy()
                 ? OpeningLap.stages(operations) : List.of();
         this.patience = settings.openingLapPatience();
-        this.series = generator.sequences().orElse(null);
+        this.sequences = generator.sequences().orElse(null);
     }
 
     /** When the run's time is up. */
@@ -150,8 +150,8 @@ public final class Scheduler {
         // soon as there is room; one with no step left is dropped.
         for (Ready waiting = ready.poll(); waiting != null; waiting = ready.poll()) {
             Optional<Sequences.Next> following = switch (waiting) {
-                case Ready.Heard heard -> series.heard(heard.step(), heard.answer());
-                case Ready.NotBuilt unbuilt -> series.notBuilt(unbuilt.next());
+                case Ready.Heard heard -> sequences.heard(heard.step(), heard.answer());
+                case Ready.NotBuilt unbuilt -> sequences.notBuilt(unbuilt.next());
             };
             if (following.isPresent()) {
                 return new Instruction.Send(following.get().operation(), false,
@@ -174,7 +174,7 @@ public final class Scheduler {
         Objects.requireNonNull(send, "send");
         if (send.continuation().isPresent()) {
             Sequences.Next next = send.continuation().get().next;
-            Optional<TestCase> built = series.build(next);
+            Optional<TestCase> built = sequences.build(next);
             if (built.isEmpty()) {
                 // Said here rather than by whoever sends, who has no test case to say it with: the
                 // series goes on without the step, or ends if it cannot.
@@ -199,7 +199,7 @@ public final class Scheduler {
     public void heard(TestCase sent, Optional<Interaction> answer) {
         Objects.requireNonNull(sent, "sent");
         Objects.requireNonNull(answer, "answer");
-        if (series != null && sent.sequence().isPresent()) {
+        if (sequences != null && sent.sequence().isPresent()) {
             ready.add(new Ready.Heard(sent, answer));
         }
     }

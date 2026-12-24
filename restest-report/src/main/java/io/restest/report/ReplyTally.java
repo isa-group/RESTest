@@ -41,8 +41,8 @@ final class ReplyTally {
     private long requests;
     private long pushing;
     private long changed;
-    private long seriesBegun;
-    private long seriesNotBegun;
+    private long sequencesBegun;
+    private long sequencesNotBegun;
 
     void note(Interaction interaction) {
         TestCase sent = interaction.testCase();
@@ -61,12 +61,12 @@ final class ReplyTally {
     private void noteStep(SequenceStep step, Interaction interaction) {
         // A creation the API did not accept begins no series, so it is not counted as a step.
         if (step.step() == 1 && !theApiAccepted(interaction)) {
-            seriesNotBegun++;
+            sequencesNotBegun++;
             return;
         }
         stepsByShape.merge(step.shape(), 1L, Long::sum);
         if (step.step() == 1) {
-            seriesBegun++;
+            sequencesBegun++;
         }
     }
 
@@ -115,12 +115,12 @@ final class ReplyTally {
     }
 
     /** How many series began: the creations meant to begin one that the API accepted. */
-    long seriesBegun() {
-        return seriesBegun;
+    long sequencesBegun() {
+        return sequencesBegun;
     }
 
     /** How many creations meant to begin a series the API did not accept, so that none began. */
-    long seriesNotBegun() {
-        return seriesNotBegun;
+    long sequencesNotBegun() {
+        return sequencesNotBegun;
     }
 }

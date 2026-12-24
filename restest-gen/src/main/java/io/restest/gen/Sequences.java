@@ -44,8 +44,8 @@ import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.StringSchema;
 import io.restest.core.settings.SequenceSettings;
-import io.restest.gen.SeriesPlan.Planned;
-import io.restest.gen.SeriesPlan.Target;
+import io.restest.gen.StepsOfASequence.Planned;
+import io.restest.gen.StepsOfASequence.Target;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -68,7 +68,8 @@ import java.util.random.RandomGenerator;
 /**
  * The short series of requests a run sends about a thing it created. Each step after the creation
  * is built once the answer to the one before has arrived, so that it can carry the identifier the
- * API returned for the thing. The kinds are the {@link Shape}s; {@link SeriesPlan} plans the steps.
+ * API returned for the thing. The kinds are the {@link Shape}s; {@link StepsOfASequence} plans the
+ * steps.
  *
  * <p>A series starts when the strategy that sends series is drawn for a creation that can start
  * one, and ends early when a step its question needs is not answered with a success. The choice of
@@ -84,7 +85,7 @@ final class Sequences {
     private final int hops;
     private final int mostAwaited;
     private final RandomGenerator shapes;
-    private final RandomGenerator steps;
+    private final RandomGenerator laterStepDraws;
     private final Filler filler;
     private final Map<OperationId, List<Shape>> possible;
     // In the order the steps were built, so that the oldest is the one forgotten.
@@ -117,7 +118,7 @@ final class Sequences {
         this.mostAwaited = mostAwaited;
         Objects.requireNonNull(draws, "draws");
         this.shapes = Objects.requireNonNull(draws.shapes(), "shapes");
-        this.steps = Objects.requireNonNull(draws.steps(), "steps");
+        this.laterStepDraws = Objects.requireNonNull(draws.laterStepDraws(), "laterStepDraws");
         this.filler = Objects.requireNonNull(filler, "filler");
         Map<OperationId, List<Shape>> byCreation = new LinkedHashMap<>();
         for (Operation operation : model.operations()) {
@@ -155,7 +156,7 @@ final class Sequences {
      */
     int stepsPlanned(TestCase step) {
         Open open = awaiting.get(Objects.requireNonNull(step, "step").id());
-        return open == null ? 0 : SeriesPlan.lastStep(open.plan);
+        return open == null ? 0 : StepsOfASequence.lastStep(open.plan);
     }
 
     /**
@@ -182,7 +183,7 @@ final class Sequences {
                 built.get().body(), Intent.UNKNOWN,
                 SequenceStep.first(shape.named(), shape.firstStep()));
         Open open = new Open(shape, made, plan, later);
-        open.sent.put(SeriesPlan.CREATION, first);
+        open.sent.put(StepsOfASequence.CREATION, first);
         await(first, open);
         return Optional.of(first);
     }
@@ -207,7 +208,7 @@ final class Sequences {
         answer.ifPresent(heard -> open.exchanges.put(number, heard.id()));
         status.ifPresent(code -> open.statuses.put(number, code));
         boolean succeeded = status.filter(StatusCodes::isSuccess).isPresent();
-        if (number == SeriesPlan.CREATION) {
+        if (number == StepsOfASequence.CREATION) {
             if (!succeeded) {
                 return end(open);
             }
@@ -272,7 +273,7 @@ final class Sequences {
     }
 
     private static Optional<Next> following(Open open, int step) {
-        return step > SeriesPlan.lastStep(open.plan)
+        return step > StepsOfASequence.lastStep(open.plan)
                 ? end(open) : Optional.of(new Next(open, step));
     }
 
@@ -287,7 +288,7 @@ final class Sequences {
 
     private Optional<TestCase> fresh(Open open, int step, Planned planned) {
         Target target = planned.target();
-        TestCase creation = open.sent.get(SeriesPlan.CREATION);
+        TestCase creation = open.sent.get(StepsOfASequence.CREATION);
         Map<String, GeneratedValue> pinned = new LinkedHashMap<>();
         Optional<GeneratedValue> identifier = Optional.empty();
         if (target.gap().isPresent()) {
@@ -305,7 +306,7 @@ final class Sequences {
                         sent.value(), new ValueOrigin.Derived(open.created.id(), "the '" + there
                                 + "' " + open.createdBy() + " was sent, earlier in this series")))));
         Optional<TestCase> filled = filler.fill(target.operation(), pinning(open.values, pinned),
-                planned.optionalParameters() ? Optional.of(steps) : Optional.empty());
+                planned.optionalParameters() ? Optional.of(laterStepDraws) : Optional.empty());
         if (filled.isEmpty()) {
             return Optional.empty();
         }
@@ -325,7 +326,7 @@ final class Sequences {
             return planned.intent();
         }
         for (int earlier : planned.follows()) {
-            if (earlier > SeriesPlan.CREATION
+            if (earlier > StepsOfASequence.CREATION
                     && open.planned(earlier).target().operation().method() == HttpMethod.DELETE
                     && Integer.valueOf(202).equals(open.statuses.get(earlier))) {
                 return Intent.UNKNOWN;
@@ -405,7 +406,7 @@ final class Sequences {
             List<Map<String, JsonValue>> things = ObservedValues.readable(response,
                     Integer.MAX_VALUE).map(Sequences::thingsIn).orElse(List.of());
             Set<String> itsAddress = new HashSet<>();
-            for (ParameterValue sent : open.sent.get(SeriesPlan.CREATION).parameterValues()) {
+            for (ParameterValue sent : open.sent.get(StepsOfASequence.CREATION).parameterValues()) {
                 if (sent.location() == ParameterLocation.PATH) {
                     itsAddress.add(formatPathValue(sent.value()));
                 }
@@ -624,7 +625,7 @@ final class Sequences {
         return switch (shape) {
             case READ_AFTER_DELETE -> deletes && reads;
             case DELETE_TWICE -> deletes;
-            case WRITE_UNDER_DELETED -> deletes && !SeriesPlan.writesUnder(creation).isEmpty();
+            case WRITE_UNDER_DELETED -> deletes && !StepsOfASequence.writesUnder(creation).isEmpty();
             case PUT_TWICE -> creation.first(HttpMethod.PUT).isPresent() && reads;
             case SAFE_GET -> reads;
             case CREATE_TWICE -> true;
@@ -635,12 +636,12 @@ final class Sequences {
     // thing among them is drawn now.
     private List<Planned> plan(Shape shape, Creations.Creation creation) {
         return switch (shape) {
-            case READ_AFTER_DELETE -> SeriesPlan.readAfterDelete(creation);
-            case DELETE_TWICE -> SeriesPlan.deleteTwice(creation);
-            case WRITE_UNDER_DELETED -> SeriesPlan.writeUnderDeleted(creation, shapes);
-            case PUT_TWICE -> SeriesPlan.putTwice(creation);
-            case SAFE_GET -> SeriesPlan.safeGet(creation);
-            case CREATE_TWICE -> SeriesPlan.createTwice(creation);
+            case READ_AFTER_DELETE -> StepsOfASequence.readAfterDelete(creation);
+            case DELETE_TWICE -> StepsOfASequence.deleteTwice(creation);
+            case WRITE_UNDER_DELETED -> StepsOfASequence.writeUnderDeleted(creation, shapes);
+            case PUT_TWICE -> StepsOfASequence.putTwice(creation);
+            case SAFE_GET -> StepsOfASequence.safeGet(creation);
+            case CREATE_TWICE -> StepsOfASequence.createTwice(creation);
         };
     }
 
@@ -663,10 +664,10 @@ final class Sequences {
      * The sources a series draws from, apart from those of the ordinary requests.
      *
      * @param shapes which series a creation starts, and which write goes under a deleted thing
-     * @param steps where the steps after the creation draw from: their optional parameters here,
-     *     and their values through the sources {@link #begin} is given as {@code later}
+     * @param laterStepDraws where the steps after the creation draw from: their optional parameters
+     *     here, and their values through the sources {@link #begin} is given as {@code later}
      */
-    record Draws(RandomGenerator shapes, RandomGenerator steps) {
+    record Draws(RandomGenerator shapes, RandomGenerator laterStepDraws) {
     }
 
     /** The kinds of series, each with its name, its first step and the setting of that name. */
@@ -742,7 +743,7 @@ final class Sequences {
         }
 
         private Planned planned(int step) {
-            return SeriesPlan.step(plan, step);
+            return StepsOfASequence.step(plan, step);
         }
 
         private String createdBy() {
