@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.random.RandomGenerator;
 
@@ -336,10 +337,10 @@ public final class RandomTestCaseGenerator {
      * {@code fuzzing} when one of its strategies pushes, and none otherwise. A strategy that
      * pushes is left out of a run that holds no dictionary of that name.
      */
-    public java.util.Set<String> fuzzingDictionaryNames() {
+    public Set<String> fuzzingDictionaryNames() {
         return strategies.stream().anyMatch(Strategy::pushesAtTheApi)
-                ? java.util.Set.of(FuzzingList.NAME)
-                : java.util.Set.of();
+                ? Set.of(FuzzingList.NAME)
+                : Set.of();
     }
 
     /**

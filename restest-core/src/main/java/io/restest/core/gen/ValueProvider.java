@@ -30,8 +30,8 @@ public interface ValueProvider {
     Optional<GeneratedValue> offer(ValueRequest request);
 
     /**
-     * The name of this source, which a report can print beside a value it gives; the simple name of
-     * its class unless overridden.
+     * The name of this source, which a message about the source can give; the simple name of its
+     * class unless overridden.
      */
     default String name() {
         return getClass().getSimpleName();

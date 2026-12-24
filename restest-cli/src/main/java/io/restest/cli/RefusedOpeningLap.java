@@ -23,7 +23,7 @@ import java.util.Optional;
 /**
  * Says whether the API answered 401 to every request of a run's opening lap, so that the run can
  * stop instead of collecting the same refusal until its time is up. A status other than 401, from
- * the lap or after it, and a request of the lap with no reply make the answer no, if they come
+ * the lap or after it, and a request of the lap with no reply make the decision no, if they come
  * before it is given: the run can still learn something. A lap that sent nothing is never refused.
  *
  * <p>Any thread may call it. {@link RunLoop} tells it of each answer on the thread the answer
@@ -34,25 +34,25 @@ final class RefusedOpeningLap {
     private final InstantSource clock;
     private final Object lock = new Object();
 
-    // Everything below but the answer is read and written holding the lock.
+    // Everything below but the decision is read and written holding the lock.
     private long lapRequests;
     private boolean lapOver;
     private long lapSettled;
     private boolean somethingElseCameBack;
 
-    // Null until given. Read without the lock: once it is given, lapIsOver, settled and refused
-    // take none.
-    private volatile Optional<Unauthorized> answer;
+    // The decision about the refusal, read without the lock: once it is given, lapIsOver, settled
+    // and refused take none.
+    private volatile Decision answer;
 
     private RefusedOpeningLap(boolean asked, InstantSource clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.answer = asked ? null : Optional.empty();
+        this.answer = asked ? Decision.NOT_GIVEN : Decision.NO;
     }
 
     /**
      * Watches the opening lap of a run, whose {@code clock} dates the refusal.
      *
-     * @param asked whether the run stops when the API refuses its opening lap; if not, the answer
+     * @param asked whether the run stops when the API refuses its opening lap; if not, the decision
      *     is no from the start
      */
     static RefusedOpeningLap watching(boolean asked, InstantSource clock) {
@@ -68,7 +68,7 @@ final class RefusedOpeningLap {
 
     /** The opening lap has sent all it will. Calling it again changes nothing. */
     void lapIsOver() {
-        if (answer != null) {
+        if (answer.given()) {
             return;
         }
         synchronized (lock) {
@@ -78,7 +78,7 @@ final class RefusedOpeningLap {
 
     /** A request settled, with the status of its reply, or empty when no reply came. */
     void settled(Optional<Integer> statusCode, boolean inTheLap) {
-        if (answer != null) {
+        if (answer.given()) {
             return;
         }
         synchronized (lock) {
@@ -91,30 +91,45 @@ final class RefusedOpeningLap {
             if (statusCode.isPresent() && statusCode.get() != 401) {
                 somethingElseCameBack = true;
             }
-            // The answer can only be no now, so it is given at once, not when the lap is over.
-            if (somethingElseCameBack && answer == null) {
-                answer = Optional.empty();
+            // The decision can only be no now, so it is given at once, not when the lap is over.
+            if (somethingElseCameBack && !answer.given()) {
+                answer = Decision.NO;
             }
         }
     }
 
     /**
      * The refusal, when the API refused the whole opening lap. Empty otherwise, and until the
-     * answer is known: at the first call once the lap is over and every request of it has settled,
-     * or as soon as it can only be no. A given answer never changes.
+     * decision is given: at the first call once the lap is over and every request of it has
+     * settled, or as soon as it can only be no. A given decision never changes.
      */
     Optional<Unauthorized> refused() {
-        Optional<Unauthorized> given = answer;
-        if (given != null) {
-            return given;
+        Decision current = answer;
+        if (current.given()) {
+            return current.refusal();
         }
         synchronized (lock) {
-            if (answer == null && lapOver && lapSettled >= lapRequests) {
+            if (!answer.given() && lapOver && lapSettled >= lapRequests) {
                 answer = lapRequests > 0 && !somethingElseCameBack
-                        ? Optional.of(new Unauthorized(clock.instant(), lapRequests))
-                        : Optional.empty();
+                        ? new Decision(true,
+                                Optional.of(new Unauthorized(clock.instant(), lapRequests)))
+                        : Decision.NO;
             }
-            return answer == null ? Optional.empty() : answer;
+            return answer.refusal();
+        }
+    }
+
+    // Not given yet, given as no, or given as a refusal, which only a decision given can hold.
+    private record Decision(boolean given, Optional<Unauthorized> refusal) {
+
+        static final Decision NOT_GIVEN = new Decision(false, Optional.empty());
+        static final Decision NO = new Decision(true, Optional.empty());
+
+        Decision {
+            Objects.requireNonNull(refusal, "refusal");
+            if (!given && refusal.isPresent()) {
+                throw new IllegalArgumentException("a refusal comes only with a decision given");
+            }
         }
     }
 }

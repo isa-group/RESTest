@@ -23,11 +23,13 @@ import io.restest.core.event.RunEvent;
 import io.restest.core.event.Unauthorized;
 import io.restest.core.exec.EngineSettings;
 import io.restest.core.exec.HttpEngine;
+import io.restest.core.json.JsonException;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
 import io.restest.core.model.SpecificationIssue;
 import io.restest.core.settings.ScheduleSettings;
 import io.restest.core.settings.SettingKey;
+import io.restest.core.settings.SettingSource;
 import io.restest.core.settings.Settings;
 import io.restest.core.settings.SettingsException;
 import io.restest.core.settings.SettingsInEffect;
@@ -35,6 +37,7 @@ import io.restest.core.store.InteractionStore;
 import io.restest.gen.Campaigns;
 import java.util.Optional;
 import io.restest.gen.Dictionaries;
+import io.restest.gen.Dictionary;
 import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.gen.Scheduler;
 import io.restest.oracles.OracleListener;
@@ -53,6 +56,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SplittableRandom;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -60,6 +64,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -399,9 +404,9 @@ final class RunCommand implements Callable<Integer> {
             Campaigns.Found plan;
             try {
                 plan = Campaigns.gather(Optional.ofNullable(campaignFile), model,
-                        found.dictionaries().stream().map(io.restest.gen.Dictionary::name)
-                                .collect(java.util.stream.Collectors.toSet()));
-            } catch (io.restest.core.json.JsonException cannotRead) {
+                        found.dictionaries().stream().map(Dictionary::name)
+                                .collect(Collectors.toSet()));
+            } catch (JsonException cannotRead) {
                 // A plan somebody named and this version cannot read. Running a different one
                 // instead would answer "keep to the operations that only read" by writing to the
                 // API, so the run does not start.
@@ -414,7 +419,7 @@ final class RunCommand implements Callable<Integer> {
                 // The one part of the run that sees the API without the inputs a key fills, so that
                 // nothing is invented for them; everything else keeps the document as it is.
                 generator = new RandomTestCaseGenerator(credentials.modelToFillIn(model),
-                        seed == null ? new java.util.SplittableRandom().nextLong() : seed,
+                        seed == null ? new SplittableRandom().nextLong() : seed,
                         found.dictionaries(), plan.campaign(), settings);
             } catch (IllegalArgumentException cannotBeFollowed) {
                 // A plan that cannot be followed with the lists this run holds - a strategy whose
@@ -732,7 +737,7 @@ final class RunCommand implements Callable<Integer> {
         // transcript, so the line counts every setting that did not come from the defaults;
         // --print-settings and report.json list each with where it came from.
         long changed = configuration.rows().stream()
-                .filter(row -> row.source() != io.restest.core.settings.SettingSource.DEFAULT)
+                .filter(row -> row.source() != SettingSource.DEFAULT)
                 .count();
         if (changed > 0) {
             out.println("  " + changed + " setting(s) are not what RESTest does by default; "

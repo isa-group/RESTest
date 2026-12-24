@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The settings of a run, grouped by what they are about. They say how the tool behaves. Which
@@ -570,7 +571,7 @@ public record Settings(
     }
 
     // Puts the group in front of the message: "engine: readTimeout (6s) is longer than ...".
-    private static <T> T group(String name, java.util.function.Supplier<T> built) {
+    private static <T> T group(String name, Supplier<T> built) {
         try {
             return built.get();
         } catch (IllegalArgumentException | NullPointerException refused) {

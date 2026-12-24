@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The plan a run follows: its strategies, each with its share of the run and the sources of its
@@ -45,7 +46,7 @@ public record Campaign(List<PlannedStrategy> strategies, WhichOperations operati
                     + "requests at all");
         }
         List<String> named = strategies.stream().map(PlannedStrategy::name).toList();
-        if (named.size() != java.util.Set.copyOf(named).size()) {
+        if (named.size() != Set.copyOf(named).size()) {
             throw new IllegalArgumentException("two strategies of a plan cannot share a name, "
                     + "because a report names them and a reader could not tell which is which: "
                     + named);

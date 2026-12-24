@@ -86,6 +86,38 @@ class JsonValueTest {
         }
 
         @Test
+        @DisplayName("an array built from a list of objects copies it, in its order")
+        void an_array_copies_a_list_of_a_subtype() {
+            JsonObject first = JsonValue.object(Map.of("name", JsonValue.of("Bruno")));
+            JsonObject second = JsonValue.object(Map.of("name", JsonValue.of("Luna")));
+            List<JsonObject> source = new ArrayList<>(List.of(first, second));
+
+            JsonArray array = JsonValue.array(source);
+            source.set(0, second);
+            source.add(first);
+
+            assertThat(array.elements()).containsExactly(first, second);
+        }
+
+        @Test
+        @DisplayName("an array refuses a list holding null rather than holding it")
+        void a_null_element_is_refused() {
+            List<JsonValue> source = new ArrayList<>();
+            source.add(JsonValue.of("a"));
+            source.add(null);
+
+            assertThatNullPointerException().isThrownBy(() -> JsonValue.array(source));
+        }
+
+        @Test
+        @DisplayName("an array refuses a missing list, naming it")
+        void a_null_list_is_refused() {
+            assertThatNullPointerException()
+                    .isThrownBy(() -> JsonValue.array((List<JsonObject>) null))
+                    .withMessage("elements");
+        }
+
+        @Test
         @DisplayName("an array cannot be changed through the list it hands back")
         void an_array_hands_back_an_unmodifiable_list() {
             JsonArray array = JsonValue.array(JsonValue.of("a"));

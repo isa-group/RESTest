@@ -36,6 +36,7 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 import io.swagger.v3.parser.core.models.SwaggerParseResult;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Serial;
 import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +46,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -167,7 +169,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
                         + "security scheme '" + name + "', which it does not declare"))));
         for (Operation operation : operations) {
             String securityLocation = "paths." + operation.path() + "."
-                    + operation.method().name().toLowerCase(java.util.Locale.ROOT) + ".security";
+                    + operation.method().name().toLowerCase(Locale.ROOT) + ".security";
             operation.security().ifPresent(own -> undeclaredSchemes(own, declared).forEach(name ->
                     issues.add(SpecificationIssue.document(securityLocation, operation.id().value()
                             + " asks for the security scheme '" + name
@@ -259,7 +261,7 @@ public final class SwaggerSpecificationParser implements SpecificationParser {
 
     private static final class DocumentTooLargeException extends IOException {
 
-        @java.io.Serial
+        @Serial
         private static final long serialVersionUID = 1L;
     }
 

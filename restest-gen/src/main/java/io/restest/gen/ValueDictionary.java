@@ -17,6 +17,7 @@ package io.restest.gen;
 
 import io.restest.core.gen.ValueRequest;
 import io.restest.core.json.JsonValue;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,9 +42,9 @@ public final class ValueDictionary implements Dictionary {
         // follow its order.
         Map<String, Map<String, List<JsonValue>>> byOperation = new LinkedHashMap<>();
         perOperation.forEach((operation, parameters) ->
-                byOperation.put(operation, java.util.Collections.unmodifiableMap(
+                byOperation.put(operation, Collections.unmodifiableMap(
                         new LinkedHashMap<>(parameters))));
-        this.perOperation = java.util.Collections.unmodifiableMap(byOperation);
+        this.perOperation = Collections.unmodifiableMap(byOperation);
     }
 
     @Override

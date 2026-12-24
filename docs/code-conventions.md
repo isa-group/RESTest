@@ -47,8 +47,9 @@ extends or implements the member.
 - Keep comments to 1 to 3 lines whenever possible.
 - Javadoc: at most 10 non-empty content lines, including all tags and record components.
 - Implementation and XML comments: at most 3 non-empty content lines.
-- Lines containing comment text have at most 100 columns, including indentation. Lines of code
-  alone are outside this rule.
+- Lines containing comment text have at most 100 columns, including indentation.
+- Lines of production code, `package` and `import` lines aside, have at most 120 columns,
+  including indentation. The build checks them. Tests have no limit of this kind yet.
 - The limits above are maximums, not targets.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.

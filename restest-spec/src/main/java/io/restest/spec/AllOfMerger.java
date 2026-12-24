@@ -38,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Merges shapes that a value must satisfy together into one.
@@ -451,8 +453,8 @@ final class AllOfMerger {
             return true;
         }
         try {
-            return java.util.regex.Pattern.compile(schema.pattern().get()).matcher(value).find();
-        } catch (java.util.regex.PatternSyntaxException cannotBeJudged) {
+            return Pattern.compile(schema.pattern().get()).matcher(value).find();
+        } catch (PatternSyntaxException cannotBeJudged) {
             return true;
         }
     }

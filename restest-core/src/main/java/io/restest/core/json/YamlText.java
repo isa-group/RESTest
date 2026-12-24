@@ -16,6 +16,7 @@
 package io.restest.core.json;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -142,7 +143,7 @@ public final class YamlText {
             case Boolean yesOrNo -> JsonValue.of(yesOrNo);
             case Integer whole -> JsonValue.of(whole.longValue());
             case Long whole -> JsonValue.of(whole);
-            case java.math.BigInteger whole -> JsonValue.of(new BigDecimal(whole));
+            case BigInteger whole -> JsonValue.of(new BigDecimal(whole));
             case BigDecimal exact -> JsonValue.of(exact);
             case String text -> JsonValue.of(text);
             case List<?> list -> {

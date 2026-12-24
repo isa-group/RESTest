@@ -27,11 +27,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -214,7 +218,7 @@ public final class Dictionaries {
 
     // The fuzzing list is not counted: DictionaryDocument.read refuses its name in a file.
     private static void reportNamesUsedTwice(List<ValueDictionary> found, List<String> problems) {
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        Set<String> seen = new LinkedHashSet<>();
         for (Dictionary dictionary : found) {
             if (!seen.add(dictionary.name())) {
                 problems.add("more than one list of values is called '" + dictionary.name()
@@ -278,8 +282,8 @@ public final class Dictionaries {
             ApiModel model, Path file, List<String> problems) {
         Set<String> declared = model.operations().stream()
                 .map(operation -> operation.id().value())
-                .collect(java.util.stream.Collectors.toSet());
-        Map<String, String> renaming = new java.util.LinkedHashMap<>();
+                .collect(Collectors.toSet());
+        Map<String, String> renaming = new LinkedHashMap<>();
         for (Operation operation : model.operations()) {
             String methodAndPath = operation.method() + " " + operation.path();
             // Nothing to rename where the identifier already is the method and path, as when the
@@ -317,7 +321,7 @@ public final class Dictionaries {
     }
 
     private static Set<String> operationsGivenAWholeBody(List<ValueDictionary> dictionaries) {
-        Set<String> given = new java.util.LinkedHashSet<>();
+        Set<String> given = new LinkedHashSet<>();
         for (ValueDictionary values : dictionaries) {
             values.entriesByOperation().forEach((operation, entries) -> {
                 if (entries.containsKey(ValueRequest.THE_BODY)) {
@@ -330,13 +334,13 @@ public final class Dictionaries {
 
     private static void reportUnusedEntries(ValueDictionary values, ApiModel model,
             Path file, Set<String> givenAWholeBody, List<String> problems) {
-        Map<String, Operation> operations = new java.util.LinkedHashMap<>();
+        Map<String, Operation> operations = new LinkedHashMap<>();
         model.operations().forEach(operation -> operations.put(operation.id().value(), operation));
-        Set<String> unreadable = new java.util.HashSet<>();
+        Set<String> unreadable = new HashSet<>();
         model.unreadableOperations().forEach(issue ->
                 unreadable.add(issue.operation().orElseThrow().value()));
 
-        Map<String, List<String>> byReason = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> byReason = new LinkedHashMap<>();
         // An operation written with no entries adds nothing to the count, so a missing one is
         // listed apart.
         List<String> emptyAndMissing = new ArrayList<>();

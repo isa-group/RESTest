@@ -26,8 +26,8 @@ import java.util.Optional;
  * @param nullable whether {@code null} is accepted: {@code nullable: true} in OpenAPI 3.0, or
  *     {@code "null"} among the types in 3.1
  * @param enumeration the values accepted; empty when the schema lists none
- * @param examples from {@code example} and {@code examples}; they constrain nothing, and may break
- *     the schema's own rules
+ * @param examples from {@code example:} and {@code examples:}; they constrain nothing, and may
+ *     break the schema's own rules
  */
 public record SchemaMetadata(
         Optional<String> description,

@@ -17,14 +17,21 @@ package io.restest.gen;
 
 import io.restest.core.gen.ValueRequest;
 import io.restest.core.json.JsonValue;
+import io.restest.core.schema.AnySchema;
 import io.restest.core.schema.ArraySchema;
 import io.restest.core.schema.BooleanSchema;
 import io.restest.core.schema.CanonicalSchema;
+import io.restest.core.schema.ChoiceSchema;
+import io.restest.core.schema.NothingSchema;
+import io.restest.core.schema.NullSchema;
 import io.restest.core.schema.NumberKind;
 import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
+import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
+import io.restest.core.schema.UnsupportedSchema;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +53,7 @@ final class ValuesByKind implements Dictionary {
 
     ValuesByKind(String name, Map<String, List<JsonValue>> values) {
         this.name = Objects.requireNonNull(name, "name");
-        this.values = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(values));
+        this.values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
     }
 
     @Override
@@ -69,12 +76,12 @@ final class ValuesByKind implements Dictionary {
             case BooleanSchema ignored -> Optional.of("boolean");
             case ArraySchema ignored -> Optional.of("array");
             case ObjectSchema ignored -> Optional.of("object");
-            case io.restest.core.schema.NullSchema ignored -> Optional.of("null");
-            case io.restest.core.schema.AnySchema ignored -> Optional.empty();
-            case io.restest.core.schema.ChoiceSchema ignored -> Optional.empty();
-            case io.restest.core.schema.NothingSchema ignored -> Optional.empty();
-            case io.restest.core.schema.SchemaReference ignored -> Optional.empty();
-            case io.restest.core.schema.UnsupportedSchema ignored -> Optional.empty();
+            case NullSchema ignored -> Optional.of("null");
+            case AnySchema ignored -> Optional.empty();
+            case ChoiceSchema ignored -> Optional.empty();
+            case NothingSchema ignored -> Optional.empty();
+            case SchemaReference ignored -> Optional.empty();
+            case UnsupportedSchema ignored -> Optional.empty();
         };
     }
 

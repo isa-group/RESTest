@@ -138,7 +138,7 @@ public final class RequestBuilder {
                     .orElseThrow(() -> new IllegalArgumentException("the path of " + operation.id()
                             + " needs '" + parameter.name() + "' and the test case has no value "
                             + "for it, so no request could be assembled"));
-            String written = joined(value.value(), parameter, ",");
+            String written = joined(value.value(), parameter);
             if (written.isEmpty()) {
                 // An empty value would turn /pets/{petId} into /pets/, which names another
                 // resource.
@@ -188,7 +188,7 @@ public final class RequestBuilder {
             case JsonValue.JsonObject object when explode ->
                     object.members().forEach((member, held) ->
                             pieces.add(Encoding.percent(member) + "=" + Encoding.percent(scalar(held))));
-            default -> pieces.add(encodedName + "=" + Encoding.percent(joined(value, explode, ",")));
+            default -> pieces.add(encodedName + "=" + Encoding.percent(joined(value, explode)));
         }
         return pieces;
     }
@@ -199,13 +199,13 @@ public final class RequestBuilder {
         for (Parameter parameter : operation.parameters(ParameterLocation.HEADER)) {
             testCase.parameterValue(parameter.name(), ParameterLocation.HEADER).ifPresent(value ->
                     headers.add(Header.of(parameter.name(), checkedHeaderValue(parameter.name(),
-                            joined(value.value(), parameter, ",")))));
+                            joined(value.value(), parameter)))));
         }
         // A header the operation does not declare: style simple, without explode, the default of
         // OpenAPI.
         undeclared(operation, testCase, ParameterLocation.HEADER).forEach(value ->
                 headers.add(Header.of(value.name(), checkedHeaderValue(value.name(),
-                        joined(value.value(), false, ",")))));
+                        joined(value.value(), false)))));
         // Written here, not left to the HTTP client: the client adds it on the wire only, and the
         // request recorded and reported would lack it.
         body.ifPresent(payload -> addUnlessPresent(headers, "Content-Type", payload.mediaType()));
@@ -216,12 +216,12 @@ public final class RequestBuilder {
         for (Parameter parameter : operation.parameters(ParameterLocation.COOKIE)) {
             testCase.parameterValue(parameter.name(), ParameterLocation.COOKIE).ifPresent(value ->
                     // Encoded: RFC 6265 allows no semicolon, comma or space in a cookie value.
-                    cookies.put(parameter.name(), Encoding.percent(joined(value.value(), parameter, ","))));
+                    cookies.put(parameter.name(), Encoding.percent(joined(value.value(), parameter))));
         }
         // A cookie the operation does not declare: explode, the default of OpenAPI for style form.
         // Only an object shows it, as name=value pairs; a list is one value joined by commas.
         undeclared(operation, testCase, ParameterLocation.COOKIE).forEach(value ->
-                cookies.put(value.name(), Encoding.percent(joined(value.value(), true, ","))));
+                cookies.put(value.name(), Encoding.percent(joined(value.value(), true))));
         if (!cookies.isEmpty()) {
             StringJoiner jar = new StringJoiner("; ");
             cookies.forEach((name, value) -> jar.add(name + "=" + value));
@@ -333,7 +333,7 @@ public final class RequestBuilder {
      * refuses a body sent as a web form that is not an object.
      */
     static boolean canBeSentFrom(JsonValue value, ParameterLocation location) {
-        String written = joined(value, false, ",");
+        String written = joined(value, false);
         return switch (location) {
             case PATH -> !written.isEmpty();
             case HEADER -> !hasInvalidHeaderCharacter(written);
@@ -345,19 +345,19 @@ public final class RequestBuilder {
     }
 
     // One value as a single string, as a path, a header and a cookie need it.
-    private static String joined(JsonValue value, Parameter parameter, String separator) {
-        return joined(value, parameter.explode(), separator);
+    private static String joined(JsonValue value, Parameter parameter) {
+        return joined(value, parameter.explode());
     }
 
-    private static String joined(JsonValue value, boolean explode, String separator) {
+    private static String joined(JsonValue value, boolean explode) {
         return switch (value) {
             case JsonValue.JsonArray array -> array.elements().stream()
                     .map(RequestBuilder::scalar)
-                    .reduce((a, b) -> a + separator + b)
+                    .reduce((a, b) -> a + "," + b)
                     .orElse("");
             case JsonValue.JsonObject object -> {
-                StringJoiner written = new StringJoiner(separator);
-                String pairing = explode ? "=" : separator;
+                StringJoiner written = new StringJoiner(",");
+                String pairing = explode ? "=" : ",";
                 object.members().forEach((member, held) ->
                         written.add(member + pairing + scalar(held)));
                 yield written.toString();

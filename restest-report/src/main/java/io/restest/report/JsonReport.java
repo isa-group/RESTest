@@ -398,7 +398,7 @@ public final class JsonReport implements RunListener {
         report.put("faultsByCategory", faultsByCategory());
         report.put("faultsByStatus", faultsByStatus());
         report.put("faultsByOperation", faultsByOperation());
-        report.put("findings", JsonValue.array(List.copyOf(writeUps)));
+        report.put("findings", JsonValue.array(writeUps));
         return JsonValue.object(report);
     }
 
@@ -411,7 +411,7 @@ public final class JsonReport implements RunListener {
                     kind.reading().advice()
                             .ifPresent(advice -> counted.put("advice", JsonValue.of(advice)));
                     counted.put("count", JsonValue.of(kind.count()));
-                    return (JsonValue) JsonValue.object(counted);
+                    return JsonValue.object(counted);
                 })
                 .toList());
     }
@@ -429,7 +429,7 @@ public final class JsonReport implements RunListener {
                     row.put("countedOnly", JsonValue.of(tally.count - tally.writtenInFull));
                     row.put("firstSeenAt", JsonValue.of(tally.firstSeenAt.toString()));
                     row.put("lastSeenAt", JsonValue.of(tally.lastSeenAt.toString()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -482,7 +482,7 @@ public final class JsonReport implements RunListener {
                         row.put("stated", JsonValue.of(each.stated()));
                         row.put("waited", JsonValue.of(each.waited().toString()));
                         row.put("turnsSkipped", JsonValue.of(each.turnsSkipped()));
-                        return (JsonValue) JsonValue.object(row);
+                        return JsonValue.object(row);
                     })
                     .toList()));
             return JsonValue.object(block);
@@ -538,7 +538,7 @@ public final class JsonReport implements RunListener {
                     issue.operation().ifPresent(operation ->
                             row.put("operation", JsonValue.of(operation.value())));
                     row.put("effect", JsonValue.of(issue.effect().word()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -551,7 +551,7 @@ public final class JsonReport implements RunListener {
                     row.put("in", JsonValue.of(key.place().where().reportWord()));
                     row.put("name", JsonValue.of(key.place().name()));
                     row.put("operations", JsonValue.of(key.operations()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -577,7 +577,7 @@ public final class JsonReport implements RunListener {
                                     JsonValue.of(operation.getKey().value()),
                                     "replies", JsonValue.of(operation.getValue())))
                             .toList()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -609,7 +609,7 @@ public final class JsonReport implements RunListener {
                     stated.put("key", JsonValue.of(row.key().fullName()));
                     stated.put("value", JsonValue.of(row.value()));
                     stated.put("source", JsonValue.of(row.source().written()));
-                    return (JsonValue) JsonValue.object(stated);
+                    return JsonValue.object(stated);
                 })
                 .toList());
     }
@@ -630,7 +630,7 @@ public final class JsonReport implements RunListener {
                     Map<String, JsonValue> row = new LinkedHashMap<>();
                     row.put("status", JsonValue.of(entry.getKey()));
                     row.put("count", JsonValue.of(entry.getValue()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList()));
         return JsonValue.object(replies);
@@ -654,7 +654,7 @@ public final class JsonReport implements RunListener {
                     putFaultKind(row, faults.kind(entry.getKey().code()).category());
                     row.put("statusClass", JsonValue.of(entry.getKey().statusClass()));
                     row.put("count", JsonValue.of(entry.getValue()));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -709,7 +709,7 @@ public final class JsonReport implements RunListener {
                             JsonValue.of(phase.operationsAnswering2xx()));
                     row.put("replies", JsonValue.object(Map.of("byClass",
                             byClass(phase.repliesByClass()))));
-                    return (JsonValue) JsonValue.object(row);
+                    return JsonValue.object(row);
                 })
                 .toList());
     }
@@ -720,7 +720,7 @@ public final class JsonReport implements RunListener {
         members.put("budget", JsonValue.of(timeline.budget().toString()));
         members.put("interval", JsonValue.of(timeline.interval().toString()));
         members.put("intervals", JsonValue.array(timeline.intervals().stream()
-                .map(slice -> (JsonValue) JsonValue.object(Map.of("byClass", byClass(slice))))
+                .map(slice -> JsonValue.object(Map.of("byClass", byClass(slice))))
                 .toList()));
         return JsonValue.object(members);
     }
