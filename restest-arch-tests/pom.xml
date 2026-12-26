@@ -48,6 +48,21 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Checkstyle, at the version the build runs, for TestCheckRulesTest. Without its logger,
+             which would take the place of the silent one restest-cli brings. -->
+        <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-simple</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
         <!-- All eight production modules, so their classes are on the test classpath. -->
         <dependency>
             <groupId>es.us.isa.restest</groupId>

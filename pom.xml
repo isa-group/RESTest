@@ -539,6 +539,25 @@
                             <goal>check</goal>
                         </goals>
                     </execution>
+                    <!-- The checks of tests, with their own cache: a shared one would let an execution
+                         skip a file the other has not checked. -->
+                    <execution>
+                        <id>tests</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle-tests.xml</configLocation>
+                            <!-- One list per module, so that each reads only its own entries. -->
+                            <propertyExpansion>checkstyle.exceptions.file=${maven.multiModuleProjectDirectory}/config/checkstyle/exceptions-in-tests/${project.artifactId}.xml</propertyExpansion>
+                            <sourceDirectories>
+                                <sourceDirectory>${project.build.testSourceDirectory}</sourceDirectory>
+                            </sourceDirectories>
+                            <cacheFile>${project.build.directory}/checkstyle-tests-cachefile</cacheFile>
+                            <outputFile>${project.build.directory}/checkstyle-tests-result.xml</outputFile>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>

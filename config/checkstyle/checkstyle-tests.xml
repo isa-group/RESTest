@@ -1,0 +1,166 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- The checks the build runs on src/test/java of every module: C8 and C16 of
+     docs/code-conventions.md. A check also in checkstyle.xml keeps its settings there, which
+     TestCheckRulesTest holds; the amendment of 26 December 2026 to ADR-0049 gives the reasons. -->
+<module name="Checker">
+  <property name="charset" value="UTF-8"/>
+  <property name="severity" value="error"/>
+  <property name="fileExtensions" value="java"/>
+  <!-- English messages on every machine: an entry for a long line matches "(found 188)". -->
+  <property name="localeLanguage" value="en"/>
+  <module name="FileTabCharacter"/>
+  <module name="NewlineAtEndOfFile"/>
+  <module name="RegexpSingleline">
+    <property name="format" value="\s+$"/>
+    <property name="message" value="Trailing whitespace"/>
+  </module>
+  <module name="FileLength">
+    <property name="max" value="1000"/>
+  </module>
+  <module name="LineLength">
+    <property name="max" value="120"/>
+  </module>
+  <!-- The findings in the tests of a module on 26 December 2026, which only shrink (C15): the
+       build names config/checkstyle/exceptions-in-tests/<module>.xml. Without it, none passes. -->
+  <module name="SuppressionFilter">
+    <property name="file" value="${checkstyle.exceptions.file}"/>
+    <property name="optional" value="true"/>
+  </module>
+  <module name="TreeWalker">
+    <module name="AvoidStarImport"/>
+    <module name="UnusedImports"/>
+    <module name="NeedBraces"/>
+    <module name="EmptyStatement"/>
+    <module name="EmptyCatchBlock">
+      <property name="commentFormat" value="\S"/>
+    </module>
+    <module name="EqualsHashCode"/>
+    <module name="StringLiteralEquality"/>
+    <module name="FallThrough"/>
+    <module name="OneStatementPerLine"/>
+    <module name="MultipleVariableDeclarations"/>
+    <module name="MethodLength">
+      <property name="max" value="80"/>
+      <property name="countEmpty" value="false"/>
+    </module>
+    <!-- Five checks come twice, one copy for test methods and one for support methods. Each
+         SuppressionXpathSingleFilter below silences a copy on the methods it does not govern. -->
+    <module name="ParameterNumber">
+      <property name="id" value="supportParameterNumber"/>
+      <property name="max" value="7"/>
+      <property name="ignoreOverriddenMethods" value="true"/>
+    </module>
+    <module name="CyclomaticComplexity">
+      <property name="id" value="supportComplexity"/>
+      <property name="max" value="15"/>
+      <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+    </module>
+    <module name="CyclomaticComplexity">
+      <property name="id" value="testComplexity"/>
+      <property name="max" value="5"/>
+      <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+      <message key="cyclomaticComplexity"
+               value="Cyclomatic Complexity is {0,number,integer} (max allowed for a test method is {1,number,integer})."/>
+    </module>
+    <module name="TypeName"/>
+    <module name="MethodName">
+      <property name="id" value="supportMethodName"/>
+    </module>
+    <module name="MethodName">
+      <property name="id" value="testMethodName"/>
+      <property name="format" value="^[a-z0-9]+(_[a-z0-9]+)*$"/>
+      <message key="name.invalidPattern"
+               value="Name ''{0}'' of a test method must be snake_case, matching pattern ''{1}''."/>
+    </module>
+    <module name="MemberName"/>
+    <module name="ParameterName"/>
+    <module name="LocalVariableName"/>
+    <module name="LocalFinalVariableName"/>
+    <module name="RecordComponentName"/>
+    <module name="ConstantName"/>
+    <!-- Advisory: more than four words. Capitals approximate word boundaries. -->
+    <module name="TypeName">
+      <property name="id" value="reviewTypeName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){5}).+$"/>
+    </module>
+    <module name="MethodName">
+      <property name="id" value="reviewMethodName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="MemberName">
+      <property name="id" value="reviewMemberName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="ParameterName">
+      <property name="id" value="reviewParameterName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="LocalVariableName">
+      <property name="id" value="reviewLocalVariableName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="LocalFinalVariableName">
+      <property name="id" value="reviewLocalFinalVariableName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="RecordComponentName">
+      <property name="id" value="reviewRecordComponentName"/>
+      <property name="severity" value="warning"/>
+      <property name="format" value="^(?!(?:[^A-Z]*[A-Z]){4}).+$"/>
+    </module>
+    <module name="TodoComment">
+      <property name="format" value="TODO"/>
+    </module>
+    <!-- Checkstyle opens BLOCK_COMMENT_BEGIN for a real comment only, never for a slash and a
+         star inside a string, a character or a line comment. -->
+    <module name="MatchXpath">
+      <property name="id" value="blockComment"/>
+      <property name="query" value="//BLOCK_COMMENT_BEGIN"/>
+      <message key="matchxpath.match" value="Javadoc or block comment in test code (C8)"/>
+    </module>
+    <module name="MatchXpath">
+      <property name="id" value="displayName"/>
+      <property name="query" value="//ANNOTATION[IDENT/@text='DisplayName' or DOT/IDENT/@text='DisplayName']"/>
+      <message key="matchxpath.match" value="@DisplayName in test code: the method or class name names it (C16)"/>
+    </module>
+    <!-- A test method carries one of five annotations, plain or fully qualified. A method under
+         an annotation of RESTest that carries @Test counts as a support method (ADR-0049). -->
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="supportComplexity"/>
+      <property name="query" value="//METHOD_DEF[MODIFIERS/ANNOTATION[IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate') or DOT/IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate')]]"/>
+    </module>
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="testComplexity"/>
+      <property name="query" value="//METHOD_DEF[not(MODIFIERS/ANNOTATION[IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate') or DOT/IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate')])] | //CTOR_DEF | //COMPACT_CTOR_DEF | //INSTANCE_INIT | //STATIC_INIT"/>
+    </module>
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="supportMethodName"/>
+      <property name="query" value="//METHOD_DEF[MODIFIERS/ANNOTATION[IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate') or DOT/IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate')]]/IDENT"/>
+    </module>
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="reviewMethodName"/>
+      <property name="query" value="//METHOD_DEF[MODIFIERS/ANNOTATION[IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate') or DOT/IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate')]]/IDENT"/>
+    </module>
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="testMethodName"/>
+      <property name="query" value="//METHOD_DEF[not(MODIFIERS/ANNOTATION[IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate') or DOT/IDENT/@text=('Test','ParameterizedTest','RepeatedTest','TestFactory','TestTemplate')])]/IDENT"/>
+    </module>
+    <!-- The parameters of a parameterised test are the columns of its data: no limit (C16). -->
+    <module name="SuppressionXpathSingleFilter">
+      <property name="id" value="supportParameterNumber"/>
+      <property name="query" value="//METHOD_DEF[MODIFIERS/ANNOTATION[IDENT/@text='ParameterizedTest' or DOT/IDENT/@text='ParameterizedTest']]/IDENT"/>
+    </module>
+    <module name="SuppressionXpathFilter">
+      <property name="file" value="${checkstyle.exceptions.file}"/>
+      <property name="optional" value="true"/>
+    </module>
+  </module>
+</module>
