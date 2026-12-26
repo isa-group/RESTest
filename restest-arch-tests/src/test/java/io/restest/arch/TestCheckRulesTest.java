@@ -14,6 +14,7 @@ import com.puppycrawl.tools.checkstyle.api.Configuration;
 import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,7 +26,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+import net.sourceforge.pmd.cpd.CPDConfiguration;
+import net.sourceforge.pmd.cpd.CpdAnalysis;
+import net.sourceforge.pmd.cpd.Mark;
 import org.junit.jupiter.api.Test;
 
 class TestCheckRulesTest {
@@ -40,6 +46,11 @@ class TestCheckRulesTest {
 
     // What the build gives the property that names the list of a module, here for any module.
     private static final String LIST_OF_A_MODULE = EXCEPTIONS.resolve("module.xml").toString();
+
+    private static final Path COPIES = ROOT.resolve("config/cpd/copies-in-tests.txt");
+
+    // The size of copy that ADR-0049 refuses, and that the build gives CPD.
+    private static final int COPY_TOKENS = 100;
 
     private static final Path PLANTED = ROOT.resolve("restest-arch-tests/src/test/resources/test-checks");
 
@@ -128,6 +139,23 @@ class TestCheckRulesTest {
 
         assertThat(String.join("\n", differences))
                 .describedAs("each list names every error in the tests of its module, once each")
+                .isEmpty();
+    }
+
+    @Test
+    void the_list_of_copies_names_every_copy_once() {
+        List<String> expected = RepositoryRoot.declaredModules(ROOT).stream()
+                .flatMap(module -> copies(ROOT.resolve(module)).stream())
+                .toList();
+        List<String> listed = RepositoryRoot.read(COPIES).lines().filter(line -> !line.startsWith("#")).toList();
+        List<String> differences = new ArrayList<>();
+        minus(listed, expected).forEach(line -> differences.add("delete from " + ROOT.relativize(COPIES)
+                + ", since its copy is gone or another line names it:\n" + line));
+        minus(expected, listed).forEach(line -> differences.add("not in " + ROOT.relativize(COPIES)
+                + ", so remove the copy, since the list only shrinks:\n" + line));
+
+        assertThat(String.join("\n", differences))
+                .describedAs("the list names every copy of %s tokens or more, once each", COPY_TOKENS)
                 .isEmpty();
     }
 
@@ -336,6 +364,35 @@ class TestCheckRulesTest {
         } catch (IOException e) {
             throw new IllegalStateException("Could not read " + sources, e);
         }
+    }
+
+    // The copies of a module, main and test code together, as the build gives them to CPD. A line
+    // names the files of a copy as the build reads them: their package and name, with dots.
+    private static List<String> copies(Path module) {
+        List<Path> roots = Stream.of("src/main/java", "src/test/java").map(module::resolve)
+                .filter(Files::isDirectory).toList();
+        CPDConfiguration configuration = new CPDConfiguration();
+        configuration.setMinimumTileSize(COPY_TOKENS);
+        configuration.setOnlyRecognizeLanguage(configuration.getLanguageRegistry().getLanguageById("java"));
+        configuration.setSourceEncoding(StandardCharsets.UTF_8);
+        roots.forEach(configuration::addInputPath);
+        List<String> copies = new ArrayList<>();
+        try (CpdAnalysis analysis = CpdAnalysis.create(configuration)) {
+            analysis.performAnalysis(report -> report.getMatches().forEach(match -> copies.add(
+                    StreamSupport.stream(match.spliterator(), false)
+                            .map(mark -> sourceName(mark, roots))
+                            .distinct().sorted().collect(Collectors.joining(",")))));
+        } catch (IOException e) {
+            throw new IllegalStateException("CPD could not read " + module, e);
+        }
+        return copies;
+    }
+
+    private static String sourceName(Mark mark, List<Path> roots) {
+        Path file = Path.of(mark.getLocation().getFileId().getAbsolutePath());
+        Path root = roots.stream().filter(file::startsWith).findFirst()
+                .orElseThrow(() -> new IllegalStateException(file + " is in no source folder of its module"));
+        return root.relativize(file).toString().replace(File.separatorChar, '.');
     }
 
     private static List<Configuration> modules(Configuration module) {

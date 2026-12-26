@@ -148,6 +148,9 @@
         <pit.threads>4</pit.threads>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
+        <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
+        <!-- The PMD the plugin runs CPD with, and the one TestCheckRulesTest runs: the same. -->
+        <pmd.version>7.17.0</pmd.version>
 
         <!--
           Default for the JVM arguments surefire passes on. JaCoCo's prepare-agent goal replaces
@@ -522,6 +525,43 @@
                         <includeTestResources>false</includeTestResources>
                     </configuration>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-pmd-plugin</artifactId>
+                    <version>${maven-pmd-plugin.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-core</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-java</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-javascript</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-jsp</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                    </dependencies>
+                    <!-- At the level of the plugin: cpd-check runs the goal cpd, which reads no
+                         configuration of an execution. -->
+                    <configuration>
+                        <language>java</language>
+                        <minimumTokens>100</minimumTokens>
+                        <includeTests>true</includeTests>
+                        <excludeFromFailureFile>${maven.multiModuleProjectDirectory}/config/cpd/copies-in-tests.txt</excludeFromFailureFile>
+                        <printFailingErrors>true</printFailingErrors>
+                        <failOnViolation>true</failOnViolation>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
 
@@ -557,6 +597,21 @@
                             <cacheFile>${project.build.directory}/checkstyle-tests-cachefile</cacheFile>
                             <outputFile>${project.build.directory}/checkstyle-tests-result.xml</outputFile>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- CPD on the main and test code of each module, in validate like the checks of
+                 Checkstyle: a copy of 100 tokens or more fails the build (ADR-0049). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copies</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>cpd-check</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>
