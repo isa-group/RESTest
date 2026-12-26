@@ -94,9 +94,9 @@ In a `//` or an XML comment:
 
 - Test code, as C16 defines it, carries no Javadoc, no license header and no block comment: test
   classes, helpers, fixtures and `package-info.java` alike.
-- C2 to C4 bind production code only. The name of a test and its assertions say the case.
-- A `//` only for an odd fixture, a synchronisation or the cause of a regression, in as few lines
-  as it needs.
+- C2 to C4 bind production code only; the other rules of comments bind test code too. The name of
+  a test and its assertions say the case.
+- A `//` only for an odd fixture, a synchronisation or the cause of a regression.
 
 ### C9. POM files
 
@@ -348,7 +348,7 @@ Sleeping and catching:
 - **A test does not sleep where a clock the test moves can replace the wait,** even when the code
   under test must first take that clock. `StopFromOutsideTest` sleeps 20 ms, although
   `StopFromOutside` takes an `InstantSource`: a clock the test moves removes the sleep. A sleep
-  that stays carries a `//`, as C8 asks for a synchronisation.
+  that stays carries a `//`, as C8 allows for a synchronisation.
 - **Catching has no rule of its own.** Reviewers judge each `catch`.
 
 What the build checks:
