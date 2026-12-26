@@ -22,10 +22,11 @@
   <module name="LineLength">
     <property name="max" value="120"/>
   </module>
-  <!-- The findings in the tests of a module on 26 December 2026, which only shrink (C15): the
-       build names config/checkstyle/exceptions-in-tests/<module>.xml. Without it, none passes. -->
+  <!-- The temporary exceptions of a module, which only shrink (C15): the build names
+       config/checkstyle/exceptions-in-tests/<module>.xml. Without a file, or without the property,
+       as when TestCheckRulesTest reads this configuration, no finding passes. -->
   <module name="SuppressionFilter">
-    <property name="file" value="${checkstyle.exceptions.file}"/>
+    <property name="file" value="${checkstyle.exceptions.file}" default="no-list"/>
     <property name="optional" value="true"/>
   </module>
   <module name="TreeWalker">
@@ -45,10 +46,11 @@
       <property name="max" value="80"/>
       <property name="countEmpty" value="false"/>
     </module>
-    <!-- Five checks come twice, one copy for test methods and one for support methods. Each
-         SuppressionXpathSingleFilter below silences a copy on the methods it does not govern. -->
+    <!-- The checks of method names and of complexity come twice, one copy for test methods and one
+         for support methods; the limit of parameters comes once. Each SuppressionXpathSingleFilter
+         below silences a check on the methods it does not govern. -->
     <module name="ParameterNumber">
-      <property name="id" value="supportParameterNumber"/>
+      <property name="id" value="parameterNumber"/>
       <property name="max" value="7"/>
       <property name="ignoreOverriddenMethods" value="true"/>
     </module>
@@ -155,11 +157,11 @@
     </module>
     <!-- The parameters of a parameterised test are the columns of its data: no limit (C16). -->
     <module name="SuppressionXpathSingleFilter">
-      <property name="id" value="supportParameterNumber"/>
+      <property name="id" value="parameterNumber"/>
       <property name="query" value="//METHOD_DEF[MODIFIERS/ANNOTATION[IDENT/@text='ParameterizedTest' or DOT/IDENT/@text='ParameterizedTest']]/IDENT"/>
     </module>
     <module name="SuppressionXpathFilter">
-      <property name="file" value="${checkstyle.exceptions.file}"/>
+      <property name="file" value="${checkstyle.exceptions.file}" default="no-list"/>
       <property name="optional" value="true"/>
     </module>
   </module>

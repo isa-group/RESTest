@@ -48,8 +48,9 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Checkstyle, at the version the build runs, for TestCheckRulesTest. Without its logger,
-             which would take the place of the silent one restest-cli brings. -->
+        <!-- Checkstyle, at the version the build runs, for TestCheckRulesTest and
+             TemporaryExceptionsTest. Without its logger, which would take the place of the silent
+             one restest-cli brings. -->
         <dependency>
             <groupId>com.puppycrawl.tools</groupId>
             <artifactId>checkstyle</artifactId>
@@ -63,7 +64,7 @@
             </exclusions>
         </dependency>
 
-        <!-- CPD, at the version the build runs, for TestCheckRulesTest. -->
+        <!-- CPD, at the version the build runs, for TemporaryExceptionsTest. -->
         <dependency>
             <groupId>net.sourceforge.pmd</groupId>
             <artifactId>pmd-java</artifactId>

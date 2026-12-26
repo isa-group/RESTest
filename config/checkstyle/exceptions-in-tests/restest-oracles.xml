@@ -3,7 +3,7 @@
     "-//Checkstyle//DTD SuppressionXpathFilter Configuration 1.2//EN"
     "https://checkstyle.org/dtds/suppressions_1_2_xpath.dtd">
 <!-- The findings of checkstyle-tests.xml in the tests of this module on 26 December 2026, one line
-     each, which only shrink (C15). TestCheckRulesTest holds each line to a finding of today. -->
+     each, which only shrink (C15). TemporaryExceptionsTest holds each line to a finding of today. -->
 <suppressions>
   <suppress files="[/\\]restest-oracles[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]HidingToleranceTest\.java$" checks="LineLength" message="\(found 161\)"/>
   <suppress-xpath files="[/\\]restest-oracles[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]oracles[/\\]HidingToleranceTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='HidingToleranceTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='a_member_named_like_a_choice_is_not_one']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>

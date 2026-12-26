@@ -3,7 +3,7 @@
     "-//Checkstyle//DTD SuppressionXpathFilter Configuration 1.2//EN"
     "https://checkstyle.org/dtds/suppressions_1_2_xpath.dtd">
 <!-- The findings of checkstyle-tests.xml in the tests of this module on 26 December 2026, one line
-     each, which only shrink (C15). TestCheckRulesTest holds each line to a finding of today. -->
+     each, which only shrink (C15). TemporaryExceptionsTest holds each line to a finding of today. -->
 <suppressions>
   <suppress files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlanTest\.java$" checks="FileLength"/>
   <suppress files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]auth[/\\]CredentialPlanTest\.java$" checks="LineLength" message="\(found 121\)"/>

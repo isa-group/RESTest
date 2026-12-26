@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Fails when a list of exceptions of the checks of tests holds an entry that the base of a pull
-# request holds fewer times: an entry added, or put in place of another. It names each such entry.
+# Fails when a list of temporary exceptions of the checks of tests holds an entry that the base of
+# a pull request has fewer times: an entry added, or put in place of another. It names each one.
 #
 #     .github/scripts/check-exceptions-only-shrink.sh <base ref>
 #
@@ -9,7 +9,8 @@
 # module and one <suppress line per finding, and the copies in config/cpd/copies-in-tests.txt, one
 # line per copy. They only shrink (C15). A list the base does not have passes, with a message.
 #
-# Run it from the root of the checkout, with the base fetched.
+# Run it from the root of the checkout, with the base fetched. CI passes the first parent of the
+# merge commit; locally, pass "$(git merge-base HEAD origin/master)".
 
 set -euo pipefail
 
@@ -58,7 +59,7 @@ compare() {
   fi
   added=$(LC_ALL=C comm -13 <("$at" "$base" | LC_ALL=C sort) <("$here" | LC_ALL=C sort))
   if test -n "$added"; then
-    echo "$what holds entries that $base does not, or holds fewer times; fix the finding instead:" >&2
+    echo "$what holds entries that $base does not have, or has fewer times; fix the finding instead:" >&2
     printf '%s\n' "$added" >&2
     added_somewhere=true
   else

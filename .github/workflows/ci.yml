@@ -42,16 +42,15 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The lists of findings and copies that the checks of tests let pass only shrink: a pull
-      # request may delete an entry, never add one, even in place of another (C15). On one row,
-      # before the build, since the lists are the same on every row. docs/ci.md, Gates.
-      - name: Check that the lists of exceptions only shrink
+      # The temporary exceptions of the checks of tests only shrink: a pull request may delete one,
+      # never add one, even in place of another (C15). Against the first parent of the merge commit
+      # checked out, the base it was made from, so that a later merge into master cannot make a
+      # re-run fail. On one row, before the build, since the lists are the same on every row.
+      - name: Check that the temporary exceptions only shrink
         if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.java == '25'
-        env:
-          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          .github/scripts/check-exceptions-only-shrink.sh "origin/$BASE_REF"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          .github/scripts/check-exceptions-only-shrink.sh HEAD^1
 
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1

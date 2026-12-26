@@ -164,6 +164,8 @@ reviewers keep checking these:
 - C4: Javadoc on an enum constructor written without `private`, which is private all the same.
 - Every comment rule in POM files. In tests, every comment rule but C8 and the `TODO` of C10,
   which the checks of tests hold since the amendment of 26 December 2026.
+- C8 and C10 in tests: a license header or a Javadoc written with `//` or `///` lines, which the
+  check of `/* */` comments does not see.
 - C10: whether the reason of an empty `catch` or of a `@SuppressWarnings` holds. `EmptyCatchBlock`
   checks only that some text is there.
 
@@ -421,12 +423,13 @@ The counts come from `src/test/java` of the nine modules at `d01a6a95`, 239 file
   both files have is written twice, with the same settings, and `TestCheckRulesTest` fails when
   they differ. Reason: a change to the rules of tests never touches the configuration of
   production code.
-- **The five rules that depend on a test annotation are each written twice, and each copy is
-  silenced on the methods it does not govern.** A `SuppressionXpathSingleFilter` reads whether a
-  method carries `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` or
-  `@TestTemplate`, plainly or fully qualified. The limit of parameters goes for
-  `@ParameterizedTest` only. Reason: Checkstyle can then hold the name, the warning, the
-  parameters and the complexity of a method by what it is, in `validate`.
+- **Four of the checks that depend on a test annotation are written twice, one copy for test
+  methods and one for support methods; the limit of parameters is written once, and silenced on
+  a `@ParameterizedTest`.** A `SuppressionXpathSingleFilter` reads whether a method carries
+  `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` or `@TestTemplate`, plainly or
+  fully qualified, and silences a check on the methods it does not govern. Reason: Checkstyle can
+  then hold the name, the warning, the parameters and the complexity of a method by what it is,
+  in `validate`.
 - **Any `/* */` comment in tests is refused,** Javadoc and license headers included, with
   `MatchXpath` on `BLOCK_COMMENT_BEGIN`. Checkstyle gives that token to a real comment only, never
   to a slash and a star in a string, a text block or a line comment.
@@ -435,11 +438,13 @@ The counts come from `src/test/java` of the nine modules at `d01a6a95`, 239 file
   Reason: a new test meets C16 from the start, as the amendment of 24 December 2026 decided.
 - **CPD reads production and test code together, per module, and refuses a copy of 100 tokens or
   more.** It makes the section on copies above true, and production code has none today.
-- **One entry per finding and per copy, in lists that only shrink.** The findings are in
-  `config/checkstyle/exceptions-in-tests/`, one file per module, so that each module reads only
-  its own entries; the copies are in `config/cpd/copies-in-tests.txt`. One entry is one line.
-  CI refuses an entry the base of a pull request does not have as many times. Reason: a pull
-  request can delete entries, and cannot add one, even in place of another.
+- **The findings and copies of today are temporary exceptions, one per finding and per copy,
+  which only shrink.** The findings are in `config/checkstyle/exceptions-in-tests/`, one file per
+  module, so that each module reads only its own; the copies are in
+  `config/cpd/copies-in-tests.txt`. One temporary exception is one line. No new one is ever
+  added or approved, unlike a permanent exception. CI refuses a line the base of a pull request
+  does not have as many times. Reason: a pull request can delete temporary exceptions, and cannot
+  add one, even in place of another.
 - **JUnit shows the method name with spaces for underscores,** from
   `junit-platform.properties` in each module. A `@DisplayName` still wins. The Surefire reports,
   the console output of a failure and the `mutations.xml` of PIT name the same methods as without
@@ -457,10 +462,12 @@ The counts come from `src/test/java` of the nine modules at `d01a6a95`, 239 file
 | One entry per file and rule | an entry would hide any new finding of the rule in its file |
 | CI comparing the number of entries | a pull request could remove three entries and add two |
 | One list of findings for all modules | each module read all 2,651 entries: with Checkstyle alone, a warm `validate` took about 8.3 s on one machine, and 4.9 s with one list per module |
+| The warnings of tests in a third file, run by a third execution with no list | the warnings came out the same, but `validate` took 4.3 s warm, from 5.6 s, and 11.1 s cold, from 9.2 s: too little for a third file and execution |
 
 ### What counts as the same exception
 
-An entry names the identity of a finding, which moving code by some lines does not change:
+A temporary exception names the identity of a finding, which moving code by some lines does not
+change:
 
 - **A finding of a check of the syntax tree:** the file, the check, and the path to its element by
   the names of its classes, method, field or import, as Checkstyle writes it with `-g`. Renaming
@@ -470,28 +477,37 @@ An entry names the identity of a finding, which moving code by some lines does n
 - **A file too long:** the file.
 - **A copy:** the file of each of its places, named by its package and name, such as
   `io.restest.gen.DictionariesTest.java` twice for a copy inside that file. A third place of the
-  same code makes another line. A second copy between the same files repeats the line. CPD in the
-  build reads a line as the set of its files.
+  same code adds a name to the line of its copy. A second copy between the same files repeats the
+  line. CPD in the build reads a line as the set of its files, and the extension stays so that its
+  match by substring cannot take `FooTest` for `FooTestSupport.java`.
 
 ### What each place catches
 
 | Place | Catches | Misses |
 |---|---|---|
 | `./mvnw validate`, in every module | a finding whose identity the list of its module does not name; a copy between files no line names | a second finding of an identity already named; a second copy between the same files |
-| `./mvnw verify`, `TestCheckRulesTest` in `restest-arch-tests` | lists that differ from the findings and copies of today, counted with repeats: a second finding or copy of a named identity, an entry with nothing left to name, a list with no entry | an entry added with its finding |
-| CI, on each pull request | an entry the base does not have as many times: an entry added, or put in place of another | nothing in the lists; a change to the configuration of the checks, which review holds |
+| `./mvnw verify`, `TemporaryExceptionsTest` in `restest-arch-tests` | lists that differ from the findings and copies of today, counted with repeats: a second finding or copy of a named identity, an entry with nothing left to name, a list with no entry | an entry added with its finding |
+| CI, on each pull request | an entry the base of the pull request does not have as many times: an entry added, or put in place of another | nothing in the lists; a change to the configuration of the checks, which review holds |
 
-**What none catches:** a new finding with the same identity as one fixed in the same pull request.
-A line of 188 characters fixed and another of 188 added in the same file pass, as does a copy
-between two files removed and another between the same two added. An element of the same name,
-such as an overloaded method, shares its identity too.
+**What none catches:**
+
+- A new finding with the same identity as one fixed in the same pull request. A line of 188
+  characters fixed and another of 188 added in the same file pass, as does a copy between two
+  files removed and another between the same two added. An element of the same name, such as an
+  overloaded method, shares its identity too.
+- A finding or copy that gets worse and keeps its identity: a longer file or method, a higher
+  complexity, a longer copy. An identity names the element, not its size. `RunLoopTest`, with
+  2,253 lines, can grow without any check failing.
+
+Reviewers check both.
 
 **The limit of the test annotations:** a method under an annotation of RESTest that carries
 `@Test` would be held as a support method. There is none today.
 
-**The end of the lists:** when the last entry goes, the lists go, and with them the step of CI and
-the part of `TestCheckRulesTest` that compares them. The rules, the test on planted files and the
-comparison of the checks both files share stay.
+**The end of the lists:** when the last temporary exception goes, the lists go, and with them the
+step of CI and `TemporaryExceptionsTest`, with the two filters of `checkstyle-tests.xml` that read
+the lists. The rules and `TestCheckRulesTest`, with the test on planted files and the comparison
+of the checks both files share, stay.
 
 ### How each count is made
 
@@ -511,4 +527,5 @@ The pull request of this amendment gives the scripts and the commands that repro
   and one of CPD. On one machine, a warm run takes about 5.6 s, from 1.6 s, and a run after
   `./mvnw clean` 9.2 s, from 3.4 s. Checkstyle checks a file with a warning again on every build,
   and the entries of its file make that slower.
-- Each change that fixes a finding of the lists deletes its entry, as `TestCheckRulesTest` asks.
+- Each change that fixes a finding of the lists deletes its temporary exception, as
+  `TemporaryExceptionsTest` asks.

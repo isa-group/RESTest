@@ -3,7 +3,7 @@
     "-//Checkstyle//DTD SuppressionXpathFilter Configuration 1.2//EN"
     "https://checkstyle.org/dtds/suppressions_1_2_xpath.dtd">
 <!-- The findings of checkstyle-tests.xml in the tests of this module on 26 December 2026, one line
-     each, which only shrink (C15). TestCheckRulesTest holds each line to a finding of today. -->
+     each, which only shrink (C15). TemporaryExceptionsTest holds each line to a finding of today. -->
 <suppressions>
   <suppress-xpath files="[/\\]restest-exec[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]ConcurrencyLimiterTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='ConcurrencyLimiterTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='a_failure_halves_the_limit']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>
   <suppress-xpath files="[/\\]restest-exec[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]exec[/\\]ConcurrencyLimiterTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='ConcurrencyLimiterTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='a_hold_during_a_turn_still_holds']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>

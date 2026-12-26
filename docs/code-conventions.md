@@ -151,7 +151,8 @@ Reviewers check the rest, in production code and in tests, and every rule in POM
 | A Javadoc right before the declaration it describes (C10) | the build |
 | No `TODO` (C10) | the build, in production code and in tests |
 | The sentence of a `module-info.java` (C2) | reviewers |
-| No Javadoc, license header or block comment in test code (C8) | the build: any `/* */` comment in tests |
+| No `/* */` comment in test code: Javadoc, license header or block comment (C8) | the build |
+| No license header or Javadoc written with `//` or `///` lines in test code (C8, C10) | reviewers |
 | Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
 | The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
@@ -260,8 +261,9 @@ The rule:
 - A module sweep brings every production file of one module to C1 to C15. ADR-0049 says what it
   must reach.
 - New code meets C12 to C14.
-- Changing an element does not require clearing all of its debt: its existing findings of C12 to
-  C14. C11 governs the comments of a changed declaration.
+- In production code, changing an element does not require clearing all of its debt: its existing
+  findings of C12 to C14. In tests, a change that gives a finding a new identity clears it, as the
+  temporary exceptions below say. C11 governs the comments of a changed declaration.
 - `@SuppressWarnings("checkstyle:…")` and `// CHECKSTYLE:OFF` have no effect. C10 still allows a
   `@SuppressWarnings` with its reason for a compiler warning.
 
@@ -273,32 +275,38 @@ Permanent exceptions:
 - A new one needs the explicit approval of a maintainer, a technical reason written down, the exact
   element and rule, and a new or amending ADR.
 
-The lists of tests:
+Temporary exceptions, in tests only:
 
-- The findings of the checks of tests on 26 December 2026 are in
-  `config/checkstyle/exceptions-in-tests/`, one file per module, and the copies of 100 tokens or
-  more in `config/cpd/copies-in-tests.txt`. One line is one entry: a finding or a copy.
-- The lists only shrink. A change deletes the entry of a finding it fixes, and adds none, even in
-  place of another. CI refuses an entry that `master` does not have as many times.
-- An entry names an identity, which moving code by some lines does not change: the file, the check
-  and the path to the element by its names; for a line too long, the file and its length; for a
-  file too long, the file; for a copy, the file of each of its places. ADR-0049 says it in full.
-- A change that renames an element with an entry, moves it to another class, or changes the length
-  of a line with an entry makes a new finding, which the build refuses: it fixes the finding.
-- `./mvnw validate` refuses a finding no entry names. `TestCheckRulesTest`, in `./mvnw verify`,
-  refuses a list that differs from the findings and copies of today, counted with repeats, and
-  prints the lines to delete. CI refuses an entry added.
+- The findings of the checks of tests on 26 December 2026 are temporary exceptions, in
+  `config/checkstyle/exceptions-in-tests/`, one file per module; the copies of 100 tokens or more
+  are in `config/cpd/copies-in-tests.txt`. One line is one temporary exception: a finding or a
+  copy.
+- No new one is ever added or approved, unlike a permanent exception. A change deletes the
+  temporary exception of a finding it fixes, and adds none, even in place of another. CI refuses a
+  line that the base of the pull request does not have as many times.
+- A temporary exception names an identity, which moving code by some lines does not change: the
+  file, the check and the path to the element by its names; for a line too long, the file and its
+  length; for a file too long, the file; for a copy, the file of each of its places. ADR-0049 says
+  it in full.
+- A change that renames an element with a temporary exception, moves it to another class, or
+  changes the length of a line with one makes a new finding, which the build refuses: it fixes
+  the finding.
+- `./mvnw validate` refuses a finding that no temporary exception names. `TemporaryExceptionsTest`,
+  in `./mvnw verify`, refuses a list that differs from the findings and copies of today, counted
+  with repeats, and prints the lines to delete. CI refuses a line added.
 - No check catches a new finding with the identity of one fixed in the same change, such as a line
-  of 188 columns fixed and another of 188 added in the same file. Reviewers check for it.
+  of 188 columns fixed and another of 188 added in the same file, nor a finding or copy that gets
+  worse and keeps its identity, such as a longer file, a longer method or a higher complexity.
 
 What the build checks:
 
-- Errors and warnings. It skips what a permanent exception names, and in tests what the lists
-  name.
+- Errors and warnings. It skips what a permanent or a temporary exception names.
 
 What reviewers check:
 
-- That no existing finding gets worse.
+- That no existing finding gets worse. In tests, no check holds it for a finding with a temporary
+  exception.
+- A new finding with the identity of one fixed in the same change.
 - In tests, what C16 leaves to them.
 
 ### C16. Tests
@@ -370,7 +378,7 @@ Sleeping and catching:
   that stays carries a `//`, as C8 allows for a synchronisation.
 - **Catching has no rule of its own.** Reviewers judge each `catch`.
 
-What the build checks, in `validate`, with the lists of C15:
+What the build checks, in `validate`, with the temporary exceptions of C15:
 
 - C14, the forms of C12 with the warning for more than four words, the 120 columns of C5 and the
   limits of C13, with the settings of production code.
@@ -389,4 +397,5 @@ What reviewers check:
 - Whether the name of a test states the expected behaviour, concisely, in the words of the code.
 - That each assertion inside a loop names its item.
 - Every wait in a test, and every `catch`.
-- A new finding with the identity of one fixed in the same change, as C15 says.
+- A new finding with the identity of one fixed in the same change, and a finding or copy with a
+  temporary exception that gets worse, as C15 says.
