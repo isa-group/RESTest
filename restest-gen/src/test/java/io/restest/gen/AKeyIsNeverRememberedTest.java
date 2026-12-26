@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,23 +39,12 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * The key somebody hands over with a run is never among the values the run remembers.
- *
- * <p>The memory of what the API returned and accepted keeps the values of requests the API answered
- * with a success, to send them again. A key handed over for an API is a value of exactly that kind
- * - sent with requests the API accepts - and it must never be sent anywhere but where it was meant
- * to go, nor written anywhere a run leaves behind. This is the whole path: a request sent through
- * the door keys go in by, an API that answers with a success and even repeats the key back, and the
- * memory listening to what comes back.
- */
 class AKeyIsNeverRememberedTest {
 
     private static final String KEY = "sk-live-4f9c2e7a1b";
 
     private static final OperationId REGISTER = OperationId.of("register");
 
-    /** An operation that asks for the key's own name as a header and as a property of its body. */
     private static final ApiModel API = ApiModel.of("keys", "1", List.of(
             Operation.of(HttpMethod.POST, "/users", List.of(
                             Parameter.of("X-API-Key", ParameterLocation.HEADER, false,
@@ -140,7 +114,6 @@ class AKeyIsNeverRememberedTest {
                 .allSatisfy(value -> assertThat(JsonText.write(value)).doesNotContain(KEY));
     }
 
-    /** An API that accepts everything and repeats back the key it was sent. */
     private static final class Echoing implements HttpEngine {
 
         private String lastKeySeen = "";

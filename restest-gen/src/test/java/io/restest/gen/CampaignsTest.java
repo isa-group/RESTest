@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,14 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * The plan a run ends up following, and what it is told about it before a request is sent.
- *
- * <p>Either a file somebody pointed the tool at or the one RESTest carries. A plan that cannot be
- * read ends the run, because one of the things a plan is for is keeping a run away from everything
- * that writes. A plan asking for something that will not happen is said out loud instead - because
- * a run that quietly does less than its plan says looks exactly like one that did as it was told.
- */
 class CampaignsTest {
 
     private static final ApiModel PETS = ApiModel.of("Pets", "1.0", List.of(
@@ -87,7 +64,6 @@ class CampaignsTest {
                 .contains("--print-campaign");
     }
 
-    /** What nominal, sequences and mutation all draw on: a closed list first, then a choice. */
     private static final List<Campaign.Entry> MEANT_TO_WORK = List.of(
             new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
             new Campaign.Entry.Group(List.of(
@@ -97,7 +73,6 @@ class CampaignsTest {
                     new Campaign.Share(new Campaign.Source.EveryListGiven(), 40),
                     new Campaign.Share(new Campaign.Source.Builtin(Campaign.Builtin.DEFAULT), 5))));
 
-    /** The plan RESTest carries, as a run follows it. */
     private static final Campaign THE_SHIPPED_PLAN = new Campaign(List.of(
             new Campaign.PlannedStrategy("nominal", 45, MEANT_TO_WORK, false, false),
             new Campaign.PlannedStrategy("sequences", 15, MEANT_TO_WORK, false, true),

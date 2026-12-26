@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static io.restest.gen.TheCorpus.operation;
@@ -72,7 +57,6 @@ class SequencesTest {
     private static final long SEED = 20261003L;
     private static final Operation ADD_OWNER = operation(PET_CLINIC, HttpMethod.POST, "/owners");
 
-    /** A whole number with nothing said about how large it may be. */
     private static final CanonicalSchema ANY_WHOLE_NUMBER = NumberSchema.of(NumberKind.INTEGER);
 
     private static final List<String> SHAPES = List.of("readAfterDelete", "deleteTwice",
@@ -707,7 +691,6 @@ class SequencesTest {
 
     // --- driving a series ----------------------------------------------------------------------
 
-    /** One step as it was sent, and what came back. */
     private record Sent(TestCase request, Interaction answer) {
     }
 
@@ -819,13 +802,11 @@ class SequencesTest {
                         .withId(OperationId.of("headNote"))));
     }
 
-    /** Every step a series sends against an API that answers as told, until the series is over. */
     private static List<Sent> run(Sequences.Shape shape, Operation creation,
             Function<TestCase, Interaction> api) {
         return run(PET_CLINIC, shape, creation, api);
     }
 
-    /** The same, for another API. */
     private static List<Sent> run(ApiModel model, Sequences.Shape shape, Operation creation,
             Function<TestCase, Interaction> api) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED, List.of(),
@@ -836,7 +817,6 @@ class SequencesTest {
         return sent;
     }
 
-    /** The same, for a generator made to the test's own taste. */
     private static List<Sent> run(RandomTestCaseGenerator generator, Operation creation,
             Function<TestCase, Interaction> api) {
         return drive(generator, creation, request -> Optional.of(api.apply(request))).stream()
@@ -848,7 +828,6 @@ class SequencesTest {
         return generator.generate(creation).orElseThrow();
     }
 
-    /** Only this one series switched on. */
     private static SequenceSettings only(Sequences.Shape shape) {
         return new SequenceSettings(
                 shape == Sequences.Shape.READ_AFTER_DELETE,
@@ -859,10 +838,6 @@ class SequencesTest {
                 shape == Sequences.Shape.CREATE_TWICE);
     }
 
-    /**
-     * A small API of things, whose read, replacement and deletion each declare the thing's gap the
-     * way a test needs. A replacement's body carries the thing's number as its {@code id}.
-     */
     private static ApiModel things(CanonicalSchema read, CanonicalSchema replace,
             CanonicalSchema delete) {
         RequestBodyModel named = RequestBodyModel.json(ObjectSchema.of(Map.of("name",
@@ -889,7 +864,6 @@ class SequencesTest {
         return things.operation(OperationId.of("addThing")).orElseThrow();
     }
 
-    /** A plan that sends a series from every creation, values from the document and invention. */
     private static Campaign onlySeries() {
         return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
                 new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
@@ -902,7 +876,6 @@ class SequencesTest {
         return request -> reply(request, method(request) == HttpMethod.POST ? 201 : 200, body);
     }
 
-    /** Whether a step comes after the series deleted its thing. */
     private static boolean deleted(TestCase request) {
         return request.intent() == Intent.REFUSAL_EXPECTED
                 || request.sequence().map(step -> step.step() > 2

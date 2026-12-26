@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.exec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,16 +36,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Whether the engine stops using a connection once the API has said it will close it after the
- * reply.
- *
- * <p>An API that answers in HTTP/1.0, as Python's own {@code http.server} does unless told
- * otherwise, closes the connection after every reply, and says so by answering in HTTP/1.0 without
- * asking to keep it. Many small APIs under development run on a server like that. A request sent on
- * such a connection after the reply reaches nobody, and comes back with no reply: half of a run's
- * requests, every other one, would be lost that way, and the report would blame the API.
- */
 class ConnectionsTheApiClosesTest {
 
     private static final int REQUESTS = 20;
@@ -143,11 +118,6 @@ class ConnectionsTheApiClosesTest {
         }
     }
 
-    /**
-     * The API is slower to close the connection than RESTest is to let it go, as Python's is
-     * against a run that sends the next request at once: here it never closes it, and notes how
-     * RESTest leaves.
-     */
     @Test
     @DisplayName("a connection the API said it will close is ended outright once its reply is in, "
             + "so that RESTest holds none of its own addresses after it")
@@ -199,23 +169,10 @@ class ConnectionsTheApiClosesTest {
                 Arguments.of(Protocol.HTTP_1_1, List.of("close"), false));
     }
 
-    /**
-     * An API that answers every request in HTTP/1.0 with a short JSON body, as a handler written
-     * for Python's {@code http.server} does.
-     *
-     * <p>Unless it keeps connections alive, it closes each one as soon as the reply is written,
-     * which is what HTTP/1.0 means when the reply does not ask to keep the connection - or, when it
-     * watches how the client leaves, waits for the client to end it and notes how it did. When it
-     * does keep connections, it says so with {@code Connection: Keep-Alive} and reads the next
-     * request on the same one.
-     */
     private static final class OldApi implements AutoCloseable {
 
-        /** The client ended the connection outright. */
         static final String RESET = "reset";
-        /** The client closed the connection politely. */
         static final String HUNG_UP = "hung up";
-        /** The client did not end the connection in the time given. */
         static final String STAYED = "stayed";
 
         private final ServerSocket socket;
@@ -232,17 +189,14 @@ class ConnectionsTheApiClosesTest {
             Thread.ofVirtual().start(this::accept);
         }
 
-        /** Python's {@code http.server} as it comes: one reply per connection. */
         static OldApi closingAfterEachReply() throws IOException {
             return new OldApi(false, false);
         }
 
-        /** The same, except that it leaves each connection for the client to end. */
         static OldApi watchingHowTheClientLeaves() throws IOException {
             return new OldApi(false, true);
         }
 
-        /** An API that answers in HTTP/1.0 and keeps each connection for the next request. */
         static OldApi keepingConnections() throws IOException {
             return new OldApi(true, false);
         }
@@ -251,17 +205,14 @@ class ConnectionsTheApiClosesTest {
             return "http://localhost:" + socket.getLocalPort() + path;
         }
 
-        /** How many requests the API read, whole, and answered. */
         int requests() {
             return requests.get();
         }
 
-        /** How many connections the API accepted. */
         int connections() {
             return connections.get();
         }
 
-        /** How the client ended each of the first connections, in the order it ended them. */
         List<String> howTheClientLeft(int connections) throws InterruptedException {
             List<String> left = new ArrayList<>();
             for (int i = 0; i < connections; i++) {
@@ -309,7 +260,6 @@ class ConnectionsTheApiClosesTest {
             }
         }
 
-        /** Waits for the client to end the connection, and says how it did. */
         private static String howTheClientLeaves(Socket connection, InputStream in)
                 throws IOException {
             connection.setSoTimeout((int) Duration.ofSeconds(5).toMillis());
@@ -322,7 +272,6 @@ class ConnectionsTheApiClosesTest {
             }
         }
 
-        /** Reads one request, its body included; false if the connection ended before one came. */
         private static boolean readRequest(InputStream in) throws IOException {
             int contentLength = 0;
             String line = readLine(in);

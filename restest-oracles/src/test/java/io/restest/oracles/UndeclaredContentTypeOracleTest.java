@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.oracles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +30,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class UndeclaredContentTypeOracleTest {
 
-    /** Answers JSON for 200, 400 and 500, and nothing at all for 404. */
     private static final Operation ADD_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(AnySchema.of(), true))
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of()),
@@ -53,30 +37,22 @@ class UndeclaredContentTypeOracleTest {
                     ResponseModel.json("500", AnySchema.of()),
                     ResponseModel.empty("404")));
 
-    /** Answers any kind of application body, and a JSON or XML one on failure. */
     private static final Operation LIST_OWNERS = Operation.of(HttpMethod.GET, "/owners")
             .withResponses(List.of(
                     new ResponseModel("200", Map.of("application/*", AnySchema.of()), Map.of(),
                             Optional.empty()),
                     new ResponseModel("4XX", jsonThenXml(), Map.of(), Optional.empty())));
 
-    /** Answers anything at all, as a document with no stated type does. */
     private static final Operation LIST_VETS = Operation.of(HttpMethod.GET, "/vets")
             .withResponses(List.of(new ResponseModel("200", Map.of("*/*", AnySchema.of()),
                     Map.of(), Optional.empty())));
 
-    /** Answers JSON for 200, but the document says more about it that could not be read. */
     private static final Operation LIST_VISITS = Operation.of(HttpMethod.GET, "/visits")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
 
-    /**
-     * Answers JSON for 200, and is named by its method and path because the document gives its name
-     * to another operation too; nothing else about it was set aside.
-     */
     private static final Operation LIST_CLINICS = Operation.of(HttpMethod.GET, "/clinics")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
 
-    /** Answers 200 with no type the document gives, and the document says more that was not read. */
     private static final Operation LIST_KENNELS = Operation.of(HttpMethod.GET, "/kennels")
             .withResponses(List.of(ResponseModel.empty("200")));
 
@@ -92,7 +68,6 @@ class UndeclaredContentTypeOracleTest {
 
     private final UndeclaredContentTypeOracle oracle = new UndeclaredContentTypeOracle();
 
-    /** Two types, in the order a document would list them. */
     private static Map<String, CanonicalSchema> jsonThenXml() {
         Map<String, CanonicalSchema> types = new LinkedHashMap<>();
         types.put("application/json", AnySchema.of());
@@ -100,7 +75,6 @@ class UndeclaredContentTypeOracleTest {
         return types;
     }
 
-    /** A reply to a request with no body, of this status, with these headers and this body. */
     private List<Finding> judge(Operation operation, int status, List<Header> headers,
             Optional<Payload> body) {
         return oracle.judge(replied(operation, status, headers, body), API);
@@ -120,7 +94,6 @@ class UndeclaredContentTypeOracleTest {
                 .notJudged();
     }
 
-    /** A reply of this status, with these headers and a body. */
     private List<Finding> judge(Operation operation, int status, List<Header> headers) {
         return judge(operation, status, headers, Attempts.body("{}", "application/octet-stream"));
     }

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,34 +30,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * What the fifty documents of the corpus say about the <em>characters</em> their values are made of,
- * and whether the values RESTest builds from those statements are ones the same documents accept.
- *
- * <p>Two different things are pinned here, both measurements rather than opinions.
- *
- * <p>The first is how much there is to gain, document by document. A specification can name the kind
- * of a value - a date, a web address, an identifier - or state the spelling it demands as a rule. The
- * counts below say how many places in each document do one or the other, so that a document gaining
- * or losing such a statement is noticed rather than quietly changing what the tool is measured on.
- *
- * <p>The second is the one that could go wrong quietly. A value built from one of those statements
- * still has to satisfy everything else the same shape says - its length above all - and a generator
- * that produced a beautiful date two characters too long for the field it goes in would be no better
- * than the random word it replaced. So every place in every document that says anything about its
- * characters is asked for a value several times over, and every value is held against the whole
- * shape it came from.
- */
 class FormatsAndPatternsAcrossTheCorpusTest {
 
-    /**
-     * Places whose shape names a kind of value RESTest knows how to build, document by document.
-     *
-     * <p>Two hundred and twenty-five across the fifty documents, and twenty-five of them in the
-     * five APIs the tool is measured on. Far fewer than the thousand-odd times those documents write
-     * a {@code format}, because most of those are on values an API <em>returns</em>, and nothing
-     * here is sent.
-     */
     private static final Map<String, Integer> PLACES_NAMING_A_KIND = new TreeMap<>(Map.ofEntries(
             Map.entry("Amadeus", 1),
             Map.entry("AmadeusHotel", 2),
@@ -89,36 +48,16 @@ class FormatsAndPatternsAcrossTheCorpusTest {
             Map.entry("notebook-manager", 2),
             Map.entry("pet-clinic", 7)));
 
-    /**
-     * Places whose shape states the spelling it demands, document by document.
-     *
-     * <p>A small number that includes one of the five APIs the tool is measured on, which is what
-     * makes reading these rules worth the work: every one of pet-clinic's ten is on a parameter of
-     * an operation the tool tests on every run.
-     */
     private static final Map<String, Integer> PLACES_STATING_A_SPELLING = new TreeMap<>(Map.of(
             "AmadeusHotel", 6,
             "GitHub", 7,
             "pet-clinic", 10));
 
-    /**
-     * The kinds of value the corpus names in a request that RESTest does not build one of.
-     *
-     * <p>Four, and every one of them is a kind an ordinary word already answers. Two are somebody
-     * writing the <em>type</em> of a value where its kind was asked for; {@code password} is a note
-     * to whoever draws the form, not a rule about the characters; and {@code binary} is not text at
-     * all but raw bytes, which go in the kind of request body this tool does not send yet.
-     *
-     * <p>Pinned so that a document arriving with a kind genuinely worth building - a bank account
-     * number, a book's identifier - is noticed rather than quietly answered with a word.
-     */
     private static final Set<String> KINDS_WE_DO_NOT_BUILD =
             Set.of("Integer", "binary", "password", "string");
 
-    /** How deep into a request body a place is looked for. The same depth a dictionary reaches. */
     private static final int AS_DEEP_AS_IT_GOES = 6;
 
-    /** Draws per place. A value that only breaks its shape on some draws would slip past one. */
     private static final int DRAWS = 5;
 
     @Test
@@ -296,14 +235,6 @@ class FormatsAndPatternsAcrossTheCorpusTest {
                 .isEmpty();
     }
 
-    /**
-     * Whether a value really is of the kind its document named, read back by the platform's own
-     * parser for that kind.
-     *
-     * <p>Written here rather than borrowed from the generator, for the reason every check in these
-     * tests is: one that asked the generator whether it had done the right thing would agree with
-     * it whatever it did.
-     */
     private static boolean readsBackAs(String kind, String value) {
         try {
             switch (kind) {
@@ -346,17 +277,9 @@ class FormatsAndPatternsAcrossTheCorpusTest {
         }
     }
 
-    /** One place in a request whose shape says something about the characters of its value. */
     private record Described(String where, StringSchema shape) {
     }
 
-    /**
-     * Every place in an API whose shape names a kind of value or states a spelling rule.
-     *
-     * <p>A place is a parameter, or a step inside a request body reached from one. The same walk a
-     * list of values takes, so that what is counted here is what somebody writing one would write
-     * entries for.
-     */
     private static List<Described> describedPlaces(ApiModel model) {
         List<Described> found = new ArrayList<>();
         for (Operation operation : model.operations()) {
@@ -430,7 +353,6 @@ class FormatsAndPatternsAcrossTheCorpusTest {
         return repositoryRoot().resolve("restest-spec/src/test/resources/specifications");
     }
 
-    /** The checkout, found by walking up from wherever the tests are being run. */
     private static Path repositoryRoot() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {

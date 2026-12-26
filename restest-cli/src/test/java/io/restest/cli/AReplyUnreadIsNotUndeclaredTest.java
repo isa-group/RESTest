@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -37,33 +22,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * A reply the document declares in a way RESTest could not read is not reported as one the
- * document leaves out, from the document to the report, and an operation RESTest read whole is held
- * to its document even when RESTest had to give it another name, or leave out of it a parameter no
- * request could carry - which is then never broken on purpose and reported as accepted.
- *
- * <p>The stand-in answers 404 to everything except {@code GET /favourites}, which only the third
- * document has, and which answers 200. Its first document declares a 404 for one operation by
- * pointing at a reply it never defines, which RESTest cannot read and says so before the run; and
- * it declares no 404 at all for the other. Only the second is a document that leaves the 404 out.
- *
- * <p>The second document gives one name to three operations, so RESTest names the second and the
- * third by their method and path. The second also points at a reply that is never defined: that
- * is said of it, under its new name, and it is left alone. The first and the third declare no 404,
- * and both are reported.
- *
- * <p>The third document gives two operations an identifier their paths have no place for, which
- * RESTest leaves out and says so. One of them is the stand-in's only operation that answers 200,
- * whatever it is sent: nothing is broken on purpose in a request to it, since the identifier is the
- * only thing such a request could have changed. The other answers 404, which it does not declare,
- * and is reported: having nothing left out that a request could carry, it is held to its document.
- *
- * <p>The fourth document builds a parameter of one operation, and the body of a reply of another,
- * from a shape it never defines. RESTest says so before the run, and both operations are still held
- * to the replies they declare, since every one of those was read: the 404 neither declares is
- * reported.
- */
 class AReplyUnreadIsNotUndeclaredTest {
 
     private static final String DOCUMENT = """
@@ -90,7 +48,6 @@ class AReplyUnreadIsNotUndeclaredTest {
               responses: {}
             """;
 
-    /** Three operations under one name, the second with a reply RESTest cannot read. */
     private static final String ONE_NAME_FOR_THREE = """
             openapi: 3.0.3
             info:
@@ -121,7 +78,6 @@ class AReplyUnreadIsNotUndeclaredTest {
               responses: {}
             """;
 
-    /** Two operations declaring an identifier that neither of their paths has a place for. */
     private static final String AN_IDENTIFIER_WITH_NO_PLACE = """
             openapi: 3.0.3
             info:
@@ -154,7 +110,6 @@ class AReplyUnreadIsNotUndeclaredTest {
                       description: the profile
             """;
 
-    /** A shape the document never defines, in a request of one operation and a reply of another. */
     private static final String A_SHAPE_NEVER_DEFINED = """
             openapi: 3.0.3
             info:

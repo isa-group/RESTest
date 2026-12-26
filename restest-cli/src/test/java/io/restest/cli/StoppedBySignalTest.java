@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -45,31 +30,11 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * The real thing: RESTest started as a program of its own, stopped the way a person or a machine
- * stops it - Ctrl-C, {@code kill}, {@code docker stop} - and what it leaves behind looked at
- * afterwards.
- *
- * <p>This is the one place Java's own part is tested: that the order to stop reaches the run, that
- * the program waits for the run to write what it found before it ends, and that it ends with the
- * number Java gives for the way it was stopped - 130 for Ctrl-C, 143 for the other two. Everything
- * else about a stopped run is tested in {@link ARunCutShortTest}, inside the program running the
- * tests, which a real order to stop would end.
- *
- * <p>Not on Windows, which has no {@code kill}: there, only Ctrl-C in a console and closing the
- * console stop a program this way, and neither can be sent from a test.
- */
 @DisabledOnOs(value = OS.WINDOWS, disabledReason = "no signals to send")
 class StoppedBySignalTest {
 
-    /** Far longer than any of these runs is allowed to take, so a run that ran it out failed. */
     private static final String BUDGET = "60s";
 
-    /**
-     * How long a stopped program may take to end: the two seconds it waits for its answers, the
-     * five it may take to write, and room for a slow machine. One that ignored the order would
-     * still be running.
-     */
     private static final Duration ENDS_WITHIN = Duration.ofSeconds(20);
 
     private static WireMockServer api;
@@ -124,7 +89,6 @@ class StoppedBySignalTest {
         leftBehind(directory);
     }
 
-    /** What a run stopped from outside leaves behind, looked at once the program has ended. */
     private static void leftBehind(Path directory) throws IOException {
         String screen = Files.readString(directory.resolve("screen.txt"));
         String problems = Files.readString(directory.resolve("problems.txt"));
@@ -158,10 +122,6 @@ class StoppedBySignalTest {
         }
     }
 
-    /**
-     * RESTest, started as a program of its own from the classes these tests run, the way the
-     * {@code restest} script starts it, writing what it says into two files.
-     */
     private static Process started(Path directory) throws IOException {
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
         List<String> command = List.of(java.toString(), "--enable-native-access=ALL-UNNAMED",
@@ -174,7 +134,6 @@ class StoppedBySignalTest {
                 .start();
     }
 
-    /** Until the API has been asked enough to show the run is under way, or the program ended. */
     private static void waitUntilItIsTesting(Process restest, Path directory)
             throws InterruptedException {
         int before = asked();
@@ -201,7 +160,6 @@ class StoppedBySignalTest {
         return api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount();
     }
 
-    /** Everything RESTest printed, for a failure to show. */
     private static String said(Path directory) {
         try {
             return Files.readString(directory.resolve("screen.txt")) + System.lineSeparator()

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,47 +50,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Keeps the two pages that explain what a run leaves behind in step with what a run really writes.
- *
- * <p>When RESTest has finished testing an API it writes a file, {@code report.json}, for a build
- * server or a script to read, and it names every fault it found by a number from a catalogue other
- * testing tools share. One page lists every key of that file and says what it holds; another lists
- * the kinds of fault a run can report and what each one means. Somebody reading a report looks a key
- * or a fault up on those pages rather than in the code, so a key the page does not explain is one
- * nobody can use, and a kind of fault missing from the other page is one nobody can interpret.
- *
- * <p>So the pages are checked against the tool rather than trusted. A small API is started inside
- * this test - one that falls over on some requests and answers others in a shape its own document
- * does not allow - and RESTest is run against it for a few seconds through the command line
- * ({@link Restest}). Every key of the report that run writes has to be explained on the page, and
- * the keys at the top of the file have to come in the order the page gives them. The kinds of fault
- * the page lists have to be exactly the kinds the rules RESTest judges replies by can report, with
- * the names the shared catalogue gives them ({@link WfcFault}). And every setting the two pages
- * name has to be one the tool has ({@link SettingKey}).
- */
 class DocumentedReportTest {
 
-    /** Where the documents this test holds to the tool are, from the root of the repository. */
     private static final String REPORT_PAGE = "docs/report.md";
 
     private static final String FAULTS_PAGE = "docs/faults.md";
 
-    /** The heading the page lists the top of the file under; its table is the file's first level. */
     private static final String THE_TOP_OF_THE_FILE = "`report.json`";
 
-    /** The heading the faults page lists the kinds this version reports under. */
     private static final String THE_KINDS_REPORTED = "The kinds this version reports";
 
-    /** The heading the faults page says which kinds are errors and which warnings under. */
     private static final String ERRORS_AND_WARNINGS = "Errors and warnings";
 
-    /**
-     * Places in the report whose members are data rather than keys: counts by the class of status
-     * code - for the whole run, a stretch of it or a slice of its time - where any class an API
-     * answers with becomes a member, and the values a request carried, which are whatever the API
-     * was sent.
-     */
     private static final Set<String> HOLDING_DATA = Set.of(
             "replies.byClass",
             "operations[].replies.byClass",
@@ -114,11 +70,6 @@ class DocumentedReportTest {
             "findings[].interaction.testCase.parameters[].value",
             "findings[].interaction.testCase.body.value");
 
-    /**
-     * Keys the small API below is built to make a run write, each in a part of the file a plainer
-     * run leaves out. If a change to RESTest stops a run against it writing one of them, the page is
-     * no longer checked for that part, and the test says so rather than passing on less.
-     */
     private static final List<String> THE_RUN_IS_MEANT_TO_WRITE = List.of(
             "operations[].summary",
             "operations[].reason",
@@ -135,33 +86,20 @@ class DocumentedReportTest {
             "findings[].interaction.outcome.body.text",
             "notChecked[].operations[].replies");
 
-    /** One row of a table: the first cell, when it is a single name in backticks. */
     private static final Pattern ROW = Pattern.compile("^\\| `([^`]+)` \\|");
 
-    /** A row of the faults page's table of kinds: the code, then the catalogue's name. */
     private static final Pattern KIND_ROW = Pattern.compile("^\\| `F(\\d+)` \\| ([^|]+?) \\|");
 
-    /** The same row, read on: the code, the catalogue's name, RESTest's title, the severity. */
     private static final Pattern KIND_READ_ROW = Pattern.compile(
             "^\\| `F(\\d+)` \\| [^|]+? \\| ([^|]+?) \\| ([^|]+?) \\|");
 
-    /** A row of the table of errors and warnings: severity, title, code, what to look at. */
     private static final Pattern SEVERITY_ROW = Pattern.compile(
             "^\\| ([a-z]+) \\| ([^|]+?) \\| `F(\\d+)` \\| ([^|]+?) \\|$");
 
-    /** A name in backticks in a heading: the place in the file the table under it describes. */
     private static final Pattern IN_BACKTICKS = Pattern.compile("`([^`]+)`");
 
-    /** What begins like the name of a setting and is not one: a file the pages mention. */
     private static final Set<String> FILE_NAMES = Set.of("report.json");
 
-    /**
-     * An API described by a short document: a list that answers in a shape its document does not
-     * allow, a creation that falls over on anything but the body it asks for, a read of one thing
-     * that always falls over, a deletion that asks for a key nobody hands over, an upload that
-     * insists on a body RESTest cannot write, and a health check whose reply the document describes
-     * only in words, so that it cannot be checked, and one of whose replies points at nothing.
-     */
     private static final String THE_DOCUMENT = """
             openapi: 3.0.3
             info:
@@ -254,13 +192,6 @@ class DocumentedReportTest {
                     name: {type: string}
             """;
 
-    /**
-     * A plan in which every request drawn after the first round is a step of a series or a change
-     * to a request the API accepted, which are what the parts of a written-out fault only some
-     * requests have come from, and a few push at the API. The first round accepts a creation and a
-     * list, so both have something to start from at once. Under the shipped shares half the run
-     * builds ordinary requests, and a slow machine may reach neither in a few seconds.
-     */
     private static final String A_PLAN_FOR_EVERY_PART = """
             version: 2
             strategies:
@@ -283,7 +214,6 @@ class DocumentedReportTest {
                   - source: random
             """;
 
-    /** A list of values in a version of the format nobody has written yet, which a run refuses. */
     private static final String A_LIST_NOBODY_CAN_READ = """
             version: 99
             name: unreadable
@@ -372,7 +302,6 @@ class DocumentedReportTest {
                 .toList(), explained);
     }
 
-    /** Each of these keys of report.json is explained on the page, under the heading of its place. */
     private static void everyOneIsExplained(Collection<String> keys,
             Map<String, List<String>> explained) {
         assertThat(keys).allSatisfy(key -> assertThat(explained.getOrDefault(parentOf(key),
@@ -403,7 +332,6 @@ class DocumentedReportTest {
         theTableUnder("keysNotGiven[].in", Stream.of(Place.Where.values()).map(Place.Where::reportWord));
     }
 
-    /** The table under the heading naming this place lists exactly these words, in this order. */
     private static void theTableUnder(String place, Stream<String> words) {
         assertThat(keysExplainedOn(reportPage).get(place))
                 .describedAs("the table under the heading naming `%s` in %s", place, REPORT_PAGE)
@@ -455,10 +383,6 @@ class DocumentedReportTest {
                 .containsExactlyEntriesOf(titlesFromTheCode);
     }
 
-    /**
-     * Every kind of fault RESTest's rules can report, by its number: the kinds the classes in
-     * {@code io.restest.oracles} reach for, read from their bytecode.
-     */
     private static Map<Integer, FaultCategory> reportedKinds() {
         JavaClasses rules = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -518,14 +442,6 @@ class DocumentedReportTest {
 
     // --- the run ------------------------------------------------------------------------------
 
-    /**
-     * Runs RESTest for a few seconds against the small API and reads back the report it wrote,
-     * beside what it printed, which says what the run did when the report holds less than expected.
-     *
-     * <p>Every fault is written out whole, rather than the first few of each kind, so that the parts
-     * of a written-out fault only some requests have - a change made to an accepted request, a step
-     * of a series - are in the file whichever requests happened to fail first.
-     */
     static Run aRealRun(Path directory) throws IOException {
         Path document = directory.resolve("things.yaml");
         Files.writeString(document, THE_DOCUMENT);
@@ -570,11 +486,9 @@ class DocumentedReportTest {
                 screen.toString());
     }
 
-    /** What a run wrote into its report, and what it printed. */
     record Run(JsonValue report, String screen) {
     }
 
-    /** What the small API answers. */
     private static void answer(HttpExchange exchange, AtomicInteger made) throws IOException {
         try (exchange) {
             String path = exchange.getRequestURI().getPath();
@@ -606,7 +520,6 @@ class DocumentedReportTest {
         }
     }
 
-    /** Whether a body is the one the creation asks for: an object whose name is a word. */
     private static boolean aNamedThing(byte[] body) {
         try {
             return JsonText.read(new String(body, StandardCharsets.UTF_8))
@@ -630,11 +543,6 @@ class DocumentedReportTest {
 
     // --- the report and the page --------------------------------------------------------------
 
-    /**
-     * Every key in a piece of the report, written as the way down to it: {@code totals.faults},
-     * {@code findings[].interaction.request.method}. A list's items are all under the same name,
-     * since the page explains an item once for all of them.
-     */
     private static void keysIn(JsonValue value, String at, Set<String> keys) {
         if (HOLDING_DATA.contains(at)) {
             return;
@@ -653,15 +561,6 @@ class DocumentedReportTest {
         }
     }
 
-    /**
-     * The keys the page explains, by the place in the file they belong to: the names in the first
-     * column of each table between the heading for the top of the file and the next section, filed
-     * under every place the heading above the table names in backticks. The top of the file is
-     * filed under the empty name. Other files that read {@code report.json}, and have to name only
-     * keys the page explains, ask it too.
-     *
-     * @param text the page's text
-     */
     static Map<String, List<String>> keysExplainedOn(String text) {
         Map<String, List<String>> explained = new HashMap<>();
         List<String> places = List.of();
@@ -694,7 +593,6 @@ class DocumentedReportTest {
         return explained;
     }
 
-    /** Every row of the table under a heading of the faults page that the pattern matches. */
     private static List<Matcher> rowsUnder(String heading, Pattern row) {
         List<Matcher> rows = new ArrayList<>();
         boolean inTheTable = false;
@@ -711,7 +609,6 @@ class DocumentedReportTest {
         return rows;
     }
 
-    /** The kinds of fault the faults page says this version reports, by code. */
     private static Map<Integer, String> kindsOnThePage() {
         Map<Integer, String> kinds = new TreeMap<>();
         rowsUnder(THE_KINDS_REPORTED, KIND_ROW).forEach(row ->

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.oracles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,46 +29,34 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class UndeclaredStatusOracleTest {
 
-    /** Declares 200 and 404, so anything else below 500 is not declared. */
     private static final Operation LIST_PETS = Operation.of(HttpMethod.GET, "/pets")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of()),
                     ResponseModel.empty("404")));
 
-    /** Takes a JSON body, and declares only 201. */
     private static final Operation ADD_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(AnySchema.of(), true))
             .withResponses(List.of(ResponseModel.empty("201")));
 
-    /** Takes any kind of application body, and declares only 201. */
     private static final Operation ADD_OWNER = Operation.of(HttpMethod.POST, "/owners")
             .withRequestBody(RequestBodyModel.ofShapes(true,
                     Map.of("application/*", AnySchema.of())))
             .withResponses(List.of(ResponseModel.empty("201")));
 
-    /** Declares every success at once, by its range. */
     private static final Operation LIST_VISITS = Operation.of(HttpMethod.GET, "/visits")
             .withResponses(List.of(ResponseModel.json("2XX", AnySchema.of())));
 
-    /** Declares 200, and a reply for everything else. */
     private static final Operation LIST_OWNERS = Operation.of(HttpMethod.GET, "/owners")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of()),
                     ResponseModel.empty("default")));
 
-    /** Declares no reply at all. */
     private static final Operation HEALTH = Operation.of(HttpMethod.GET, "/health");
 
-    /** Declares 200, but the document says more about it that could not be read. */
     private static final Operation LIST_VETS = Operation.of(HttpMethod.GET, "/vets")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
 
-    /**
-     * Declares 200, and is named by its method and path because the document gives its name to
-     * another operation too; nothing else about it was set aside.
-     */
     private static final Operation LIST_CLINICS = Operation.of(HttpMethod.GET, "/clinics")
             .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
 
-    /** Declares no reply at all, because the only one the document gives could not be read. */
     private static final Operation LIST_KENNELS = Operation.of(HttpMethod.GET, "/kennels");
 
     private static final ApiModel API = ApiModel.of("Pets", "1.0.0", List.of(LIST_PETS, ADD_PET,

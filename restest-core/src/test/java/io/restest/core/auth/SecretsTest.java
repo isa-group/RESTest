@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.auth;
 
 import static io.restest.core.auth.CredentialPlanTest.CORE;
@@ -53,7 +38,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/** Every appearance of a key, in every part of an exchange, hidden before anything sees it. */
 class SecretsTest {
 
     private static final String MASK = "REDACTED-AUTH.api_key";
@@ -466,10 +450,6 @@ class SecretsTest {
                 Instant.now(), Duration.ZERO);
     }
 
-    /**
-     * Everything an exchange holds, written out as text: what the records say of themselves, and
-     * every header value and body besides, which they are careful not to print.
-     */
     static String writtenOut(Interaction interaction) {
         StringBuilder written = new StringBuilder(interaction.toString());
         written.append(interaction.request().url());

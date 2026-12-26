@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,9 +31,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * What a run sends next, one instruction at a time, against a clock this test moves by hand.
- */
 class SchedulerTest {
 
     private static final Instant START = Instant.parse("2026-09-23T10:00:00Z");
@@ -65,7 +47,6 @@ class SchedulerTest {
                     Parameter.of("page", ParameterLocation.QUERY, false, StringSchema.of())))
             .withId(OperationId.of("search"));
 
-    /** Declared in the order the document would, which is not the order the first round goes in. */
     private static final ApiModel PETS = ApiModel.of("Pets", "1.0", List.of(GET, ADD, LIST));
 
     private Instant now = START;
@@ -333,7 +314,6 @@ class SchedulerTest {
                 .withMessageContaining("nothing to do");
     }
 
-    /** A scheduler with no first round whose every creation starts a series: createTwice. */
     private Scheduler aSeriesScheduler(Duration budget) {
         return aSeriesScheduler(budget, new SequenceSettings(false, false, false, false, false,
                 true));
@@ -376,7 +356,6 @@ class SchedulerTest {
         }
     }
 
-    /** The next few instructions, in words. */
     private static List<String> instructions(Scheduler scheduler, int howMany) {
         List<String> said = new ArrayList<>();
         for (int instruction = 0; instruction < howMany; instruction++) {

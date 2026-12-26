@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,20 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Checks that what a run prints on the screen and what it writes into {@code report.json} count
- * the same errors and warnings, and so come to the same verdict.
- *
- * <p>The number the command ends with, which a build server reads to go red or stay green, is
- * worked out from the errors and warnings {@link ConsoleReport} counted; the verdict written into
- * {@code report.json} from the ones {@link JsonReport} counted, by the same rule, {@link Verdict}.
- * The two reports count apart, so if they ever drifted, a build could fail on a run whose report
- * says nothing was wrong, or pass on one whose report says errors were found. Here each run is told
- * to both reports, event by event, and what they say is compared: runs with faults of every kind,
- * on several operations and past every limit on how many are printed or written out in full; runs
- * with only warnings, with only errors, and with nothing wrong; each with warnings failing the run,
- * and not.
- */
 class ReportsAgreeTest {
 
     private static final Instant WHEN = Instant.parse("2026-12-10T10:00:00Z");
@@ -65,7 +36,6 @@ class ReportsAgreeTest {
     private static final List<String> OPERATIONS = List.of("GET /pets", "POST /pets",
             "DELETE /pets/{petId}");
 
-    /** Small limits, so that the runs here go past each of them. */
     private static final int FAULTS_SHOWN = 5;
     private static final int WARNINGS_SHOWN = 2;
     private static final int WRITE_UPS_PER_OPERATION_AND_KIND = 1;
@@ -137,15 +107,12 @@ class ReportsAgreeTest {
                 .flatMap(run -> Stream.of(Arguments.of(run, false), Arguments.of(run, true)));
     }
 
-    /** A run as the events it told, in the order it told them. */
     record Run(String name, List<RunEvent> events) {
 
-        /** How many requests went out: one for each attempt heard of. */
         long sent() {
             return attempts().count();
         }
 
-        /** How many of them came back with a reply. */
         long answered() {
             return attempts().filter(Interaction::isAnswered).count();
         }
@@ -177,11 +144,6 @@ class ReportsAgreeTest {
         }
     }
 
-    /**
-     * A run that found each of these kinds of fault twice on every operation, once in a reply and
-     * once on a request that got none, and also sent one request to each operation that nothing
-     * came back from and nothing was found wrong with.
-     */
     private static Run withFaults(String name, List<FaultCategory> kinds) {
         List<RunEvent> events = new ArrayList<>();
         events.add(Runs.started(WHEN));
@@ -201,7 +163,6 @@ class ReportsAgreeTest {
         return new Run(name + ", on " + OPERATIONS.size() + " operations", events);
     }
 
-    /** A run that sent a request to every operation, each answered, and found nothing wrong. */
     private static Run nothingWrong() {
         List<RunEvent> events = new ArrayList<>();
         events.add(Runs.started(WHEN));

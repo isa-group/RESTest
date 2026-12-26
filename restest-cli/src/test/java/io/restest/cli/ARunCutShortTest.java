@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -52,21 +37,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * A run stopped from outside - Ctrl-C, {@code kill}, {@code docker stop} - makes no new requests,
- * waits a little for the answers it is owed, and leaves behind what it found: the summary, a report that
- * says the run was cut short, and a stored run that was closed. Or it says, before the program
- * ends, what it could not leave behind.
- *
- * <p>The order to stop comes from the test, through the same door Java's comes through, at a moment
- * the test chooses: once the stand-in API has been asked enough to show the run was under way. What
- * the door does with it is run on a thread of its own, as Java runs it, and the test waits for it as
- * Java would before ending the program. {@link StoppedBySignalTest} sends the real order to a
- * program of its own.
- */
 class ARunCutShortTest {
 
-    /** Far longer than any of these runs is allowed to take, so a run that ran it out failed. */
     private static final String BUDGET = "60s";
 
     private WireMockServer api;
@@ -257,7 +229,6 @@ class ARunCutShortTest {
                 .withFixedDelay((int) sheltersTake.toMillis())));
     }
 
-    /** How many requests the stand-in API has been asked, answered or not. */
     private int asked() {
         return api.countRequestsMatching(anyRequestedFor(anyUrl()).build()).getCount();
     }
@@ -274,10 +245,6 @@ class ARunCutShortTest {
         }
     }
 
-    /**
-     * An order to stop, given once something is true, and carried out on a thread of its own the
-     * way Java carries out its own: what the run arranged is run, and waited for.
-     */
     static final class StopWhen implements StopSignals {
 
         private final BooleanSupplier when;
@@ -333,7 +300,6 @@ class ARunCutShortTest {
         }
     }
 
-    /** The real engine, except that saying what it saw takes as long as it is told to. */
     private static final class StuckAtTheEnd implements HttpEngine {
 
         private final HttpEngine real;

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,16 +16,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * The first round of a run, over every document in the corpus rather than the five the tool is
- * measured on.
- *
- * <p>A request that is supposed to be the one an API is most likely to accept is no use if it
- * cannot even be put together into something that could be sent, or if it leaves out something the
- * API requires. The documents of the corpus, written by other people, are where that would show.
- * That the round holds every operation exactly once is a property of how the round is built, and is
- * held where it is built, by the test of {@link OpeningLap}.
- */
 class OpeningLapAcrossTheCorpusTest {
 
     @Test
@@ -104,7 +79,6 @@ class OpeningLapAcrossTheCorpusTest {
         return TheCorpus.parse(document);
     }
 
-    /** The corpus, without the deliberately broken documents kept beside it. */
     private static List<Path> corpus() {
         try (Stream<Path> tree = Files.walk(repositoryRoot()
                 .resolve("restest-spec/src/test/resources/specifications"))) {
@@ -119,7 +93,6 @@ class OpeningLapAcrossTheCorpusTest {
         }
     }
 
-    /** The checkout, found by walking up from wherever the tests are being run. */
     private static Path repositoryRoot() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {

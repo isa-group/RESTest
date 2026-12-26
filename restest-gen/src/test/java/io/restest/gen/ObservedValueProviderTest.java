@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,22 +45,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Sending back what the API itself has already sent.
- *
- * <p>Two things are being checked here and they pull in opposite directions. One is that the memory
- * is actually used - an identifier the API handed back a moment ago should be the one that goes out
- * next, because it is the one that exists. The other is that it is not used carelessly: a resource
- * an API returns is not a resource it accepts, so what gets sent back has the parts the API only
- * ever sends taken out of it, and one of its values replaced, so that what arrives is something new
- * rather than a copy of something that already exists.
- */
 class ObservedValueProviderTest {
 
     private static final OperationId GET_PET = OperationId.of("getPet");
     private static final OperationId ADD_PET = OperationId.of("addPet");
 
-    /** What the API sends back: an identifier it allots, and the two fields a caller supplies. */
     private static final ObjectSchema PET_AS_RETURNED = ObjectSchema.of(new LinkedHashMap<>(Map.of(
             "id", onlyEverReturned(NumberSchema.of(NumberKind.INTEGER)),
             "name", StringSchema.of(),
@@ -192,7 +166,6 @@ class ObservedValueProviderTest {
     @DisplayName("a thing asked for by its own name, not by the name of its shape")
     class UnderItsOwnName {
 
-        /** What an operation accepts for an owner: a town, and nothing the API allots itself. */
         private ObjectSchema anOwnerAsAccepted() {
             Map<String, CanonicalSchema> properties = new LinkedHashMap<>();
             properties.put("id", onlyEverReturned(NumberSchema.of(NumberKind.INTEGER)));
@@ -577,7 +550,6 @@ class ObservedValueProviderTest {
         }
     }
 
-    /** A source that has seen this one reply, with the given supplier of the one changed value. */
     private static ObservedValueProvider sourceKnowing(String reply, ValueProvider fresh) {
         return sourceKnowing(reply, fresh, "Pet", PET_AS_RETURNED);
     }
@@ -620,7 +592,6 @@ class ObservedValueProviderTest {
                 Optional.of("Pet"));
     }
 
-    /** A shape the document says the API sends and never receives. */
     private static CanonicalSchema onlyEverReturned(NumberSchema schema) {
         return new NumberSchema(
                 schema.metadata().withAccess(SchemaMetadata.Access.READ_ONLY), schema.kind(),
@@ -628,22 +599,16 @@ class ObservedValueProviderTest {
                 schema.exclusiveMaximum(), schema.multipleOf(), schema.format());
     }
 
-    /** Something to put in the one changed value: a word, for anything that wants one. */
     private static ValueProvider freshWords() {
         return request -> request.schema() instanceof StringSchema
                 ? Optional.of(GeneratedValue.generatedBy(JsonValue.of("a fresh word"), "test"))
                 : Optional.empty();
     }
 
-    /** Nothing at all, which is what the sources look like while they are still being built. */
     private static ValueProvider nothing() {
         return request -> Optional.empty();
     }
 
-    /**
-     * Whatever the remembered thing already holds under that name, which is what the rest of a
-     * strategy containing this source most often answers.
-     */
     private static ValueProvider whatIsAlreadyThere() {
         return request -> Optional.of(GeneratedValue.generatedBy(
                 switch (request.name()) {
@@ -653,7 +618,6 @@ class ObservedValueProviderTest {
                 }, "test"));
     }
 
-    /** The value already there the first time it is asked, and a different one afterwards. */
     private static ValueProvider theSameThenSomethingElse() {
         ValueProvider sameAsBefore = whatIsAlreadyThere();
         java.util.concurrent.atomic.AtomicInteger asked =

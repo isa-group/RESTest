@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,79 +44,35 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Keeps the page that lists the switches in step with the switches themselves.
- *
- * <p>A switch is a setting that is true or false and turns off one thing RESTest does while it tests
- * an API: the first round of a run, one kind of change made to a request the API accepted, one
- * series of requests around a thing the run created. Somebody who wants to know what one of those
- * is worth runs the tool twice, once with it and once without, and the page is where they find
- * every switch and copy the files that turn off a whole idea at once. They will not read the code,
- * so a switch missing from the page is a switch nobody measures, and a file on it that the tool
- * refuses - or that quietly leaves something on - measures the wrong thing.
- *
- * <p>So what the page says is checked against the tool rather than trusted: against the list of
- * every setting ({@link SettingKey}), against what the tool does when nobody says otherwise
- * ({@link Settings#defaults()}), against the command line reading each of the page's files
- * ({@link Restest}), and against the plan RESTest carries ({@link Campaigns#shipped()}), of which the
- * plan on the page is a copy with one source taken out. The files are checked for what their
- * labels promise as well: the file for one idea turns off only what the page puts in that idea, the
- * file for a whole idea turns all of it off, the file for a family of ideas is the files for its
- * ideas together, and the file that gives a run its seed back leaves nothing a
- * run would send depending on what the API answered, which {@link RandomTestCaseGenerator} is asked
- * about a real document. Nothing here has an opinion about what the switches should be.
- */
 class DocumentedSwitchesTest {
 
-    /**
-     * One row of the page's tables of switches: the switch, what it is by default, the idea it is
-     * part of, and the rest.
-     */
     private static final Pattern ROW = Pattern.compile(
             "^\\| `([a-z]+\\.[A-Za-z]+)` \\| `([^`]*)` \\| ([^|]*) \\| .* \\|$", Pattern.MULTILINE);
 
-    /**
-     * A row of the page's table of checks: the switch, after {@code checks.}, the idea it is part
-     * of, and the number of the kind of fault it reports, which its last column gives in brackets.
-     */
     private static final Pattern CHECK_ROW = Pattern.compile(
             "^\\| `checks\\.([A-Za-z]+)` \\| `[^`]*` \\| ([^|]*) \\| "
                     + "[^|]*?\\(`F(\\d+)`\\)[^|]*\\|$",
             Pattern.MULTILINE);
 
-    /** A setting named anywhere on the page, in a sentence as much as in a table. */
     static final Pattern NAMED = Pattern.compile(
             "\\b(" + String.join("|", SettingKey.groups()) + ")\\.([A-Za-z]+)\\b");
 
-    /** What begins like the name of a setting and is not one: a file the page mentions. */
     static final Set<String> FILE_NAMES = Set.of("report.json");
 
-    /** The idea the series are part of, and the label of the file that turns them off. */
     private static final String SERIES = "Series";
 
-    /** The ideas that change a request the API accepted, each with a file of its own. */
     private static final List<String> THE_CHANGES = List.of(
             "One value changed", "Words that only look like their format", "Bodies of the wrong shape");
 
-    /**
-     * The ideas whose files make up the file for reach: every idea of the first table but the order
-     * identifiers are looked for in, which changes nothing a run reaches on its own.
-     */
     private static final List<String> REACH = List.of("Optional parameters by number",
             "The opening lap", "Identifiers by resource", "Implied kinds", "Accepted values",
             "Plural and name gaps", "HAL's own properties", "Made afresh");
 
-    /** The heading the file that gives a run its seed back sits under. */
     private static final String THE_SEED = "Getting the seed back";
 
-    /**
-     * A document whose creations can start every kind of series, so that a series left switched
-     * on shows: the pet clinic of the corpus the tool is measured on.
-     */
     private static final String A_DOCUMENT_WITH_CREATIONS =
             "restest-spec/src/test/resources/specifications/restleague-2027/pet-clinic/openapi.yaml";
 
-    /** A group, and one setting inside it, as the command line prints them. */
     private static final Pattern PRINTED_GROUP = Pattern.compile("^([a-z]+):$");
 
     private static final Pattern PRINTED_SETTING =
@@ -433,7 +374,6 @@ class DocumentedSwitchesTest {
         });
     }
 
-    /** A title written as one word, the way a setting is named: "Reply off schema", replyOffSchema. */
     private static String inOneWord(String title) {
         String[] words = title.split(" ");
         StringBuilder written = new StringBuilder(words[0].toLowerCase(Locale.ROOT));
@@ -444,7 +384,6 @@ class DocumentedSwitchesTest {
         return written.toString();
     }
 
-    /** The kind of fault with this number, the catalogue's or RESTest's own. */
     private static FaultCategory kindNumbered(int code) {
         return WfcFault.byCode(code).<FaultCategory>map(kind -> kind)
                 .or(() -> Arrays.stream(RestestFault.values())
@@ -452,13 +391,11 @@ class DocumentedSwitchesTest {
                 .orElseThrow(() -> new AssertionError("no kind of fault is numbered " + code));
     }
 
-    /** Every setting that is true or false, which is what makes it a switch. */
     private static List<SettingKey> switches() {
         return SettingKey.all().stream().filter(key -> key.kind() == SettingKind.YES_OR_NO)
                 .toList();
     }
 
-    /** One switch as the page lists it. */
     private record Row(String name, String byDefault, String partOf) {
     }
 
@@ -468,22 +405,18 @@ class DocumentedSwitchesTest {
                 .toList();
     }
 
-    /** Every block of YAML on the page, as it is written there. */
     private static List<Block> blocks() {
         return YamlBlocks.on(page);
     }
 
-    /** The blocks that are files of settings: every one that is not a plan. */
     private static List<String> filesOfSettings() {
         return blocks().stream().map(Block::text).filter(block -> !isAPlan(block)).toList();
     }
 
-    /** The blocks that are plans, told apart by the strategies only a plan has. */
     private static List<String> plans() {
         return blocks().stream().map(Block::text).filter(DocumentedSwitchesTest::isAPlan).toList();
     }
 
-    /** The one file of settings on the page with this label in bold before it. */
     private static String labelled(String label) {
         List<String> found = blocks().stream()
                 .filter(block -> block.label().equals(label) && !isAPlan(block.text()))
@@ -495,7 +428,6 @@ class DocumentedSwitchesTest {
         return found.get(0);
     }
 
-    /** The one file of settings on the page under this heading. */
     private static String fileUnder(String heading) {
         List<String> found = blocks().stream()
                 .filter(block -> block.heading().equals(heading) && !isAPlan(block.text()))
@@ -507,7 +439,6 @@ class DocumentedSwitchesTest {
         return found.get(0);
     }
 
-    /** What the files with these labels give, put together. */
     private static Map<String, String> together(String... labels) {
         Map<String, String> values = new TreeMap<>();
         for (String label : labels) {
@@ -516,29 +447,22 @@ class DocumentedSwitchesTest {
         return values;
     }
 
-    /** Every series there is, which is every switch in its group. */
     private static List<SettingKey> series() {
         return switches().stream().filter(key -> key.group().equals("sequences")).toList();
     }
 
-    /**
-     * Every kind of change that can be made to an accepted request: every switch in its group but
-     * the one that switches them all off.
-     */
     private static List<SettingKey> kindsOfChange() {
         return switches().stream()
                 .filter(key -> key.group().equals("mutation") && !key.name().equals("violations"))
                 .toList();
     }
 
-    /** These switches, all off, the way a file of settings gives them. */
     private static Map<String, String> allOff(List<SettingKey> keys) {
         Map<String, String> values = new TreeMap<>();
         keys.forEach(key -> values.put(key.fullName(), "false"));
         return values;
     }
 
-    /** A generator for this document, following this plan with these settings. */
     private static RandomTestCaseGenerator generator(ApiModel model, Campaign plan,
             Settings settings) {
         return new RandomTestCaseGenerator(model, 7L, List.of(), plan, settings);
@@ -548,12 +472,6 @@ class DocumentedSwitchesTest {
         return YamlBlocks.members(block).contains("strategies");
     }
 
-    /**
-     * What a file of settings on the page gives, by the full name of each setting.
-     *
-     * <p>Both of the shapes the tool reads: a group holding the settings inside it, and a setting
-     * written out in full on a line of its own.
-     */
     private static Map<String, String> valuesIn(String file) {
         JsonValue read = YamlText.read(file, "a file of settings on the switches page");
         Map<String, String> values = new LinkedHashMap<>();
@@ -579,7 +497,6 @@ class DocumentedSwitchesTest {
         };
     }
 
-    /** One setting as the command line printed it: its value, and where the value came from. */
     private record Printed(String value, String from) {
     }
 
@@ -601,13 +518,11 @@ class DocumentedSwitchesTest {
         return found;
     }
 
-    /** A value the command line quoted, such as a length of time, without its quotation marks. */
     private static String unquoted(String value) {
         return value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")
                 ? value.substring(1, value.length() - 1) : value;
     }
 
-    /** The plan RESTest carries, with every {@code observed} taken out of it. */
     private static List<Campaign.PlannedStrategy> withoutTheMemory(Campaign carried) {
         return carried.strategies().stream()
                 .map(strategy -> new Campaign.PlannedStrategy(strategy.name(), strategy.share(),
@@ -645,13 +560,6 @@ class DocumentedSwitchesTest {
                 && builtin.which() == Campaign.Builtin.OBSERVED;
     }
 
-    /**
-     * Weights that add up to a hundred again, in the proportions these had.
-     *
-     * <p>Whole numbers rarely divide evenly, so each gets its share rounded down, and what that
-     * leaves over goes one at a time to the largest remainders - the way seats are shared out, and
-     * the way the tool shares out the strategies of a plan. A tie goes to the one written first.
-     */
     private static List<Campaign.Share> sharedInTheSameProportions(List<Campaign.Share> rest) {
         int total = rest.stream().mapToInt(Campaign.Share::weight).sum();
         int[] weights = new int[rest.size()];

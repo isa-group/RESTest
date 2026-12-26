@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.spec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,12 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * One case per rule {@link AllOfMerger} applies when a document describes a value as being several
- * shapes at once. The rule behind almost all of them is the same - both halves have to hold, so the
- * stricter one wins - and the cases worth the most are the three where the answer is not a value:
- * nothing fits, we cannot work it out, and the halves refer to each other in a circle.
- */
 class AllOfMergerTest {
 
     @Test

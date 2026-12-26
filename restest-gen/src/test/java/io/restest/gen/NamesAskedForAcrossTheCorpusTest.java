@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,22 +17,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * How many names a document asks values for, and how many of the names its replies declare are
- * among them, measured over fifty real specifications.
- *
- * <p>The memory of what an API returned keeps a value only under a name some request asks for, and
- * keeps only so many names. These numbers say two things about that. How far the most demanding
- * document is from the limit, which is what makes the limit a guard rather than something a run
- * meets. And how much of what replies are declared to carry the memory now leaves out - names no
- * request will ever ask for, which before took up room as readily as the rest.
- *
- * <p>The numbers move when the corpus does. They are pinned so that a change in them is something
- * somebody decided rather than something that happened.
- */
 class NamesAskedForAcrossTheCorpusTest {
 
-    /** How far into a reply's declared shape the count goes, which is as far as a reply is read. */
     private static final int AS_DEEP_AS_A_REPLY_IS_READ =
             MemorySettings.defaults().asDeepAsAReplyIsRead();
 

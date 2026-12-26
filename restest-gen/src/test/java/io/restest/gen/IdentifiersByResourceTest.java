@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,16 +44,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Filling a gap in a web address with the identifier of a thing the API returned at an address of
- * the same kind.
- *
- * <p>The API calls a pet type's identifier {@code id}; the address that reads one calls it
- * {@code {petTypeId}}. Matching by name alone never connects the two, so the run went on inventing
- * numbers for that gap and being told there is no such pet type. These tests are about the
- * connection being made, being made to the right kind of thing, and not being made where it would
- * send something the gap cannot take.
- */
 class IdentifiersByResourceTest {
 
     private static final NumberSchema AN_INTEGER = NumberSchema.of(NumberKind.INTEGER);
@@ -725,7 +700,6 @@ class IdentifiersByResourceTest {
                 .containsExactly(JsonValue.of("bike"));
     }
 
-    /** Everything a gap is offered in fifty asks, so that one lucky draw proves nothing. */
     private static Set<JsonValue> fiftyDraws(Api api, String operation, String gap,
             CanonicalSchema schema) {
         Set<JsonValue> sent = new HashSet<>();
@@ -748,7 +722,6 @@ class IdentifiersByResourceTest {
                 namesByResource);
     }
 
-    /** A small API of lists and reads of one thing, and a memory listening to it. */
     private static final class Api {
 
         private final ApiModel model;
@@ -839,7 +812,6 @@ class IdentifiersByResourceTest {
                     .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
         }
 
-        /** An operation with a word for every gap in its address. */
         private static Operation at(String id, HttpMethod method, String path) {
             List<Parameter> gaps = new ArrayList<>();
             Matcher gap = Pattern.compile("\\{([^}]+)}").matcher(path);

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,10 +32,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * A way of building requests that changes one thing in a request the API accepted, as a run meets
- * it: what it does before anything is accepted, once something is, and with its switches off.
- */
 class MutatingStrategyTest {
 
     private static final long SEED = 20260927L;
@@ -68,7 +49,6 @@ class MutatingStrategyTest {
 
     private static final ApiModel API = ApiModel.of("Pets", "1.0", List.of(LIST_PETS, ADD_PET));
 
-    /** A plan in which every request is built by changing an accepted one, when there is one. */
     private static final Campaign ONLY_CHANGES = new Campaign(List.of(new Campaign.PlannedStrategy(
             "mutation", 100, List.of(new Campaign.Entry.Single(
                     new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))), true)),
@@ -224,7 +204,6 @@ class MutatingStrategyTest {
         assertThat(generator.testableOperations()).containsExactly(LIST_PETS, ADD_PET);
     }
 
-    /** What two hundred requests carried, leaving out the labels they were filed under. */
     private static List<Object> drawn(RandomTestCaseGenerator generator) {
         List<Object> carried = new ArrayList<>();
         for (int draw = 0; draw < 200; draw++) {

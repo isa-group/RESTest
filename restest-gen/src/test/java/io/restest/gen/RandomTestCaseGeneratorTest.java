@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,19 +35,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Deciding what to try against an API, without anybody having configured anything. */
 class RandomTestCaseGeneratorTest {
 
-    /**
-     * The operations seed 20260912 picks, in order, from three that carry no parameters.
-     *
-     * <p>Recorded from a run, not derived from anything. It is the seed's meaning written down.
-     *
-     * <p>Rewritten once, on purpose, when a run stopped building every request the same way and
-     * started deciding first what kind of request it was making. That decision draws on the run's
-     * randomness before anything else does, so every number written down before it names a
-     * different run now. Changing this line is what taking that decision looks like.
-     */
     private static final String PINNED_ORDER =
             "stores vets stores pets vets stores stores pets stores stores "
             + "vets stores pets vets vets stores pets pets vets vets";
@@ -71,17 +45,14 @@ class RandomTestCaseGeneratorTest {
             Parameter.of("status", ParameterLocation.QUERY, true, StringSchema.of()),
             Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of())));
 
-    /** An operation whose body must be sent, and can be: an ordinary JSON one. */
     private static final Operation CREATE_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(
                     ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
 
-    /** An operation whose body must be sent and is offered only as a file upload. */
     private static final Operation UPLOAD_PHOTO = Operation.of(HttpMethod.POST, "/pets/photo")
             .withRequestBody(RequestBodyModel.ofShapes(true,
                     Map.of("multipart/form-data", ObjectSchema.of(Map.of()))));
 
-    /** Every one of these can be left out; nothing here is ever required. */
     private static final List<String> FOUR_OPTIONAL_NAMES = List.of("a", "b", "c", "d");
 
     private static final Operation FOUR_OPTIONAL_PARAMETERS = Operation.of(HttpMethod.GET, "/search",
@@ -89,7 +60,6 @@ class RandomTestCaseGeneratorTest {
                     .map(name -> Parameter.of(name, ParameterLocation.QUERY, false, StringSchema.of()))
                     .toList());
 
-    /** Two parameters an API insists on, eight it merely accepts, declared in between them. */
     private static final List<String> EIGHT_OPTIONAL_NAMES =
             List.of("opt1", "opt2", "opt3", "opt4", "opt5", "opt6", "opt7", "opt8");
 
@@ -106,7 +76,6 @@ class RandomTestCaseGeneratorTest {
                     Parameter.of("opt7", ParameterLocation.QUERY, false, StringSchema.of()),
                     Parameter.of("opt8", ParameterLocation.QUERY, false, StringSchema.of())));
 
-    /** Two optional parameters nothing can invent a value for, alongside two ordinary ones. */
     private static final Operation MIXED_FILLABILITY = Operation.of(HttpMethod.GET, "/search", List.of(
             Parameter.of("fillableOne", ParameterLocation.QUERY, false, StringSchema.of()),
             Parameter.of("unfillableOne", ParameterLocation.QUERY, false,
@@ -382,7 +351,6 @@ class RandomTestCaseGeneratorTest {
                 .isEqualTo(PINNED_ORDER);
     }
 
-    /** Which operation each attempt picked, as one line. */
     private static String order(RandomTestCaseGenerator generator) {
         return IntStream.range(0, 20)
                 .mapToObj(attempt -> generator.generate().orElseThrow().operation().toString())
@@ -877,7 +845,6 @@ class RandomTestCaseGeneratorTest {
                 .isBetween(180, 320);
     }
 
-    /** How many of a thousand requests were built to be refused, at this share and this many lists. */
     private static int howOftenRefused(int share, int lists) {
         Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
@@ -1310,12 +1277,6 @@ class RandomTestCaseGeneratorTest {
                 .hasMessageContaining("nothing for the run to do");
     }
 
-    /**
-     * Every distinct value this operation's {@code status} parameter received over many draws.
-     *
-     * <p>Written out rather than reusing the helper above because a strategy that pushes sends
-     * whatever it likes - an empty word, a null - and the point here is exactly what came out.
-     */
     private static java.util.Set<String> sentOften(RandomTestCaseGenerator generator,
             Operation operation) {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
@@ -1330,22 +1291,12 @@ class RandomTestCaseGeneratorTest {
         return seen;
     }
 
-    /**
-     * Every source asked in turn, the first answer taken, with the run's own lists after the
-     * closed list and before the document.
-     *
-     * <p>The arrangement the tool had before a plan could be written down, and still the one that
-     * makes a preference absolute rather than likely. The tests that are about which source is
-     * <em>preferred</em> use this, because a weighted plan answers that question with a
-     * probability and an assertion cannot be made about one draw.
-     */
     private static Campaign chaining() {
         return planOf(step(Campaign.Builtin.ENUM), everyListGiven(),
                 step(Campaign.Builtin.EXAMPLE), step(Campaign.Builtin.DEFAULT),
                 step(Campaign.Builtin.RANDOM));
     }
 
-    /** One strategy taking the whole run, asking these in turn. */
     private static Campaign planOf(Campaign.Entry... sources) {
         return new Campaign(
                 List.of(new Campaign.PlannedStrategy("nominal", 100, List.of(sources))),
@@ -1375,7 +1326,6 @@ class RandomTestCaseGeneratorTest {
                 .value()).value();
     }
 
-    /** A list of values somebody put together for one place of one operation, called "ours". */
     private static Dictionary ours(String operation, String place, String value) {
         return DictionaryDocument.read("""
                 {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
@@ -1399,7 +1349,6 @@ class RandomTestCaseGeneratorTest {
         }
     }
 
-    /** A list of values to push at an API with, named the way the built-in plan names one. */
     private static Dictionary awkward(String forText, long forWholeNumbers) {
         return awkward(forText, forWholeNumbers, "fuzzing");
     }

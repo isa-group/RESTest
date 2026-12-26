@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.spec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,11 +26,6 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Operation-level conversion, exercised through hand-built {@code swagger-parser} objects rather
- * than documents, for the same reason as {@link SchemaConverterTest}: fast, and independent of any
- * fixture's exact text.
- */
 class OperationConverterTest {
 
     @Test
@@ -250,7 +230,6 @@ class OperationConverterTest {
         });
     }
 
-    /** What the converter read, as the model the rest of RESTest is handed. */
     private static ApiModel modelOf(OperationConverter.Result result) {
         return ApiModel.of("Things", "1.0", result.operations()).withIssues(result.issues());
     }
@@ -496,10 +475,6 @@ class OperationConverterTest {
                 .isEmpty();
     }
 
-    /**
-     * A schema that throws something other than the kinds this converter expects, standing in for
-     * whatever a real document one day does that nothing here thought to guard against.
-     */
     private static final class ExplodesWhenRead extends Schema<Object> {
 
         @Override

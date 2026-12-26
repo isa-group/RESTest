@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,22 +36,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Whatever this invents has to satisfy the description it was invented from. Most of these run many
- * times over, because a generator that is right nine times out of ten is wrong.
- */
 class RandomValueProviderTest {
 
     private static final ApiModel EMPTY = ApiModel.of("Test API", "1.0", List.of());
 
-    /**
-     * One provider for the whole class, drawing from one source of numbers.
-     *
-     * <p>Shared deliberately. A field built per test would be handed a freshly seeded source, and
-     * every repetition of a repeated test would then make exactly the same draws as the first - so
-     * twenty repetitions would be twenty copies of one assertion, and the sentence above this class
-     * about running many times over would not be true of anything in it.
-     */
     private static final RandomValueProvider provider =
             new RandomValueProvider(EMPTY, Schemas.fixedRandom());
 
@@ -248,7 +221,6 @@ class RandomValueProviderTest {
                             BigDecimal.valueOf(-5)));
         }
 
-        /** What two hundred values invented for the schema are, written out. */
         private Set<String> seen(NumberSchema schema) {
             return IntStream.range(0, 200)
                     .mapToObj(i -> ((JsonValue.JsonNumber) invent(schema)).value()
@@ -615,15 +587,6 @@ class RandomValueProviderTest {
                 .isNotEqualTo(JsonValue.NULL);
     }
 
-    /**
-     * What a document says about the <em>characters</em> of a value, and the order the two
-     * statements are honoured in.
-     *
-     * <p>A shape can name the kind of its value, state the spelling it demands, both, or neither,
-     * and each of the four has to end somewhere sensible. These are the tests of that choice, at the
-     * level where it is made: the pieces it is made of are tested on their own elsewhere, and
-     * neither of those tests would notice the branches being reordered.
-     */
     @Nested
     @DisplayName("the characters a document says a value is made of")
     class Characters {

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,33 +16,16 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Checks that RESTest started through jbang starts the way it does from a release archive.
- *
- * <p>jbang is a tool that runs a Java program straight from Maven Central, downloading a Java first
- * when the machine has none. What it runs is said by an entry in a catalog,
- * {@code dist/jbang/jbang-catalog.json}: which class to start, the option Java needs for RESTest's
- * database driver, and the oldest Java RESTest runs on. The two launchers of a release archive,
- * {@code dist/bin/restest} and {@code dist/bin/restest.cmd}, say the same three things for anybody
- * who runs RESTest with a Java of their own, and so does the container image, which starts the first.
- * Written twice, they can drift apart: a renamed class, or an option added to the launchers alone,
- * would leave jbang starting RESTest some other way, or not at all, with every launcher still working.
- * This test reads both and fails when they disagree, so that whoever changes one changes the other.
- */
 class JbangAliasTest {
 
-    /** The line of {@code bin/restest} that starts Java: options, the class path, the class. */
     private static final Pattern UNIX_START = Pattern.compile(
             "(?m)^exec \"\\$java\" (?<options>.*?) ?-cp \"[^\"]+\" (?<main>[\\w.$]+) \"\\$@\"$");
 
-    /** The same line of {@code bin\restest.cmd}. */
     private static final Pattern WINDOWS_START = Pattern.compile(
             "(?m)^\"%RESTEST_JAVA%\" (?<options>.*?) ?-cp \"[^\"]+\" (?<main>[\\w.$]+) %\\*$");
 
-    /** Where {@code bin/restest} refuses a Java older than the one it names. */
     private static final Pattern UNIX_OLDEST = Pattern.compile("\\[ \"\\$major\" -lt (\\d+) ]");
 
-    /** Where {@code bin\restest.cmd} does. */
     private static final Pattern WINDOWS_OLDEST = Pattern.compile("%RESTEST_JAVA_MAJOR% LSS (\\d+) ");
 
     @Test
@@ -138,7 +106,6 @@ class JbangAliasTest {
         return YamlText.asText(member(in, name), "'" + name + "'", "the jbang catalog");
     }
 
-    /** The one line of a launcher that starts Java, or a failure saying the launcher has none or two. */
     private static MatchResult start(Pattern line, String launcher) {
         List<MatchResult> starts = line.matcher(read(launcher)).results().toList();
         assertThat(starts)
@@ -161,7 +128,6 @@ class JbangAliasTest {
         return options.isBlank() ? List.of() : Arrays.asList(options.trim().split(" +"));
     }
 
-    /** A file of the checkout, with Windows line endings read as Unix ones. */
     private static String read(String file) {
         return RepositoryRoot.read(RepositoryRoot.locate().resolve(file)).replace("\r\n", "\n");
     }

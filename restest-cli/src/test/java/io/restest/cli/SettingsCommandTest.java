@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -41,16 +26,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Changing how the tool behaves, from the command line.
- *
- * <p>Three options. {@code --print-settings} writes out every number the tool was going to use,
- * with where each one came from, so that somebody can save it and change a line; {@code --settings}
- * hands the file back; {@code --set} changes one of them without a file at all. What matters most
- * here is that a run which could not be configured the way somebody asked does not happen: the
- * numbers decide what the run does, so running with different ones would answer a question nobody
- * put.
- */
 class SettingsCommandTest {
 
     private static WireMockServer api;
@@ -155,7 +130,6 @@ class SettingsCommandTest {
             assertThat(screen.toString()).contains("# file");
         }
 
-        /** Every {@code key: value} line of a printed file, with the notes and comments dropped. */
         private static List<String> valuesIn(String printed) {
             return printed.lines()
                     .map(line -> line.replaceAll("\\s*#.*$", "").stripTrailing())
@@ -369,7 +343,6 @@ class SettingsCommandTest {
         }
     }
 
-    /** Puts the shared API back the way every test here but one expects to find it. */
     private static void answersEverythingWith(String body) {
         api.resetAll();
         api.stubFor(any(urlMatching(".*")).willReturn(aResponse()
@@ -378,13 +351,11 @@ class SettingsCommandTest {
                 .withBody(body)));
     }
 
-    /** How many faults a run wrote out whole. */
     private static int findingsIn(Path out) throws Exception {
         JsonValue report = JsonText.read(Files.readString(out.resolve("report.json")));
         return ((JsonValue.JsonArray) member(report, "findings")).elements().size();
     }
 
-    /** And how many it found, whether or not it wrote them out. */
     private static int faultsIn(Path out) throws Exception {
         JsonValue report = JsonText.read(Files.readString(out.resolve("report.json")));
         return ((JsonValue.JsonNumber) member(member(report, "totals"), "faults"))

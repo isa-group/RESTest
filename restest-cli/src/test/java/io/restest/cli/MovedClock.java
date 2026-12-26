@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import io.restest.core.event.EventStream;
@@ -23,13 +8,6 @@ import java.util.PriorityQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 
-/**
- * A clock whose time moves only while a thread waits through it: to the next thing due, which that
- * thread then runs, or to the end of the wait. In a test of the loop that thread is the loop's.
- *
- * <p>The listeners hear the events of a run on a thread of their own. The time does not move until
- * they have heard every event, or one of them waits for the time with {@link #holdListenerFor}.
- */
 final class MovedClock implements WaitingClock {
 
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
@@ -69,7 +47,6 @@ final class MovedClock implements WaitingClock {
         this(Duration.ofSeconds(10));
     }
 
-    /** Takes how long, in real time, the listeners may take before the test fails. */
     MovedClock(Duration patience) {
         this.patience = patience;
     }
@@ -108,7 +85,6 @@ final class MovedClock implements WaitingClock {
         return true;
     }
 
-    /** Waits for what is announced during the wait too, which the real one does not. */
     @Override
     public boolean awaitDelivery(EventStream stream, Duration atMost) {
         try {
@@ -126,7 +102,6 @@ final class MovedClock implements WaitingClock {
         }
     }
 
-    /** How long the time has run, whatever the hour says. */
     synchronized Duration passed() {
         return passed;
     }
@@ -139,7 +114,6 @@ final class MovedClock implements WaitingClock {
         due.add(new Due(passed.plus(length), nextOrder++, what));
     }
 
-    /** Holds the listener that calls it until this clock has moved that far. One at a time. */
     void holdListenerFor(Duration length) {
         if (holdsNoMore || !length.isPositive()) {
             return;
@@ -158,7 +132,6 @@ final class MovedClock implements WaitingClock {
         }
     }
 
-    /** Opens the events of a run, whose listeners the time waits for until they are closed. */
     OpenEvents openEvents() {
         EventStream opened = new EventStream();
         events = opened;
@@ -166,7 +139,6 @@ final class MovedClock implements WaitingClock {
         return new OpenEvents(opened);
     }
 
-    /** The events of a run on this clock. */
     final class OpenEvents implements AutoCloseable {
 
         private final EventStream stream;
@@ -179,11 +151,6 @@ final class MovedClock implements WaitingClock {
             return stream;
         }
 
-        /**
-         * Closes the events once every listener has finished, moving the time for those that wait.
-         *
-         * @throws AssertionError if a listener still waits a minute later, by this clock
-         */
         @Override
         public void close() {
             boolean finished = awaitDelivery(stream, CLOSING_LIMIT);

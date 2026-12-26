@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -43,10 +28,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Whole runs given a rate to keep to: what reaches the API, read from the stand-in's own record of
- * every request it received, to the millisecond, and what the run says about the quiet the rate made.
- */
 class KeepingToARateCommandTest {
 
     private static final String SHELTER = """
@@ -61,34 +42,16 @@ class KeepingToARateCommandTest {
                 get: {operationId: listOwners, responses: {'200': {description: every owner}}}
             """;
 
-    /**
-     * The time a run kept to the rate is first given, which pays for starting up as well as for
-     * sending: on a machine at ease, room for well over a dozen turns once it has started.
-     */
     private static final Duration BUDGET = Duration.ofSeconds(2);
 
-    /**
-     * The most time a run kept to the rate is given. A run that had too little time left once it
-     * had started up is run again with twice as much, up to this.
-     */
     private static final Duration LONGEST = BUDGET.multipliedBy(4);
 
-    /**
-     * The time given to a run that its number of requests ends: only the ceiling a run that went
-     * wrong could not get past, as for the runs {@link ARun} starts.
-     */
     private static final Duration CEILING = Duration.ofSeconds(30);
 
-    /**
-     * Ends a run with no rate after this many requests rather than at its budget: enough to show
-     * it went far faster than a rate would let it, without loading a small machine for the whole
-     * budget while other tests share it.
-     */
     private static final List<String> A_FEW_HUNDRED = List.of(
             "--set", "schedule.stopAfterRequests=true",
             "--set", "schedule.requestsBeforeStopping=200");
 
-    /** Ten requests a second: one every tenth of a second. */
     private static final Duration BETWEEN = Duration.ofMillis(100);
 
     private static WireMockServer api;
@@ -188,7 +151,6 @@ class KeepingToARateCommandTest {
         assertFasterThanTheRate(arrivals());
     }
 
-    /** Two hundred requests in less time than ten a second would have taken for twenty. */
     private static void assertFasterThanTheRate(List<Instant> arrivals) {
         assertThat(arrivals).hasSize(200);
         assertThat(Duration.between(arrivals.getFirst(), arrivals.getLast()))
@@ -196,7 +158,6 @@ class KeepingToARateCommandTest {
                 .isLessThan(BETWEEN.multipliedBy(20));
     }
 
-    /** A run kept to ten requests a second for this long, the only one the stand-in has seen. */
     private int keepingToTheRate(Duration budget) throws IOException {
         api.resetRequests();
         screen.getBuffer().setLength(0);
@@ -204,17 +165,12 @@ class KeepingToARateCommandTest {
         return run(budget, "--set", "engine.mostRequestsPerMinute=600", "--store");
     }
 
-    /**
-     * How many turns of the rate the last run had between its first request and the end of its
-     * time; none when it sent nothing.
-     */
     private long turnsLeft(Duration budget) {
         List<Instant> sent = sentAt();
         return sent.isEmpty() ? 0
                 : Duration.between(sent.getFirst(), timeIsUp(budget)).dividedBy(BETWEEN);
     }
 
-    /** When the last run's time was up: the moment it says it started, and its budget after. */
     private Instant timeIsUp(Duration budget) {
         JsonValue.JsonObject timeline =
                 (JsonValue.JsonObject) ARun.report(out()).member("timeline").orElseThrow();
@@ -245,7 +201,6 @@ class KeepingToARateCommandTest {
         return (JsonValue.JsonObject) ARun.report(out()).member("engine").orElseThrow();
     }
 
-    /** When RESTest sent each request it stored, in order, leaving out those that never went. */
     private List<Instant> sentAt() {
         try (InteractionStore store = SqliteInteractionStore.at(out().resolve("run.sqlite"))) {
             return store.find(InteractionQuery.all()).stream()
@@ -256,7 +211,6 @@ class KeepingToARateCommandTest {
         }
     }
 
-    /** When each request reached the stand-in, in order. */
     private static List<Instant> arrivals() {
         return api.getAllServeEvents().stream()
                 .map(event -> event.getRequest().getLoggedDate().toInstant())

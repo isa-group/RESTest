@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.spec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,17 +18,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Checks that the corpus of real specifications is what it claims to be, and that RESTest can read
- * all of it.
- *
- * <p>Two kinds of check, and they answer different questions. The text ones confirm a fixture still
- * says what its directory name promises, so that a later edit cannot quietly turn the
- * dangling-reference fixture into one whose reference resolves. The reading one points the parser at
- * every document in the corpus and requires it to come back with an answer rather than an exception:
- * never crashing on a bad specification, stated as a test, over all fifty documents in the corpus -
- * forty-six of which nobody here wrote.
- */
 class CorpusSanityTest {
 
     private static final Pattern VERSION_KEY =
@@ -146,12 +120,10 @@ class CorpusSanityTest {
                 });
     }
 
-    /** Whether this document is one of the hand-written broken ones, rather than a real API's. */
     private static boolean isAFixture(Path file) {
         return file.startsWith(specificationsRoot().resolve("fixtures"));
     }
 
-    /** Every file under {@code specifications/} except the human-facing READMEs. */
     private static List<Path> specificationFiles() throws IOException {
         try (Stream<Path> tree = Files.walk(specificationsRoot())) {
             return tree.filter(Files::isRegularFile)

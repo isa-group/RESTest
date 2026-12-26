@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,26 +21,8 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * How many gaps in web addresses are named for several identifiers or for a thing's name, and how
- * many request bodies declare HAL's own properties, measured over the corpus of real
- * specifications.
- *
- * <p>The three numbers say how far each change can reach on documents other than the ones it was
- * found on. A gap named for several identifiers, such as {@code {ids}}, is in none of them: it was
- * found on an API the corpus does not hold. A gap named for a thing's name - {@code {productName}},
- * {@code {topic_name}}, or {@code {name}} on its own - is in five of them. And no request body in
- * the corpus declares {@code _links} or {@code _embedded}, so taking them out costs no document a
- * property it asks for.
- *
- * <p>What is held is where each kind of gap is, which is what the rules were written against. The
- * counts over the whole corpus - 1,838 gaps in 46 documents, 106 named for a name, 340 operations
- * taking a body, when the rules were written - are facts about the corpus, and are not pinned on
- * every build.
- */
 class NameGapsAndHalPropertiesAcrossTheCorpusTest {
 
-    /** How far into a shape the count goes, which is further than any body is ever built. */
     private static final int AS_DEEP_AS_IT_GOES = 16;
 
     @Test
@@ -128,7 +95,6 @@ class NameGapsAndHalPropertiesAcrossTheCorpusTest {
                 .isEmpty();
     }
 
-    /** Every property name a shape declares, at any depth. */
     private static void names(CanonicalSchema schema, ApiModel model, int depth,
             Set<String> following, Set<String> into) {
         CanonicalSchema here = schema;

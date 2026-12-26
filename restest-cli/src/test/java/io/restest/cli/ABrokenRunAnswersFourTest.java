@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -53,29 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * A run in which RESTest itself lost part of its own work answers 4, the number that says the tool
- * went wrong, and never the 0, 1 or 3 that say something about the API.
- *
- * <p>Two things can go wrong on RESTest's side while the API answers perfectly well. The part of
- * the tool that sends a request can fail on the thread the request is sent on - running out of
- * memory while it reads an enormous reply, say - and then nothing comes back for that request at
- * all. And the part that hides a key the run was handed can fail to pick it out of an exchange, and
- * keep that exchange with nearly everything in it blanked. Either way every report is missing
- * something, so finding nothing wrong - or finding faults, or finding nobody at the address - is
- * not an answer the run is in a position to give.
- *
- * <p>The API here is a stand-in that answers every request; what breaks is a stand-in for the
- * sending part of the tool, wrapped around the real one, that fails the way the real one does when
- * it breaks. The failure is a stack that ran out rather than memory that ran out, which is the same
- * kind of failure and one the test framework does not treat as the end of every test.
- */
 class ABrokenRunAnswersFourTest {
 
-    /**
-     * The ceiling a run here could not get past. The runs are given a size, sixty requests, rather
-     * than a length: a run that sends nothing answers 3, which is not what these runs are about.
-     */
     private static final String BUDGET = "30s";
 
     private static WireMockServer api;
@@ -247,10 +211,6 @@ class ABrokenRunAnswersFourTest {
         }
     }
 
-    /**
-     * The real engine, except that it loses the requests it is told to: each fails on the thread it
-     * is sent on, as a request does when the sending part of the tool breaks.
-     */
     private static final class Losing implements HttpEngine {
 
         private final HttpEngine real;
@@ -266,12 +226,6 @@ class ABrokenRunAnswersFourTest {
             this(real, loses, withNothingToShow, null);
         }
 
-        /**
-         * @param withNothingToShow whether a lost request comes back as nothing at all, which the
-         *     engine's contract forbids, rather than as a failure
-         * @param said what the failure says, or {@code null} for the operation it was lost on the
-         *     way to
-         */
         Losing(HttpEngine real, Predicate<TestCase> loses, boolean withNothingToShow,
                 String said) {
             this.real = real;
@@ -314,10 +268,6 @@ class ABrokenRunAnswersFourTest {
         }
     }
 
-    /**
-     * The real engine, except that every exchange it hands back carries a value nested two hundred
-     * thousand levels deep: far past what walking it, one level inside another, can reach.
-     */
     private static final class NestingTooDeep implements HttpEngine {
 
         private final HttpEngine real;

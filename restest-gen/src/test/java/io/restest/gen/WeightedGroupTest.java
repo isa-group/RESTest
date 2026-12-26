@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,13 +18,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Asking every source and choosing among the answers, rather than taking the first.
- *
- * <p>The other way of putting sources together, and the reason a plan can say a parameter should
- * sometimes get the document's sample and sometimes an invented value instead of the same one for
- * a whole run.
- */
 class WeightedGroupTest {
 
     private static final ValueRequest ASKING = ValueRequest.of(OperationId.of("getPet"), "name",
@@ -132,7 +110,6 @@ class WeightedGroupTest {
                 .collect(Collectors.groupingBy(value -> value, Collectors.counting()));
     }
 
-    /** A source that always answers with the same value, named after it. */
     private static ValueProvider always(String value) {
         return new ValueProvider() {
             @Override

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,32 +31,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * How many gaps in web addresses the kind of thing an address is about can fill, measured over the
- * corpus of real specifications.
- *
- * <p>Before, a gap such as {@code {petTypeId}} was filled from what the API returned only when some
- * reply carried a property with that exact name. Now it can also be filled with the identifier of
- * a thing returned at an address of the same kind - the {@code id} of what {@code GET /pettypes}
- * lists. This counts, from what each document declares its replies look like, how many gaps each
- * rule can reach, and how many only the new one can.
- *
- * <p>It counts what the documents <em>declare</em>, with the kind of value checked - a word for a
- * gap that wants a word, a number for one that wants a number - and without asking a running API.
- * So each number is how many gaps a rule can reach when the API sends back what its document says,
- * which is the most a run can get from it.
- *
- * <p>What is held is the reach on the five APIs the tool is measured on: the gaps there that only
- * the kind of thing reaches, by name. The counts over the whole corpus - 1,838 gaps, 812 reached by
- * name, 603 by kind and 325 only by kind, when the rule was written - are facts about the corpus,
- * and are not pinned on every build.
- */
 class IdentifiersByResourceAcrossTheCorpusTest {
 
-    /** How far into a shape the count goes, which is as far as a reply is ever read. */
     private static final int AS_DEEP_AS_IT_GOES = 6;
 
-    /** The five APIs this tool is measured on. */
     private static final List<String> PRIORITY = List.of("flight-search", "gestao-hospital",
             "kafka-rest-proxy", "notebook-manager", "pet-clinic");
 
@@ -100,7 +63,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
                         "pet-clinic vetId");
     }
 
-    /** What is being counted, on one corpus. */
     private static final class Tally {
         private int gaps;
         private int byName;
@@ -159,17 +121,11 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         }
     }
 
-    /** The convincing steps the tool takes, in the words it takes them in. */
     private static boolean fillsTheGap(String property, String kind, String gap) {
         return property.equals(gap) || (ResourceNames.looksLikeAnIdentifier(gap)
                 && ResourceNames.isTheIdentifierOf(property, kind));
     }
 
-    /**
-     * Whether what a reply declares is the kind of value the gap wants: a word for a word, a
-     * number for a number. Only those two are kept of a thing, so a property declared as an
-     * object - a repository's {@code owner} for a gap called {@code {owner}} - fills nothing.
-     */
     private static boolean sameKindOfValue(CanonicalSchema declared, CanonicalSchema wanted,
             ApiModel model) {
         Set<Class<?>> one = kindsOfValue(declared, model, 0);
@@ -179,7 +135,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
                 || one.stream().anyMatch(other::contains);
     }
 
-    /** The kinds of single value a shape can be: a word, a number, or anything. */
     private static Set<Class<?>> kindsOfValue(CanonicalSchema schema, ApiModel model, int depth) {
         CanonicalSchema here = resolved(schema, model, new LinkedHashSet<>());
         Set<Class<?>> kinds = new LinkedHashSet<>();
@@ -204,7 +159,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         tally.onlyByKind += byKind && !byName ? 1 : 0;
     }
 
-    /** The kinds of thing a gap may be the identifier of, as the tool works them out. */
     private static List<String> kindsFor(String path, String gap) {
         List<String> kinds = new ArrayList<>();
         ResourceNames.kindOfThingBefore(path, gap).ifPresent(kinds::add);
@@ -213,7 +167,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         return kinds;
     }
 
-    /** Every property name a shape declares, at any depth, with what it is declared as. */
     private static void names(CanonicalSchema schema, ApiModel model, int depth,
             Set<String> following, Map<String, List<CanonicalSchema>> into) {
         CanonicalSchema here = resolved(schema, model, following);
@@ -233,10 +186,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         }
     }
 
-    /**
-     * The things a reply of this shape is made of, the way the memory takes a reply apart: a
-     * list's elements, an object, and what is inside an object with no identifier of its own.
-     */
     private static void things(CanonicalSchema schema, ApiModel model, int depth,
             Set<String> following, List<Map<String, CanonicalSchema>> into) {
         CanonicalSchema here = resolved(schema, model, following);
@@ -272,7 +221,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         return TheCorpus.parse(document);
     }
 
-    /** The corpus, without the deliberately broken documents kept beside it. */
     private static List<Path> corpus() {
         try (Stream<Path> tree = Files.walk(specifications())) {
             return tree.filter(Files::isRegularFile)
@@ -290,7 +238,6 @@ class IdentifiersByResourceAcrossTheCorpusTest {
         return repositoryRoot().resolve("restest-spec/src/test/resources/specifications");
     }
 
-    /** The checkout, found by walking up from wherever the tests are being run. */
     private static Path repositoryRoot() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {

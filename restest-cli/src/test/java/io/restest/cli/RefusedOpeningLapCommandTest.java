@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -44,18 +29,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * A whole run against an API that answers 401 to everything: it stops sending once its opening
- * lap is over, says why and what to do about the key, and ends with {@code 5}; and what does not
- * stop it.
- */
 class RefusedOpeningLapCommandTest {
 
-    /** The key the tests of keys use, and the part of it a leak is looked for by. */
     private static final String KEY = AuthCommandTest.KEY;
     private static final String CORE = AuthCommandTest.CORE;
 
-    /** Far longer than any run here should take, so that a run that went on is told apart. */
     private static final String BUDGET = "30s";
 
     private static final String BEHIND_A_KEY = """
@@ -110,7 +88,6 @@ class RefusedOpeningLapCommandTest {
                 get: {operationId: listShelters, responses: {'200': {description: every shelter}}}
             """;
 
-    /** One operation behind an API key, the other behind OAuth 2. */
     private static final String A_KEY_AND_A_TOKEN = """
             openapi: 3.0.3
             info: {title: Shelter with two ways in, version: '1'}
@@ -133,7 +110,6 @@ class RefusedOpeningLapCommandTest {
                   flows: {implicit: {authorizationUrl: 'https://example.com/authorize', scopes: {}}}
             """;
 
-    /** The one operation asks for an API key and an OAuth 2 token together. */
     private static final String A_KEY_WITH_A_TOKEN = """
             openapi: 3.0.3
             info: {title: Shelter asking for both, version: '1'}

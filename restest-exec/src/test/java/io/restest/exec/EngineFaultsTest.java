@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.exec;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -45,22 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * What happens when the API misbehaves: refuses the connection, never answers, hangs up in the
- * middle of a reply.
- *
- * <p>Every one of these has to come back as an interaction that says what went wrong, and the engine
- * has to keep working afterwards. An API broken enough to hang up on us is a finding, and a tool that
- * stopped at the first one would lose both the finding and the rest of the run.
- */
 class EngineFaultsTest {
 
-    /**
-     * Many times more than a computer holds back for one connection, between what it keeps to send
-     * and what the other side keeps unread, when that side keeps little: measured, under a megabyte
-     * on macOS and under three on Linux. Sent within the same machine, it takes hundredths of a
-     * second.
-     */
     private static final int LARGER_THAN_HELD_BACK = 32 * 1024 * 1024;
 
     private static WireMockServer api;
@@ -124,11 +95,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * A status line that arrives a byte at a time. Each byte comes long before the read timeout, so
-     * only the limit on the whole request ends it - before a status line was ever whole, which is
-     * still no reply.
-     */
     @Test
     @DisplayName("a reply whose first line never finishes arriving is no reply once the whole "
             + "request has taken as long as it may")
@@ -152,12 +118,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * An address where something takes connections and never says a word: a socket listening and
-     * never read, whose connections the operating system completes and leaves waiting. Asked for
-     * encryption, the engine waits for the other side's part of agreeing on it, which never comes -
-     * so time runs out before there is a connection to the API to send anything on.
-     */
     @Test
     @DisplayName("a connection that never finishes being made is a wait for a connection, not for "
             + "a reply")
@@ -176,19 +136,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * The API answers, and sends the engine on to another address, where no connection can be made
-     * in time. What failed is the second address, not the API, which did reply.
-     *
-     * <p>The first address has to answer before the engine stops waiting for it; otherwise the wait
-     * that ran out is the one for its reply, and the engine rightly says so. How fast it answers is
-     * therefore taken out of the test. It answers the moment it takes the connection, before it
-     * reads a byte, and the request carries a body far larger than a computer holds back for one
-     * connection: the engine cannot finish sending it until the first address reads it, which that
-     * address does only once it has answered. By the time the engine waits for a reply, the reply
-     * is there, however long the first address took to give it; what is left to time is sending the
-     * body, which takes hundredths of a second and is given ten for each part and a minute in all.
-     */
     @Test
     @DisplayName("a redirection to an address that cannot be reached in time is a wait for a "
             + "connection, though the first address answered")
@@ -252,12 +199,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * The one case the stub server cannot produce: a reply that starts correctly, promises a length
-     * and then stops. It has to be a hand-written server, because the point is that the status line
-     * and the headers arrived and are worth keeping - which is what tells this apart from a
-     * connection that failed outright.
-     */
     @Test
     @DisplayName("a reply that stops halfway keeps its status, its headers and the part that arrived")
     void a_reply_that_stops_halfway_is_malformed_rather_than_lost() throws Exception {
@@ -281,11 +222,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * A reply whose status line and headers arrive, and whose body then stops with no word of
-     * goodbye, as an endpoint that streams does between two things it has to say. The read timeout
-     * runs out in the body, after the API has answered.
-     */
     @Test
     @DisplayName("a reply whose body stops arriving keeps its status, and is no wait for a reply")
     void a_reply_whose_body_stalls_is_malformed_and_no_wait() throws Exception {
@@ -309,12 +245,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * A reply that never ends: an endpoint that streams, or keeps a connection alive by sending a
-     * byte every so often. Each byte arrives long before the read timeout runs out, so only a limit
-     * on the whole request ends it - and without one, the request would hold its place among those
-     * in flight for as long as the run lasts.
-     */
     @Test
     @DisplayName("a reply that never stops arriving is cut off once the whole request has taken as "
             + "long as it may, keeping what arrived")
@@ -350,10 +280,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * Answers one request with what it is given to begin with, and then the same few bytes every
-     * tenth of a second, for half a minute or until the client hangs up.
-     */
     private static void trickle(ServerSocket socket, String beginning, String every) {
         try (Socket connection = socket.accept()) {
             connection.getInputStream().read(new byte[1024]);
@@ -370,10 +296,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * Answers one request with what it is given the moment it takes the connection, before reading
-     * any of the request, and then reads whatever is sent until the client hangs up.
-     */
     private static void answerBeforeReading(ServerSocket socket, String answer) {
         try (Socket connection = socket.accept()) {
             OutputStream out = connection.getOutputStream();
@@ -389,10 +311,6 @@ class EngineFaultsTest {
         }
     }
 
-    /**
-     * Answers one request with what it is given, and then says nothing more until the client hangs
-     * up.
-     */
     private static void sayThenWait(ServerSocket socket, String said) {
         try (Socket connection = socket.accept()) {
             InputStream in = connection.getInputStream();
@@ -408,14 +326,12 @@ class EngineFaultsTest {
         }
     }
 
-    /** What the engine was waiting for when time ran out, or nothing if it did not. */
     private static Optional<InteractionOutcome.TransportFailure.Wait> waitOf(
             Interaction interaction) {
         return interaction.outcome() instanceof InteractionOutcome.TransportFailure failure
                 ? failure.timedOutWaitingFor() : Optional.empty();
     }
 
-    /** Answers one request with a reply that promises a hundred bytes and sends four. */
     private static void serveHalfAReply(ServerSocket socket) {
         try (Socket connection = socket.accept()) {
             connection.getInputStream().read(new byte[1024]);

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,13 +73,8 @@ class RunLoopTest {
     // Long enough for several passes even when one operation is slow.
     private static final Duration BUDGET = Duration.ofMillis(1500);
 
-    /** Long enough that a healthy run always drains, short enough that a stuck one does not hang. */
     private static final Duration PATIENT = Duration.ofSeconds(5);
 
-    /**
-     * How long a run stopped from outside waits for its answers here: far less than the wait for
-     * stragglers above, so that a run that waited the one rather than the other is told apart.
-     */
     private static final Duration GRACE = Duration.ofMillis(300);
 
     // RunLoop.LOOK_AGAIN_AFTER: the longest the loop goes without looking for a stop.
@@ -103,14 +83,11 @@ class RunLoopTest {
     // A wait whose last look is shorter than the others.
     private static final Duration NOT_ONLY_WHOLE_LOOKS = Duration.ofMillis(220);
 
-    /** How many announcements the loop under test lets pile up before it pauses for the reports. */
     private static final int ANNOUNCEMENTS_ALLOWED =
             ScheduleSettings.defaults().announcementsAllowedToPileUp();
 
-    /** How a run is scheduled when nobody says otherwise: it begins with a first round. */
     private static final ScheduleSettings WITH_A_FIRST_ROUND = ScheduleSettings.defaults();
 
-    /** The same, with no first round, for what is only about the ordinary rounds after it. */
     private static final ScheduleSettings WITHOUT_A_FIRST_ROUND = new ScheduleSettings(
             WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
             WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), false,
@@ -118,18 +95,14 @@ class RunLoopTest {
             WITH_A_FIRST_ROUND.interruptWritingGrace(), WITH_A_FIRST_ROUND.interruptLookingGrace(),
             true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
 
-    /** No limit on how many requests a run here may send: its budget alone ends it. */
     private static final long NO_CAP = Long.MAX_VALUE;
 
-    /** The API under test: pet-shelter's four operations, unless a test says otherwise. */
     private ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
     private final MovedClock clock = new MovedClock();
     private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
-    /** Whether the runs here stop when the API answers 401 to the whole opening lap, as by default. */
     private boolean watchTheLap = true;
 
-    /** Whether the runs here leave alone what the API asks to be left alone, as by default. */
     private boolean waitWhenToldTo = true;
 
     // When the time of the latest run was up, and when its loop returned: from the start of the
@@ -1723,7 +1696,6 @@ class RunLoopTest {
         }
     }
 
-    /** The given operations answer 429 with this {@code Retry-After}; every other one, 200. */
     private void askForQuiet(String retryAfter, String... operations) {
         List<String> quiet = List.of(operations);
         engine.answersWith(testCase -> Optional.of(
@@ -1732,7 +1704,6 @@ class RunLoopTest {
                 ? List.of(Header.of("Retry-After", retryAfter)) : List.of());
     }
 
-    /** A run that begins with a first round, each stage of which waits this long for the last. */
     private static ScheduleSettings withPatience(Duration patience) {
         return new ScheduleSettings(WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
                 WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), true,
@@ -1745,13 +1716,11 @@ class RunLoopTest {
         return run(budget, WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, WITH_A_FIRST_ROUND, setUp);
     }
 
-    /** The same, scheduled as told. */
     private RunLoop.Outcome run(Duration budget, ScheduleSettings schedule,
             java.util.function.Consumer<EventStream> setUp) {
         return run(budget, WORK_AHEAD, ANNOUNCEMENTS_ALLOWED, schedule, setUp);
     }
 
-    /** The same, told how far ahead to work and how many announcements may wait for the reports. */
     private RunLoop.Outcome run(Duration budget, int workAhead, int announcementsAllowed,
             java.util.function.Consumer<EventStream> setUp) {
         return run(budget, workAhead, announcementsAllowed, WITH_A_FIRST_ROUND, setUp);
@@ -1763,7 +1732,6 @@ class RunLoopTest {
                 setUp);
     }
 
-    /** The same, hearing a stop from outside wherever this test sets one off. */
     private RunLoop.Outcome run(Duration budget, int workAhead, int announcementsAllowed,
             ScheduleSettings schedule, StopFromOutside stop,
             java.util.function.Consumer<EventStream> setUp) {
@@ -1874,7 +1842,6 @@ class RunLoopTest {
         };
     }
 
-    /** Watches how far the announcements ever got ahead of the listeners. */
     private static final class Undelivered implements RunListener {
 
         private volatile EventStream stream;
@@ -1889,7 +1856,6 @@ class RunLoopTest {
         }
     }
 
-    /** Counts what reached the listeners, which is how "announced" is checked without a report. */
     private static final class Counting implements RunListener {
 
         private final AtomicInteger planned = new AtomicInteger();
@@ -1991,14 +1957,12 @@ class RunLoopTest {
         // When the latest request ended, whatever came back.
         private volatile Duration lastEnded = Duration.ZERO;
 
-        /** Every hold the loop asked for. */
         private final List<Duration> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
         // How long after the latest hold the first request after it was sent.
         private final AtomicReference<Duration> firstQuiet = new AtomicReference<>();
         private volatile Duration latestHold;
 
-        /** How many times the loop had what is held dropped. */
         private final AtomicInteger dropped = new AtomicInteger();
 
         // The loop has what is held dropped as soon as it stops sending.
@@ -2006,7 +1970,6 @@ class RunLoopTest {
 
         private volatile Runnable whenHeld = () -> { };
 
-        /** The headers each reply carries besides its content type, by what was asked. */
         private volatile Function<TestCase, List<Header>> headers = testCase -> List.of();
 
         private volatile Function<HttpRequestRecord, Duration> howLong =
@@ -2014,26 +1977,17 @@ class RunLoopTest {
         private volatile Function<TestCase, String> replyBody = testCase -> "[]";
         private volatile boolean answers = true;
 
-        /** What each request is answered with, by what was asked: a status code, or no reply. */
         private volatile Function<TestCase, Optional<Integer>> status =
                 testCase -> Optional.of(200);
 
-        /** Which requests the engine loses, failing on the thread they are sent on. */
         private volatile java.util.function.Predicate<TestCase> loses = testCase -> false;
 
-        /** Whether a lost request comes back as nothing at all rather than as a failure. */
         private volatile boolean losesWithoutSaying = false;
 
-        /** From which request on the engine refuses to take any more, as a closed one does. */
         private volatile int refusesFrom = Integer.MAX_VALUE;
 
-        /** The least time between two requests, as an engine kept to a rate has; none when zero. */
         private volatile Duration between = Duration.ZERO;
 
-        /**
-         * Whether the engine reports every moment since it was built as idle, so that a wait the
-         * loop wrongly counted as quiet the API asked for would show; otherwise it reports none.
-         */
         private volatile boolean idleGrows = false;
 
         // Each answer goes through "later", which runs it that long afterwards.
@@ -2047,12 +2001,10 @@ class RunLoopTest {
             return Duration.ofNanos(clock.nanoTime() - builtAt);
         }
 
-        /** Keeps to a rate: says how long until the next request's turn, as a real engine does. */
         void keepsTo(Duration gap) {
             this.between = gap;
         }
 
-        /** The shortest stretch between two requests asked for one after the other. */
         Duration shortestGap() {
             List<Duration> at = everySend.stream().map(Map.Entry::getValue).sorted().toList();
             return IntStream.range(1, at.size()).mapToObj(i -> at.get(i).minus(at.get(i - 1)))
@@ -2063,22 +2015,18 @@ class RunLoopTest {
             this.howLong = perRequest;
         }
 
-        /** What the body of each reply says, by what was asked. Every reply is JSON. */
         void repliesWith(Function<TestCase, String> perTestCase) {
             this.replyBody = perTestCase;
         }
 
-        /** The status code each request is answered with, by what was asked; none for no reply. */
         void answersWith(Function<TestCase, Optional<Integer>> perTestCase) {
             this.status = perTestCase;
         }
 
-        /** How many requests have been asked for so far. */
         int asked() {
             return sent.get();
         }
 
-        /** The headers each reply carries besides its content type, by what was asked. */
         void answersWithHeaders(Function<TestCase, List<Header>> perTestCase) {
             this.headers = perTestCase;
         }
@@ -2093,7 +2041,6 @@ class RunLoopTest {
                     .orElseThrow();
         }
 
-        /** How many requests were asked for this operation. */
         long askedFor(String operation) {
             return everySend.stream().filter(send -> send.getKey().equals(operation)).count();
         }

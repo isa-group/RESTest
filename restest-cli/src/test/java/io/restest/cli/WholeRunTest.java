@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -52,25 +37,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * The whole tool, from the command line, against an API that misbehaves on purpose.
- *
- * <p>Every other test in this project checks one part on its own. This one runs the command a person
- * would run and checks what they would see: a description is read, requests are invented from it,
- * they are sent to a real HTTP server, what comes back is judged, and what was judged wrong is
- * printed, stored, and turned into a command anybody can paste into a terminal.
- *
- * <p>The API is a stand-in that answers exactly as this test tells it to, so there is no network, no
- * waiting, and no chance of the test failing because somebody's real server had a bad day. It is
- * wrong in two different ways on purpose - one operation falls over, one lies about the shape of
- * what it returns - and two more are perfectly well behaved, so that "found two kinds of fault" is
- * not the same sentence as "complained about everything".
- *
- * <p>One of those two well-behaved operations takes a request body, and it is here for a reason of
- * its own: it is the one operation that cannot be attempted at all unless the tool can build a body,
- * and this test checks what actually arrived at the server - the media type declared, what the
- * request said it would accept back, and the property the document insists on.
- */
 class WholeRunTest {
 
     private static WireMockServer api;
@@ -119,10 +85,6 @@ class WholeRunTest {
                 .withBody("{\"total\": 3}")));
     }
 
-    /**
-     * Whether a body is the new pet the document this test reads describes: an object whose name is
-     * a word, and whose tag, if it has one, is a word too.
-     */
     private static boolean isANewPet(String body) {
         try {
             return JsonText.read(body) instanceof JsonValue.JsonObject pet

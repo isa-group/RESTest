@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,26 +15,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Keeps the page that documents the settings in step with the settings themselves.
- *
- * <p>The page carries two things a person relies on without running anything: the template the tool
- * writes out, and the list of every setting with what it does and what it is by default. Both are
- * copies, and a copy of something that changes is a promise somebody will break by accident - a
- * setting added and not written down, or written down and then renamed, leaves a page that is
- * confidently wrong.
- *
- * <p>So the copies are checked rather than trusted. Nothing here has an opinion about what the
- * settings should be; it only insists that what the page says and what the tool does are the same
- * thing.
- */
 class DocumentedSettingsTest {
 
-    /** The fenced block on the page holding the template, which is YAML. */
     private static final Pattern TEMPLATE =
             Pattern.compile("## The template, in full.*?```yaml\\n(.*?)```", Pattern.DOTALL);
 
-    /** One row of the page's list of settings: its name and what it is when nobody says otherwise. */
     private static final Pattern ROW =
             Pattern.compile("^\\| `([A-Za-z]+)` \\| `([^`]*)` \\| (.*?) \\|$", Pattern.MULTILINE);
 
@@ -125,7 +95,6 @@ class DocumentedSettingsTest {
         });
     }
 
-    /** One setting as the page states it. */
     private record Row(String name, String value, String meaning) {
     }
 

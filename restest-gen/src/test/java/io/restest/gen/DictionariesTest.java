@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Finding the lists of values a run should use, and saying what went wrong with the rest. */
 class DictionariesTest {
 
     private static final ApiModel PET_SHOP = ApiModel.of("Pet shop", "1.0", List.of(
@@ -47,11 +31,6 @@ class DictionariesTest {
                     io.restest.core.model.Parameter.of("ownerId", ParameterLocation.PATH, true,
                             StringSchema.of())))));
 
-    /**
-     * One operation the document names and one it does not; a parameter with a list of values the
-     * document declares and one of the same name without; a parameter with pieces inside it; and a
-     * body with a piece the API only ever returns.
-     */
     private static final ApiModel PET_CLINIC = ApiModel.of("Pet clinic", "1.0", List.of(
             Operation.of(HttpMethod.POST, "/owners")
                     .withId(io.restest.core.model.OperationId.of("addOwner"))
@@ -915,12 +894,10 @@ class DictionariesTest {
                 .containsExactly(JsonValue.of("NO"), JsonValue.of("SE"), JsonValue.of("ON"));
     }
 
-    /** Which value goes under which spelling, so that the one that wins names itself. */
     private static String valueUnder(String spelling) {
         return spelling.equals("addOwner") ? "fromTheIdentifier" : "fromMethodAndPath";
     }
 
-    /** A list that names a real place of the pet shop, so that nothing in it goes unused. */
     private static void write(Path file, String name) throws IOException {
         Files.writeString(file, """
                 version: 1
