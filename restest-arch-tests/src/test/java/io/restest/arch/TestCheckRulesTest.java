@@ -367,7 +367,8 @@ class TestCheckRulesTest {
     }
 
     // The copies of a module, main and test code together, as the build gives them to CPD. A line
-    // names the files of a copy as the build reads them: their package and name, with dots.
+    // names the file of each place of a copy, by its package and name with dots, so a third place
+    // changes the line; the build reads the line as the set of its files.
     private static List<String> copies(Path module) {
         List<Path> roots = Stream.of("src/main/java", "src/test/java").map(module::resolve)
                 .filter(Files::isDirectory).toList();
@@ -381,7 +382,7 @@ class TestCheckRulesTest {
             analysis.performAnalysis(report -> report.getMatches().forEach(match -> copies.add(
                     StreamSupport.stream(match.spliterator(), false)
                             .map(mark -> sourceName(mark, roots))
-                            .distinct().sorted().collect(Collectors.joining(",")))));
+                            .sorted().collect(Collectors.joining(",")))));
         } catch (IOException e) {
             throw new IllegalStateException("CPD could not read " + module, e);
         }

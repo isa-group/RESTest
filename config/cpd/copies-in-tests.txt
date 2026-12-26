@@ -1,19 +1,19 @@
 # The copies of 100 tokens or more in the code of each module on 26 December 2026, one line each,
-# which only shrink (C15). A line names the files of a copy, as their package and name with dots;
-# a second copy between the same files repeats it. CPD in the build lets any number of copies
-# between the files of a line pass, and TestCheckRulesTest holds each line to a copy of today.
+# which only shrink (C15). A line names the file of each place of a copy, by its package and name
+# with dots, and a second copy between the same files repeats the line. CPD in the build reads a
+# line as the set of its files; TestCheckRulesTest holds the lines to the copies of today.
 io.restest.cli.KeepingToARateCommandTest.java,io.restest.cli.ToldToWaitCommandTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.cli.RunLoopTest.java
-io.restest.core.auth.CredentialPlanTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.cli.RunLoopTest.java,io.restest.cli.RunLoopTest.java
+io.restest.core.auth.CredentialPlanTest.java,io.restest.core.auth.CredentialPlanTest.java
 io.restest.gen.DeclaredSamplesAcrossTheCorpusTest.java,io.restest.gen.FormatsAndPatternsAcrossTheCorpusTest.java
 io.restest.gen.DeclaredSamplesAcrossTheCorpusTest.java,io.restest.gen.IdentifiersByResourceAcrossTheCorpusTest.java,io.restest.gen.RequestBodiesAcrossTheCorpusTest.java
-io.restest.gen.DictionariesTest.java
+io.restest.gen.DictionariesTest.java,io.restest.gen.DictionariesTest.java
 io.restest.gen.FormatsAndPatternsAcrossTheCorpusTest.java,io.restest.gen.IdentifiersByResourceAcrossTheCorpusTest.java,io.restest.gen.RequestBodiesAcrossTheCorpusTest.java
 io.restest.gen.FreshWhereMadeTest.java,io.restest.gen.RandomValueProviderTest.java
 io.restest.gen.IdentifiersByResourceAcrossTheCorpusTest.java,io.restest.gen.RequestBodiesAcrossTheCorpusTest.java
@@ -21,4 +21,4 @@ io.restest.gen.LikeliestRequestTest.java,io.restest.gen.OptionalPartsRunTest.jav
 io.restest.gen.OpeningLapTest.java,io.restest.gen.RunOrderTest.java
 io.restest.gen.SequencesAcrossTheCorpusTest.java,io.restest.gen.SequencesTest.java
 io.restest.report.ConsoleReportTest.java,io.restest.report.JsonReportTest.java
-io.restest.report.JsonReportTest.java
+io.restest.report.JsonReportTest.java,io.restest.report.JsonReportTest.java
