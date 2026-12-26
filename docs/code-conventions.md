@@ -22,7 +22,7 @@ changes. A new rule takes the next number.
 - Every top-level type, and every nested type that is not private, has Javadoc that says what it
   is for.
 - A private nested type has no Javadoc, and a `//` where one is needed.
-- Test classes follow C8.
+- Test code follows C8: it has no Javadoc.
 - A `module-info.java` has one sentence on the responsibility of its module. It lists none of the
   dependencies, packages or services that the declaration already shows.
 
@@ -92,12 +92,11 @@ In a `//` or an XML comment:
 
 ### C8. Tests
 
-- A test class declares or inherits tests, contains nested test classes, or carries `@Nested`.
-- A test class carries no Javadoc, nor do its fields or its test, setup and teardown methods. The
-  name and the assertions say the case.
-- Helpers follow the rules of production code. A base class without tests or nested test classes
-  counts as a helper.
-- A `//` for an odd fixture, a synchronisation or the cause of a regression.
+- Test code, as C16 defines it, carries no Javadoc, no license header and no block comment: test
+  classes, helpers, fixtures and `package-info.java` alike.
+- C2 to C4 bind production code only. The name of a test and its assertions say the case.
+- A `//` only for an odd fixture, a synchronisation or the cause of a regression, in as few lines
+  as it needs.
 
 ### C9. POM files
 
@@ -113,7 +112,7 @@ Form:
   method, a constructor, a field, an enum constant or an annotation member. A record component is
   described in the Javadoc of its record, not before the component.
 - Implementation comments use `//` lines, never `/* */` blocks.
-- The license keeps its block.
+- The license of production code keeps its block. Test code has none (C8).
 
 Not allowed:
 
@@ -152,7 +151,7 @@ POM files, and every rule in tests, until a check of tests holds it.
 | A Javadoc right before the declaration it describes (C10) | the build |
 | No `TODO` (C10) | the build |
 | The sentence of a `module-info.java` (C2) | reviewers |
-| No Javadoc on test classes, their fields and their test, setup and teardown methods (C8) | reviewers, until a check of tests holds it |
+| No Javadoc, license header or block comment in test code (C8) | reviewers, until a check of tests holds it |
 | Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
 | The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |

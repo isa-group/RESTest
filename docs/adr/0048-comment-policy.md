@@ -1,6 +1,6 @@
 # ADR-0048: Keep comments concise and necessary
 
-**Status:** Accepted; its build checks of C5 changed by ADR-0049
+**Status:** Accepted, amended on 26 December 2026; its build checks of C5 changed by ADR-0049
 **Date:** 2026-12-12
 
 ## Context
@@ -412,3 +412,64 @@ and after:
 | A `TODO` with an issue | the task belongs in the issue |
 | Every comment of a touched class | it turns a small change into a sweep |
 | A target ratio of comment to code | it rewards deleting useful text |
+
+## Amendment (26 December 2026): no Javadoc and no license in tests
+
+**Date:** 2026-12-26
+
+**Test code carries no Javadoc, no license header and no block comment.** A `//` stays only in the
+cases [C8](../code-conventions.md#c8-tests) names. Until this amendment, C2 asked for Javadoc on
+every type, C8 allowed it on test helpers, and C10 kept the license in every file. The maintainers
+decided on 26 December 2026, from the counts below.
+
+The counts come from `src/test/java` of the nine modules at `2db0a136`.
+
+| What | Count |
+|---|---|
+| Test files | 240 |
+| License headers | 240, with 3,600 lines: 15 in each file |
+| Javadoc comments | 941, with 3,573 lines, in 189 files |
+| Block comments | 2, with 28 lines: a `TODO` in `ArchitectureRules`, and a note in the fixture `GenWithStaticMutableState` |
+| `//` comments | 1,064, one line each, in 114 files |
+
+### The decisions
+
+- **No Javadoc in test code, helpers included.** Reason: the name of a test and its assertions say
+  the case. A check cannot tell a helper from a test class without judgement. With no exception, a
+  check can hold the rule.
+- **No license header in a test file.** Production code keeps its headers. Reason: the License does
+  not ask for one in each file.
+  - Section 4 of Apache-2.0 asks each redistribution to give a copy of the License and to include
+    the `NOTICE` file. The repository and every release carry both at their root.
+  - A notice in each file is the recommendation of the appendix of the License, not a condition.
+  - No release carries test sources.
+- **No block comment, and a `//` only in the cases of C8:** an odd fixture, a synchronisation or the
+  cause of a regression. Reason: C10 already asks for `//` lines in implementation comments.
+  - The `TODO` goes, as C10 asks. One `//` keeps its limitation on the line it explains, as the
+    example "A known limitation, and a `TODO`" above shows.
+  - The note on the fixture goes with no `//`: `ArchitectureRulesSelfTest` expects a violation on
+    each of its three fields by name.
+- **One change removes them all, by a script.** Reason: 7,201 lines of deletions would otherwise mix
+  into the sweeps of each module, which reviewers read for meaning.
+  - The script removes the 7,201 lines of comment, and 1 blank line where 2 would follow each other.
+  - Two checks show that only comments go. Every test file keeps the same tokens. Every test class
+    keeps the same bytecode, line numbers aside.
+  - A `package-info.java` with no annotation and nothing left but its `package` line goes.
+  - The `//` comments stay. The sweep of each module trims them.
+
+| Alternative | Rejected because |
+|---|---|
+| Javadoc on helpers, as C8 allowed | a check cannot tell a helper from a test class, so it would need a list of exceptions |
+| The license kept in test files | 3,600 lines that the License does not require, in files no release carries |
+| Removal module by module, in the sweep of each module | 7,201 lines of deletions mixed into changes that reviewers read for meaning |
+
+### How each count is made
+
+- **The files:** every file of `src/test/java` that git tracks, in the nine modules.
+- **The comments:** a lexer that knows strings, characters and text blocks. Text in them that looks
+  like a comment, such as `/*` or `//`, is not one.
+- **A license header** is a block comment before the `package` line that holds "Licensed under the
+  Apache License". **Javadoc** starts with `/**`. Every other `/* */` is a block comment.
+- **The lines of a comment** are the lines it spans, delimiters included.
+- **The cross-check:** the lexer of `javac` reads the same files and gives the same counts. It
+  counts license headers among the block comments.
