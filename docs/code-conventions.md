@@ -96,7 +96,8 @@ In a `//` or an XML comment:
   classes, helpers, fixtures and `package-info.java` alike.
 - C2 to C4 bind production code only; the other rules of comments bind test code too. The name of
   a test and its assertions say the case.
-- A `//` only for an odd fixture, a synchronisation or the cause of a regression.
+- A `//` only for an odd fixture, a synchronisation, the cause of a regression, or a known
+  limitation that C10 keeps.
 
 ### C9. POM files
 

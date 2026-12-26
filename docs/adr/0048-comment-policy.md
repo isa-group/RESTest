@@ -418,10 +418,10 @@ and after:
 **Date:** 2026-12-26
 
 **Test code carries no Javadoc, no license header and no block comment.** A new `//` in test code
-is only for the cases [C8](../code-conventions.md#c8-tests) names. The 1,064 that exist stay until
+is only for the cases [C8](../code-conventions.md#c8-tests) names. The 1,064 that existed stay until
 the sweep of each module, as C11 says.
 
-Before: C2 asked for Javadoc on every type. C8 allowed it on test helpers. C10 kept the license in
+Before: C2 asked for Javadoc on every type. C8 asked for it on test helpers. C10 kept the license in
 every file. The maintainers decided on 26 December 2026, from the counts below.
 
 The terms, as the counts use them:
@@ -451,14 +451,15 @@ The counts come from `src/test/java` of the nine modules at `2db0a136`.
   - Section 4 of Apache-2.0 asks each redistribution to give a copy of the License and to include
     the `NOTICE` file.
   - A notice in each file is the recommendation of the appendix of the License, not a condition.
-- **No block comment, and a `//` only in the cases of C8:** an odd fixture, a synchronisation or the
-  cause of a regression. Two reasons:
+- **No block comment, and a `//` only in the cases of C8:** an odd fixture, a synchronisation, the
+  cause of a regression, or a known limitation that C10 keeps. Two reasons:
   - The block comment: C10 already asks for `//` lines in implementation comments.
   - The `//`: the maintainers asked on 26 December 2026 for as few comments in tests as possible. A
     comment is a second description to keep in step with the code.
 - **The 2 block comments go.**
-  - The `TODO` goes: C10 does not allow one. One `//` keeps its limitation on the line it explains,
-    as the "after" of the example "A known limitation, and a `TODO`" shows.
+  - The `TODO` goes: C10 does not allow one. Its limitation is the fourth case of C8, so one `//`
+    keeps it on the line it explains, as the "after" of the example "A known limitation, and a
+    `TODO`" shows.
   - The note on the fixture goes with no `//`: `ArchitectureRulesSelfTest` expects a violation on
     each of its three fields by name.
 - **One change removes them all, by a script.** Reason: 7,201 lines of deletions would otherwise mix
@@ -472,7 +473,7 @@ The counts come from `src/test/java` of the nine modules at `2db0a136`.
 
 | Alternative | Rejected because |
 |---|---|
-| Javadoc on helpers, as C8 allowed | a check cannot tell a helper from a test class, so it would need a list of exceptions |
+| Javadoc on helpers, as C8 asked | a check cannot tell a helper from a test class, so it would need a list of exceptions |
 | The license kept in test files | 3,600 lines that the License does not require |
 | Removal module by module, in the sweep of each module | 7,201 lines of deletions mixed into changes that reviewers read for meaning |
 
