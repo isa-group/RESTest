@@ -133,6 +133,7 @@ final class ArchitectureRules {
                 .that().areStatic()
                 .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
                 .and().areDeclaredInClassesThat().resideInAPackage(root + "..")
+                // Static final fields can still share mutable state across runs.
                 .should().beFinal()
                 .as("no static mutable state under " + root + " (design principle 6)");
     }
