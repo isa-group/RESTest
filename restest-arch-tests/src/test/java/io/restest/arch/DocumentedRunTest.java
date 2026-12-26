@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,42 +22,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Keeps the run that the manual and the website show as the run they say it is.
- *
- * <p>The manual shows what a report looks like with pictures of one real run: the practice clinic,
- * tested for a minute with nothing but its document, by a released RESTest. The run's own report
- * file is kept beside the pictures, for a reader to try questions on. The website's first page
- * shows the same pictures, and takes its figures and the faults it shows from that report file, as
- * the run RESTest makes "with nothing to configure". A released version never changes: had it kept
- * another run, the website would show that one as such for as long as the version is the latest.
- *
- * <p>So the kept run is checked here, on every change:
- *
- * <ul>
- *   <li>its report was written by a version numbered as a release, like {@code 2.4.0}, not by a
- *       snapshot build on its way to one, and the manual's chapter on reading a run names it;
- *   <li>the run was not cut short, and was given the minute a run takes when no time is given;
- *   <li>no plan, no file of settings and no list of values were handed over, and every setting the
- *       report lists was left as RESTest ships it;
- *   <li>the six pictures are there, as PNG files: the top of the page, an operation opened at a
- *       fault, and what was found, each in a light and a dark version.
- * </ul>
- *
- * <p>The run and its pictures are made again when a release changes the page or the kinds of fault,
- * as the release steps say. The chapter shows the pictures with HTML, whose links
- * {@link DocumentedLinksTest} does not follow: that they are there is checked here, and the website's
- * own build checks the links.
- */
 class DocumentedRunTest {
 
-    /** Where the run is kept, from the root of the repository. */
     private static final String RUN = "docs/manual/images/clinic-run";
 
-    /** The chapter that shows the run, and names the version that made it. */
     private static final String CHAPTER = "docs/manual/04-reading-what-a-run-says.md";
 
-    /** The pictures of its page: each view, light and dark. */
     private static final List<String> PICTURES = List.of(
             "summary-light.png", "summary-dark.png",
             "fault-light.png", "fault-dark.png",
@@ -80,16 +35,10 @@ class DocumentedRunTest {
 
     private static final Pattern RELEASED = Pattern.compile("\\d+\\.\\d+\\.\\d+");
 
-    /** How every PNG file begins. */
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 
-    /**
-     * The time a run is given when none is, as {@code report.json} writes it. Should the default of
-     * {@code --budget} change, the run is made again with it.
-     */
     private static final String DEFAULT_BUDGET = "PT1M";
 
-    /** The parts of a kept run's report that are checked, as they should be. */
     private static final String REPORT = """
             {
               "tool": {"name": "RESTest", "version": "2.4.0"},
@@ -158,7 +107,6 @@ class DocumentedRunTest {
         assertThat(problems(root, "RESTest 2.4.0")).contains(RUN + "/report.json is missing");
     }
 
-    /** What is wrong with the run kept under {@code root}, shown by a chapter that reads {@code chapter}. */
     private static List<String> problems(Path root, String chapter) throws IOException {
         Path folder = root.resolve(RUN);
         List<String> problems = new ArrayList<>();
@@ -190,7 +138,6 @@ class DocumentedRunTest {
         return problems;
     }
 
-    /** What is wrong with a report, for the run the manual and the website say it is. */
     private static List<String> problems(JsonValue report) {
         List<String> problems = new ArrayList<>();
         String version = text(report, "tool", "version").orElse("no version");

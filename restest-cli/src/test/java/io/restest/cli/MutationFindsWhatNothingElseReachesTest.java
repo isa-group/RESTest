@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -38,20 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * An API that falls over when something it requires is missing, and a run that finds out.
- *
- * <p>The API here says a list of orders needs a customer, and answers any request carrying one.
- * Leave the customer out and it fails, instead of saying the request is incomplete - an everyday
- * kind of bug, the sort that comes from reading a parameter and using it without checking it was
- * there. No request built from the document ever looks like that, because the document says the
- * customer is required and every such request carries one; and a request of awkward values carries
- * one too, however awkward. Only a request the API accepted, sent again with that one thing left
- * out, reaches the code that breaks.
- *
- * <p>The comparison is the point. The same command, against the same API, with the same number to
- * start from, finds the server error with the changes switched on and misses it with them off.
- */
 class MutationFindsWhatNothingElseReachesTest {
 
     private static final String SPECIFICATION = """
@@ -70,7 +41,6 @@ class MutationFindsWhatNothingElseReachesTest {
                     "200": {description: the customer's orders}
             """;
 
-    /** How long this stand-in takes to answer, in milliseconds, for the reason the fuzzing test gives. */
     private static final int ANSWERS_IN = 20;
 
     private static WireMockServer api;

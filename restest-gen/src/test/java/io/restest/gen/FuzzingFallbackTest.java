@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,23 +15,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Why the plan that pushes at the API ends with invention, and what happens without it.
- *
- * <p>The list of awkward values RESTest ships is filed by the kind of value wanted - text, a whole
- * number, and so on - with one catch-all entry for anything else. A parameter whose shape has no
- * kind to look up reaches that catch-all alone, and the catch-all is {@code null}, which cannot be
- * written into a gap in a path.
- *
- * <p>So for a required path parameter that may be a number <em>or</em> a name, the list has nothing
- * to offer, and without something after it the whole request is abandoned: the operation sends
- * nothing for its entire share of the run while still being counted among those under test. The
- * line that prevents this looks like belt and braces and is not, which is why it has a test of its
- * own rather than a comment.
- */
 class FuzzingFallbackTest {
 
-    /** A pet is fetched by a number or by a name: a choice between two shapes. */
     private static final Operation GET_PET = Operation.of(HttpMethod.GET, "/pets/{petId}",
             List.of(Parameter.of("petId", ParameterLocation.PATH, true,
                     ChoiceSchema.of(List.of(

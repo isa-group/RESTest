@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static io.restest.arch.DocumentedCommandLineTest.helpFor;
@@ -40,47 +25,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Keeps the skill for coding agents in step with RESTest itself.
- *
- * <p>A coding agent - a program that writes code for a person and runs tools as it goes - can be
- * taught to test a REST API with RESTest by one file, the skill, which ships with every release and
- * is also printed, word for word, at the end of the page for coding agents. The agent follows it with
- * no one to ask: it runs the commands the skill gives and reads the keys of the report the skill
- * names. A command or a key that RESTest no longer has would leave it stuck, or reading nothing.
- *
- * <p>So the skill is read here as an agent would, and held to the tool: its heading follows the open
- * format agents read skills in; the page holds it as it is; every command and option it gives is one
- * RESTest has, every setting one it knows, every exit code one the page about the command line
- * explains, the line it finds a run's summary by one a run prints, and every key of the report it
- * reads one the page about the report, itself held to the tool by {@link DocumentedReportTest},
- * explains at that place in the file. And the README asks an agent for a run in the same words as
- * the page, which the documentation's website shows on its first page too.
- */
 class DocumentedSkillTest {
 
-    /** The skill's name, which is also the name of its folder. */
     private static final String NAME = "restest";
 
     private static final String SKILL = "skills/" + NAME + "/SKILL.md";
 
-    /** The page that ends with the skill, for agents that read no skills. */
     private static final String PAGE = "docs/for-coding-agents.md";
 
     private static final String REPORT_PAGE = "docs/report.md";
 
-    /** The fields the open format of skills allows in a skill's heading. */
     private static final Set<String> FIELDS = Set.of(
             "name", "description", "license", "compatibility", "metadata", "allowed-tools");
 
-    /** The format's rule for a name: lowercase letters and digits, single hyphens between. */
     private static final Pattern A_NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
 
-    /**
-     * Every program the skill runs over {@code report.json} with {@code jq}, and the keys it reads,
-     * each written out from the top of the file. A program changed in the skill has to be changed
-     * here too, with the keys it now reads, so that they are checked against the report's page.
-     */
     private static final Map<String, List<String>> READS = Map.of(
             ".faultsByOperation | group_by(.code)[] | \"\\(.[0].severity) \\(.[0].title) "
                     + "(F\\(.[0].code)): \\(map(.operation) | join(\" \"))\"",
@@ -105,32 +64,21 @@ class DocumentedSkillTest {
                     "notChecked", "notChecked[].what", "notChecked[].replies",
                     "notChecked[].why"));
 
-    /** A line of a code block that runs {@code jq} over the report: the program in its quotes. */
     private static final Pattern JQ = Pattern.compile("^jq .*?'(.+)' \\S*report\\.json$");
 
-    /** A key a program reads: a name after a dot. */
     private static final Pattern DOTTED = Pattern.compile("\\.([A-Za-z_][A-Za-z0-9_]*)");
 
-    /** A key an object built by a program copies as it is: a bare name between braces or commas. */
     private static final Pattern BARE = Pattern.compile("[{,]\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(?=[,}])");
 
-    /** Code in a line of text, between single backticks. */
     private static final Pattern INLINE_CODE = Pattern.compile("`([^`]+)`");
 
-    /** An option, as a command line writes it. */
     private static final Pattern OPTION = Pattern.compile("(?<![\\w-])--[a-z][a-z-]*");
 
-    /**
-     * The options of other tools the skill gives - Docker's, jbang's and {@code jq}'s - which are
-     * the only ones it may name that RESTest does not have.
-     */
     private static final Set<String> OTHER_TOOLS_OPTIONS = Set.of(
             "--rm", "--network", "--user", "--add-host", "--fresh", "--arg", "--argjson");
 
-    /** A row of the skill's table of exit codes: the number. */
     private static final Pattern EXIT_ROW = Pattern.compile("^\\| (\\d+) \\|", Pattern.MULTILINE);
 
-    /** The line of a code block that finds the summary with {@code sed}: the pattern it looks for. */
     private static final Pattern SED = Pattern.compile("^sed -n '/(.+)/,\\$p' .*$");
 
     private static final String COMMAND_LINE_PAGE = "docs/command-line.md";
@@ -199,7 +147,6 @@ class DocumentedSkillTest {
                 .isEqualTo(firstBlockUnder(page(PAGE), "## Asking your agent"));
     }
 
-    /** The text of the first block of code after a heading of a page; empty when there is none. */
     static String firstBlockUnder(String page, String heading) {
         List<String> lines = page.lines().toList();
         int at = lines.indexOf(heading);
@@ -336,7 +283,6 @@ class DocumentedSkillTest {
         }
     }
 
-    /** The lines of every fenced code block of the text. */
     private static List<String> codeLines(String text) {
         List<String> lines = new ArrayList<>();
         boolean inBlock = false;
@@ -350,11 +296,6 @@ class DocumentedSkillTest {
         return lines;
     }
 
-    /**
-     * Every command the text gives RESTest: each line of a code block, and each piece of code in a
-     * line of text, that begins with {@code restest}, up to where its output is sent. Only a {@code >}
-     * or a {@code |} between spaces sends it somewhere: the one in a {@code <placeholder>} does not.
-     */
     private static List<String> commandsIn(String text) {
         List<String> commands = new ArrayList<>();
         List<String> candidates = new ArrayList<>(codeLines(text));

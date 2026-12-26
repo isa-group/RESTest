@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -646,7 +631,6 @@ class JsonReportTest {
                 .isEqualTo(classesOf(object(written, "replies")));
     }
 
-    /** How many replies of each class of status code a {@code replies} object counts. */
     private static Map<String, Integer> classesOf(JsonValue.JsonObject replies) {
         Map<String, Integer> classes = new TreeMap<>();
         object(replies, "byClass").members().forEach((statusClass, count) -> classes.put(
@@ -767,7 +751,6 @@ class JsonReportTest {
                 .isEqualTo("nothingTested");
     }
 
-    /** The verdict of a run that answered, with an error or only a warning, maybe stopped. */
     private static String verdictOf(JsonReport report, boolean withAnError, boolean stopped) {
         report.on(Runs.started(WHEN));
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
@@ -776,7 +759,6 @@ class JsonReportTest {
         return text((JsonValue.JsonObject) report.document().orElseThrow(), "verdict");
     }
 
-    /** A run of one answered request that said, at its end, what it waited. */
     private static JsonValue.JsonObject waitedRun(Waited waited) {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -1145,7 +1127,6 @@ class JsonReportTest {
                 "faultsWrittenInFull");
     }
 
-    /** One run in which the same maker is asked for a fault as many times as given. */
     private static JsonValue.JsonObject afterFinding(
             int howMany, Function<String, Finding> maker) {
         JsonReport report = JsonReport.inMemory();

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -35,15 +20,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Telling a run where its values should come from, from the command line.
- *
- * <p>Two options and one refusal. {@code --print-campaign} writes out the plan RESTest follows when
- * it is given none, so that somebody can save it and change a line; {@code --campaign} hands one
- * back. The refusal matters most: a plan that cannot be read ends the run rather than quietly
- * running a different one, because one of the things a plan is for is keeping a run away from
- * everything that writes.
- */
 class CampaignCommandTest {
 
     private static WireMockServer api;
@@ -58,7 +34,6 @@ class CampaignCommandTest {
         answersEverythingWith("{}");
     }
 
-    /** An API that says yes to everything, with the same body every time. */
     private static void answersEverythingWith(String body) {
         api.resetAll();
         api.stubFor(any(urlMatching(".*")).willReturn(aResponse()
@@ -72,14 +47,6 @@ class CampaignCommandTest {
         api.stop();
     }
 
-    /**
-     * Puts the shared API back the way every test here but one expects to find it.
-     *
-     * <p>After each test rather than at the end of the one that changes it: a restore written as
-     * the last line of that test does not run when an assertion above it fails, and one failure
-     * would then be followed by a cascade of failures in whatever ran next - the worst signal there
-     * is to debug.
-     */
     @AfterEach
     void putTheApiBack() {
         answersEverythingWith("{}");
@@ -315,7 +282,6 @@ class CampaignCommandTest {
                 .doesNotContain("operations in the document can be tested");
     }
 
-    /** A plan that does the ordinary thing, plus whatever else is written here. */
     private static Path planIn(Path directory, String extra) throws Exception {
         Path plan = directory.resolve("plan.yaml");
         Files.writeString(plan, """

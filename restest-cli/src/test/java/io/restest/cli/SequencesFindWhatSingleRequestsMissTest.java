@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -48,19 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * An API whose faults only several requests together reach, and a run that finds them by sending
- * series about the things it creates - and misses them with the series switched off.
- *
- * <p>The stand-in keeps what it has made, which a stub on its own cannot: it hands out a fresh
- * identifier for every widget, and fails on five things only - reading a widget it has deleted,
- * deleting one a second time, making a second widget with a name already taken, and listing or
- * adding the parts of a widget it has deleted. A request on its own cannot reach any of them here:
- * the plan draws on nothing the API returned, so an ordinary request asks for a widget nobody made
- * and is told there is none, and an invented name of twelve characters is not invented twice in a
- * run - at three, it was, a few times in the tens of thousands of creations a few seconds against a
- * stand-in send.
- */
 class SequencesFindWhatSingleRequestsMissTest {
 
     private static final String SPECIFICATION = """
@@ -130,7 +102,6 @@ class SequencesFindWhatSingleRequestsMissTest {
                     "404": {description: no such widget}
             """;
 
-    /** Values from nothing the API returned, so that no ordinary request can name a real widget. */
     private static final String PLAN = """
             version: 2
             strategies:
@@ -220,10 +191,6 @@ class SequencesFindWhatSingleRequestsMissTest {
         return screen.toString();
     }
 
-    /**
-     * The widgets, faults and all. Each is made with a fresh identifier and kept, alive or deleted,
-     * until the next run begins.
-     */
     private static final class Widgets implements ResponseDefinitionTransformerV2 {
 
         private final Map<String, Boolean> alive = new ConcurrentHashMap<>();

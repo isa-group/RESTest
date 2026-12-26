@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,15 +21,6 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 
-/**
- * What the tool invents changes when somebody changes the settings.
- *
- * <p>The settings are only worth having if they actually reach the place the value is built. Each
- * test here asks for a value twice - once with what RESTest does by default and once with a setting
- * moved - and checks that the second answer is different in the way the setting says. An API that
- * refuses anything over thirty characters, or one that falls over on a list of four, is answered by
- * one of these lines rather than by rebuilding the tool.
- */
 class InventionFollowsTheSettingsTest {
 
     private static final ApiModel EMPTY = ApiModel.of("Test API", "1.0", List.of());
@@ -100,7 +76,6 @@ class InventionFollowsTheSettingsTest {
         assertThat(onlyWhatIsNeeded.members()).containsOnlyKeys("required");
     }
 
-    /** The settings RESTest uses by default, with one of them changed the way a person would. */
     private static GenerationSettings asked(String key, String value) {
         return Settings.from(Map.of(key, value)).generation();
     }

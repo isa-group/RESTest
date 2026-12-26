@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,16 +19,6 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Parameters;
 
-/**
- * Files of arguments read the way the command-line framework reads them, word for word.
- *
- * <p>The command reads every file named with {@code @} itself and tells the framework not to, so
- * that each is read once and the words looked through for a key are the words acted on. That is
- * only safe if a file means exactly what it meant when the framework read it. So every case here is
- * read twice, by {@link FilesOfArguments} and by the framework's own reading, and the two lists of
- * words must be the same: comments, quotation marks in the middle of a word, escapes, files inside
- * files, a file that names itself, and a name reached through a link.
- */
 class FilesOfArgumentsTest {
 
     @Test
@@ -158,7 +133,6 @@ class FilesOfArgumentsTest {
         }
     }
 
-    /** The words the framework reads for the same arguments, when it reads the files itself. */
     private static List<String> theFrameworks(List<String> arguments) {
         CommandLine reading = new CommandLine(new TakesAnything())
                 .setUnmatchedArgumentsAllowed(true)
@@ -166,7 +140,6 @@ class FilesOfArgumentsTest {
         return reading.parseArgs(arguments.toArray(String[]::new)).expandedArgs();
     }
 
-    /** A command that takes any words at all, so that the framework only reads them. */
     @Command(name = "anything")
     static final class TakesAnything {
 

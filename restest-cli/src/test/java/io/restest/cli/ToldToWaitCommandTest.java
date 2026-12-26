@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -44,14 +29,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Whole runs against an API that asks to be left alone: what reaches the API while it waits, read
- * from the stand-in's own record of every request it received, and what the run says about it.
- *
- * <p>The moments compared are the stand-in's, to the millisecond, with margin on both sides of
- * every quiet stretch looked at: a request already on its way when the API asked for quiet may still
- * arrive, and a slow machine runs late, never early.
- */
 class ToldToWaitCommandTest {
 
     private static final String SHELTER = """
@@ -66,10 +43,8 @@ class ToldToWaitCommandTest {
                 get: {operationId: listOwners, responses: {'200': {description: every owner}}}
             """;
 
-    /** Long enough for a wait of a second and what comes after it. */
     private static final String BUDGET = "2500ms";
 
-    /** The shipped plan without the memory of what the API returned, as the switches page has it. */
     private static final String WITHOUT_THE_MEMORY = """
             version: 2
             strategies:
@@ -98,7 +73,6 @@ class ToldToWaitCommandTest {
                   - source: random
             """;
 
-    /** Every other thing that makes what a run sends depend on the API's replies, off. */
     private static final List<String> EVERYTHING_ELSE_OFF = List.of(
             "--set", "mutation.violations=false", "--set", "sequences.readAfterDelete=false",
             "--set", "sequences.deleteTwice=false", "--set", "sequences.writeUnderDeleted=false",
@@ -229,12 +203,10 @@ class ToldToWaitCommandTest {
                 .contains(" operations can be tested, seed 1");
     }
 
-    /** These paths answer 429, asking for a second's quiet. */
     private static void askForQuiet(String... paths) {
         askForQuietOf("1", paths);
     }
 
-    /** These paths answer 429, asking for quiet for so many seconds. */
     private static void askForQuietOf(String seconds, String... paths) {
         for (String path : paths) {
             api.stubFor(get(urlPathEqualTo(path)).atPriority(1).willReturn(aResponse()
@@ -269,7 +241,6 @@ class ToldToWaitCommandTest {
         return (JsonValue.JsonObject) ARun.report(out()).member("toldToWait").orElseThrow();
     }
 
-    /** When the first request the stand-in answered 429 reached it. */
     private static Instant firstRefusal() {
         return api.getAllServeEvents().stream()
                 .filter(event -> event.getResponse().getStatus() == 429)
@@ -278,7 +249,6 @@ class ToldToWaitCommandTest {
                 .orElseThrow();
     }
 
-    /** How many requests to this path - or to any, given none - reached the stand-in then. */
     private static long arrivedBetween(String path, Instant from, Instant to) {
         return api.getAllServeEvents().stream()
                 .filter(event -> path == null || event.getRequest().getUrl().startsWith(path))

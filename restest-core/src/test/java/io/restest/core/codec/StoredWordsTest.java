@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.codec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,19 +30,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Checks that the words a stored run holds for the fixed choices an exchange records never change:
- * where a value went, which method a request used, where a value came from and which statement of
- * the document it was read from, what a test case expected, how an attempt ended, and what was
- * being waited for when time ran out.
- *
- * <p>A run kept on disk is read again later, by a later version of RESTest too. If the word written
- * for one of these choices changed, every run kept before would stop reading, or read back as
- * something else. Each table here gives every choice, by the name it has in the code, the word
- * stored runs hold for it; each row is written into an exchange by {@link InteractionDocument},
- * which must give exactly that word, and read back, which must give the same choice. A choice
- * renamed in the code, or added without a word here, fails, naming the choice and the word.
- */
 class StoredWordsTest {
 
     // Each line of a table: the name of a choice in the code, then the word stored runs hold.
@@ -107,14 +79,12 @@ class StoredWordsTest {
             "CONNECTION", "connection",
             "REPLY", "reply");
 
-    /** A value of each variant of where a value came from, to write into a stored run. */
     private static final Map<Class<?>, ValueOrigin> ORIGIN_OF_EACH_VARIANT = Map.of(
             ValueOrigin.Declared.class, ValueOrigin.DECLARED,
             ValueOrigin.Generated.class, new ValueOrigin.Generated("random"),
             ValueOrigin.Derived.class, new ValueOrigin.Derived(InteractionId.of("earlier"),
                     "the id of the pet just created"));
 
-    /** An attempt that ended in each way, to write into a stored run. */
     private static final Map<Class<?>, InteractionOutcome> OUTCOME_OF_EACH_VARIANT = Map.of(
             InteractionOutcome.Answered.class,
             new InteractionOutcome.Answered(HttpResponseRecord.of(200)),
@@ -299,22 +269,9 @@ class StoredWordsTest {
         return WAITS.rows();
     }
 
-    /**
-     * Every choice of one type, by the name it has in the code, with the word a stored run holds
-     * for it. Keyed by the name rather than by the choice itself, so that a choice renamed in the
-     * code fails here, saying which word it must still be written as, rather than being renamed in
-     * this table along with everything else.
-     *
-     * @param type the type the choices belong to: an enum, or a sealed type whose variants are
-     *     the choices
-     * @param choices every choice the code has today
-     * @param nameInTheCode the name a choice has in the code
-     * @param words the word stored runs hold, by the name of the choice
-     */
     record Pinned<T>(Class<?> type, List<T> choices, Function<T, String> nameInTheCode,
             Map<String, String> words) {
 
-        /** The choice of this name, or a failure naming it and the word stored runs hold for it. */
         T choice(String name) {
             return choices.stream()
                     .filter(choice -> nameInTheCode.apply(choice).equals(name))
@@ -326,7 +283,6 @@ class StoredWordsTest {
                             + words.get(name) + "'"));
         }
 
-        /** The choices in the code with no word here. */
         List<String> withoutAWord() {
             return choices.stream()
                     .map(nameInTheCode)
@@ -335,7 +291,6 @@ class StoredWordsTest {
                     .toList();
         }
 
-        /** The words here whose choice is no longer in the code, each with its choice. */
         List<String> gone() {
             List<String> inTheCode = choices.stream().map(nameInTheCode).toList();
             return words.entrySet().stream()
@@ -360,22 +315,16 @@ class StoredWordsTest {
         }
     }
 
-    /** A table of the constants of an enum, from pairs: a name in the code, then its word. */
     private static <E extends Enum<E>> Pinned<E> constants(Class<E> type, String... nameThenWord) {
         return new Pinned<>(type, List.of(type.getEnumConstants()), Enum::name,
                 words(type, nameThenWord));
     }
 
-    /**
-     * A table of the variants of a sealed type, from pairs: the name of a variant in the code, then
-     * its word.
-     */
     private static Pinned<Class<?>> variants(Class<?> type, String... nameThenWord) {
         return new Pinned<>(type, List.of(type.getPermittedSubclasses()), Class::getSimpleName,
                 words(type, nameThenWord));
     }
 
-    /** The pairs as a table, refusing a name without a word, or a name given twice. */
     private static Map<String, String> words(Class<?> type, String... nameThenWord) {
         if (nameThenWord.length % 2 != 0) {
             throw new IllegalArgumentException("the table of " + nameOf(type)
@@ -391,7 +340,6 @@ class StoredWordsTest {
         return words;
     }
 
-    /** The example of this variant, or a failure asking for one. */
     private static <T> T example(Map<Class<?>, T> ofEachVariant, Class<?> variant) {
         T example = ofEachVariant.get(variant);
         if (example == null) {
@@ -401,7 +349,6 @@ class StoredWordsTest {
         return example;
     }
 
-    /** The name of a type as the code writes it, enclosing types included. */
     private static String nameOf(Class<?> type) {
         return type.getCanonicalName().substring(type.getPackageName().length() + 1);
     }
@@ -412,7 +359,6 @@ class StoredWordsTest {
                 HttpResponseRecord.of(200), Instant.EPOCH, Duration.ofMillis(5));
     }
 
-    /** The part of a stored document reached by these member names and list positions. */
     private static JsonValue at(JsonValue document, Object... steps) {
         JsonValue here = document;
         for (Object step : steps) {

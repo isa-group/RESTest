@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -48,20 +33,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * An API that answers only a request carrying its key, and the command handed that key: where it
- * goes, what the run says about it, and what the command refuses.
- *
- * <p>The stand-in for the API refuses anything without the key, with 401, the way a real protected
- * API does. So a request that reached it without the key, or with the key in the wrong place, shows
- * up as a refusal, and the tests below count them.
- */
 class AuthCommandTest {
 
-    /** A key in Base64's alphabet, so that every way of writing it down differs from it. */
     static final String KEY = "Zk9-leakprobe-4f+q/Rw==";
 
-    /** The part of the key every way of writing it keeps: what a leak is looked for by. */
     static final String CORE = "leakprobe";
 
     private static final String PETSTORE = """
@@ -636,7 +611,6 @@ class AuthCommandTest {
         }
     }
 
-    /** Each key the report in this directory says nobody gave, as "scheme in name operations". */
     private static List<String> keysNotGivenIn(Path directory) {
         JsonValue.JsonArray rows =
                 (JsonValue.JsonArray) ARun.report(directory).member("keysNotGiven").orElseThrow();
@@ -652,7 +626,6 @@ class AuthCommandTest {
                 .toList();
     }
 
-    /** How many requests the stand-in refused, which a request carrying its key never is. */
     private static long refusals() {
         return api.getAllServeEvents().stream()
                 .filter(event -> event.getResponse().getStatus() == 401)

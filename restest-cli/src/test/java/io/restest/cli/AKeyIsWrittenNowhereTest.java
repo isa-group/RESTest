@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -54,22 +39,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Three keys handed over, an API that repeats every one of them back in every way it can, and then
- * everything the run left behind searched for them: not one is there.
- *
- * <p>The keys go in a header, in the query and in a cookie, one of them left in the environment
- * rather than typed; the one in the query also fills a field of a form. The stand-in for the API
- * answers with the keys in its headers, in a cookie it sets, in an address it points to, in the
- * JSON it returns, in a reply that is not text at all, and in an error that the run reports as a
- * fault with a {@code curl} command. Every file the run writes, the page and the stored run
- * included, and everything it printed, are then read byte by byte for any way of writing any of
- * the keys.
- *
- * <p>A search that finds nothing proves nothing unless the thing searched for was there to find, so
- * the test also checks that the API did receive every key, in its place, and that what was written
- * holds the text that stands in for each.
- */
 class AKeyIsWrittenNowhereTest {
 
     private static final String IN_A_HEADER = "Zk9-leakprobe-4f+q/Rw==";
@@ -77,7 +46,6 @@ class AKeyIsWrittenNowhereTest {
     private static final String IN_A_COOKIE = "Hs2-leakprobe-5c-w_Ls=";
     private static final List<String> KEYS = List.of(IN_A_HEADER, IN_THE_QUERY, IN_A_COOKIE);
 
-    /** The part of every key that no way of writing it as text changes. */
     private static final String CORE = "leakprobe";
 
     private static final String ECHOING_PETS = """
@@ -285,12 +253,6 @@ class AKeyIsWrittenNowhereTest {
                 .anySatisfy(testCase -> assertThat(testCase.mutation()).isPresent());
     }
 
-    /**
-     * Every way the keys could have been written down: as text, whichever way it is escaped - and
-     * each way keeps the part the keys share - and in Base64, which is how a body that is not text
-     * is kept, starting at each of the three places a key can fall within Base64's groups of three
-     * bytes.
-     */
     private static List<String> spellingsOfTheKeys() {
         List<String> spellings = new ArrayList<>(KEYS);
         spellings.add(CORE);
@@ -310,7 +272,6 @@ class AKeyIsWrittenNowhereTest {
         return spellings;
     }
 
-    /** What surrounds the first place the text holds what is sought, or nothing if it does not. */
     private static String whereFound(String text, String sought) {
         int at = text.indexOf(sought);
         if (at < 0) {

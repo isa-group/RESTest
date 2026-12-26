@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,45 +43,25 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Filling the body of a request that makes something with values of its own, rather than with
- * copies of what the API already holds.
- *
- * <p>Inside a body, invention asks the better-informed sources first, and the memory of what the
- * API returned is one of them. For a registration that means the user name or the e-mail address
- * of somebody the API already knows, and the API refuses it as a duplicate. So, in the body of a
- * {@code POST} and as often as the settings say, what the API returned is passed over and the
- * property is invented - except an identifier, which names the existing thing the new one belongs
- * to. These tests are about which properties that touches, which requests, and that a run with it
- * switched off draws exactly the numbers it drew before.
- */
 class FreshWhereMadeTest {
 
     private static final OperationId ADD_USER = OperationId.of("addUser");
     private static final OperationId REPLACE_USER = OperationId.of("replaceUser");
     private static final OperationId LIST_USERS = OperationId.of("listUsers");
 
-    /** An address somebody the API already holds is registered under. */
     private static final JsonValue ANA = JsonValue.of("ana@example.org");
 
-    /** The owner she belongs to, which exists. */
     private static final JsonValue HER_OWNER = JsonValue.of(7);
 
-    /**
-     * A user as a registration sends one: an address, the owner it belongs to, and the teams it
-     * joins. Every property is required, so every body carries every one of them.
-     */
     private static final ObjectSchema USER = ObjectSchema.of(inOrder(
             "email", StringSchema.of(),
             "ownerId", NumberSchema.of(NumberKind.INTEGER),
             "teamIds", ArraySchema.of(NumberSchema.of(NumberKind.INTEGER))),
             Set.of("email", "ownerId", "teamIds"));
 
-    /** Something holding nothing but an address, wherever in a request it is. */
     private static final ObjectSchema ONLY_AN_ADDRESS =
             ObjectSchema.of(inOrder("email", StringSchema.of()), Set.of("email"));
 
-    /** Somewhere to register users, somewhere to replace one, and somewhere to list them. */
     private static final ApiModel USERS = ApiModel.of("users", "1", List.of(
             Operation.of(HttpMethod.POST, "/users").withId(ADD_USER)
                     .withRequestBody(RequestBodyModel.json(USER, true)),
@@ -244,7 +209,6 @@ class FreshWhereMadeTest {
                 .generation().freshWhereMade()).isFalse();
     }
 
-    /** The body invention builds for this operation, every property of {@link #USER} in it. */
     private static JsonValue.JsonObject body(RandomValueProvider inventing,
             OperationId operation) {
         return (JsonValue.JsonObject) inventing.offer(new ValueRequest(operation,
@@ -257,10 +221,6 @@ class FreshWhereMadeTest {
         return new RandomValueProvider(USERS, new SplittableRandom(seed), inside, settings);
     }
 
-    /**
-     * The memory of a run that has listed the users once and been shown Ana: her address, and her
-     * owner's identifier.
-     */
     private static ValueProvider rememberingAna() {
         ObservedValues seen = new ObservedValues(USERS);
         seen.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Interaction.answered(
@@ -275,10 +235,6 @@ class FreshWhereMadeTest {
         return new ObservedValueProvider(USERS, seen, new SplittableRandom(1L), null);
     }
 
-    /**
-     * The same two values, answered without drawing anything, so that every number a test sees
-     * drawn is one invention drew.
-     */
     private static ValueProvider knowingAna() {
         return request -> switch (request.name()) {
             case "email" -> Optional.of(returned(ANA));
@@ -305,7 +261,6 @@ class FreshWhereMadeTest {
                 d.usualRepetitions());
     }
 
-    /** Properties in the order written, so that they are invented in that order on every run. */
     private static Map<String, CanonicalSchema> inOrder(Object... namesAndShapes) {
         Map<String, CanonicalSchema> properties = new LinkedHashMap<>();
         for (int at = 0; at < namesAndShapes.length; at += 2) {

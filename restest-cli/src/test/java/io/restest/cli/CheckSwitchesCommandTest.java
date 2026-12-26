@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -48,22 +33,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * The switches that turn off one check on what an API sends back, seen from the command line.
- *
- * <p>The API is a stand-in, read through one of two documents. The first names one operation, and
- * every answer it gives is wrong in two ways at once: a 500, whose body is not the shape the document
- * gives a 500. With every check on, a run reports both. The second names six more, and is wrong in
- * every way a check looks for: one answers 503; one takes a required number and answers 200
- * whatever it is sent, so that a request broken on purpose - the number left out, or a word in its
- * place - is accepted; one answers only after four seconds, long after the second the runs of
- * that document wait for a reply; one answers 201 where the document declares only 200; one sends
- * its body as {@code application/problem+json} where the document declares {@code
- * application/json}; and one answers 501, not implemented. What is checked here is that each switch
- * reaches the run, that the other checks
- * carry on without it, that what the API did is still counted whichever checks are made, and that
- * the run records which were off.
- */
 class CheckSwitchesCommandTest {
 
     private static final String DOCUMENT = """
@@ -88,7 +57,6 @@ class CheckSwitchesCommandTest {
                                 type: string
             """;
 
-    /** The first document's operation, and two more that are wrong in the other ways. */
     private static final String WRONG_IN_EVERY_WAY = DOCUMENT + """
               /shelters:
                 get:
@@ -144,11 +112,6 @@ class CheckSwitchesCommandTest {
                       description: every clinic
             """;
 
-    /**
-     * How long the runs of the second document wait for a reply, and how long its slow operation
-     * takes to give one. Only those runs are given the shorter wait, so that a stand-in slow to
-     * answer on a busy machine cannot turn into a fault in the runs that are not about one.
-     */
     private static final String ONE_SECOND_FOR_A_REPLY = "engine.readTimeout=1s";
     private static final int SLOWER_THAN_THAT_MILLIS = 4000;
 
@@ -425,7 +388,6 @@ class CheckSwitchesCommandTest {
                 .contains("which fail the run, as checks.failOnWarnings asks:");
     }
 
-    /** A short run against the stand-in read through this document, and the code it ended with. */
     private static int run(String described, Path directory, StringWriter screen,
             String... settings) throws IOException {
         return ARun.run(described, api.baseUrl(), directory, screen, settings);

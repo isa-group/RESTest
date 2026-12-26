@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,27 +43,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Sending a body without the two properties HAL keeps for what a server writes.
- *
- * <p>market describes {@code _links} as a list of links, and reads it as HAL's object keyed by the
- * kind of link: a request carrying one as described is answered with an error before anything else
- * in it is looked at. These tests are about the two names being gone from every body, however it
- * was made and however deep they were, and about {@code links} - an ordinary property - staying.
- */
 class HalPropertiesTest {
 
     private static final long SEED = 20261003L;
 
-    /** A link, as market describes one. */
     private static final ObjectSchema LINK = ObjectSchema.of(Map.of(
             "rel", StringSchema.of(), "href", StringSchema.of()), Set.of("rel", "href"));
 
-    /**
-     * A market as a document like market's describes one: links to other things, things carried
-     * inside it, a seller with links of its own, and stalls that each have theirs. Every property
-     * is required, so that every invented market carries every one of them.
-     */
     private static final ObjectSchema MARKET = ObjectSchema.of(Map.of(
             "name", StringSchema.of(),
             "links", ArraySchema.of(StringSchema.of()),
@@ -105,7 +76,6 @@ class HalPropertiesTest {
     private static final ApiModel API = ApiModel.of("market", "1", List.of(CREATE_MARKET,
             GET_MARKET)).withSchemas(Map.of("Market", MARKET));
 
-    /** What market's server writes back: a market with HAL's own properties in it. */
     private static final String A_MARKET_THE_API_RETURNED = """
             {"name": "Triana", "links": ["https://example.org"],
              "_links": [{"rel": "self", "href": "/markets/1"}],
@@ -226,10 +196,6 @@ class HalPropertiesTest {
                     .isPositive();
         }
 
-        /**
-         * The bodies a plan asking what the API returned first sends to the creation, once the API
-         * has returned a market with HAL's properties in it.
-         */
         private static List<BodyValue> sentBackFromAReply(Settings settings) {
             RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                     planOf(Campaign.Builtin.OBSERVED, Campaign.Builtin.RANDOM), settings);
@@ -248,7 +214,6 @@ class HalPropertiesTest {
         }
     }
 
-    /** Every name of every member of every object in a value, however deep. */
     private static Set<String> namesIn(JsonValue value) {
         Set<String> names = new LinkedHashSet<>();
         switch (value) {
@@ -263,7 +228,6 @@ class HalPropertiesTest {
         return names;
     }
 
-    /** Every source asked in turn, the first answer taken. */
     private static Campaign planOf(Campaign.Builtin... sources) {
         List<Campaign.Entry> entries = new ArrayList<>();
         for (Campaign.Builtin source : sources) {
@@ -273,7 +237,6 @@ class HalPropertiesTest {
                 WhichOperations.everything());
     }
 
-    /** Tells whatever in the generator listens that the API answered this request so. */
     private static void tell(RandomTestCaseGenerator generator, TestCase sent, int status,
             String reply) {
         Interaction answered = Interaction.answered(sent,

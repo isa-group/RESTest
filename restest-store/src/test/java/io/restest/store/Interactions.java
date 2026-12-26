@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.store;
 
 import io.restest.core.execution.BodyValue;
@@ -35,11 +20,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Interactions built by hand for these tests, standing in for the ones a real run produces. The
- * generator that invents them and the engine that sends them are tested elsewhere; what matters here
- * is only that whatever is put in comes back out.
- */
 final class Interactions {
 
     static final Instant NOON = Instant.parse("2026-09-12T12:00:00Z");
@@ -47,7 +27,6 @@ final class Interactions {
     private Interactions() {
     }
 
-    /** A plain answered request: the ordinary case, and the one most rows will be. */
     static Interaction answered(String operation, int statusCode) {
         return answered(operation, statusCode, NOON);
     }
@@ -61,7 +40,6 @@ final class Interactions {
                 Duration.ofMillis(42));
     }
 
-    /** An attempt that never got an answer. */
     static Interaction failed(String operation) {
         return Interaction.transportFailure(
                 testCase(operation),
@@ -71,7 +49,6 @@ final class Interactions {
                 Duration.ofMillis(7));
     }
 
-    /** A reply that started correctly and stopped halfway. */
     static Interaction malformed(String operation, int statusCode) {
         return Interaction.malformedResponse(
                 testCase(operation),
@@ -88,11 +65,6 @@ final class Interactions {
                 Duration.ofMillis(13));
     }
 
-    /**
-     * A read sent as the fourth step of a series built around a thing the run created, after the
-     * API said it had deleted it: it names the creation and the deletion it follows, and expects to
-     * be turned away.
-     */
     static Interaction aStepOfASeries() {
         io.restest.core.execution.InteractionId creation =
                 io.restest.core.execution.InteractionId.of("the-creation");
@@ -111,11 +83,6 @@ final class Interactions {
                 HttpResponseRecord.of(404), NOON, Duration.ofMillis(3));
     }
 
-    /**
-     * Everything a single interaction can carry at once: repeated headers, a body that was sent, a
-     * reply that was truncated, parameter values from all three kinds of source, and a change made
-     * to a request the API had accepted.
-     */
     static Interaction elaborate() {
         TestCase testCase = new TestCase(
                 io.restest.core.execution.TestCaseId.of("test-case-1"),
@@ -159,7 +126,6 @@ final class Interactions {
         return Interaction.answered(testCase, request, response, NOON, Duration.ofMillis(123));
     }
 
-    /** A reply that is not text at all, so it cannot be stored as text without changing it. */
     static Interaction withBinaryReply() {
         byte[] notText = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
         return Interaction.answered(

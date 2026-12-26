@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import io.restest.core.json.JsonValue;
@@ -36,28 +21,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Checks that a value really does satisfy the description it was invented from.
- *
- * <p>This is the assertion the generation tests are built on, and it is written independently of the
- * generator on purpose: a test that asked the generator whether it had done the right thing would
- * agree with it whatever it did. Here the schema is read again, from scratch, and every statement it
- * makes is checked against the value - the lengths, the bounds, the step, the required properties,
- * the closed list of allowed values.
- */
 final class SchemaSatisfaction {
 
     private SchemaSatisfaction() {
     }
 
-    /**
-     * Everything about this value that its description forbids.
-     *
-     * @param value the value to check
-     * @param schema what it is supposed to satisfy
-     * @param model the API, for shapes referred to by name
-     * @return one readable complaint per violation; empty when the value is acceptable
-     */
     static List<String> violations(JsonValue value, CanonicalSchema schema, ApiModel model) {
         List<String> found = new ArrayList<>();
         check(value, schema, model, "the value", found);
@@ -98,7 +66,6 @@ final class SchemaSatisfaction {
         }
     }
 
-    /** A value satisfies a choice when it satisfies any one of the shapes on offer. */
     private static void checkChoice(JsonValue value, ChoiceSchema choice, ApiModel model,
             String where, List<String> found) {
         for (CanonicalSchema alternative : choice.alternatives()) {
@@ -129,18 +96,6 @@ final class SchemaSatisfaction {
                         where + " is " + value + ", which is not spelled as " + spelling, found));
     }
 
-    /**
-     * Whether a value is spelled the way a shape demands.
-     *
-     * <p>Somewhere in the value rather than all of it, which is what the specification format means
-     * by stating a rule: a rule of {@code @} asks for a value with an at-sign in it, not for a value
-     * that is nothing but an at-sign.
-     *
-     * <p>A rule this platform will not compile is one nothing can be checked against, so it holds
-     * nothing against the value. Written out again here rather than borrowed from the generator,
-     * because a check that asked the generator whether it had done the right thing would agree with
-     * it whatever it did.
-     */
     private static boolean spelled(String value, String rule) {
         try {
             return java.util.regex.Pattern.compile(rule).matcher(value).find();

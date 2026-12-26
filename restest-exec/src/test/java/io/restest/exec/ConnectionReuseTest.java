@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.exec;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -33,14 +18,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Whether the engine keeps the connections it opened, so that a run against a fast API goes on
- * using the same ones instead of opening a new one for almost every request.
- *
- * <p>Every connection a client closes leaves one of the machine's local ports unusable for a while
- * afterwards. A client that closes most of its connections runs out of those ports within seconds
- * against an API that answers quickly, and the requests after that fail as if nothing had answered.
- */
 class ConnectionReuseTest {
 
     private static final int IN_FLIGHT = 12;

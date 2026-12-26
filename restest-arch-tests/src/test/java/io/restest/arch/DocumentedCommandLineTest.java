@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,39 +23,21 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Keeps the page that describes the command line in step with the command line itself.
- *
- * <p>The page is where a person, or somebody writing a script around RESTest, finds every command,
- * every option of a run, every variable the tool reads and what each number the command ends with
- * means - without building anything. From v2.0 those are a promise that does not change within 2.x,
- * so the page is the promise written down, and a promise written down twice drifts: an option added
- * to the tool and not to the page, or a default changed in one place only, leaves a page that is
- * confidently wrong.
- *
- * <p>So the page is checked against what {@link Restest} itself prints when asked for help, rather
- * than trusted. Nothing here has an opinion about what the command line should be.
- */
 class DocumentedCommandLineTest {
 
-    /** What a failure here means, said once so that every one of them says it. */
     private static final String FROZEN = "The command line is frozen from v2.0: a change to it is a "
             + "2.x decision, and ADR-0015 says what may change. If this one was meant, change "
             + "docs/command-line.md with it";
 
-    /** One row of the page's table of options: the option, its value, its default. */
     private static final Pattern OPTION_ROW = Pattern.compile(
             "^\\| `(--[a-z-]+)` \\| (.*?) \\| (.*?) \\| .* \\|$", Pattern.MULTILINE);
 
-    /** One row of the page's table of commands. */
     private static final Pattern COMMAND_ROW =
             Pattern.compile("^\\| `restest ([a-z]+)[^`]*` \\|", Pattern.MULTILINE);
 
-    /** One row of the page's table of variables. */
     private static final Pattern VARIABLE_ROW =
             Pattern.compile("^\\| `(RESTEST_[A-Z_<>]+)` \\|", Pattern.MULTILINE);
 
-    /** A variable named anywhere, written out in full. */
     private static final Pattern A_VARIABLE = Pattern.compile("\\bRESTEST_[A-Z][A-Z_]*[A-Z]\\b");
 
     private static String page;
@@ -180,15 +147,9 @@ class DocumentedCommandLineTest {
         }
     }
 
-    /** An option as the help shows it: what it takes, if anything, and its default, if any. */
     record HelpedOption(String value, String defaultValue) {
     }
 
-    /**
-     * Every option in a command's help, in the order shown, read from the column the help writes
-     * options in: a line beginning with the option, and the lines under it indented further, which
-     * are its description and end with its default when it has one.
-     */
     static Map<String, HelpedOption> optionsIn(String helpText) {
         Pattern start = Pattern.compile("^ {2,6}(?:-[A-Za-z], )?(--[a-z-]+)(?:=(<[^>]+>))?(.*)$");
         Map<String, HelpedOption> options = new LinkedHashMap<>();
@@ -224,10 +185,6 @@ class DocumentedCommandLineTest {
         return found.find() ? found.group(1) : null;
     }
 
-    /**
-     * The lines of the help from the one beginning with a heading to the next blank line; from
-     * where the options begin, for none.
-     */
     static String section(String helpText, String heading) {
         List<String> lines = helpText.lines().toList();
         int from = 0;
@@ -249,7 +206,6 @@ class DocumentedCommandLineTest {
         return section.toString();
     }
 
-    /** The page from a heading to the next heading of the same level. */
     private static String part(String heading) {
         int from = page.indexOf("\n" + heading + "\n");
         assertThat(from).describedAs("the page has no heading '%s'", heading).isNotNegative();

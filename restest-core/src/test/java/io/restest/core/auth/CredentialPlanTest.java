@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,16 +32,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Which key handed over goes with which operation, and where: every rule, on documents shaped like
- * the ones in the corpus that ask for keys.
- */
 class CredentialPlanTest {
 
-    /** A key in Base64's alphabet, whose middle no way of writing it ever changes. */
     static final String KEY = "Zk9-leakprobe-4f+q/Rw==";
 
-    /** What every way of writing the key still contains. */
     static final String CORE = "leakprobe";
 
     private static final SecurityScheme.ApiKey IN_THE_HEADER =
@@ -960,7 +939,6 @@ class CredentialPlanTest {
 
     // --- Documents shaped like the corpus's ------------------------------------------------------
 
-    /** The pet shop: its key asked for by two operations, and declared as a header by a third. */
     static ApiModel petstore() {
         Parameter petId = Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of());
         return model(new LinkedHashMap<>(Map.of("api_key", IN_THE_HEADER)),
@@ -979,7 +957,6 @@ class CredentialPlanTest {
                         "petstore_auth", new SecurityScheme.Other("oauth2")), Optional.empty());
     }
 
-    /** Two keys the document declares, one in a header and one in the query. */
     static ApiModel twoSchemes() {
         return model(orderedSchemes("key", IN_THE_HEADER,
                         "other", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "token")),
@@ -987,7 +964,6 @@ class CredentialPlanTest {
                 get("listPets", "/pets"));
     }
 
-    /** LanguageTool: no scheme, and its key asked for as a field of a form and a query parameter. */
     static ApiModel languageTool() {
         SchemaMetadata samples = SchemaMetadata.none()
                 .withExamples(List.of(JsonValue.object(orderedMembers("word", "a", "apiKey", "x"))))

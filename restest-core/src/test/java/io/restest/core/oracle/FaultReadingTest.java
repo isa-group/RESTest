@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.oracle;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,17 +11,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Checks how RESTest reads each kind of fault it reports: severity, title and advice. */
 class FaultReadingTest {
 
-    /** Every kind RESTest's own rules report, in the order of their numbers. */
     private static final List<FaultCategory> REPORTED = List.of(
             WfcFault.HTTP_STATUS_500, WfcFault.HTTP_OTHER_STATUS_5XX,
             WfcFault.SCHEMA_INVALID_RESPONSE, WfcFault.SCHEMA_STATUS_NO_501_IF_IMPLEMENTED,
             WfcFault.SCHEMA_VALIDATION_BYPASS, WfcFault.SECURITY_CALL_TIMEOUT,
             RestestFault.UNDECLARED_STATUS_CODE, RestestFault.UNDECLARED_CONTENT_TYPE);
 
-    /** A setting written inside an advice: two words in camel case joined by a dot. */
     private static final Pattern A_SETTING = Pattern.compile("\\b([a-z]+)\\.([a-z][A-Za-z]+)\\b");
 
     @Test

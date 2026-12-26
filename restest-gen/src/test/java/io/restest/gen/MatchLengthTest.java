@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,34 +15,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The two lengths that decide whether a spelling rule is safe to build from, and how hard to look
- * for a short value once it is.
- *
- * <p>One property matters more than all the others: the longer of the two must never be
- * <em>smaller</em> than what the builder actually builds, because a low answer is what lets through
- * the rule that exhausts the program's memory. That property is tested against the builder itself
- * rather than against anybody's expectations, which is the only way to test it that means anything -
- * the first version of this file asserted by hand that a question about what comes next costs no
- * characters, which is true of the notation, false of the builder, and left three ways to end a run.
- */
 class MatchLengthTest {
 
-    /** How far a repetition with no end of its own is taken to run, in these tests. */
     private static final int EIGHT = 8;
 
-    /** Enough draws to catch a builder that only occasionally exceeds what was counted. */
     private static final int DRAWS = 200;
 
     @Nested
     @DisplayName("never less than what the builder builds")
     class NeverLessThanTheBuilderBuilds {
 
-        /**
-         * Rules chosen for the constructs whose length is easy to get wrong, alongside the ones the
-         * corpus actually states. Every one of the first six was an undercount at some point while
-         * the count was being written, and three of them ended the run.
-         */
         private static final List<String> AWKWARD = List.of(
                 "(?=[a-z]{40})x",
                 "(?![a-z]{40})x",
@@ -136,17 +103,6 @@ class MatchLengthTest {
             }
         }
 
-        /**
-         * One made-up rule, from as wide an alphabet as can be written.
-         *
-         * <p>Wide on purpose, and wider than the constructs the count knows how to read. A fuzzer
-         * drawing only from what its author has already thought about re-confirms the bugs already
-         * fixed and finds nothing; the ones that ended a run while it was written were all in
-         * constructs missing from an earlier version of this list. So everything goes in - the marks
-         * for where a value begins and ends, quotations, characters written as numbers, the
-         * reluctant and possessive quantifiers, sets holding sets - and a rule the count declines is
-         * a pass, because declining is safe. What must never happen is an answer that is too small.
-         */
         private static String aRuleNobodyWrote(SplittableRandom random, int depth) {
             StringBuilder rule = new StringBuilder();
             int pieces = 1 + random.nextInt(3);

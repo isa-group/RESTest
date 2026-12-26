@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -35,20 +20,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * An API that falls over on an empty search term, and a run that finds out.
- *
- * <p>This is the whole argument for sending values nobody sensible would send, in one test. The API
- * here answers politely to any ordinary word and breaks on an empty one - which is an everyday kind
- * of bug, the sort that comes from a query built by pasting a string into it. Values invented from
- * the document never look like that, because the document says a search term is text and a word is
- * text; only a list of deliberately awkward values goes there.
- *
- * <p>The comparison is the point. Against the same API, a run with the plan RESTest carries finds
- * the server error, and a run with a plan that has no strategy pushing at the API finds nothing.
- * Both have the changes to accepted requests switched off, so that what differs between them is
- * whether the list of awkward values is asked at all.
- */
 class FuzzingFindsWhatNominalMissesTest {
 
     private static final String SPECIFICATION = """
@@ -67,7 +38,6 @@ class FuzzingFindsWhatNominalMissesTest {
                     "200": {description: results}
             """;
 
-    /** A plan with no strategy that pushes at the API: every request is built to work. */
     private static final String NEVER_PUSHES = """
             version: 2
             strategies:
@@ -79,7 +49,6 @@ class FuzzingFindsWhatNominalMissesTest {
                   - weighted: {example: 15, random: 20, observed: 20, dictionaries: 40, default: 5}
             """;
 
-    /** A plan whose only strategy pushes at the API: every request is built to be refused. */
     private static final String ONLY_PUSHES = """
             version: 2
             strategies:
@@ -90,18 +59,8 @@ class FuzzingFindsWhatNominalMissesTest {
                   - source: random
             """;
 
-    /**
-     * How long this stand-in takes to answer, in milliseconds.
-     *
-     * <p>Not for realism. Against an API on the same machine answering instantly, a few seconds of
-     * testing is a few hundred thousand requests, and this file runs several of those - which is
-     * minutes of build time and, when every one of them is a fault, more of them held in memory at
-     * once than a build agent has room for. A pause no human would notice brings a run down to
-     * hundreds of requests, which is plenty to show the difference these tests are about.
-     */
     private static final int ANSWERS_IN = 20;
 
-    /** The seed of the two runs compared below, which reaches the empty search term. */
     private static final String SEED = "20261110";
 
     private static WireMockServer api;
@@ -316,7 +275,6 @@ class FuzzingFindsWhatNominalMissesTest {
         assertThat(screen).contains("were pushing at the API");
     }
 
-    /** Checks that the API was searched at least once for this exact word. */
     private static void searchedAtLeastOnceFor(String word) {
         api.verify(com.github.tomakehurst.wiremock.client.WireMock.moreThanOrExactly(1),
                 com.github.tomakehurst.wiremock.client.WireMock
@@ -325,7 +283,6 @@ class FuzzingFindsWhatNominalMissesTest {
                                 com.github.tomakehurst.wiremock.client.WireMock.equalTo(word)));
     }
 
-    /** A plan written to a file of its own in the directory, for {@code --campaign}. */
     private static Path plan(Path directory, String text) throws IOException {
         return Files.writeString(Files.createTempFile(directory, "plan", ".yaml"), text);
     }
@@ -334,10 +291,6 @@ class FuzzingFindsWhatNominalMissesTest {
         return runOf(300, out, document, extra);
     }
 
-    /**
-     * A run of this many requests. A size rather than a length of time, so that what the run sends
-     * does not depend on how fast the machine is; the budget is only a ceiling.
-     */
     private static String runOf(int requests, Path out, Path document, String... extra) {
         java.util.List<String> arguments = new java.util.ArrayList<>(java.util.List.of(
                 "run", document.toString(),

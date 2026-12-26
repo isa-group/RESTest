@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,14 +19,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Every number somebody decided about how RESTest behaves, gathered into one value a run is handed.
- *
- * <p>Three promises are checked here, and they are the ones everything built on settings depends
- * on. A name that is not a setting is refused rather than ignored; a value that could not be used
- * is refused with the reason; and the order values were typed in never decides whether they are
- * accepted.
- */
 class SettingsTest {
 
     static List<SettingKey> everySetting() {
@@ -135,13 +112,6 @@ class SettingsTest {
     @DisplayName("the list of settings and the settings themselves agree")
     class NothingIsUnreachable {
 
-        /**
-         * Every value inside every group is reachable by a name somebody can type.
-         *
-         * <p>This is the test that stops the list of settings drifting away from the settings. A
-         * number added to a group without a key beside it would be configurable by nobody and
-         * invisible to {@code --print-settings}, and nothing else in the build would notice.
-         */
         @Test
         @DisplayName("every value inside every group has a name somebody can type")
         void every_value_has_a_key() {
@@ -401,14 +371,6 @@ class SettingsTest {
                     .hasMessageContaining("engine.mostRequestsPerMinute");
         }
 
-        /**
-         * The reason every value is applied before any of them is checked.
-         *
-         * <p>Raising the fewest requests in flight above the current most is refused on its own and
-         * fine alongside a new most. Applied one at a time, whether these three were accepted would
-         * depend on the order they happened to be read in - which changes between a file, the
-         * environment and the command line.
-         */
         @Test
         @DisplayName("values are checked against one another only once all of them are in")
         void the_order_they_were_typed_in_does_not_decide() {
@@ -661,15 +623,6 @@ class SettingsTest {
                     .isEqualTo(Duration.ofMinutes(2));
         }
 
-        /**
-         * The values that used to get past every check and then kill the run.
-         *
-         * <p>Each of these is an ordinary thing to type. A number larger than the machine can hold
-         * became infinity and satisfied "greater than one"; a length of time longer than
-         * milliseconds can count wrapped round; a number written in eleven characters became a
-         * thousand million when written out. All three were accepted, and the run then died with a
-         * stack trace somewhere far away from the line that caused it.
-         */
         @Test
         @DisplayName("a value too large for the machine to hold is refused here, rather than "
                 + "accepted and then killing the run somewhere else")

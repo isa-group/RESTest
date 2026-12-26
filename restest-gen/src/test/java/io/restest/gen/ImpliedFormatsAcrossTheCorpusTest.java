@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,23 +28,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * How often each rule that reads a name or a description is right, measured over fifty real
- * specifications.
- *
- * <p>The answer is known wherever a document does say what it wants: a property that declares
- * {@code format: date-time}, or whose samples are all e-mail addresses, settles what a rule should
- * have said about it. So every place in every document that writes a piece of text - in the
- * requests and in the replies, since both are named by the same people the same way - is asked of
- * the table, and the answer is held against what the place declares. A rule that falls below nine
- * in ten, over three places or more, is not one to keep.
- *
- * <p>The second number is reach: how many places in the requests declare nothing that settles
- * them - a spelling rule may still hold the value to account - so that a rule changes what is sent
- * there. What is held is that no rule kept is wrong more than one time in ten, and that the rules
- * between them still reach the corpus; how often each one is right is a fact about the corpus and
- * the table, measured when the table was calibrated, and is not pinned on every build.
- */
 class ImpliedFormatsAcrossTheCorpusTest {
 
     private static final int AS_DEEP_AS_IT_GOES = 8;
@@ -73,11 +41,6 @@ class ImpliedFormatsAcrossTheCorpusTest {
             "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final Pattern PHONE = Pattern.compile("\\+?[\\d\\s().-]{7,20}");
 
-    /**
-     * What a password, a user name, a name and a gender look like where a document shows one. A
-     * password is any word without a space: a sample as weak as foo is still a password, and a
-     * strong one is accepted where it is. The others are read from their samples.
-     */
     private static final Pattern NO_SPACE = Pattern.compile("\\S+");
     private static final Pattern A_USER_NAME = Pattern.compile("[A-Za-z0-9._-]{2,32}");
     private static final Pattern A_PERSONS_NAME = Pattern.compile("\\p{L}[\\p{L} '.-]*");
@@ -111,7 +74,6 @@ class ImpliedFormatsAcrossTheCorpusTest {
         });
     }
 
-    /** Every place's clues, deduplicated as the calibration of the table was. */
     private record Place(String document, String name, String description, Optional<String> format,
             boolean hasPattern, List<String> values, boolean inARequest) {
     }
@@ -203,7 +165,6 @@ class ImpliedFormatsAcrossTheCorpusTest {
         return all;
     }
 
-    /** What the place declares it is, when it declares anything that settles the question. */
     private static Optional<String> truthOf(Place place) {
         if (place.format().isPresent()) {
             return Optional.of(switch (place.format().get()) {

@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,14 +48,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * What each kind of change does to a request the API accepted, where it goes, and where it never
- * goes.
- *
- * <p>Each group switches one kind of change on and every other off, changes the same accepted
- * request many times with different starting numbers, and looks at everything that came out: every
- * change has to be the kind asked for, at a place it belongs, saying truthfully what it expects.
- */
 class MutationsTest {
 
     private static final int DRAWS = 200;
@@ -80,10 +57,8 @@ class MutationsTest {
             "sendNull", "sendEmpty", "oversize", "wrongRoot", "emptyBody", "notJson",
             "wrongContentType", "beyondItsWidth");
 
-    /** Every kind of change, as a run makes them unless told otherwise. */
     private static final MutationSettings EVERY_CHANGE = MutationSettings.defaults();
 
-    /** The awkward values in the list RESTest carries, which values of the wrong kind come from. */
     private static final List<JsonValue> AWKWARD = carried();
 
     private static final NumberSchema LIMIT = new NumberSchema(SchemaMetadata.none(),
@@ -98,7 +73,6 @@ class MutationsTest {
     private static final StringSchema CODE = new StringSchema(SchemaMetadata.none(),
             Optional.empty(), Optional.empty(), Optional.of("^[a-z]+$"), Optional.empty());
 
-    /** Every kind of parameter a request can carry, and a few rules to break. */
     private static final Operation FIND_PETS = Operation.of(HttpMethod.GET, "/owners/{ownerId}/pets",
                     List.of(Parameter.of("ownerId", ParameterLocation.PATH, true,
                                     NumberSchema.of(NumberKind.INTEGER)),
@@ -146,7 +120,6 @@ class MutationsTest {
                     Map.of("application/x-www-form-urlencoded", PET)))
             .withId(OperationId.of("addPetByForm"));
 
-    /** Numbers of every kind a format names, and one that names none. */
     private static final ObjectSchema READING = ObjectSchema.of(properties(
             "count", number(NumberKind.INTEGER, "int32"),
             "total", number(NumberKind.INTEGER, null),
@@ -164,7 +137,6 @@ class MutationsTest {
                     Optional.of(BigDecimal.valueOf(5)), Optional.empty()),
             "byte", number(NumberKind.INTEGER, "uint8")), Set.of("count"));
 
-    /** An operation whose body may be left out, full of numbers, with one more in the query. */
     private static final Operation ADD_READING = Operation.of(HttpMethod.POST, "/readings",
                     List.of(Parameter.of("since", ParameterLocation.QUERY, true,
                             number(NumberKind.INTEGER, "int64"))))
@@ -464,7 +436,6 @@ class MutationsTest {
                     .doesNotContain(JsonValue.NULL);
         }
 
-        /** Whether a value is of a shape's kind, worked out here rather than asked of the code. */
         private boolean isOfTheKind(JsonValue value, CanonicalSchema shape) {
             return switch (shape) {
                 case StringSchema text -> value instanceof JsonValue.JsonString
@@ -1543,7 +1514,6 @@ class MutationsTest {
                 InteractionId.generate());
     }
 
-    /** Every change of one kind for an operation of its own, with only that kind switched on. */
     private static List<TestCase> changesIn(Operation operation,
             AcceptedRequests.Accepted accepted, String operator) {
         ApiModel api = ApiModel.of("One", "1.0", List.of(operation));
@@ -1556,7 +1526,6 @@ class MutationsTest {
         return changed;
     }
 
-    /** Every change that comes out of many starting numbers with only this kind switched on. */
     private static List<TestCase> changes(String operator, Operation operation,
             AcceptedRequests.Accepted accepted) {
         List<TestCase> changed = draw(Settings.from(onlyTheSwitch(operator)).mutation(), operation,
@@ -1591,7 +1560,6 @@ class MutationsTest {
         return given;
     }
 
-    /** The value at the end of a path such as body.owner.email or body.tags[] in a request body. */
     private static JsonValue at(TestCase testCase, String path) {
         JsonValue here = testCase.body().orElseThrow().value();
         for (String segment : path.substring("body.".length()).split("\\.")) {

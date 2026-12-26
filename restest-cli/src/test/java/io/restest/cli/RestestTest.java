@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -64,15 +49,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * What {@code restest} answers, and what it says, for each way a command can go.
- *
- * <p>The number the command leaves behind is what a build server and a script act on, usually
- * without reading anything else, so each of them is pinned here: nothing wrong, something wrong,
- * nonsense on the command line, nothing to test, and RESTest itself breaking. The API is a stand-in
- * that answers exactly as this test tells it to, so no network is involved and nothing depends on
- * somebody else's server.
- */
 class RestestTest {
 
     private static WireMockServer api;
@@ -422,14 +398,6 @@ class RestestTest {
         assertThat(verdictIn(directory)).isEqualTo("nothingAnswered");
     }
 
-    /**
-     * Something at the address takes every connection and never says a word, as a service that
-     * does not speak HTTP may: a socket listening and never read, whose connections the operating
-     * system completes and leaves waiting. Each request is a fault - a request sent on an open
-     * connection that got no reply - and the run still says nothing was tested, saying how many such
-     * requests there were beside the address rather than letting either message contradict the
-     * other.
-     */
     @Test
     @DisplayName("an address that takes connections and never answers answers 3, and says how many "
             + "requests it sat on")
@@ -1129,11 +1097,6 @@ class RestestTest {
         }
     }
 
-    /**
-     * An environment in which looking for a key left there breaks, in the way given. A run looks
-     * for one once it has read the document and started the engine that sends its requests, before
-     * anything is sent. Every setting is looked for as well, and none is found.
-     */
     private static Map<String, String> anEnvironmentThatBreaks(Runnable breaking) {
         return new AbstractMap<>() {
             @Override
@@ -1151,7 +1114,6 @@ class RestestTest {
         };
     }
 
-    /** Somewhere to write that breaks as soon as anything is written to it. */
     private static PrintWriter aScreenThatBreaks() {
         return new PrintWriter(new Writer() {
             @Override
@@ -1169,7 +1131,6 @@ class RestestTest {
         });
     }
 
-    /** The threads of this program by this name that are still running, whoever started them. */
     private static List<Thread> threadsNamed(String name) {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(thread -> thread.getName().equals(name) && thread.isAlive())

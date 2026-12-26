@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,29 +46,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * What the tool keeps of what the API has already sent back.
- *
- * <p>The whole point of this memory is that a value which came out of the API is real: an
- * identifier that exists, a reference that resolves, a name in whatever spelling the API actually
- * uses. So these tests are mostly about two things - that what came back is found again under the
- * name anybody would look for it under, and that what came back in a reply nobody should learn from
- * is not kept at all.
- */
 class ObservedValuesTest {
 
     private static final OperationId GET_PET = OperationId.of("getPet");
 
-    /** A pet, as a document would declare one it gives a name to. */
     private static final ObjectSchema PET = ObjectSchema.of(Map.of(
             "id", NumberSchema.of(NumberKind.INTEGER),
             "name", StringSchema.of()));
 
-    /**
-     * An operation that is sent a pet, which is what makes the names a pet comes back with ones a
-     * request asks for: its id in the path, and its name, tag, tags and owner's town in the body.
-     * A name only a reply carries is not kept, so without this the memory would hold nothing.
-     */
     private static final Operation UPDATE_PET = Operation.of(HttpMethod.PUT, "/pets/{id}",
                     List.of(Parameter.of("id", ParameterLocation.PATH, true,
                             NumberSchema.of(NumberKind.INTEGER))))
@@ -505,7 +475,6 @@ class ObservedValuesTest {
         private static final OperationId REGISTER = OperationId.of("register");
         private static final OperationId DELETE_USER = OperationId.of("deleteUser");
 
-        /** Registering and logging in, and deleting somebody: the names a request asks for. */
         private final ApiModel users = ApiModel.of("users", "1", List.of(
                 Operation.of(HttpMethod.POST, "/users/{team}", List.of(
                                 Parameter.of("team", ParameterLocation.PATH, true, StringSchema.of()),
@@ -1044,10 +1013,6 @@ class ObservedValuesTest {
                 ParameterLocation.BODY, PET, List.of(), Optional.of(shape)));
     }
 
-    /**
-     * An API with an operation answering 200 with the given shape, one that is sent a pet, and
-     * any others given.
-     */
     private static ApiModel anApiReturning(CanonicalSchema schema, Operation... others) {
         Operation operation = Operation.of(HttpMethod.GET, "/pets")
                 .withId(GET_PET)

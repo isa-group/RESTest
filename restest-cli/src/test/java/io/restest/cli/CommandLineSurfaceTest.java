@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,16 +27,6 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
 
-/**
- * What somebody finds out before running anything: which RESTest this is, how each command is used,
- * and what the number a command ends with means.
- *
- * <p>This is the part of the tool a person reads first and a script depends on longest, so what it
- * promises is checked against what the tool does: every number the help lists is one the command
- * answers, every option it lists says what it does, every example it gives is a command the tool
- * reads, and every variable it names is one the tool looks at. A mistake typed on the command line -
- * a file of arguments that is a directory, say - is answered as a mistake, never as RESTest breaking.
- */
 class CommandLineSurfaceTest {
 
     private final StringWriter screen = new StringWriter();
@@ -328,7 +303,6 @@ class CommandLineSurfaceTest {
         }
     }
 
-    /** The words of an example as a shell would hand them over: split at spaces, quotes kept whole. */
     private static List<String> wordsOf(String example) {
         List<String> words = new ArrayList<>();
         StringBuilder word = new StringBuilder();

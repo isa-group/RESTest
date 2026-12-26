@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,19 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * Generation, against the five real APIs the tool is measured on.
- *
- * <p>Hand-written examples test what their author thought of. These five documents were written by
- * other people for their own purposes, and they are the ones that turn up the parameter nobody
- * expected: the one with no schema at all, the one whose name collides with a path segment, the one
- * required in the path but described as optional.
- *
- * <p>The counts below are pinned deliberately. All 150 operations of these five APIs can now be
- * attempted: the 34 that need a request body used to be skipped for want of one, and bodies are
- * built now. If a change makes fewer operations testable, that is a regression this test exists to
- * catch; if it somehow makes more, there are none left to gain here and the document has changed.
- */
 class GoldenCorpusGenerationTest {
 
     @ParameterizedTest(name = "{0}: {1} of {2} operations can be attempted")
@@ -119,24 +91,10 @@ class GoldenCorpusGenerationTest {
                 .toList();
     }
 
-    /**
-     * A generator that only builds requests meant to be accepted.
-     *
-     * <p>Used wherever this file asks whether a value satisfies the shape the document declares for
-     * it. A run also spends part of its time on requests built from values chosen to be awkward,
-     * and those break that shape on purpose - so asking the question of a whole run would be asking
-     * it of two different things at once and getting an answer about neither. The awkward half has
-     * its own test, which asserts the opposite.
-     */
     private static RandomTestCaseGenerator nominalOnly(ApiModel model, long seed) {
         return new RandomTestCaseGenerator(model, seed, List.of());
     }
 
-    /**
-     * The assertion that matters most: not that a value was produced, but that the value is one the
-     * specification actually permits. A generator that sent an empty string for everything would
-     * satisfy every other check in this file.
-     */
     private static void assertEveryValueSatisfiesItsSchema(ApiModel model, Operation operation,
             TestCase testCase) {
         for (ParameterValue value : testCase.parameterValues()) {
@@ -206,7 +164,6 @@ class GoldenCorpusGenerationTest {
         return model;
     }
 
-    /** The checkout, found by walking up from wherever the tests are being run. */
     private static Path repositoryRoot() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {

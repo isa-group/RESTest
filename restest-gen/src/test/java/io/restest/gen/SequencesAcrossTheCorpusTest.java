@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,11 +37,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Every series that can be asked of every creation in the corpus, walked from its first step to its
- * last against an API that says yes to everything - which is where a series goes furthest, and so
- * where a document the tool does not entirely understand has the most chances to break it.
- */
 class SequencesAcrossTheCorpusTest {
 
     private static final long SEED = 20261005L;
@@ -121,7 +101,6 @@ class SequencesAcrossTheCorpusTest {
                 .isEmpty();
     }
 
-    /** Every step a series sends when every answer is a success, the creation's naming the thing. */
     private static List<TestCase> walk(Sequences series, TestCase first, String createdReply) {
         List<TestCase> sent = new ArrayList<>();
         TestCase step = first;
@@ -144,11 +123,6 @@ class SequencesAcrossTheCorpusTest {
         }
     }
 
-    /**
-     * What a creation's reply might say: the thing, with a value fitting every gap its own
-     * addresses have, under the gap's name and as {@code id} - and none that the creation was sent
-     * in its own address, which a series would take for the thing it was made under.
-     */
     private static String aReplyNaming(ApiModel model, Creations.Creation creation,
             TestCase first) {
         Set<JsonValue> sent = first.parameterValues().stream()

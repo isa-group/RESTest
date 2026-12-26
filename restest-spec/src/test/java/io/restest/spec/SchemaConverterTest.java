@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.spec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,15 +38,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * One case per canonical shape {@link SchemaConverter} must produce, plus the 3.0-to-3.1 differences
- * that fail silently rather than loudly if read the wrong way. Built directly against hand-constructed
- * {@code swagger-parser} schema objects, not documents, so these stay fast and pin exact behaviour
- * independent of any fixture.
- */
 class SchemaConverterTest {
 
-    /** The converter, asked about a schema from a document that declares nothing reusable. */
     private static CanonicalSchema convert(Schema<?> schema) {
         return SchemaConverter.convert(schema, null);
     }
@@ -546,7 +524,6 @@ class SchemaConverterTest {
                 .containsExactly(JsonValue.of("2020-01-31"));
     }
 
-    /** A document written to a file, because the parser is given a place to read from. */
     private static io.restest.core.model.ApiModel parse(java.nio.file.Path directory,
             String document) throws java.io.IOException {
         java.nio.file.Path file = directory.resolve("openapi.yaml");
@@ -865,7 +842,6 @@ class SchemaConverterTest {
                 Map.of("Missing", AnySchema.of()))).isFalse();
     }
 
-    /** A value that is nothing but the way it prints, standing in for one of the parser's own nodes. */
     private static Object printsAs(String text) {
         return new Object() {
             @Override

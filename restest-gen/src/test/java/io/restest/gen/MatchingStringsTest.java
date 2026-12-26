@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,30 +17,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Strings built from the spelling rule a specification states, checked against that same rule read
- * again by the platform rather than by the library that built them.
- */
 class MatchingStringsTest {
 
-    /** No length stated, which is what most shapes with a rule say. */
     private static final long ANY_LENGTH = Long.MAX_VALUE;
 
-    /**
-     * One source of randomness for the whole class, so a test repeated twenty times sees twenty
-     * different draws. A generator made inside the test body would make the same draw every
-     * repetition, and a test that runs the same computation twenty times is one test.
-     */
     private static final SplittableRandom RANDOM = new SplittableRandom(20260920L);
 
-    /**
-     * Every distinct spelling rule the fifty documents of the corpus state, written out.
-     *
-     * <p>Written out rather than read from the documents on purpose. This is the list that decides
-     * whether the feature is worth anything at all, so it belongs where somebody reviewing the
-     * change can see it; the corpus test is what notices if the documents grow a rule this list
-     * does not have.
-     */
     static final List<String> THE_CORPUS_STATES = List.of(
             "^\\\\d+(\\.\\\\d+)?$",
             "^[A-Z]{2}$",
@@ -314,7 +281,6 @@ class MatchingStringsTest {
                 .isPresent();
     }
 
-    /** Asked with no preference of its own, so what comes back is whatever the rule allows. */
     private static Optional<MatchingStrings> reading(String rule, long shortest, long longest) {
         MatchLength lengths = new MatchLength(shortest, longest);
         return MatchingStrings.reading(rule, lengths, lengths, GenerationSettings.defaults(),

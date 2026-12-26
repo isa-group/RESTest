@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,79 +39,29 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
-/**
- * The whole command, run on a plain Java runtime rather than on a developer's full installation.
- *
- * <p>Every other test runs RESTest on the machine that built it, which has all of Java on it. Most
- * of the world does not. The runtime in the official Java container images, and anything assembled
- * to be small, carries only the parts of Java that are compulsory and leaves the optional ones out -
- * and a tool that reaches for an optional part does not merely lose a feature there, it refuses to
- * start. That happened: the first thing every run did was ask for a random number generator by a
- * name that, on this release of Java, exists only where an optional piece is installed, so on an
- * ordinary Java runtime the tool died before sending a single request.
- *
- * <p>Java 21 rather than a newer one, and that is the whole point of the choice. Java 23 folded
- * those generators into the compulsory part, so the same mistake is invisible on 23, 24 and 25 -
- * which is what every machine this project is developed on runs. 21 is the oldest release RESTest
- * supports, so it is the one where a gate like this earns its keep.
- *
- * <p>This runs the command inside exactly such a runtime and checks it gets through a whole run.
- * Nothing is mocked and nothing is simulated: the same class files that were just compiled are
- * copied into the container and run by the Java that is in there.
- *
- * <p>The address it is pointed at answers nothing, on purpose. What is being tested is the tool,
- * not an API - so the interesting part is everything before the first reply would have arrived:
- * reading the document, inventing requests, sending them, writing the files, and saying afterwards
- * that nothing answered. An API that did answer would add nothing here and would take longer.
- *
- * <p>It needs a container runtime, so it does not run in an ordinary build.
- */
 @Tag("smoke")
 class StockJreRunTest {
 
-    /** Asked for by name, so that a machine without containers fails rather than quietly passing. */
     private static final String ASKED_FOR = "restest.smoke.required";
 
-    /**
-     * The runtime this is really about: the official Java 21 image, pinned by content.
-     *
-     * <p>Pinned rather than followed, for the usual reason - what it contains is then the same next
-     * month - and by content rather than by tag so that it keeps working on both kinds of processor
-     * this project is built on.
-     *
-     * <p>Whoever raises this to a newer image should know what they are giving up: on 23 and later
-     * the piece that was missing is part of every runtime, so the same image would still pass with
-     * the mistake put back in. The test below refuses to run on such an image rather than pass
-     * quietly, but the pin is what keeps it meaningful in the first place.
-     */
     private static final DockerImageName STOCK_JRE = DockerImageName.parse(
             "eclipse-temurin@sha256:"
                     + "6cbdfc89c9657478bc5abea638030310f6c0267404e98a5808097bb1925932f1");
 
-    /** Where the compiled code is put inside the container. */
     private static final String INSIDE = "/restest";
 
-    /** The document, and how long the run gets. */
     private static final String SPECIFICATION = INSIDE + "/pet-shelter.yaml";
 
-    /** A document whose every operation asks for a key in a header. */
     private static final String BEHIND_A_KEY = INSIDE + "/pet-shelter-behind-a-key.yaml";
 
-    /** The key the run is handed, in the environment; its middle is what a leak is looked for by. */
     private static final String KEY = "Zk9-leakprobe-4f+q/Rw==";
     private static final String BUDGET = "5s";
 
-    /**
-     * An address nothing is listening on: the run must survive being pointed at one, and it gets
-     * there quickly, since a refused connection costs nothing to wait for.
-     */
     private static final String NOWHERE = "http://127.0.0.1:1";
 
-    /** The generator RESTest used to ask for by name, and the release it stopped being optional in. */
     private static final String ONCE_ASKED_FOR = "L64X128MixRandom";
     private static final String EXPECTED_RELEASE = "21.";
 
-    /** The number both runtimes are given, and how many requests are compared. */
     private static final long SEED = 20260916L;
     private static final int COMPARED = 12;
 
@@ -262,13 +197,11 @@ class StockJreRunTest {
         assertThat(run.getStderr()).doesNotContain(KEY.substring(4, 13));
     }
 
-    /** Runs the probe in the container: what Java it is, what it can provide, what it would send. */
     private static Container.ExecResult probeInsideTheContainer() throws Exception {
         return jre.execInContainer("java", "-cp", classPathInsideTheContainer(),
                 Probe.class.getName(), SPECIFICATION, Long.toString(SEED));
     }
 
-    /** One of the probe's answers, by the name it printed it under. */
     private static String lineOf(Container.ExecResult probe, String name) {
         return probe.getStdout().lines()
                 .filter(line -> line.startsWith(name))
@@ -278,18 +211,6 @@ class StockJreRunTest {
                         + "It said:\n" + probe.getStdout() + "\n" + probe.getStderr()));
     }
 
-    /**
-     * The part that runs inside the container, and the same code the test runs outside it.
-     *
-     * <p>Three answers, printed one per line: which Java this is, whether it can provide the
-     * generator RESTest used to ask for by name, and the requests it would send for a given number.
-     * The third is the interesting one - computed here so that both runtimes compute it the same
-     * way, leaving the runtime as the only difference between the two answers.
-     *
-     * <p>Deliberately mentions nothing of the class that holds it: it is started as a program of its
-     * own inside the container, and a reference to the surrounding test would drag a test framework
-     * into a place that has no reason to need one.
-     */
     public static final class Probe {
 
         private Probe() {
@@ -301,7 +222,6 @@ class StockJreRunTest {
             System.out.println("requests=" + requestsFor(arguments[0], Long.parseLong(arguments[1])));
         }
 
-        /** Whether this runtime can still provide the generator that used to be asked for by name. */
         private static String whetherThisRuntimeHasIt() {
             try {
                 RandomGeneratorFactory.of(ONCE_ASKED_FOR).create(1L);
@@ -311,14 +231,6 @@ class StockJreRunTest {
             }
         }
 
-        /**
-         * The first requests a run would send, as text.
-         *
-         * <p>What each request is made of, never the identifier it is labelled with: those are drawn
-         * fresh for every test case on purpose, so that two runs happening at once cannot hand out
-         * the same one, and comparing them would compare the one part of a run that is meant to
-         * differ.
-         */
         static String requestsFor(String specification, long seed) {
             ApiModel model = new SwaggerSpecificationParser().parse(specification);
             RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, seed);
@@ -335,7 +247,6 @@ class StockJreRunTest {
         }
     }
 
-    /** Where the copied class path ends up, in the order this machine had it. */
     private static String classPathInsideTheContainer() {
         String[] here = System.getProperty("java.class.path").split(File.pathSeparator);
         StringBuilder there = new StringBuilder();
@@ -356,18 +267,6 @@ class StockJreRunTest {
                 resource + " is not on the test class path").toURI());
     }
 
-    /**
-     * The part that runs inside the container for the key: an API that answers only a request
-     * carrying its key, and a whole run of the command against it.
-     *
-     * <p>The API is written with nothing but what every Java runtime has, because the point of the
-     * container is to have nothing else. It answers {@code 200} to a request whose
-     * {@code X-Shelter-Key} header is the key and {@code 401} to any other, and counts both. The
-     * run is started the way a person starts it, so the key is read from the environment the
-     * container was told to give this program. Afterwards every file the run wrote is read for the
-     * key. Four answers, printed one per line: how many requests carried the key, how many did not,
-     * how many files hold it, and what the command answered.
-     */
     public static final class KeyProbe {
 
         private KeyProbe() {

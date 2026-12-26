@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.oracle;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,24 +15,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Checks RESTest's copy of the shared fault catalogue against the catalogue itself.
- *
- * <p>The whole reason for using somebody else's numbering is that a fault count from RESTest can be
- * put beside a fault count from another tool. That only holds while the two lists agree, and a list
- * copied by hand drifts silently. So the published file is kept beside this test and compared with
- * what RESTest ships, entry by entry. The file the catalogue's own version is declared in is kept
- * beside it, because the version of the collection it is published in is a different number. Both
- * are kept byte for byte as published. Refreshing them is a deliberate act: this test failing means
- * the catalogue has moved on, which is news rather than a nuisance.
- *
- * <p>It moved once already. Between faults 0.7.0 and 0.8.0 the numbers were rearranged, not merely
- * added to: a schema mismatch went from 101 to 200 and every security weakness from the 200s to the
- * 300s. A count of "F101" published before the move and one published after name different faults,
- * which is exactly why a report states the version it counted under. Faults 0.9.0 moved no number:
- * it added five kinds, and gave every kind a key in words that the catalogue says is meant never to
- * change.
- */
 // Where the two pinned files come from: WebFuzzing/Commons, tag v0.11.0, commit
 // 962e1f75bbfc64bc51de2a34498dc6565dfeaf44, fetched on 2026-10-12 with
 //   gh api -H 'Accept: application/vnd.github.raw' 'repos/WebFuzzing/Commons/contents/<path>?ref=<commit>'
@@ -126,16 +93,6 @@ class WfcFaultTest {
                         "fullDescription", "group"));
     }
 
-    /**
-     * The version the catalogue's own authors give the fault list, read from the file they state it
-     * in.
-     *
-     * <p>Not the version of the release it ships in, which is a different number. Web Fuzzing
-     * Commons publishes four things together, they began on one version and have drifted apart, and
-     * the release tagged 0.11.0 carries faults 0.9.0. That is exactly the sort of thing a person
-     * copies wrongly once and nobody notices for a year, so it is read from the pinned file rather
-     * than typed here.
-     */
     private static String publishedFaultsVersion() {
         try (InputStream file = WfcFaultTest.class
                 .getResourceAsStream("/wfc/VersionNumbers.java.txt")) {

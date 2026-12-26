@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,19 +27,10 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * A way of building requests that turns a creation into the first request of a series, as a run
- * meets it: on a creation, on anything else, and with its switches off.
- */
 class SequencingStrategyTest {
 
     private static final long SEED = 20261004L;
 
-    /**
-     * A thing whose name has a spelling rule and no sample, so that the only way to fill it is to
-     * invent a word that fits the rule - which is where two strategies building from the same
-     * sources would part company, were each to keep its own reading of the rule.
-     */
     private static final Operation ADD_THING = Operation.of(HttpMethod.POST, "/things")
             .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of("name",
                     new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.empty(),
@@ -196,10 +172,6 @@ class SequencingStrategyTest {
                 .isFalse();
     }
 
-    /**
-     * The shipped plan as it was before it had a strategy that sends series: its share back with
-     * nominal, and everything else as it is.
-     */
     private static Campaign before(Campaign shipped) {
         List<Campaign.PlannedStrategy> ways = new ArrayList<>();
         int returned = shipped.strategies().stream()
@@ -217,14 +189,12 @@ class SequencingStrategyTest {
         return new Campaign(ways, shipped.operations());
     }
 
-    /** A plan in which every request is built by the strategy that sends series. */
     private static Campaign onlySeries() {
         return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
                 new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
                 false, true)), WhichOperations.everything());
     }
 
-    /** Three hundred requests going round the operations, as a run's ordinary rounds would. */
     private static List<TestCase> sent(RandomTestCaseGenerator generator) {
         List<TestCase> sent = new ArrayList<>();
         List<Operation> operations = generator.testableOperations();
@@ -238,7 +208,6 @@ class SequencingStrategyTest {
         return drawn(sent(generator));
     }
 
-    /** What the requests carried, leaving out the labels they were filed under. */
     private static List<Object> drawn(List<TestCase> sent) {
         List<Object> carried = new ArrayList<>();
         for (TestCase request : sent) {

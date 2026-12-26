@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.core.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,13 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * The settings a run used, together with where each of their values came from.
- *
- * <p>The half that matters is the second one. "How many requests at once" is only half a question
- * when four places can answer it, and a results directory that does not carry the answer to the
- * other half is one nobody can reproduce.
- */
 class SettingsInEffectTest {
 
     static java.util.List<SettingKey> everySetting() {
@@ -110,15 +88,6 @@ class SettingsInEffectTest {
                 .anySatisfy(row -> assertThat(row.key()).isEqualTo(key));
     }
 
-    /**
-     * The rule the settings live by, asked of every setting and every awkward value at once.
-     *
-     * <p>A value is accepted only if the tool can write it back out and read it again as itself.
-     * That rule is what stops a line of a settings file being accepted and then killing the run
-     * much later, where it is printed or recorded - which is how three ordinary things to type
-     * behaved before it was written down. Nothing here cares which of these values are accepted;
-     * it cares that every accepted one survives the trip.
-     */
     @ParameterizedTest
     @MethodSource("everySetting")
     @DisplayName("whatever a setting accepts, it can write back out and read again as itself")
@@ -138,7 +107,6 @@ class SettingsInEffectTest {
         }
     }
 
-    /** Values worth trying against every setting, whatever kind of thing that setting holds. */
     private static final List<String> AWKWARD = List.of(
             "0", "1", "-1", "2", "1000000",
             "1e400", "1E+2", "1.50", "0.000001", "1e999999999",
@@ -297,7 +265,6 @@ class SettingsInEffectTest {
                 .containsEntry("engine.initialConcurrency", "2");
     }
 
-    /** What a printed file says, read back the way the command line reads one. */
     private static Map<String, String> readBack(SettingsInEffect printed) {
         JsonValue read = YamlText.read(printed.asAFile(), "a printed file");
         Map<String, String> values = new LinkedHashMap<>();

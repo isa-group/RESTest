@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,15 +38,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The one request an operation is most likely to accept, which is what a run sends each operation
- * first.
- */
 class LikeliestRequestTest {
 
     private static final long SEED = 20260923L;
 
-    /** One parameter the API insists on, four it merely accepts. */
     private static final Operation SEARCH = Operation.of(HttpMethod.GET, "/search", List.of(
             Parameter.of("q", ParameterLocation.QUERY, true, StringSchema.of()),
             Parameter.of("a", ParameterLocation.QUERY, false, StringSchema.of()),
@@ -69,7 +49,6 @@ class LikeliestRequestTest {
             Parameter.of("c", ParameterLocation.QUERY, false, StringSchema.of()),
             Parameter.of("d", ParameterLocation.QUERY, false, StringSchema.of())));
 
-    /** A body the document describes without saying it must be sent, as most documents do. */
     private static final Operation ADD_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(
                     ObjectSchema.of(Map.of("name", sampled("Leo")), Set.of("name")), false));

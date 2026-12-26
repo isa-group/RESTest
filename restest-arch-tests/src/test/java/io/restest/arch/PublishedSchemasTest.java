@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,59 +42,26 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * Holds the JSON Schemas RESTest publishes to the readers they describe.
- *
- * <p>A JSON Schema is a file that describes the shape of another file. RESTest publishes one for a
- * dictionary - the lists of values somebody hands a run - and one for a plan, so that a person's
- * editor, or a language model asked to write one, gets the shape right before a run rather than
- * after it. A schema that disagrees with RESTest's own reader is worse than none: it passes a file
- * the run then refuses, or refuses one the run would have read. So this asks both of them about the
- * same files and requires the same answer - about every whole example the documentation shows,
- * about the plan RESTest carries, and about files that each break one thing in a valid one - and
- * says exactly where they are allowed to differ: what only RESTest can judge, such as whether the
- * shares of a plan add up to a hundred, and the one place the schema is stricter.
- *
- * <p>It also keeps each schema to what the engines that hold a language model to a schema accept,
- * and checks that the address a schema gives itself names the version it ships with.
- *
- * <p>A file is read the way RESTest reads it, with {@link YamlText}, and handed to the validator as
- * the JSON {@link JsonText} writes of it, so that both judge the same values. RESTest's verdict is
- * the one a run reaches, from {@link Dictionaries#gather} and {@link Campaigns#gather}.
- */
 class PublishedSchemasTest {
 
-    /** The address a schema gives itself: the file, at the tag of the version it ships with. */
     private static final Pattern ID = Pattern.compile(
             "https://raw\\.githubusercontent\\.com/isa-group/RESTest/v([0-9.]+)/schemas/(.+)");
 
-    /** The draft of JSON Schema both are written in, which editors and the engines all read. */
     private static final String DRAFT_07 = "http://json-schema.org/draft-07/schema#";
 
-    /**
-     * Every keyword a schema may use: the ones the open engines that hold a language model to a
-     * schema all accept. Never oneOf, allOf, not, if, patternProperties or pattern.
-     */
     private static final Set<String> KEYWORDS = Set.of("$schema", "$id", "$ref", "title",
             "description", "definitions", "type", "properties", "required",
             "additionalProperties", "items", "minItems", "enum", "const", "anyOf",
             "minLength", "minimum", "maximum");
 
-    /** The keywords that only describe, and that some engines refuse on a schema with no type. */
     private static final Set<String> ANNOTATIONS = Set.of("title", "description");
 
-    /** The pages that show a whole dictionary or plan, each of which must still show one. */
     private static final List<String> PAGES_WITH_A_WHOLE_FILE = List.of(
             "docs/dictionary-format.md", "docs/campaign-format.md", "docs/switches.md",
             "docs/manual/06-dictionaries.md", "docs/schemas.md");
 
-    /** An API with no operations: every file is judged for its shape, not against an API. */
     private static final ApiModel NO_API = ApiModel.of("no API", "1", List.of());
 
-    /**
-     * The validator, which never fetches anything, explains itself in English, and names a place
-     * in a file as an ordinary validator prints it to a person: {@code $.strategies[0].kind}.
-     */
     private static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(
             Dialects.getDraft7(), builder -> builder
                     .schemaLoader(loader -> loader.fetchRemoteResources(false))
@@ -120,10 +72,8 @@ class PublishedSchemasTest {
 
     private static final Map<Format, Schema> CHECKERS = new EnumMap<>(Format.class);
 
-    /** The group of sources the valid plan chooses between. */
     private static final String GROUP = "{example: 20, random: 30, dictionaries: 50}";
 
-    /** Rows below whose refusals list the words RESTest has for what was misspelt. */
     private static final Change KIND_MISSPELT = new Change(Format.PLAN, "a kind misspelt",
             "kind: nominal", "kind: nominl", "of kind 'nominl'", "$.strategies[0].kind enum");
     private static final Change WORD_MISSPELT = new Change(Format.PLAN, "a word misspelt",
@@ -153,7 +103,6 @@ class PublishedSchemasTest {
     @TempDir
     static Path files;
 
-    /** The two kinds of file RESTest reads that have a schema. */
     enum Format {
         DICTIONARY("dictionary.schema.json", """
                 version: 1
@@ -192,37 +141,22 @@ class PublishedSchemasTest {
             this.valid = valid;
         }
 
-        /** The schema as it is written in the repository. */
         String written() {
             return RepositoryRoot.read(RepositoryRoot.locate().resolve("schemas").resolve(file));
         }
 
-        /** The schema, read. */
         JsonValue.JsonObject schema() {
             return YamlText.asObject(JsonText.read(written()), "the schema", "schemas/" + file);
         }
     }
 
-    /**
-     * One file made from a valid one by one change, and what each reader is expected to say of it.
-     *
-     * @param format the kind of file changed, whose valid example the change starts from
-     * @param what the change, in words, which names the row in a report
-     * @param from what is changed, written once in that example
-     * @param to what it is changed into
-     * @param restestSays what RESTest's refusal, or one of the problems it reports, contains
-     * @param breaks where the validator says the file is wrong and the rule of the schema it breaks
-     *     there, such as {@code $.version const}, when it is wrong
-     */
     record Change(Format format, String what, String from, String to, String restestSays,
             String breaks) {
 
-        /** A change both readers take. */
         Change(Format format, String what, String from, String to) {
             this(format, what, from, to, null, null);
         }
 
-        /** A change the schema takes and RESTest refuses, or reports. */
         Change(Format format, String what, String from, String to, String restestSays) {
             this(format, what, from, to, restestSays, null);
         }
@@ -240,7 +174,6 @@ class PublishedSchemasTest {
             return PublishedSchemasTest.restest(format, file());
         }
 
-        /** Each place the validator says the file is wrong, with the rule it breaks there. */
         List<String> errors() {
             return validate(format, file()).stream()
                     .map(error -> error.getInstanceLocation() + " " + error.getKeyword())
@@ -253,7 +186,6 @@ class PublishedSchemasTest {
         }
     }
 
-    /** What RESTest made of a file: why it refused it, if it did, and what it said about it. */
     record Verdict(Optional<String> refusal, List<String> problems) {
     }
 
@@ -665,17 +597,14 @@ class PublishedSchemasTest {
                 .containsExactlyElementsOf(membersNamedBy(row));
     }
 
-    /** The members RESTest says belong where a row put one it does not recognise. */
     private static List<String> membersNamedBy(Change change) {
         return listAfter(refusalOf(change), "What belongs there is ");
     }
 
-    /** What RESTest says, refusing the file a row makes. */
     private static String refusalOf(Change change) {
         return change.restest().refusal().orElseThrow();
     }
 
-    /** The words RESTest lists after these, separated by commas, up to the end of the sentence. */
     private static List<String> listAfter(String said, String before) {
         int start = said.indexOf(before);
         assertThat(start).describedAs("'%s' was expected in: %s", before, said).isNotNegative();
@@ -683,24 +612,17 @@ class PublishedSchemasTest {
         return Arrays.stream(rest.split(",")).map(String::trim).toList();
     }
 
-    /** The words a closed list of the schema offers. */
     private static List<String> words(JsonValue.JsonObject schema) {
         return strings(schema.member("enum").orElseThrow(() ->
                 new AssertionError("no 'enum' in " + schema.members().keySet())));
     }
 
-    /** A list of words, as a schema writes one. */
     private static List<String> strings(JsonValue list) {
         return YamlText.asList(list, "a list of words", "a schema").stream()
                 .map(word -> YamlText.asText(word, "a word in a list", "a schema"))
                 .toList();
     }
 
-    /**
-     * Checks one part of a schema, and every part inside it, against what the engines accept.
-     *
-     * @param where the part's address inside the schema, for saying where something is wrong
-     */
     private static void checkSubschema(JsonValue.JsonObject part, String where,
             JsonValue.JsonObject schema, List<String> wrong) {
         Set<String> keys = part.members().keySet();
@@ -743,7 +665,6 @@ class PublishedSchemasTest {
         }
     }
 
-    /** The types a part of a schema allows, whether written as one word or as a list of them. */
     private static List<String> types(JsonValue.JsonObject part) {
         return switch (part.member("type").orElse(JsonValue.NULL)) {
             case JsonValue.JsonString one -> List.of(one.value());
@@ -752,7 +673,6 @@ class PublishedSchemasTest {
         };
     }
 
-    /** Whether a member says what it is, itself or through the definition it refers to. */
     private static boolean isDescribed(JsonValue.JsonObject property,
             JsonValue.JsonObject schema) {
         if (property.member("description").isPresent()) {
@@ -766,17 +686,12 @@ class PublishedSchemasTest {
                 .orElse(false);
     }
 
-    /**
-     * Whether a block begins the way a whole file does, with its version once comments are passed:
-     * so that one somebody broke, which no longer reads as YAML, is still judged as a file.
-     */
     private static boolean startsWithItsVersion(String block) {
         return block.lines().map(String::strip)
                 .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                 .findFirst().filter(line -> line.startsWith("version:")).isPresent();
     }
 
-    /** Why RESTest's own YAML reader cannot read a block, in its own words. */
     private static String whyNotRead(String block) {
         try {
             YamlText.read(block, "the block");
@@ -786,7 +701,6 @@ class PublishedSchemasTest {
         }
     }
 
-    /** Which kind of file a whole one is, by the member only that kind has. */
     private static Optional<Format> formatOf(Set<String> members) {
         if (members.contains("keyedBy")) {
             return Optional.of(Format.DICTIONARY);
@@ -797,7 +711,6 @@ class PublishedSchemasTest {
         return Optional.empty();
     }
 
-    /** What is wrong with one whole file, said the way a reader of the failure can act on. */
     private static Optional<String> judge(Format format, String file, String where) {
         Optional<String> refusal = restest(format, file).refusal();
         if (refusal.isPresent()) {
@@ -810,7 +723,6 @@ class PublishedSchemasTest {
         return Optional.empty();
     }
 
-    /** README.md, and every page under docs/ but the decision records, which are history. */
     private static List<Path> pages(Path root) throws IOException {
         Path decisions = root.resolve("docs").resolve("adr");
         try (Stream<Path> docs = Files.walk(root.resolve("docs"))) {
@@ -821,7 +733,6 @@ class PublishedSchemasTest {
         }
     }
 
-    /** What RESTest makes of a file handed to it the way a run is handed one. */
     private static Verdict restest(Format format, String file) {
         try {
             Path written = Files.createTempFile(files, format.name().toLowerCase(Locale.ROOT),
@@ -848,7 +759,6 @@ class PublishedSchemasTest {
         }
     }
 
-    /** What the validator makes of a file, read the way RESTest reads it. */
     private static List<Error> validate(Format format, String file) {
         Schema checker = CHECKERS.computeIfAbsent(format,
                 which -> REGISTRY.getSchema(which.written(), InputFormat.JSON));
@@ -856,7 +766,6 @@ class PublishedSchemasTest {
                 InputFormat.JSON);
     }
 
-    /** The object a path of members leads to inside a schema, or a failure naming the step. */
     private static JsonValue.JsonObject object(JsonValue.JsonObject in, String... path) {
         JsonValue.JsonObject at = in;
         for (String member : path) {

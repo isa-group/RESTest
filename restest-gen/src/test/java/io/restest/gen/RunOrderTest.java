@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,26 +24,10 @@ import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * The requests a run sends, in the order it sends them, pinned against one real API.
- *
- * <p>The file this compares against was written by the tool as it was before the part that decides
- * what to send next was taken out of the loop that sends it. Moving that decision is meant to change
- * nothing a run does when the new behaviour on top of it is switched off, and this is where that
- * promise is held: two full rounds of pet-clinic's operations, every value in every request, spelled
- * out. A run whose requests changed without anybody meaning them to fails here, and the difference is
- * readable line by line.
- *
- * <p>If a change to generation is intended - a new source of values, a different default - the file
- * is written again and the difference is part of the review. The run writes what it produced beside
- * the build's other output whenever the two disagree, so writing it again is a copy.
- */
 class RunOrderTest {
 
-    /** The number the pinned run starts from. Any number would do; this one is fixed. */
     private static final long SEED = 20260923L;
 
-    /** Two full rounds of pet-clinic's 35 operations, so the second round starting again is seen too. */
     private static final int REQUESTS = 70;
 
     private static final String PINNED = "run-order-pet-clinic.txt";
@@ -130,11 +99,6 @@ class RunOrderTest {
         assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 
-    /**
-     * The generator a run starts from with no plan of its own, every series switched off. A series
-     * begins with a creation built the way the likeliest request is, not the way the ordinary
-     * rounds build one, and what is pinned here is the ordinary rounds.
-     */
     private static RandomTestCaseGenerator withoutSeries(ApiModel model) {
         return new RandomTestCaseGenerator(model, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()),
@@ -142,19 +106,10 @@ class RunOrderTest {
                 Settings.defaults().withSequences(SequenceSettings.noneSent()));
     }
 
-    /** One request as one line: the operation, then every value it carries and where it came from. */
     static String written(Optional<TestCase> generated) {
         return written(generated, ValueOrigin::toString);
     }
 
-    /**
-     * The same, with where each value came from written by {@code origins}: a value taken from an
-     * earlier exchange names it by an identifier drawn afresh every run, which a pinned line must
-     * not carry.
-     *
-     * <p>The first part of every line of {@link SeededRunsTest} is this text; changing it rewrites
-     * those files too.
-     */
     static String written(Optional<TestCase> generated, Function<ValueOrigin, String> origins) {
         if (generated.isEmpty()) {
             return "(nothing could be built)";
@@ -181,7 +136,6 @@ class RunOrderTest {
         return TheCorpus.parse(document);
     }
 
-    /** The checkout, found by walking up from wherever the tests are being run. */
     private static Path repositoryRoot() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {

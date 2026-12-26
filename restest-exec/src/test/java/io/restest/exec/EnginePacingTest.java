@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.exec;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -36,15 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * How the engine spends time: several questions in the air at once when the API can take them, never
- * more than it was allowed, and an honest account of the moments it had nothing in flight.
- *
- * <p>The assertions here are deliberately loose - "more than one at a time", "not most of the run" -
- * because they run against a real socket on whatever machine happens to be free. The exact arithmetic
- * of both moving parts is pinned down in {@link EngineActivityTest} and {@link ConcurrencyLimiterTest},
- * which drive them with a clock of their own.
- */
 class EnginePacingTest {
 
     private static final int REQUESTS = 40;

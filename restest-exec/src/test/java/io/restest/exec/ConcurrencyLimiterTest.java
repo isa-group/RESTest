@@ -1,18 +1,3 @@
-/*
- * Copyright 2026 ISA Research Group, Universidad de Sevilla.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
 package io.restest.exec;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,10 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Checks the rule that decides how many requests may be in flight, by telling the limiter how
- * requests went rather than by sending any.
- */
 class ConcurrencyLimiterTest {
 
     private static final long FAST = Duration.ofMillis(1).toNanos();
@@ -453,18 +434,12 @@ class ConcurrencyLimiterTest {
         goes(limiter);
     }
 
-    /** A slot being taken on a thread of its own: whether it was, once it is done trying. */
     private record Took(CountDownLatch done, AtomicBoolean took, Thread thread) {
 
         boolean got() {
             return took.get();
         }
 
-        /**
-         * Returns once the thread is waiting, with a time limit, as it does out a hold. Fails the
-         * test if that has not happened within ten seconds, naming what the thread is doing instead,
-         * rather than waiting for ever for a wait that never comes.
-         */
         void waitingOutTheHold() {
             long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
             Thread.State state = thread.getState();
@@ -496,7 +471,6 @@ class ConcurrencyLimiterTest {
         return taking;
     }
 
-    /** Fills every slot, reports one quick answer, and hands the slots back. */
     private static void useEverySlot(ConcurrencyLimiter limiter) throws InterruptedException {
         int slots = limiter.limit();
         for (int i = 0; i < slots; i++) {
@@ -542,17 +516,12 @@ class ConcurrencyLimiterTest {
         assertThat(strict.limit()).isEqualTo(3);
     }
 
-    /**
-     * Hands a request over and gives it a slot, as the engine does, failing rather than hanging if
-     * it would have to wait: with a clock the test sets, a wait would never end.
-     */
     private static void goes(ConcurrencyLimiter limiter) {
         limiter.handedOver();
         assertTimeoutPreemptively(Duration.ofSeconds(5),
                 () -> assertThat(limiter.acquire()).isTrue());
     }
 
-    /** A limiter with room for sixteen in flight, kept to so many requests a minute. */
     private static ConcurrencyLimiter paced(int perMinute) {
         return new ConcurrencyLimiter(
                 EngineSettings.defaults().withMostRequestsPerMinute(perMinute));
