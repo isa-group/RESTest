@@ -48,9 +48,8 @@ extends or implements the member.
 - Javadoc: at most 10 non-empty content lines, including all tags and record components.
 - Implementation and XML comments: at most 3 non-empty content lines.
 - Lines containing comment text have at most 100 columns, including indentation.
-- Lines of production code, `package` and `import` lines aside, have at most 120 columns,
-  including indentation. The build checks them. C16 sets the same limit for tests: reviewers
-  check it, until a check of tests holds it.
+- Lines of code, `package` and `import` lines aside, have at most 120 columns, including
+  indentation, in production code and in tests (C16). The build checks them.
 - The limits above are maximums, not targets.
 - Ignore blank lines and lines containing only comment delimiters. Exclude license headers and
   required tool directives.
@@ -142,17 +141,17 @@ A known limitation:
 - A change that rewrites the comments of a module is a comment sweep. It brings to these rules every
   comment within the scope a maintainer approved for it.
 
-The build checks some of these rules in production code. Reviewers check the rest, every rule in
-POM files, and every rule in tests, until a check of tests holds it.
+The build checks some of these rules in production code, and C8 and the `TODO` of C10 in tests.
+Reviewers check the rest, in production code and in tests, and every rule in POM files.
 
 | What | Checked by |
 |---|---|
 | Javadoc on every top-level type and every nested type that is not private (C2) | the build, except a nested type that is not private inside a private one: reviewers |
 | No Javadoc on private members (C4) or on private nested types (C2) | the build, except an enum constructor written without `private`: reviewers |
 | A Javadoc right before the declaration it describes (C10) | the build |
-| No `TODO` (C10) | the build |
+| No `TODO` (C10) | the build, in production code and in tests |
 | The sentence of a `module-info.java` (C2) | reviewers |
-| No Javadoc, license header or block comment in test code (C8) | reviewers, until a check of tests holds it |
+| No Javadoc, license header or block comment in test code (C8) | the build: any `/* */` comment in tests |
 | Lines with comment text of 100 columns at most (C5) | reviewers, until a check reads Java rather than text |
 | Javadoc of 10 lines at most, and other comments of 3 (C5) | reviewers, until a check reads Java rather than text |
 | The reason of an empty `catch` and of a `@SuppressWarnings` (C10) | reviewers; the build checks only that an empty `catch` holds text |
@@ -254,8 +253,10 @@ What reviewers check:
 
 The rule:
 
-- The build runs the checks in the `validate` phase, on `src/main/java`. An error fails it; a
-  warning does not.
+- The build runs the checks in the `validate` phase of every module: Checkstyle with
+  `config/checkstyle/checkstyle.xml` on `src/main/java` and with
+  `config/checkstyle/checkstyle-tests.xml` on `src/test/java`, and CPD on both. An error fails it;
+  a warning does not.
 - A module sweep brings every production file of one module to C1 to C15. ADR-0049 says what it
   must reach.
 - New code meets C12 to C14.
@@ -272,14 +273,33 @@ Permanent exceptions:
 - A new one needs the explicit approval of a maintainer, a technical reason written down, the exact
   element and rule, and a new or amending ADR.
 
+The lists of tests:
+
+- The findings of the checks of tests on 26 December 2026 are in
+  `config/checkstyle/exceptions-in-tests/`, one file per module, and the copies of 100 tokens or
+  more in `config/cpd/copies-in-tests.txt`. One line is one entry: a finding or a copy.
+- The lists only shrink. A change deletes the entry of a finding it fixes, and adds none, even in
+  place of another. CI refuses an entry that `master` does not have as many times.
+- An entry names an identity, which moving code by some lines does not change: the file, the check
+  and the path to the element by its names; for a line too long, the file and its length; for a
+  file too long, the file; for a copy, the file of each of its places. ADR-0049 says it in full.
+- A change that renames an element with an entry, moves it to another class, or changes the length
+  of a line with an entry makes a new finding, which the build refuses: it fixes the finding.
+- `./mvnw validate` refuses a finding no entry names. `TestCheckRulesTest`, in `./mvnw verify`,
+  refuses a list that differs from the findings and copies of today, counted with repeats, and
+  prints the lines to delete. CI refuses an entry added.
+- No check catches a new finding with the identity of one fixed in the same change, such as a line
+  of 188 columns fixed and another of 188 added in the same file. Reviewers check for it.
+
 What the build checks:
 
-- Errors and warnings. It skips what a permanent exception names.
+- Errors and warnings. It skips what a permanent exception names, and in tests what the lists
+  name.
 
 What reviewers check:
 
 - That no existing finding gets worse.
-- Every rule in tests, until a check of tests holds it, as C16 says.
+- In tests, what C16 leaves to them.
 
 ### C16. Tests
 
@@ -306,8 +326,7 @@ All test code:
   `CoverageCheckedTest` copies a Maven log into a text block, and one of its lines has 188.
 - **80 lines (C13).** `CredentialPlanTest.no_refusal_repeats_the_key` has 113.
 - **1,000 lines for a file (C13).** `RunLoopTest` has 2,253.
-- **No copy of 100 tokens or more,** as ADR-0049 sets for production code. The check of copies
-  refuses one once the build has it; until then, reviewers refuse a plain copy.
+- **No copy of 100 tokens or more,** as ADR-0049 sets for production code.
   `IdentifiersByResourceAcrossTheCorpusTest` and `RequestBodiesAcrossTheCorpusTest` share 38 lines,
   218 tokens, that walk the corpus.
 
@@ -331,8 +350,7 @@ A test method:
   code that [ADR-0052](adr/0052-one-word-for-each-concept.md) gives. A protected name keeps its
   word, as `reply_off_schema` does for `checks.replyOffSchema`.
 - **No `@DisplayName`.** JUnit shows the method name with spaces for underscores, from one line of
-  `junit-platform.properties` in each module. The change that adds the checks of tests installs
-  that file.
+  `junit-platform.properties` in each module.
 - **No limit of parameters for a parameterised test:** each parameter is a column of its data.
   `SettingsTest.one_check_is_switched_off_alone` takes 9.
 - **A complexity of 5 at most.** `DocumentedLinksTest.every_link_leads_somewhere` has 10. A loop
@@ -352,13 +370,23 @@ Sleeping and catching:
   that stays carries a `//`, as C8 allows for a synchronisation.
 - **Catching has no rule of its own.** Reviewers judge each `catch`.
 
-What the build checks:
+What the build checks, in `validate`, with the lists of C15:
 
-- Nothing in tests yet. The change that adds the checks of tests makes the build check the rules
-  above that a check can hold.
+- C14, the forms of C12 with the warning for more than four words, the 120 columns of C5 and the
+  limits of C13, with the settings of production code.
+- For a test method: strict `snake_case`, with no warning; a complexity of 5; no limit of
+  parameters for a `@ParameterizedTest`, and 7 for the other four annotations.
+- For a support method: `lowerCamelCase`, with the warning; 7 parameters; a complexity of 15.
+- No `@DisplayName`, on a method or a class, written plainly or fully qualified.
+- No `/* */` comment (C8), and no `TODO` (C10). A slash and a star inside a string, a text block
+  or a line comment are no comment.
+- No copy of 100 tokens or more, with CPD, in the main and test code of a module together.
+- A method is a test method when it carries one of the five annotations itself. A method under an
+  annotation of RESTest that carries `@Test` would be held as a support method; there is none.
 
 What reviewers check:
 
-- Every rule above, until a check of tests holds it.
 - Whether the name of a test states the expected behaviour, concisely, in the words of the code.
+- That each assertion inside a loop names its item.
 - Every wait in a test, and every `catch`.
+- A new finding with the identity of one fixed in the same change, as C15 says.
