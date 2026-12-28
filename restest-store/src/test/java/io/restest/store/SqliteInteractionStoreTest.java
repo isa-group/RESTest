@@ -4,13 +4,19 @@ import static io.restest.store.SqliteInteractionStore.MAX_BATCH_AGE;
 import static io.restest.store.SqliteInteractionStore.MAX_BATCH_SIZE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 import io.restest.core.codec.InteractionDocument;
+import io.restest.core.execution.HttpRequestRecord;
+import io.restest.core.execution.HttpResponseRecord;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
+import io.restest.core.execution.StatusLine;
+import io.restest.core.execution.ValueOrigin;
 import io.restest.core.json.JsonText;
+import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.store.InteractionQuery;
 import io.restest.core.store.InteractionStoreException;
@@ -18,15 +24,22 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.sqlite.SQLiteDataSource;
 
 class SqliteInteractionStoreTest {
 
@@ -45,23 +58,31 @@ class SqliteInteractionStoreTest {
         store.close();
     }
 
-    @Test
-    @DisplayName("everything about an interaction comes back exactly as it went in")
-    void an_interaction_survives_the_round_trip() {
-        Interaction stored = Interactions.elaborate();
-
+    @ParameterizedTest
+    @MethodSource("interactionsWithDifferentBodies")
+    void a_recorded_interaction_comes_back_equal(Interaction stored) {
         store.record(stored);
 
-        assertThat(store.find(InteractionQuery.all()))
-                .describedAs("records are values: what comes back should equal what went in, "
-                        + "component for component, with no special reading required")
-                .containsExactly(stored);
+        assertThat(store.find(InteractionQuery.all())).containsExactly(stored);
+    }
+
+    static Stream<Arguments> interactionsWithDifferentBodies() {
+        Interaction withDeclaredLength = Interaction.answered(
+                Interactions.testCase("GET /widgets"),
+                HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/widgets"),
+                new HttpResponseRecord(StatusLine.of(200), List.of(),
+                        Optional.of(new Payload("12345".getBytes(StandardCharsets.UTF_8),
+                                "text/plain", Optional.of(5L)))),
+                Interactions.NOON, Duration.ofMillis(3));
+        return Stream.of(
+                argumentSet("an elaborate interaction", Interactions.elaborate()),
+                argumentSet("a binary body", Interactions.withBinaryReply()),
+                argumentSet("a body that declares its length, not truncated", withDeclaredLength));
     }
 
     @Test
-    @DisplayName("a step of a series comes back with where it stood and what it followed")
-    void a_step_of_a_series_survives_the_round_trip() {
-        Interaction stored = Interactions.aStepOfASeries();
+    void a_sequence_step_survives_the_round_trip() {
+        Interaction stored = Interactions.aSequenceStep();
 
         store.record(stored);
 
@@ -71,8 +92,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a repeated header stays repeated, and in the order it arrived")
-    void repeated_headers_survive() {
+    void repeated_headers_come_back_in_their_order() {
         store.record(Interactions.elaborate());
 
         Interaction read = store.find(InteractionQuery.all()).get(0);
@@ -84,8 +104,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a reply too big to keep still remembers how big it was")
-    void a_truncated_body_keeps_its_real_length() {
+    void a_truncated_body_keeps_its_delivered_length() {
         store.record(Interactions.elaborate());
 
         Payload body = store.find(InteractionQuery.all()).get(0)
@@ -97,32 +116,20 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a reply that is not text at all comes back byte for byte")
-    void a_binary_body_is_not_mangled() {
-        Interaction stored = Interactions.withBinaryReply();
-
-        store.record(stored);
-
-        assertThat(store.find(InteractionQuery.all())).containsExactly(stored);
-    }
-
-    @Test
-    @DisplayName("where every value came from is still there, which is what explains a run later")
-    void the_provenance_of_every_value_survives() {
+    void the_origin_of_every_value_survives() {
         store.record(Interactions.elaborate());
 
         Interaction read = store.find(InteractionQuery.all()).get(0);
 
         assertThat(read.testCase().parameterValues()).hasSize(3);
         assertThat(read.testCase().parameterValues().get(2).origin())
-                .isInstanceOf(io.restest.core.execution.ValueOrigin.Derived.class);
+                .isInstanceOf(ValueOrigin.Derived.class);
         assertThat(read.testCase().body()).isPresent();
         assertThat(read.testCase()).isEqualTo(Interactions.elaborate().testCase());
     }
 
     @Test
-    @DisplayName("an attempt that never got an answer is stored as one, not lost")
-    void a_failed_attempt_survives() {
+    void a_transport_failure_survives_the_round_trip() {
         Interaction failed = Interactions.failed("GET /widgets");
 
         store.record(failed);
@@ -133,8 +140,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a reply that stopped halfway keeps its status, its headers and the part that came")
-    void a_malformed_reply_survives() {
+    void a_malformed_response_survives_the_round_trip() {
         Interaction malformed = Interactions.malformed("GET /widgets", 200);
 
         store.record(malformed);
@@ -148,8 +154,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("interactions come back oldest first, whatever order they were written in")
-    void interactions_come_back_in_the_order_they_happened() {
+    void interactions_come_back_in_the_order_they_were_sent() {
         Interaction later = Interactions.answered("GET /b", 200,
                 Interactions.NOON.plus(Duration.ofSeconds(10)));
         Interaction earlier = Interactions.answered("GET /a", 200, Interactions.NOON);
@@ -162,7 +167,6 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("requests sent within the same second are still ordered by when they went out")
     void the_order_holds_for_requests_a_fraction_of_a_second_apart() {
         // A real clock produces instants that print with however many decimals they need, and
         // comparing those as written text puts them in an order that has nothing to do with time.
@@ -182,8 +186,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a run kept alongside is still readable, and a newer layout says so plainly")
-    void a_run_written_by_a_newer_version_is_refused_clearly() throws Exception {
+    void a_file_written_by_a_newer_version_is_refused() throws Exception {
         Path file = directory.resolve("from-the-future.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /widgets", 200));
@@ -196,8 +199,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a stored interaction that has been damaged is reported, not thrown at the reader")
-    void a_damaged_interaction_is_reported_as_one() throws Exception {
+    void reading_a_damaged_interaction_throws_the_store_exception() throws Exception {
         Path file = directory.resolve("damaged.sqlite");
         Interaction stored = Interactions.answered("GET /widgets", 200);
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
@@ -215,35 +217,13 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a reply that named its length and was not cut short keeps that length")
-    void a_body_that_knows_its_length_keeps_it_even_when_nothing_was_dropped() {
-        byte[] content = "12345".getBytes(StandardCharsets.UTF_8);
-        Interaction stored = Interaction.answered(
-                Interactions.testCase("GET /widgets"),
-                io.restest.core.execution.HttpRequestRecord.of(
-                        io.restest.core.model.HttpMethod.GET, "http://localhost:8080/widgets"),
-                new io.restest.core.execution.HttpResponseRecord(
-                        io.restest.core.execution.StatusLine.of(200), List.of(),
-                        java.util.Optional.of(new Payload(content, "text/plain",
-                                java.util.Optional.of(5L)))),
-                Interactions.NOON, Duration.ofMillis(3));
-
-        store.record(stored);
-
-        assertThat(store.find(InteractionQuery.all())).containsExactly(stored);
-    }
-
-    @Test
-    @DisplayName("a large reply survives: the reader's defence against strangers is not aimed at us")
     void a_large_body_can_be_read_back() {
         String large = "x".repeat(2_000_000);
         Interaction stored = Interaction.answered(
                 Interactions.testCase("GET /large"),
-                io.restest.core.execution.HttpRequestRecord.of(
-                        io.restest.core.model.HttpMethod.GET, "http://localhost:8080/large"),
-                new io.restest.core.execution.HttpResponseRecord(
-                        io.restest.core.execution.StatusLine.of(200), List.of(),
-                        java.util.Optional.of(Payload.text(large, "text/plain"))),
+                HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/large"),
+                new HttpResponseRecord(StatusLine.of(200), List.of(),
+                        Optional.of(Payload.text(large, "text/plain"))),
                 Interactions.NOON, Duration.ofSeconds(1));
 
         store.record(stored);
@@ -253,8 +233,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("two runs of the same program store the same interaction identically")
-    void the_stored_shape_does_not_change_between_runs() {
+    void an_interaction_is_written_with_its_fields_in_a_fixed_order() {
         Interaction stored = Interactions.elaborate();
 
         String once = JsonText.write(InteractionDocument.of(stored));
@@ -269,8 +248,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("ordinary numbers are stored as people write them, not in exponent notation")
-    void numbers_are_stored_readably() {
+    void a_status_code_is_written_without_an_exponent() {
         Interaction stored = Interactions.answered("GET /widgets", 500);
 
         String document = JsonText.write(InteractionDocument.of(stored));
@@ -283,8 +261,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("every question the query API can ask")
-    void the_queries_answer_what_they_claim() {
+    void each_query_counts_the_interactions_it_selects() {
         store.record(Interactions.answered("GET /widgets", 200));
         store.record(Interactions.answered("GET /widgets", 500));
         store.record(Interactions.answered("POST /widgets", 201));
@@ -309,8 +286,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a limit is about how many you want back, not about how many there are")
-    void a_limit_caps_the_answer_but_not_the_count() {
+    void a_limit_caps_find_but_not_count() {
         IntStream.range(0, 10).forEach(i -> store.record(Interactions.answered("GET /widgets", 200,
                 Interactions.NOON.plusSeconds(i))));
 
@@ -319,7 +295,6 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("one interaction can be found again by its identifier")
     void an_interaction_can_be_found_by_id() {
         Interaction stored = Interactions.elaborate();
         store.record(stored);
@@ -329,8 +304,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("recording the same interaction twice leaves one, not two")
-    void recording_the_same_interaction_twice_is_harmless() {
+    void recording_the_same_interaction_twice_keeps_one() {
         Interaction stored = Interactions.elaborate();
 
         store.record(stored);
@@ -340,8 +314,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a run closed and reopened is all still there, which is the point of storing it")
-    void a_stored_run_outlives_the_program_that_made_it() {
+    void a_reopened_file_holds_what_was_recorded() {
         Path file = directory.resolve("run.sqlite");
         Interaction stored = Interactions.elaborate();
 
@@ -357,8 +330,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("two runs open at once do not see each other")
-    void two_stores_keep_separate_runs() {
+    void two_stores_do_not_share_interactions() {
         try (SqliteInteractionStore other = SqliteInteractionStore.at(directory.resolve("b.db"))) {
             store.record(Interactions.answered("GET /a", 200));
             other.record(Interactions.answered("GET /b", 200));
@@ -370,7 +342,6 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("recording from many threads at once loses nothing")
     void recording_from_many_threads_loses_nothing() throws InterruptedException {
         int writers = 8;
         int each = 25;
@@ -393,8 +364,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a closed store says so instead of failing obscurely, and closing twice is fine")
-    void a_closed_store_refuses_to_be_used() {
+    void a_closed_store_can_be_closed_again_and_refuses_queries() {
         SqliteInteractionStore closed = SqliteInteractionStore.at(directory.resolve("closed.db"));
         closed.close();
         closed.close();
@@ -405,8 +375,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a store that cannot be opened says where and why")
-    void an_unusable_location_is_reported() {
+    void an_unusable_path_is_named_in_the_exception() {
         Path insideAFile = directory.resolve("not-a-directory").resolve("run.db");
 
         assertThatExceptionOfType(InteractionStoreException.class)
@@ -415,8 +384,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("the file is an ordinary SQLite database, readable without RESTest")
-    void the_stored_run_is_readable_by_anything_that_reads_sqlite() throws Exception {
+    void the_file_is_a_sqlite_database_of_json_documents() throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.elaborate());
@@ -440,24 +408,19 @@ class SqliteInteractionStoreTest {
                 .containsExactly("POST /widgets");
     }
 
-    @Test
-    @DisplayName("a new run is written in large blocks rather than the small default")
-    void a_new_run_uses_large_pages() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"page_size, 16384", "journal_mode, wal"})
+    void a_new_file_keeps_the_page_size_and_journal_mode_the_store_sets(String pragma, String value) throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
         }
 
-        assertThat(readColumn(file, "PRAGMA page_size"))
-                .describedAs("read back from the finished file rather than from what we asked for: "
-                        + "a block size can be accepted and then thrown away without a word, and "
-                        + "the file is the only place that says what really happened")
-                .containsExactly("16384");
+        assertThat(readColumn(file, "PRAGMA " + pragma)).containsExactly(value);
     }
 
     @Test
-    @DisplayName("a run started by an older version is added to as it is, rather than refused")
-    void an_older_file_keeps_the_blocks_it_was_made_with() throws Exception {
+    void an_older_file_keeps_its_page_size() throws Exception {
         Path file = directory.resolve("run.sqlite");
         execute(file, "PRAGMA page_size = 4096", "CREATE TABLE made_earlier (a)");
 
@@ -475,27 +438,13 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a stored run is left in the mode a second program can read while it is written")
-    void a_stored_run_can_be_read_while_it_is_written() throws Exception {
+    void a_record_after_max_batch_age_commits_the_batch() throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
-        }
-
-        assertThat(readColumn(file, "PRAGMA journal_mode"))
-                .describedAs("this is what lets a live dashboard, or an impatient person with "
-                        + "sqlite3, look at a run that has not finished")
-                .containsExactly("wal");
-    }
-
-    @Test
-    @DisplayName("a run going on right now can be read from outside rather than only at the end")
-    void a_run_in_progress_reaches_the_file_within_the_time_allowed() throws Exception {
-        Path file = directory.resolve("run.sqlite");
-        try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
-            writing.record(Interactions.answered("GET /pets", 200));
+            // The store reads System.nanoTime() and takes no clock, so the test waits past
+            // MAX_BATCH_AGE. The second record is what commits the first; nothing is closed.
             Thread.sleep(MAX_BATCH_AGE.plusMillis(100).toMillis());
-            // The second one is what notices the first has waited long enough. Nothing is closed.
             writing.record(Interactions.answered("GET /shelters", 200));
 
             assertThat(readColumn(file, "SELECT operation FROM interaction"))
@@ -506,8 +455,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a busy run reaches the file as it goes rather than all at the end")
-    void a_busy_run_does_not_hold_everything_until_the_end() throws Exception {
+    void a_full_batch_is_committed_before_close() throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             for (int i = 0; i < 2 * MAX_BATCH_SIZE; i++) {
@@ -516,14 +464,13 @@ class SqliteInteractionStoreTest {
 
             assertThat(rowsIn(file))
                     .describedAs("what is waiting is held in memory, so a run of a hundred thousand "
-                            + "requests must not be one group of a hundred thousand")
+                            + "requests must not be one batch of a hundred thousand")
                     .isGreaterThanOrEqualTo(MAX_BATCH_SIZE);
         }
     }
 
     @Test
-    @DisplayName("a question asked halfway through leaves the file agreeing with the answer")
-    void asking_a_question_hands_over_what_is_waiting() throws Exception {
+    void a_query_commits_the_uncommitted_rows_first() throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
@@ -537,8 +484,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("a run asked a question halfway through is still written to afterwards")
-    void a_question_does_not_stop_the_run_being_recorded() {
+    void rows_recorded_after_a_query_are_committed() {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
@@ -555,8 +501,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("an attempt that got no answer has no status code, not the one before it")
-    void a_reused_statement_does_not_carry_a_value_over() {
+    void a_transport_failure_keeps_no_status_code_of_the_interaction_before() {
         store.record(Interactions.answered("GET /pets", 200));
         store.record(Interactions.failed("GET /gone"));
 
@@ -568,8 +513,7 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
-    @DisplayName("closing a run writes down the last few interactions rather than dropping them")
-    void closing_writes_down_what_is_still_waiting() {
+    void closing_commits_the_uncommitted_rows() {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
@@ -579,14 +523,14 @@ class SqliteInteractionStoreTest {
 
         try (SqliteInteractionStore reading = SqliteInteractionStore.at(file)) {
             assertThat(reading.count(InteractionQuery.all()))
-                    .describedAs("far fewer than a whole group, so these three are only in the file "
+                    .describedAs("far fewer than a whole batch, so these three are only in the file "
                             + "if closing the store put them there")
                     .isEqualTo(3);
         }
     }
 
     private static void execute(Path file, String... sql) throws Exception {
-        org.sqlite.SQLiteDataSource source = new org.sqlite.SQLiteDataSource();
+        SQLiteDataSource source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + file.toAbsolutePath());
         try (var connection = source.getConnection(); var statement = connection.createStatement()) {
             for (String one : sql) {
@@ -600,12 +544,12 @@ class SqliteInteractionStoreTest {
     }
 
     private static List<String> readColumn(Path file, String sql) throws Exception {
-        org.sqlite.SQLiteDataSource source = new org.sqlite.SQLiteDataSource();
+        SQLiteDataSource source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + file.toAbsolutePath());
         try (var connection = source.getConnection();
                 var statement = connection.createStatement();
                 var rows = statement.executeQuery(sql)) {
-            List<String> values = new java.util.ArrayList<>();
+            List<String> values = new ArrayList<>();
             while (rows.next()) {
                 values.add(rows.getString(1));
             }
