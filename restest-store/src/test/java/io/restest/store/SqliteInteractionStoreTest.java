@@ -59,14 +59,14 @@ class SqliteInteractionStoreTest {
     }
 
     @ParameterizedTest
-    @MethodSource("interactionsOfEveryShape")
+    @MethodSource("interactionsWithDifferentBodies")
     void a_recorded_interaction_comes_back_equal(Interaction stored) {
         store.record(stored);
 
         assertThat(store.find(InteractionQuery.all())).containsExactly(stored);
     }
 
-    static Stream<Arguments> interactionsOfEveryShape() {
+    static Stream<Arguments> interactionsWithDifferentBodies() {
         Interaction withDeclaredLength = Interaction.answered(
                 Interactions.testCase("GET /widgets"),
                 HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/widgets"),
@@ -410,7 +410,7 @@ class SqliteInteractionStoreTest {
 
     @ParameterizedTest
     @CsvSource({"page_size, 16384", "journal_mode, wal"})
-    void a_new_file_keeps_each_pragma_the_store_sets(String pragma, String value) throws Exception {
+    void a_new_file_keeps_the_page_size_and_journal_mode_the_store_sets(String pragma, String value) throws Exception {
         Path file = directory.resolve("run.sqlite");
         try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
             writing.record(Interactions.answered("GET /pets", 200));
@@ -464,7 +464,7 @@ class SqliteInteractionStoreTest {
 
             assertThat(rowsIn(file))
                     .describedAs("what is waiting is held in memory, so a run of a hundred thousand "
-                            + "requests must not be one group of a hundred thousand")
+                            + "requests must not be one batch of a hundred thousand")
                     .isGreaterThanOrEqualTo(MAX_BATCH_SIZE);
         }
     }
@@ -523,7 +523,7 @@ class SqliteInteractionStoreTest {
 
         try (SqliteInteractionStore reading = SqliteInteractionStore.at(file)) {
             assertThat(reading.count(InteractionQuery.all()))
-                    .describedAs("far fewer than a whole group, so these three are only in the file "
+                    .describedAs("far fewer than a whole batch, so these three are only in the file "
                             + "if closing the store put them there")
                     .isEqualTo(3);
         }
