@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,8 +32,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AllOfMergerTest {
 
     @Test
-    @DisplayName("two halves describing different properties become one shape with all of them")
-    void properties_of_both_halves_are_kept() {
+    void properties_of_both_halves_are_kept_in_one_object() {
         ObjectSchema named = object(Map.of("name", string()), Set.of("name"));
         ObjectSchema identified = object(Map.of("id", string()), Set.of());
 
@@ -46,7 +44,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a property both halves describe is itself combined, not picked from one of them")
     void a_property_described_twice_is_combined() {
         ObjectSchema loose = object(Map.of("telephone",
                 new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.of(50),
@@ -63,7 +60,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("when two halves bound the same value, the stricter bound is the answer")
     void the_stricter_bound_wins() {
         StringSchema atLeastTwo = new StringSchema(SchemaMetadata.none(), Optional.of(2),
                 Optional.of(50), Optional.empty(), Optional.empty());
@@ -78,7 +74,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("bounds that leave no room describe a value that cannot exist, and say so")
     void contradictory_bounds_leave_nothing() {
         StringSchema atLeastFive = new StringSchema(SchemaMetadata.none(), Optional.of(5),
                 Optional.empty(), Optional.empty(), Optional.empty());
@@ -89,7 +84,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("two different patterns have an answer we cannot work out, which is said rather than guessed")
     void two_patterns_are_reported_rather_than_picked_between() {
         StringSchema lowercase = new StringSchema(SchemaMetadata.none(), Optional.empty(),
                 Optional.empty(), Optional.of("^[a-z]+$"), Optional.empty());
@@ -102,15 +96,13 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a value cannot be a word and a number at once, which is understood, not unreadable")
     void two_different_types_leave_nothing() {
         assertThat(AllOfMerger.merge(string(), NumberSchema.of(NumberKind.INTEGER)))
                 .isInstanceOf(NothingSchema.class);
     }
 
     @Test
-    @DisplayName("numbers keep the narrower range, and a whole number is the stricter kind")
-    void numeric_bounds_are_narrowed() {
+    void numeric_bounds_are_narrowed_and_an_integer_is_the_stricter_kind() {
         NumberSchema wide = NumberSchema.between(NumberKind.NUMBER, BigDecimal.ZERO,
                 BigDecimal.valueOf(100));
         NumberSchema narrow = NumberSchema.between(NumberKind.INTEGER, BigDecimal.TEN,
@@ -125,7 +117,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("numeric bounds that cross leave no number, and an exclusive bound is the stricter kind")
     void numeric_bounds_that_cross_leave_nothing() {
         NumberSchema atLeastTwoHundred = NumberSchema.between(NumberKind.INTEGER,
                 BigDecimal.valueOf(200), BigDecimal.valueOf(300));
@@ -137,8 +128,7 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("only the values both halves allow survive, and none surviving is a value that cannot exist")
-    void enumerations_are_narrowed_to_what_both_halves_allow() {
+    void enumerations_are_narrowed_to_what_both_halves_allow_or_to_nothing() {
         StringSchema first = enumerated("a", "b", "c");
         StringSchema second = enumerated("b", "c", "d");
 
@@ -149,7 +139,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("null is acceptable only when every half accepts it")
     void null_survives_only_if_both_halves_allow_it() {
         StringSchema accepts = new StringSchema(SchemaMetadata.none().withNullable(true),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -159,7 +148,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a half that forbids unnamed properties wins over one that says nothing about them")
     void the_stricter_rule_for_unnamed_properties_wins() {
         ObjectSchema silent = object(Map.of(), Set.of());
         ObjectSchema closed = new ObjectSchema(SchemaMetadata.none(), Map.of(), Set.of(),
@@ -171,8 +159,7 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("arrays combine what every element must look like, and keep the narrower length")
-    void arrays_combine_their_element_shapes() {
+    void arrays_combine_their_element_shapes_and_keep_the_narrower_length() {
         ArraySchema first = new ArraySchema(SchemaMetadata.none(), string(), Optional.of(1),
                 Optional.of(10), false);
         ArraySchema second = new ArraySchema(SchemaMetadata.none(),
@@ -183,13 +170,11 @@ class AllOfMergerTest {
                     assertThat(merged.minItems()).isEqualTo(Optional.of(2));
                     assertThat(merged.maxItems()).isEqualTo(Optional.of(5));
                     assertThat(merged.uniqueItems()).isTrue();
-                    // A word and an object at once: the elements are what cannot exist, not the array.
                     assertThat(merged.items()).isInstanceOf(NothingSchema.class);
                 });
     }
 
     @Test
-    @DisplayName("a half that names no type constrains nothing, but still contributes what it says")
     void a_half_without_a_type_contributes_only_its_facts() {
         AnySchema nullable = new AnySchema(SchemaMetadata.none().withNullable(true));
         StringSchema bounded = new StringSchema(SchemaMetadata.none().withNullable(true),
@@ -203,7 +188,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a half that names no type, and says nothing about null, does not deny it either")
     void a_half_without_a_type_does_not_deny_null() {
         AnySchema silent = new AnySchema(SchemaMetadata.none());
         StringSchema acceptsNull = new StringSchema(SchemaMetadata.none().withNullable(true),
@@ -217,7 +201,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a half nobody could read makes the whole combination unreadable, with its reason")
     void an_unreadable_half_carries_its_reason_outwards() {
         UnsupportedSchema unreadable = UnsupportedSchema.of("a tuple-form array");
 
@@ -226,7 +209,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("two halves naming the same shape elsewhere keep that name; two different ones cannot")
     void named_halves_are_kept_only_when_they_agree() {
         SchemaReference pet = new SchemaReference(SchemaMetadata.none(), "Pet");
         SchemaReference owner = new SchemaReference(SchemaMetadata.none(), "Owner");
@@ -236,25 +218,19 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("nothing to combine is a shape that accepts anything, not a failure")
     void folding_no_halves_accepts_anything() {
         assertThat(AllOfMerger.fold(List.of())).isInstanceOf(AnySchema.class);
     }
 
     @Test
-    @DisplayName("combining does not quietly withdraw what a single half allows")
     void folding_one_half_changes_nothing_about_it() {
         StringSchema acceptsNull = new StringSchema(SchemaMetadata.none().withNullable(true),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
-        // Every fact here narrows when two halves disagree, so starting the fold from a shape that
-        // states nothing must not count as a half that disagrees: a lone half has nothing to be
-        // narrowed against, and combining it with nothing has to give it back unchanged.
         assertThat(AllOfMerger.fold(List.of(acceptsNull))).isEqualTo(acceptsNull);
     }
 
     @Test
-    @DisplayName("more than two halves are combined one after another")
     void more_than_two_halves_are_folded_in_turn() {
         CanonicalSchema folded = AllOfMerger.fold(List.of(
                 object(Map.of("a", string()), Set.of()),
@@ -268,14 +244,12 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a half that can be satisfied by no value at all makes the whole combination so")
-    void nothing_absorbs_everything() {
+    void a_half_no_value_satisfies_makes_the_combination_nothing() {
         assertThat(AllOfMerger.merge(NothingSchema.of(), new BooleanSchema(SchemaMetadata.none())))
                 .isInstanceOf(NothingSchema.class);
     }
 
     @Test
-    @DisplayName("what a half allows for properties it did not name reaches the other half's properties")
     void a_rule_for_unnamed_properties_reaches_the_other_halfs_properties() {
         ObjectSchema closedAroundName = new ObjectSchema(SchemaMetadata.none(),
                 Map.of("name", string()), Set.of(), Optional.of(NothingSchema.of()),
@@ -284,8 +258,7 @@ class AllOfMergerTest {
                 Map.of("id", string()), Set.of("id"), Optional.empty(), Optional.empty(),
                 Optional.empty());
 
-        // The first half forbids everything it did not name, which includes the second half's 'id';
-        // the second half insists on it. Between them they describe an object nothing satisfies.
+        // The first half forbids every property it does not name, so the second's required 'id'.
         assertThat(AllOfMerger.merge(closedAroundName, alsoWantsAnIdentifier))
                 .isInstanceOf(NothingSchema.class);
 
@@ -302,7 +275,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("an object that must carry a property no value satisfies is an object nothing satisfies")
     void an_impossible_required_property_makes_the_object_impossible() {
         ObjectSchema wantsA = new ObjectSchema(SchemaMetadata.none(),
                 Map.of("status", enumerated("a")), Set.of("status"), Optional.empty(),
@@ -315,7 +287,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a default one half states and the other forbids is dropped, not sent")
     void a_default_the_combination_forbids_is_dropped() {
         StringSchema withLongDefault = new StringSchema(
                 SchemaMetadata.none().withDefault(JsonValue.of("abcdefghij")), Optional.empty(),
@@ -328,7 +299,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a default the combination still accepts is kept")
     void a_default_that_still_fits_is_kept() {
         StringSchema withShortDefault = new StringSchema(
                 SchemaMetadata.none().withDefault(JsonValue.of("ab")), Optional.empty(),
@@ -341,7 +311,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("which direction a value may travel does not depend on which half was written first")
     void access_does_not_depend_on_the_order_of_the_halves() {
         StringSchema onlyReturned = new StringSchema(
                 SchemaMetadata.none().withAccess(SchemaMetadata.Access.READ_ONLY), Optional.empty(),
@@ -356,8 +325,7 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("two different steps, and two different formats, are reported rather than picked between")
-    void conflicting_number_facts_are_reported() {
+    void two_multiples_or_two_formats_are_unsupported_not_picked_between() {
         NumberSchema everyThird = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(BigDecimal.valueOf(3)), Optional.empty());
@@ -376,23 +344,20 @@ class AllOfMergerTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of("int64"));
 
-        // Every int32 is an int64, so this is a combination we decline to work out - not one that
-        // no value satisfies. The reason has to say the first and must not claim the second.
+        // Every int32 is an int64: a combination declined, not one no value satisfies.
         assertThat(AllOfMerger.merge(small, large)).asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString()
                 .contains("not supported yet").doesNotContain("no value can be");
     }
 
     @Test
-    @DisplayName("a half named elsewhere and a half written out in place cannot be combined here")
     void a_named_half_and_a_written_out_half_are_reported() {
         assertThat(AllOfMerger.merge(new SchemaReference(SchemaMetadata.none(), "Pet"), string()))
                 .isInstanceOf(UnsupportedSchema.class);
     }
 
     @Test
-    @DisplayName("bounds on how many properties an object may have are narrowed, and may leave nothing")
-    void property_counts_are_narrowed() {
+    void property_counts_that_cross_leave_nothing() {
         ObjectSchema atLeastThree = new ObjectSchema(SchemaMetadata.none(), Map.of(), Set.of(),
                 Optional.empty(), Optional.of(3), Optional.empty());
         ObjectSchema atMostOne = new ObjectSchema(SchemaMetadata.none(), Map.of(), Set.of(),
@@ -402,7 +367,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("an exclusive bound meeting an inclusive one at the same number leaves nothing")
     void exclusive_bounds_that_touch_leave_nothing() {
         NumberSchema aboveFive = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
                 Optional.empty(), Optional.of(BigDecimal.valueOf(5)), Optional.empty(),
@@ -415,32 +379,28 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a choice as one half of a combination is reported unread, never called impossible")
-    void a_choice_as_a_half_of_a_combination_is_reported() {
-        ChoiceSchema aNumberOrAWord = ChoiceSchema.of(List.of(
+    void a_choice_as_a_half_is_unsupported_not_impossible() {
+        ChoiceSchema numberOrWord = ChoiceSchema.of(List.of(
                 NumberSchema.of(NumberKind.INTEGER), string()));
 
-        // A choice once fell through to the answer "no value satisfies this", about a document that
-        // said nothing of the kind, and no document in the corpus would have caught it.
-        assertThat(AllOfMerger.merge(aNumberOrAWord, string()))
+        // A choice once fell through to the answer "no value satisfies this".
+        assertThat(AllOfMerger.merge(numberOrWord, string()))
                 .asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString().contains("choice between shapes");
-        assertThat(AllOfMerger.merge(string(), aNumberOrAWord))
+        assertThat(AllOfMerger.merge(string(), numberOrWord))
                 .isInstanceOf(UnsupportedSchema.class);
     }
 
     @Test
-    @DisplayName("a half that states nothing leaves a choice as it found it")
     void a_choice_survives_being_combined_with_nothing() {
-        ChoiceSchema aNumberOrAWord = ChoiceSchema.of(List.of(
+        ChoiceSchema numberOrWord = ChoiceSchema.of(List.of(
                 NumberSchema.of(NumberKind.INTEGER), string()));
 
-        assertThat(AllOfMerger.merge(AnySchema.of(), aNumberOrAWord)).isEqualTo(aNumberOrAWord);
+        assertThat(AllOfMerger.merge(AnySchema.of(), numberOrWord)).isEqualTo(numberOrWord);
     }
 
     @Test
-    @DisplayName("both halves' sample values survive being combined, because a sample narrows nothing")
-    void samples_from_both_halves_are_kept() {
+    void examples_from_both_halves_are_kept() {
         StringSchema named = new StringSchema(
                 SchemaMetadata.none().withExamples(List.of(JsonValue.of("Davis"))),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -453,26 +413,22 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a sample the combination itself rules out is dropped, as a default in the same "
-            + "position already is")
-    void a_sample_the_combination_rules_out_is_dropped() {
+    void an_example_the_combination_rules_out_is_dropped() {
         StringSchema sampled = new StringSchema(
                 SchemaMetadata.none().withExamples(List.of(
                         JsonValue.of("a much longer word"), JsonValue.of("ok"))),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        StringSchema short_ = new StringSchema(SchemaMetadata.none(), Optional.empty(),
+        StringSchema atMostFour = new StringSchema(SchemaMetadata.none(), Optional.empty(),
                 Optional.of(4), Optional.empty(), Optional.empty());
 
-        assertThat(AllOfMerger.merge(sampled, short_).metadata().examples())
+        assertThat(AllOfMerger.merge(sampled, atMostFour).metadata().examples())
                 .describedAs("we made this contradiction by putting the halves together, so "
                         + "removing it restores what the document said")
                 .containsExactly(JsonValue.of("ok"));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("everyOrderedPairOfTypedHalves")
-    @DisplayName("two typed halves of one kind give that kind, of two kinds nothing, and a name "
-            + "beside anything else is unsupported with its reason")
+    @MethodSource("typedPairs")
     void every_ordered_pair_of_typed_halves_has_one_answer(Case pair) {
         CanonicalSchema merged = AllOfMerger.merge(pair.first(), pair.second());
 
@@ -482,7 +438,7 @@ class AllOfMergerTest {
                 .extracting(UnsupportedSchema::reason).isEqualTo(reason));
     }
 
-    static List<Case> everyOrderedPairOfTypedHalves() {
+    static List<Case> typedPairs() {
         Map<String, CanonicalSchema> kinds = new LinkedHashMap<>();
         kinds.put("object", object(Map.of(), Set.of()));
         kinds.put("string", string());
@@ -529,8 +485,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("two patterns, two formats and two steps are reported with both values, the first "
-            + "half's first")
     void two_stated_values_are_reported_in_the_order_written() {
         assertThat(reasonOf(patterned("^[a-z]+$"), patterned("^.{3}$"))).isEqualTo(
                 "this has to match two different patterns at once ('^[a-z]+$' and '^.{3}$'), and "
@@ -547,8 +501,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a pattern one half states and a format the other states both come out, whichever "
-            + "half states which")
     void a_pattern_and_a_format_from_either_half_are_kept() {
         StringSchema lowercase = patterned("^[a-z]+$");
         StringSchema email = formatted("email");
@@ -570,7 +522,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    @DisplayName("a format one half of a number states comes out, whichever half states it")
     void a_number_format_from_either_half_is_kept() {
         NumberSchema large = numberFormatted("int64");
         NumberSchema whole = NumberSchema.of(NumberKind.INTEGER);
