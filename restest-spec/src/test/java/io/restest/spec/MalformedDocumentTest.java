@@ -13,7 +13,6 @@ import io.restest.core.schema.ObjectSchema;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,8 +21,7 @@ class MalformedDocumentTest {
     private final SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
     @Test
-    @DisplayName("a parameter with no name to send it under degrades its operation, not the document")
-    void a_parameter_with_no_name_is_degraded_not_thrown(@TempDir Path dir) throws Exception {
+    void a_parameter_with_no_name_degrades_its_operation_not_the_document(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
                 info: {title: t, version: '1'}
@@ -36,18 +34,16 @@ class MalformedDocumentTest {
                       responses: {'200': {description: ok}}
                 """);
 
-        // The backend notices the same gap in its own validation pass and reports it too - both are
-        // true at once: its own message, and this class's degraded issue for the operation.
         assertThat(api.operations()).hasSize(1);
         assertThat(api.issues())
+                .describedAs("beside the backend's own message about the same gap")
                 .anySatisfy(issue -> assertThat(issue.effect())
                         .isEqualTo(SpecificationIssue.Effect.DEGRADED));
     }
 
     @Test
-    @DisplayName("a server declaring no URL is dropped, not fatal to reading the rest of the document")
-    void a_server_with_no_url_is_dropped(@TempDir Path dir) throws Exception {
-        ApiModel withNoUrlAtAll = parse(dir, """
+    void a_server_with_no_url_is_dropped_and_reported(@TempDir Path dir) throws Exception {
+        ApiModel withoutUrl = parse(dir, """
                 openapi: 3.0.0
                 info: {title: t, version: '1'}
                 servers:
@@ -62,11 +58,9 @@ class MalformedDocumentTest {
                 paths: {}
                 """);
 
-        assertThat(withNoUrlAtAll.servers()).isEmpty();
+        assertThat(withoutUrl.servers()).isEmpty();
         assertThat(withBlankUrl.servers()).isEmpty();
-        // Dropping it quietly would leave the run saying there is nowhere to send requests, with
-        // nothing to explain why the address the document does declare went unused.
-        assertThat(withNoUrlAtAll.issues())
+        assertThat(withoutUrl.issues())
                 .anySatisfy(issue -> {
                     assertThat(issue.location()).isEqualTo("servers[0]");
                     assertThat(issue.message()).contains("names no address");
@@ -76,8 +70,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a location that is not even a well-formed URL is reported, not thrown")
-    void a_malformed_url_location_is_reported() {
+    void a_malformed_url_location_is_one_issue_and_no_operation() {
         ApiModel api = parser.parse("http://exam ple.com/openapi.yaml");
 
         assertThat(api.operations()).isEmpty();
@@ -86,7 +79,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a request body that is a reference to nothing the document declares is reported")
     void an_unresolved_request_body_reference_is_reported(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -105,8 +97,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a $ref to a schema RESTest cannot read is degraded, not reported complete")
-    void a_reference_to_an_unreadable_schema_is_degraded(@TempDir Path dir) throws Exception {
+    void a_reference_to_an_unreadable_schema_degrades_and_names_the_schema(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
                 info: {title: t, version: '1'}
@@ -125,9 +116,6 @@ class MalformedDocumentTest {
                         type: object
                 """);
 
-        // The operation that uses the schema is degraded, not skipped, and the named schema itself
-        // - not tied to any one operation - is named separately: a future consumer that only walks
-        // api.schemas() must be able to see the gap too, not only one reading operation issues.
         assertThat(api.operations()).hasSize(1);
         assertThat(api.issues())
                 .anySatisfy(issue -> assertThat(issue.effect())
@@ -137,8 +125,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a $ref to a schema built by combining others is read, and reports nothing")
-    void a_reference_to_a_combined_schema_is_read(@TempDir Path dir) throws Exception {
+    void a_reference_to_a_combined_schema_is_read_whole_with_no_issue(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
                 info: {title: t, version: '1'}
@@ -162,8 +149,6 @@ class MalformedDocumentTest {
                           properties: {id: {type: integer}}
                 """);
 
-        // The half named elsewhere is written out in place, so the operation is not merely testable
-        // but testable against the whole shape: both halves' properties, from one lookup.
         assertThat(api.operations()).hasSize(1);
         assertThat(api.issues()).isEmpty();
         assertThat(api.schemas().get("Pet")).asInstanceOf(
@@ -175,7 +160,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("an operation-level parameter overrides a path-level $ref of the same name and location")
     void an_inline_parameter_overrides_a_referenced_path_level_one(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -205,8 +189,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a plain union of JSON Schema types is degraded, not narrowed to the first type")
-    void a_multi_type_union_is_degraded(@TempDir Path dir) throws Exception {
+    void a_multi_type_union_degrades_with_one_issue_and_keeps_its_response(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.1.0
                 info: {title: t, version: '1'}
@@ -229,7 +212,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("one unusable response key costs only that response, not the whole operation")
     void a_junk_response_key_degrades_only_that_response(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -255,23 +237,16 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a version string with a pre-release tag is accepted, end to end")
     void a_pre_release_version_tag_is_accepted(@TempDir Path dir) throws Exception {
         assertThat(parse(dir, "openapi: 3.0.1-rc1\ninfo: {title: t, version: '1'}\npaths: {}\n")
                 .isComplete()).isTrue();
     }
 
     @Test
-    @DisplayName("an unquoted or whitespace-padded version is in scope, but the backend still reports its "
-            + "own, stricter check")
     void a_loosely_spelled_version_is_gated_in_but_reported_by_the_backend(@TempDir Path dir)
             throws Exception {
-        // YAML reads `3.0` with no quotes as a number, not the string OAS itself requires there, and
-        // the backend's own internal version check does not tolerate the surrounding whitespace in
-        // `' 3.0.1 '` either. The gate is charitable about both - the version either one declares is
-        // unambiguous and in scope - but the backend's own, stricter check still finds the document
-        // malformed once it looks more closely, and reports it. Both things are true at once: not
-        // rejected on a technicality by this class, and not silently accepted as flawless either.
+        // YAML reads an unquoted `3.0` as a number, and the backend's own check refuses the padding
+        // of `' 3.0.1 '`: the gate lets both in, and the backend reports them.
         ApiModel unquoted = parse(dir, "openapi: 3.0\ninfo: {title: t, version: '1'}\npaths: {}\n");
         ApiModel padded = parse(dir, "openapi: ' 3.0.1 '\ninfo: {title: t, version: '1'}\npaths: {}\n");
 
@@ -282,11 +257,8 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("the version gate's own size ceiling is generous, independently of any other limit")
-    void the_version_gate_accepts_a_large_document() {
-        // SnakeYAML's default loader refuses anything past roughly 3,145,728 characters. The gate
-        // raises that ceiling for its own peek; whether the backend it hands off to can also read a
-        // document this large is a separate, unrelated limit this test makes no claim about.
+    void the_version_gate_accepts_a_document_past_snakeyamls_default_limit() {
+        // SnakeYAML's default loader refuses more than about 3,145,728 characters.
         String hugeComment = "# " + "x".repeat(4_000_000) + "\n";
         String document = "openapi: 3.0.0\ninfo:\n  title: t\n  version: '1'\n" + hugeComment;
 
@@ -294,7 +266,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path-level server is used when the operation itself declares none")
     void a_path_level_server_is_used_when_the_operation_declares_none(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -314,7 +285,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a response header that is a reference to nothing the document declares is reported")
     void an_unresolved_header_reference_is_reported(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -340,8 +310,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a $ref to a $ref is followed to the end of the chain")
-    void a_reference_to_a_reference_is_followed(@TempDir Path dir) throws Exception {
+    void a_reference_to_a_reference_is_followed_to_the_end_of_the_chain(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
                 info: {title: t, version: '1'}
@@ -368,8 +337,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("the backend's own validation messages are reported even when it still returns a document")
-    void backend_validation_messages_are_surfaced(@TempDir Path dir) throws Exception {
+    void backend_validation_messages_are_reported_even_when_a_document_is_returned(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
                 info: not-an-object
@@ -382,7 +350,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("one malformed named schema costs only itself, not every operation in the document")
     void a_malformed_named_schema_does_not_lose_the_rest_of_the_document(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -406,7 +373,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("one malformed server variable costs only that server, not every operation in the document")
     void a_malformed_server_variable_does_not_lose_the_rest_of_the_document(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -429,7 +395,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a server variable with no default costs only that server, wherever it is declared")
     void a_server_variable_without_a_default_costs_only_that_server(@TempDir Path dir)
             throws Exception {
         String server = """
@@ -464,7 +429,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("declared defaults survive being read, in the spellings the document used")
     void declared_defaults_are_read_back_as_the_document_wrote_them(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -495,7 +459,6 @@ class MalformedDocumentTest {
 
 
     @Test
-    @DisplayName("a parameter described only by object keywords is read as an object, wherever it sits")
     void an_untyped_object_parameter_is_read_as_an_object(@TempDir Path dir) throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -511,17 +474,12 @@ class MalformedDocumentTest {
                       responses: {'200': {description: ok}}
                 """);
 
-        // Reading it as an object is right: those keywords say object and nothing else does. What
-        // follows from it belongs to inventing values rather than to reading them, and is checked
-        // where that happens - an object with nothing declared in it produces an empty value, which
-        // cannot fill a gap in a path.
         assertThat(api.operations()).hasSize(1);
         assertThat(api.operations().get(0).parameters().get(0).schema())
                 .isInstanceOf(ObjectSchema.class);
     }
 
     @Test
-    @DisplayName("an untyped schema whose own limits contradict each other skips its operation")
     void an_untyped_object_with_impossible_limits_skips_its_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -550,9 +508,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path parameter its path has no place for is left out, and said, and the "
-            + "operation tested with the rest, a query parameter of the same name included")
-    void a_path_parameter_with_no_place_in_the_path_is_left_out(@TempDir Path dir)
+    void a_path_parameter_with_no_place_in_the_path_is_left_out_and_reported(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -586,8 +542,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path parameter declared for every operation of a path with no place for it is "
-            + "left out of each, and said for each")
     void a_path_level_parameter_with_no_place_is_left_out_of_every_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -617,8 +571,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path parameter with no place, in an OpenAPI 2.0 document, is left out once the "
-            + "document is converted")
     void a_path_parameter_with_no_place_in_a_2_0_document_is_left_out(@TempDir Path dir)
             throws Exception {
         // The shape a real API's document has, met in the release evaluation of 2.2.0.
@@ -645,7 +597,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path parameter is told from its place by its exact name, as a request is filled")
     void a_path_parameter_is_matched_to_its_place_by_its_exact_name(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
@@ -676,9 +627,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("a path parameter with no place, beside a reference to nothing, costs each its own "
-            + "line and never the operation")
-    void a_path_parameter_with_no_place_beside_an_unresolved_one(@TempDir Path dir)
+    void a_path_parameter_with_no_place_and_an_unresolved_one_each_cost_an_issue_not_the_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -703,8 +652,6 @@ class MalformedDocumentTest {
     }
 
     @Test
-    @DisplayName("an operation that declares a path parameter twice is skipped as before, even when "
-            + "its path has no place for it")
     void a_path_parameter_with_no_place_declared_twice_still_skips_the_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
