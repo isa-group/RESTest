@@ -27,6 +27,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class OkHttpEngineTest {
 
@@ -150,35 +153,22 @@ class OkHttpEngineTest {
         assertThat(response.body()).isEmpty();
     }
 
-    @Test
-    void a_redirect_is_reported_rather_than_followed() {
+    @ParameterizedTest(name = "follow redirects {0}: status {1}")
+    @CsvSource({"false, 302, 0", "true, 200, 1"})
+    void a_redirect_is_followed_only_when_the_settings_say_so(boolean follow, int status, int requestsToTheTarget) {
         api.stubFor(get(urlEqualTo("/old")).willReturn(aResponse()
                 .withStatus(302)
                 .withHeader("Location", "/new")));
         api.stubFor(get(urlEqualTo("/new")).willReturn(aResponse().withStatus(200)));
 
-        Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/old"),
-                Requests.get(url("/old")));
-
-        assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(302);
-        api.verify(0, com.github.tomakehurst.wiremock.client.WireMock
-                .getRequestedFor(urlEqualTo("/new")));
-    }
-
-    @Test
-    void redirects_can_be_switched_on() {
-        api.stubFor(get(urlEqualTo("/old")).willReturn(aResponse()
-                .withStatus(302)
-                .withHeader("Location", "/new")));
-        api.stubFor(get(urlEqualTo("/new")).willReturn(aResponse().withStatus(200)));
-
-        try (OkHttpEngine following =
-                new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(true))) {
-            Interaction interaction = following.send(Requests.testCase(HttpMethod.GET, "/old"),
+        try (OkHttpEngine engine = new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(follow))) {
+            Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/old"),
                     Requests.get(url("/old")));
 
-            assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(200);
+            assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(status);
         }
+        api.verify(requestsToTheTarget, com.github.tomakehurst.wiremock.client.WireMock
+                .getRequestedFor(urlEqualTo("/new")));
     }
 
     @Test
@@ -368,15 +358,14 @@ class OkHttpEngineTest {
                 .isEqualTo(1);
     }
 
-    @Test
-    void a_body_on_a_get_or_a_head_is_never_sent() {
-        for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
-            Interaction interaction = engine.send(Requests.testCase(method, "/widgets/search"),
-                    Requests.json(method, url("/widgets/search"), "{\"name\":\"a widget\"}"));
+    @ParameterizedTest
+    @EnumSource(value = HttpMethod.class, names = {"GET", "HEAD"})
+    void a_body_on_a_get_or_a_head_is_never_sent(HttpMethod method) {
+        Interaction interaction = engine.send(Requests.testCase(method, "/widgets/search"),
+                Requests.json(method, url("/widgets/search"), "{\"name\":\"a widget\"}"));
 
-            assertThat(interaction.isAnswered()).describedAs("%s with a body", method).isFalse();
-            assertThat(interaction.outcome().toString()).contains("could not be assembled");
-        }
+        assertThat(interaction.isAnswered()).isFalse();
+        assertThat(interaction.outcome().toString()).contains("could not be assembled");
         assertThat(api.getAllServeEvents())
                 .describedAs("refused before the API heard anything. This is the rule the part "
                         + "that decides which operations can be tested copies, and the test that "
@@ -384,25 +373,21 @@ class OkHttpEngineTest {
                 .isEmpty();
     }
 
-    @Test
-    void a_body_on_every_other_method_is_sent() {
+    @ParameterizedTest
+    @EnumSource(value = HttpMethod.class, names = {"GET", "HEAD"}, mode = EnumSource.Mode.EXCLUDE)
+    void a_body_on_every_other_method_is_sent(HttpMethod method) {
         api.stubFor(com.github.tomakehurst.wiremock.client.WireMock.any(urlEqualTo("/widgets/7"))
                 .willReturn(aResponse().withStatus(204)));
 
-        for (HttpMethod method : HttpMethod.values()) {
-            if (method == HttpMethod.GET || method == HttpMethod.HEAD) {
-                continue;
-            }
-            Interaction interaction = engine.send(Requests.testCase(method, "/widgets/7"),
-                    Requests.json(method, url("/widgets/7"), "{\"reason\":\"sold\"}"));
+        Interaction interaction = engine.send(Requests.testCase(method, "/widgets/7"),
+                Requests.json(method, url("/widgets/7"), "{\"reason\":\"sold\"}"));
 
-            assertThat(interaction.isAnswered()).describedAs("%s with a body", method).isTrue();
-            api.verify(new com.github.tomakehurst.wiremock.matching.RequestPatternBuilder(
-                            com.github.tomakehurst.wiremock.http.RequestMethod.fromString(
-                                    method.name()), urlEqualTo("/widgets/7"))
-                    .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock
-                            .equalToJson("{\"reason\":\"sold\"}")));
-        }
+        assertThat(interaction.isAnswered()).isTrue();
+        api.verify(new com.github.tomakehurst.wiremock.matching.RequestPatternBuilder(
+                        com.github.tomakehurst.wiremock.http.RequestMethod.fromString(
+                                method.name()), urlEqualTo("/widgets/7"))
+                .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock
+                        .equalToJson("{\"reason\":\"sold\"}")));
     }
 
     @Test

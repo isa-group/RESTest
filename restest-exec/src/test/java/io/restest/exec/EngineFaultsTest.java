@@ -28,6 +28,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class EngineFaultsTest {
 
@@ -158,10 +160,10 @@ class EngineFaultsTest {
         }
     }
 
-    @Test
-    void an_empty_reply_is_reported() {
-        api.stubFor(get(urlEqualTo("/nothing"))
-                .willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
+    @ParameterizedTest
+    @EnumSource(value = Fault.class, names = {"EMPTY_RESPONSE", "RANDOM_DATA_THEN_CLOSE"})
+    void a_connection_closed_without_a_response_is_a_transport_failure_with_no_wait(Fault fault) {
+        api.stubFor(get(urlEqualTo("/nothing")).willReturn(aResponse().withFault(fault)));
 
         try (OkHttpEngine engine = new OkHttpEngine()) {
             Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/nothing"),
@@ -169,22 +171,9 @@ class EngineFaultsTest {
 
             assertThat(interaction.outcome())
                     .isInstanceOf(InteractionOutcome.TransportFailure.class);
+            assertThat(interaction.isAnswered()).isFalse();
             assertThat(waitOf(interaction)).describedAs("hanging up is no time limit running out")
                     .isEmpty();
-        }
-    }
-
-    @Test
-    void garbage_instead_of_a_reply_is_reported() {
-        api.stubFor(get(urlEqualTo("/garbage"))
-                .willReturn(aResponse().withFault(Fault.RANDOM_DATA_THEN_CLOSE)));
-
-        try (OkHttpEngine engine = new OkHttpEngine()) {
-            Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/garbage"),
-                    Requests.get(api.baseUrl() + "/garbage"));
-
-            assertThat(interaction.isAnswered()).isFalse();
-            assertThat(waitOf(interaction)).isEmpty();
         }
     }
 

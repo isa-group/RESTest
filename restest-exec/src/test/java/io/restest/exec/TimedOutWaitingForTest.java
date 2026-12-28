@@ -12,30 +12,24 @@ import java.net.UnknownHostException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class TimedOutWaitingForTest {
 
-    @Test
-    void a_socket_timeout_on_an_open_connection_is_a_wait_for_the_reply() {
-        assertThat(OkHttpEngine.timedOutWaitingFor(new SocketTimeoutException("timeout"), true))
-                .contains(Wait.REPLY);
+    @ParameterizedTest(name = "{0}, connection open {1}: {2}")
+    @MethodSource("timeouts")
+    void a_timeout_waits_for_the_reply_once_a_connection_is_open(InterruptedIOException timeout,
+            boolean connected, Wait wait) {
+        assertThat(OkHttpEngine.timedOutWaitingFor(timeout, connected)).contains(wait);
     }
 
-    @Test
-    void a_socket_timeout_with_no_connection_is_a_wait_for_a_connection() {
-        assertThat(OkHttpEngine.timedOutWaitingFor(
-                new SocketTimeoutException("Connect timed out"), false))
-                .contains(Wait.CONNECTION);
-    }
-
-    @Test
-    void the_whole_request_running_out_is_a_timeout() {
-        InterruptedIOException wholeRequest = new InterruptedIOException("timeout");
-
-        assertThat(OkHttpEngine.timedOutWaitingFor(wholeRequest, true)).contains(Wait.REPLY);
-        assertThat(OkHttpEngine.timedOutWaitingFor(wholeRequest, false))
-                .contains(Wait.CONNECTION);
+    static Stream<Arguments> timeouts() {
+        return Stream.of(
+                Arguments.of(new SocketTimeoutException("timeout"), true, Wait.REPLY),
+                Arguments.of(new SocketTimeoutException("Connect timed out"), false, Wait.CONNECTION),
+                Arguments.of(new InterruptedIOException("timeout"), true, Wait.REPLY),
+                Arguments.of(new InterruptedIOException("timeout"), false, Wait.CONNECTION));
     }
 
     @Test
