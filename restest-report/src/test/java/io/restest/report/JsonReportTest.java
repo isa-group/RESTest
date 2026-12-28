@@ -37,6 +37,8 @@ import java.util.Optional;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JsonReportTest {
 
@@ -59,11 +61,8 @@ class JsonReportTest {
     void the_members_are_written_in_a_fixed_order() {
         JsonValue.JsonObject report = run(JsonReport.inMemory(fixedClock()));
 
-        // Pinned by naming the order rather than by running twice, because the short way of writing
-        // these objects shuffles them once per process, not once per call: two runs inside one test
-        // would agree with each other and disagree with tomorrow's. Much of what a report a machine
-        // can read is for is comparing one run against the next, and a key order that moved would
-        // show differences where nothing had differed.
+        // The order is named, not compared across two runs: a map of these objects written the short
+        // way changes its order once per process, so two runs in one test would agree.
         assertThat(object(report, "tool").members().keySet())
                 .containsExactly("name", "version");
         assertThat(object(report, "faultCatalogue").members().keySet())
@@ -184,9 +183,6 @@ class JsonReportTest {
 
         assertThat(number(errors, "operationsAnswering500")).isEqualTo(1);
         assertThat(number(errors, "operationsAnsweringAny5xx")).isEqualTo(2);
-        // The criterion travels with the number. A fault count that does not say what it counted
-        // cannot be put beside anybody else's, which is the whole reason for using a shared
-        // catalogue in the first place.
         assertThat(text(errors, "countedOver")).isEqualTo("replies");
         assertThat(text(errors, "distinctBy")).isEqualTo("operation");
     }
@@ -230,10 +226,10 @@ class JsonReportTest {
                 .containsExactly("GET /owners", "GET /pets");
     }
 
-    @Test
-    void a_run_that_checked_everything_writes_an_empty_list() {
-        assertThat(array(run(JsonReport.inMemory(fixedClock())), "notChecked").elements())
-                .isEmpty();
+    @ParameterizedTest
+    @ValueSource(strings = {"notChecked", "skippedOperations", "phases"})
+    void a_run_with_none_writes_an_empty_list(String member) {
+        assertThat(array(run(JsonReport.inMemory(fixedClock())), member).elements()).isEmpty();
     }
 
     @Test
@@ -283,12 +279,6 @@ class JsonReportTest {
 
         assertThat(array((JsonValue.JsonObject) report.document().orElseThrow(),
                 "skippedOperations").elements()).hasSize(12);
-    }
-
-    @Test
-    void a_run_that_skipped_nothing_writes_an_empty_list() {
-        assertThat(array(run(JsonReport.inMemory(fixedClock())), "skippedOperations").elements())
-                .isEmpty();
     }
 
     @Test
@@ -418,13 +408,6 @@ class JsonReportTest {
         JsonValue.JsonObject byClass = object(object(lap, "replies"), "byClass");
         assertThat(number(byClass, "2xx")).isEqualTo(1);
         assertThat(number(byClass, "noReply")).isEqualTo(1);
-    }
-
-    @Test
-    void a_run_without_phases_writes_an_empty_list() {
-        JsonValue.JsonArray phases = array(run(JsonReport.inMemory(fixedClock())), "phases");
-
-        assertThat(phases.elements()).isEmpty();
     }
 
     @Test

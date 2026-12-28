@@ -243,7 +243,6 @@ class WholeOutputOfOneRunTest {
                                 told(DELETE, 1, 1))))));
     }
 
-    // Each operation, how it is called and where, so that every request to it reads alike.
     private record Endpoint(String operation, HttpMethod method, String path) {
     }
 
@@ -323,8 +322,6 @@ class WholeOutputOfOneRunTest {
                 Duration.ofMillis(500 * times), turnsSkipped);
     }
 
-    // What each report writes for this run. A change meant to alter either output updates its
-    // resource in the same commit.
     private static String expected(String name) {
         try (InputStream in = WholeOutputOfOneRunTest.class.getResourceAsStream(
                 "whole-output-of-one-run/" + name)) {

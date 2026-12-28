@@ -82,11 +82,10 @@ class ReportsAgreeTest {
         assertThat(console.warnings())
                 .describedAs("the warnings the console counted and the ones report.json counted")
                 .isEqualTo(number(totals, "warnings"));
-        // The rule the exit code is worked out by, handed what the console counted and the
-        // requests the run sent and had answered. Nothing stopped these runs early.
-        // ExitCode takes the number of requests sent and answered from the run loop, not from the
-        // events. This test counts them from the events, as JsonReport does, and so covers only
-        // the part the two reports share: the errors, the warnings and the rule in Verdict.
+        // Stop.NONE, since nothing stopped these runs. ExitCode takes the requests sent and answered
+        // from the run loop, not from the events. This test counts them from the events, as
+        // JsonReport does, and so covers only the part the two reports share: the errors, the
+        // warnings and the rule in Verdict.
         assertThat(Verdict.of(Verdict.Stop.NONE, run.sent(), run.answered(), console.errors(),
                 console.warnings(), warningsFail).word())
                 .describedAs("the verdict from what the console counted, and the one report.json "

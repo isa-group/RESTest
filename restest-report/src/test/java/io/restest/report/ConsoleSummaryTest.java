@@ -21,6 +21,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ConsoleSummaryTest {
 
@@ -45,9 +47,7 @@ class ConsoleSummaryTest {
 
     @Test
     void the_summary_counts_operations_answering_500_and_any_5xx() {
-        // Three operations. One answers 500 many times over, one answers 503, one behaves. The
-        // number a benchmark compares tools on is how many operations broke, not how many replies
-        // were broken, so asking the same broken operation a hundred times must not count a hundred.
+        // A hundred replies of one operation, so that counting replies rather than operations shows.
         for (int again = 0; again < 100; again++) {
             report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                     Runs.attempt("GET /pets", "/pets", 500)));
@@ -62,13 +62,15 @@ class ConsoleSummaryTest {
                 .contains("1 operation(s) answered 500, 2 answered some 5xx");
     }
 
-    @Test
-    void a_clean_run_says_nothing_about_server_errors() {
+    @ParameterizedTest
+    @CsvSource({"PT10S, answered some 5xx", "PT10S, could not be checked", "PT0.412S, series",
+            "PT0.412S, could not be tested"})
+    void the_summary_leaves_out_each_line_with_nothing_to_say(Duration took, String line) {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, took, Runs.engine()));
 
-        assertThat(screen.toString()).doesNotContain("answered some 5xx");
+        assertThat(screen.toString()).doesNotContain(line);
     }
 
     @Test
@@ -93,8 +95,6 @@ class ConsoleSummaryTest {
         Runs.withAnOpeningLap(Instant.EPOCH, second -> Runs.answering(second, 404))
                 .forEach(report::on);
 
-        // Compared line by line: the report ends a line the way the machine it runs on does, which
-        // on Windows is not the same character as everywhere else.
         List<String> lines = screen.toString().lines().toList();
         int summary = lines.indexOf("2 requests to 2 operations in 10.0s, 30% of it idle");
         assertThat(summary).describedAs("the first line of the summary is there").isNotNegative();
@@ -160,7 +160,7 @@ class ConsoleSummaryTest {
                 false, Optional.empty(), Optional.of(Waited.never())));
 
         assertThat(screen.toString()).doesNotContain("told to wait").doesNotContain("as the API asked");
-        // By line, so that the line's end is the line's end on every system.
+        // By line, since the report ends a line as the system does, with CRLF on Windows.
         assertThat(screen.toString().lines().toList())
                 .contains("1 requests to 1 operations in 100ms, 30% of it idle");
     }
@@ -245,7 +245,6 @@ class ConsoleSummaryTest {
                 Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
 
-        // Compared line by line: the report ends a line the way the machine it runs on does.
         List<String> lines = screen.toString().lines().toList();
         int verdict = lines.indexOf("no faults found");
         assertThat(verdict).describedAs("the verdict is there").isNotNegative();
@@ -297,15 +296,6 @@ class ConsoleSummaryTest {
                 .containsExactly("the shape", "the shape", "the content type");
         assertThat(screen.toString()).containsSubsequence("the document gives no shape",
                 "the body was longer");
-    }
-
-    @Test
-    void a_run_that_checked_everything_says_nothing_more() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString()).doesNotContain("could not be checked");
     }
 
     @Test
@@ -462,24 +452,6 @@ class ConsoleSummaryTest {
                 .contains("curl ")
                 .doesNotContain("step 1 of")
                 .doesNotContain("without the ones before it");
-    }
-
-    @Test
-    void a_run_without_sequences_says_nothing_about_them() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString()).doesNotContain("series");
-    }
-
-    @Test
-    void a_run_that_skipped_nothing_says_nothing_about_skipping() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString()).doesNotContain("could not be tested");
     }
 
     @Test

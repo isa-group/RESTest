@@ -9,15 +9,17 @@ import io.restest.core.model.HttpMethod;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CurlCommandTest {
 
-    @Test
-    void a_plain_request_is_written_out() {
-        String command = CurlCommand.of(
-                HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets?limit=10"));
-
-        assertThat(command).isEqualTo("curl -i -X GET 'https://api.example/pets?limit=10'");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "https://api.example/pets?limit=10 | curl -i -X GET 'https://api.example/pets?limit=10'",
+            "https://api.example/pets?name=it's | curl -i -X GET 'https://api.example/pets?name=it'\\''s'"})
+    void a_request_is_written_out_with_its_url_quoted_for_a_shell(String url, String command) {
+        assertThat(CurlCommand.of(HttpRequestRecord.of(HttpMethod.GET, url))).isEqualTo(command);
     }
 
     @Test
@@ -43,14 +45,6 @@ class CurlCommandTest {
         assertThat(command).doesNotContain("Content-Length");
         assertThat(command).contains("-H 'Content-Type: text/plain'");
         assertThat(command).contains("--data-binary 'some body'");
-    }
-
-    @Test
-    void a_quote_inside_a_value_is_escaped() {
-        String command = CurlCommand.of(
-                HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets?name=it's"));
-
-        assertThat(command).isEqualTo("curl -i -X GET 'https://api.example/pets?name=it'\\''s'");
     }
 
     @Test

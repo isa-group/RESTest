@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class TimelineTest {
 
@@ -28,20 +30,14 @@ class TimelineTest {
         assertThat(timeline.startedAt()).isEqualTo(START);
     }
 
-    @Test
-    void a_slice_is_a_whole_number_of_milliseconds() {
-        ran(Duration.ofSeconds(10), Duration.ofSeconds(10));
+    @ParameterizedTest
+    @CsvSource({"PT10S, PT0.167S, 60", "PT0.03S, PT0.001S, 30"})
+    void a_slice_is_a_whole_millisecond_and_never_shorter_than_one(Duration time, Duration slice,
+            int slices) {
+        ran(time, time);
 
-        assertThat(timeline.interval()).isEqualTo(Duration.ofMillis(167));
-        assertThat(timeline.intervals()).hasSize(60);
-    }
-
-    @Test
-    void a_slice_is_at_least_a_millisecond() {
-        ran(Duration.ofMillis(30), Duration.ofMillis(30));
-
-        assertThat(timeline.interval()).isEqualTo(Duration.ofMillis(1));
-        assertThat(timeline.intervals()).hasSize(30);
+        assertThat(timeline.interval()).isEqualTo(slice);
+        assertThat(timeline.intervals()).hasSize(slices);
     }
 
     @Test

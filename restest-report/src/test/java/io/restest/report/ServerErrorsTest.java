@@ -25,8 +25,6 @@ class ServerErrorsTest {
             errors.note(answered("GET /pets", 500));
         }
 
-        // A run spends its whole budget, so counting replies would measure how long the run was
-        // rather than how much of the API is broken.
         assertThat(errors.operationsAnswering500()).isEqualTo(1);
         assertThat(errors.operationsAnsweringAny5xx()).isEqualTo(1);
     }
@@ -47,9 +45,7 @@ class ServerErrorsTest {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /a", 499));
         errors.note(answered("GET /b", 600));
-        // Nothing in the model stops an API answering this, real ones do it, and the shared
-        // catalogue carries a fault for exactly that. It is not a server error and must not be
-        // counted as one, which is the half of the range test a reader is likeliest to delete.
+        // Real APIs answer 999, and the catalogue has a fault for it; it is no server error.
         errors.note(answered("GET /c", 999));
 
         assertThat(errors.none()).isTrue();
@@ -68,9 +64,6 @@ class ServerErrorsTest {
         errors.note(cutShortAfter("GET /pets", 500));
         errors.note(cutShortWithNoStatus("GET /shelters"));
 
-        // The status line arrives first and is complete long before the body it precedes. An API
-        // that answered 500 and then dropped the connection did answer 500, and a count of how the
-        // API behaved that dropped those would read lower than the truth.
         assertThat(errors.operationsAnswering500()).isEqualTo(1);
         assertThat(errors.operationsAnsweringAny5xx()).isEqualTo(1);
     }
