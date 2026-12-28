@@ -11,7 +11,6 @@ import io.restest.core.schema.AnySchema;
 import io.restest.oracles.SpecificationDocument.Shape;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,7 +21,6 @@ class SpecificationDocumentTest {
     private final ApiModel pets = Specifications.pets();
 
     @Test
-    @DisplayName("the trail to a shape is written the standard way, with slashes in names escaped")
     void a_plain_trail_is_written() {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of("GET /pets")), declared("GET /pets", 200),
@@ -33,7 +31,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("the braces of a path's variable part are written the way a web address allows")
     void a_templated_path_is_escaped() {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of("GET /pets/{petId}")),
@@ -43,7 +40,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a document that spells a status its own way is still found")
     void a_status_spelled_differently_is_found() {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of("GET /kinds")), declared("GET /kinds", 201),
@@ -53,7 +49,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a document that capitalises a media type its own way is still found")
     void a_media_type_spelled_differently_is_found() {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of("GET /pets/{petId}")),
@@ -64,8 +59,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply the document declares but gives no shape for has no trail, as the "
-            + "document says")
     void a_reply_without_a_shape_has_no_trail() {
         assertThat(document().pointerToSchema(operation(OperationId.of("GET /unsaid")),
                 declared("GET /unsaid", 200), "application/json"))
@@ -73,7 +66,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("an operation the document does not have has no trail to follow")
     void an_operation_outside_the_document_has_no_trail() {
         Operation notThere = Operation.of(HttpMethod.GET, "/not-there")
                 .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
@@ -83,7 +75,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply written as something other than an object has no trail to follow")
     void a_reply_written_as_a_word_has_no_trail() {
         Operation wordReply = Operation.of(HttpMethod.GET, "/wordreply")
                 .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
@@ -93,7 +84,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply pointing into another document has no trail that can be followed")
     void a_reply_pointing_elsewhere_has_no_trail() {
         assertThat(document().pointerToSchema(operation(OperationId.of("GET /elsewhere")),
                 declared("GET /elsewhere", 200), "application/json"))
@@ -101,7 +91,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a status the document does not spell at all has no trail to follow")
     void a_status_outside_the_document_has_no_trail() {
         ResponseModel notInTheDocument = ResponseModel.json("500", AnySchema.of());
 
@@ -110,7 +99,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply the document declares with no body at all has no trail to follow")
     void a_reply_with_no_body_declared_has_no_trail() {
         assertThat(document().pointerToSchema(operation(OperationId.of("GET /noreply")),
                 declared("GET /noreply", 200), "application/json"))
@@ -118,7 +106,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a media type the document never declared has no trail to follow")
     void a_media_type_outside_the_document_has_no_trail() {
         assertThat(document().pointerToSchema(operation(OperationId.of("GET /pets")),
                 declared("GET /pets", 200), "application/xml"))
@@ -126,7 +113,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a document writing a charset into the type it declares is matched without it")
     void a_declared_media_type_carrying_a_charset_is_matched() {
         assertThat(trail(document().pointerToSchema(operation(OperationId.of("GET /charsetkey")),
                 declared("GET /charsetkey", 200), "application/json")).orElseThrow())
@@ -134,7 +120,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("a name keeps only what cannot be read back wrongly, and escapes the rest")
     void a_name_is_written_so_that_it_reads_back_as_itself() {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of("GET /problem")), declared("GET /problem", 200),
@@ -159,27 +144,23 @@ class SpecificationDocumentTest {
             "'%0A',           '\n'",
             "'%09',           '\t'",
     })
-    @DisplayName("a name written for a web address is read back as the name it stands for")
     void escapes_are_undone(String written, String meant) {
         assertThat(SpecificationDocument.withoutPercentEscapes(written)).contains(meant);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"%", "%4", "%ZZ", "%4Z", "%Z4", "abc%", "a%2"})
-    @DisplayName("a name whose escape is not a whole escape is not guessed at")
     void a_broken_escape_reads_back_as_nothing(String written) {
         assertThat(SpecificationDocument.withoutPercentEscapes(written)).isEmpty();
     }
 
     @Test
-    @DisplayName("a name with nothing to undo says so, rather than answering with itself")
     void a_name_with_no_escapes_has_nothing_to_undo() {
         assertThat(SpecificationDocument.withoutPercentEscapes("application/json")).isEmpty();
         assertThat(SpecificationDocument.withoutPercentEscapes("a+b")).isEmpty();
     }
 
     @Test
-    @DisplayName("the document says which version of OpenAPI it is written in")
     void the_openapi_version_is_read() {
         assertThat(document().openApiVersion()).contains("3.0.3");
         assertThat(SpecificationDocument.of(Specifications.kinds31()).orElseThrow()
@@ -187,8 +168,7 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("an API with no document kept, or one that will not read, has nothing to offer")
-    void a_missing_or_broken_document_is_nothing() {
+    void a_missing_or_unreadable_document_gives_nothing() {
         assertThat(SpecificationDocument.of(Specifications.petsWithoutItsDocument())).isEmpty();
 
         ApiModel broken = ApiModel.of("Broken", "1.0.0", List.of()).withDocument("{ not json");
@@ -199,7 +179,6 @@ class SpecificationDocumentTest {
     }
 
     @Test
-    @DisplayName("the document is handed on exactly as it was kept")
     void the_text_is_handed_on_unchanged() {
         assertThat(document().text()).isEqualTo(pets.document().orElseThrow());
     }

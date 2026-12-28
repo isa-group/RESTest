@@ -22,7 +22,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -34,9 +33,7 @@ class OraclesTest {
             "undeclared-status-code", "undeclared-content-type");
 
     @Test
-    @DisplayName("the rules RESTest ships with are the eight this release reports on, in the order "
-            + "of the numbers of what they report")
-    void the_standard_rules_are_the_eight_this_release_has() {
+    void the_standard_oracles_are_the_eight_shipped_in_fault_order() {
         assertThat(Oracles.standard(CheckSettings.defaults())).extracting(Oracle::name)
                 .containsExactlyElementsOf(SHIPPED);
     }
@@ -51,8 +48,7 @@ class OraclesTest {
             "checks.noReplyInTime, no-reply-in-time",
             "checks.undeclaredStatusCode, undeclared-status-code",
             "checks.undeclaredContentType, undeclared-content-type"})
-    @DisplayName("a check switched off is left out, and the others stay where they were")
-    void a_check_switched_off_is_left_out(String check, String rule) {
+    void a_check_switched_off_leaves_out_its_oracle_only(String check, String rule) {
         assertThat(Oracles.standard(Settings.from(Map.of(check, "false")).checks()))
                 .extracting(Oracle::name)
                 .containsExactlyElementsOf(SHIPPED.stream()
@@ -61,8 +57,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("every check off is a run that judges nothing")
-    void every_check_off_judges_nothing() {
+    void every_check_off_leaves_no_oracle() {
         assertThat(Oracles.standard(new CheckSettings(false, false, false, false, false, false,
                 false, false, false)))
                 .describedAs("every check off is a run that judges nothing, which an experiment "
@@ -71,8 +66,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("the tool finds its own rules by looking, not by a list somebody keeps up to date")
-    void the_rules_are_found_by_looking() {
+    void the_oracles_are_discovered() {
         assertThat(Oracles.discovered()).extracting(Oracle::name)
                 .containsExactly("invalid-data-accepted", "no-reply-in-time", "not-implemented",
                         "other-server-error", "response-schema", "server-error",
@@ -80,7 +74,6 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a run's listener judges with the checks its settings leave on")
     void the_listener_judges_with_the_checks_left_on() {
         try (EventStream events = new EventStream()) {
             assertThat(OracleListener.standard(Specifications.pets(),
@@ -93,8 +86,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("every rule says what it is called and what it checks")
-    void every_rule_describes_itself() {
+    void every_oracle_describes_itself() {
         assertThat(Oracles.standard(CheckSettings.defaults())).allSatisfy(oracle -> {
             assertThat(oracle.name()).isNotBlank();
             assertThat(oracle.description()).isNotBlank();
@@ -102,8 +94,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("listening to a run turns each finished attempt into whatever the rules object to")
-    void the_listener_announces_what_the_rules_find() {
+    void the_listener_publishes_what_the_oracles_find() {
         List<Finding> announced = new CopyOnWriteArrayList<>();
         ApiModel api = Specifications.pets();
 
@@ -125,8 +116,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("an attempt nothing objects to produces nothing")
-    void a_clean_attempt_announces_nothing() {
+    void a_clean_attempt_publishes_no_fault() {
         List<RunEvent> announced = new CopyOnWriteArrayList<>();
         ApiModel api = Specifications.pets();
 
@@ -147,8 +137,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("only a finished attempt is judged; a plan is not something to have an opinion on")
-    void other_events_are_ignored() {
+    void a_run_started_event_publishes_no_fault() {
         List<RunEvent> announced = new CopyOnWriteArrayList<>();
         ApiModel api = Specifications.pets();
 
@@ -176,8 +165,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a rule that throws costs its own judgement and nothing else")
-    void a_throwing_rule_does_not_silence_the_rules_after_it() {
+    void a_throwing_oracle_does_not_stop_the_oracles_after_it() {
         List<RunEvent> announced = new CopyOnWriteArrayList<>();
         ApiModel api = Specifications.pets();
         OracleListener listener;
@@ -209,8 +197,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("one broken rule is counted as one rule, however many replies it fails on")
-    void a_broken_rule_is_counted_once_however_often_it_fails() {
+    void a_throwing_oracle_counts_once_however_often_it_fails() {
         ApiModel api = Specifications.pets();
         OracleListener listener;
 
@@ -235,8 +222,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a reply some rules could not judge is announced once, naming every one of them")
-    void a_reply_not_judged_is_announced_once_with_every_rule_that_could_not() {
+    void a_reply_not_judged_is_published_once_with_every_oracle_that_could_not() {
         List<RunEvent.ReplyNotJudged> announced = new CopyOnWriteArrayList<>();
         Interaction attempt = Attempts.answered(OperationId.of("GET /noreply"), "/noreply", 200,
                 "application/json", "{\"anything\": true}");
@@ -268,8 +254,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a reply every rule could judge is not announced as one that could not be")
-    void a_reply_every_rule_judged_announces_nothing_more() {
+    void a_response_every_oracle_judged_is_no_reply_not_judged() {
         List<RunEvent> announced = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -292,8 +277,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a rule that throws is RESTest's own failure, not a reply it could not judge")
-    void a_throwing_rule_is_not_a_reply_not_judged() {
+    void a_throwing_oracle_is_no_reply_not_judged() {
         List<RunEvent.ReplyNotJudged> announced = new CopyOnWriteArrayList<>();
         OracleListener listener;
 
@@ -320,10 +304,7 @@ class OraclesTest {
     }
 
     @Test
-    @DisplayName("a rule that can say why it could not judge finds the faults of its judgement when "
-            + "judged, so that a rule judging otherwise fails here: its tests judge, a run asks for "
-            + "the judgement")
-    void no_rule_that_says_why_not_judges_otherwise_than_its_judgement() {
+    void every_oracle_that_says_why_not_judges_as_its_judgement() {
         ApiModel api = Specifications.pets();
         // A body off its shape, a status the document leaves out, a type it leaves out, and a body
         // where it declares none.
