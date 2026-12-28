@@ -337,10 +337,11 @@ how to reproduce it locally.
   and two runs in one program can differ. That nothing blocks the request loop is not a rule a test
   can read in the code: idle time is measured on every run and reported, so that a change that makes
   the loop wait shows in it.
-- **The rules of the code**: on the production code of every module, Checkstyle holds each rule of
-  the [coding conventions](code-conventions.md) that
-  [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives a check. An error fails
-  the build unless it is one of the permanent exceptions ADR-0049 keeps.
+- **The rules of the code**: on the production and test code of every module, Checkstyle holds each
+  rule of the [coding conventions](code-conventions.md) that
+  [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) gives a check, and CPD refuses a
+  copy of 100 tokens or more. An error fails the build unless it is one of the permanent exceptions
+  ADR-0049 keeps, or a temporary exception in tests.
 - **Documentation held to the tool**: the reference pages that list the command line, the settings,
   the switches, the keys of `report.json` and the kinds of fault are checked against the tool on
   every build, every relative link is checked to lead somewhere, the pages are held to the shape the

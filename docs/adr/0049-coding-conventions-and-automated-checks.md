@@ -1,6 +1,6 @@
 # ADR-0049: Coding conventions and automated checks
 
-**Status:** Accepted, amended on 17, 22, 23 and 24 December 2026
+**Status:** Accepted, amended on 17, 22, 23, 24 and 26 December 2026
 **Date:** 2026-12-13
 
 ## Context
@@ -114,9 +114,8 @@ With the three permanent exceptions, the checks report 790 errors and 117 warnin
 ### How the build runs them
 
 - Checkstyle runs in the `validate` phase of every build, with no profile to activate.
-- It reads `src/main/java` only. The amendment of 24 December 2026 decides the rules for tests.
-  The build checks them when the change that adds the checks of tests lands. Until then,
-  reviewers check tests.
+- It reads `src/main/java` with these checks. Since the amendment of 26 December 2026 it also reads
+  `src/test/java` with the checks of tests, which that amendment describes.
 - An error fails the build. The warnings of check 26 are printed, and do not.
 
 ### Permanent exceptions
@@ -163,7 +162,10 @@ reviewers keep checking these:
 - C2: a nested type that is not private, inside a private type, without Javadoc.
 - C2: the sentence a `module-info.java` carries on the responsibility of its module.
 - C4: Javadoc on an enum constructor written without `private`, which is private all the same.
-- C8, and every comment rule in tests and POM files: the checks read production code only.
+- Every comment rule in POM files. In tests, every comment rule but C8 and the `TODO` of C10,
+  which the checks of tests hold since the amendment of 26 December 2026.
+- C8 and C10 in tests: a license header or a Javadoc written with `//` or `///` lines, which the
+  check of `/* */` comments does not see.
 - C10: whether the reason of an empty `catch` or of a `@SuppressWarnings` holds. `EmptyCatchBlock`
   checks only that some text is there.
 
@@ -186,8 +188,9 @@ reviewers keep checking these:
 
 ### Copies of code
 
-When the build adds CPD, the copy-paste detector of PMD, it refuses a copy of 100 tokens or more in
-production code.
+The build refuses a copy of 100 tokens or more in production code. CPD, the copy-paste detector of
+PMD, runs in the build since the amendment of 26 December 2026, on the main and test code of each
+module.
 
 ## Consequences
 
@@ -383,3 +386,146 @@ The pull request of this amendment gives the scripts and the commands that repro
 - **Lines of code:** lines that are neither blank nor comment.
 - **Sleeping, catching and looping:** `Thread.sleep`, a `catch` and a loop, read in the body of
   each test method.
+
+## Amendment (26 December 2026): the checks of tests
+
+**Date:** 2026-12-26
+
+The amendment of 24 December 2026 decided the rules for tests, C16, and C8 forbids Javadoc and block
+comments in them. No check of the build read a test. The build now checks tests with Checkstyle,
+runs CPD on all code, and lets the findings of today pass through lists that only shrink. The
+maintainers decided each point on 26 December 2026.
+
+The counts come from `src/test/java` of the nine modules at `d01a6a95`, 239 files, with Checkstyle
+14.5.0 and CPD 7.17.0.
+
+| What | Count |
+|---|---|
+| Errors of the checks of tests, `@DisplayName` aside | 85 in 44 files |
+| Of those, lines over 120 columns | 42 in 19 files |
+| Of those, test methods over a complexity of 5 | 16 in 12 files |
+| Of those, files over 1,000 lines | 8 |
+| Of those, methods over 80 lines | 5 |
+| Of those, unused imports | 4 |
+| Of those, test methods not in `snake_case` | 4, all in `DocumentedRunTest` |
+| Of those, names of another wrong form | 4: 2 support methods in `snake_case`, 1 constant, 1 local variable |
+| Of those, a support method over 7 parameters, and one over a complexity of 15 | 1 and 1 |
+| Of those, Javadoc, block comments and `TODO` | 0 |
+| Warnings for a name of more than four words | 117 |
+| `@DisplayName` | 2,566 in 202 files |
+| Copies of 100 tokens or more, per module, main and test code together | 20, with 334 duplicated lines, in 19 files, all of them tests |
+| Of those, copies that touch production code | 0 |
+
+### The decisions
+
+- **The checks of tests are a file of their own, `config/checkstyle/checkstyle-tests.xml`, run by
+  a second execution of Checkstyle on `src/test/java`.** `checkstyle.xml` stays as it is. A check
+  both files have is written twice, with the same settings, and `TestCheckRulesTest` fails when
+  they differ. Reason: a change to the rules of tests never touches the configuration of
+  production code.
+- **Four of the checks that depend on a test annotation are written twice, one copy for test
+  methods and one for support methods; the limit of parameters is written once, and silenced on
+  a `@ParameterizedTest`.** A `SuppressionXpathSingleFilter` reads whether a method carries
+  `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` or `@TestTemplate`, plainly or
+  fully qualified, and silences a check on the methods it does not govern. Reason: Checkstyle can
+  then hold the name, the warning, the parameters and the complexity of a method by what it is,
+  in `validate`.
+- **Any `/* */` comment in tests is refused,** Javadoc and license headers included, with
+  `MatchXpath` on `BLOCK_COMMENT_BEGIN`. Checkstyle gives that token to a real comment only, never
+  to a slash and a star in a string, a text block or a line comment.
+- **A `@DisplayName` is refused now,** on a method or a class, plainly or fully qualified. The
+  2,566 of today pass through the lists until the changes that rename the tests remove them.
+  Reason: a new test meets C16 from the start, as the amendment of 24 December 2026 decided.
+- **CPD reads production and test code together, per module, and refuses a copy of 100 tokens or
+  more.** It makes the section on copies above true, and production code has none today.
+- **The findings and copies of today are temporary exceptions, one per finding and per copy,
+  which only shrink.** The findings are in `config/checkstyle/exceptions-in-tests/`, one file per
+  module, so that each module reads only its own; the copies are in
+  `config/cpd/copies-in-tests.txt`. One temporary exception is one line. No new one is ever
+  added or approved, unlike a permanent exception. CI refuses a line the base of a pull request
+  does not have as many times. Reason: a pull request can delete temporary exceptions, and cannot
+  add one, even in place of another.
+- **JUnit shows the method name with spaces for underscores,** from
+  `junit-platform.properties` in each module. A `@DisplayName` still wins. The Surefire reports,
+  the console output of a failure and the `mutations.xml` of PIT name the same methods as without
+  it.
+
+| Alternative | Rejected because |
+|---|---|
+| One file of checks, with filters by path for tests | every change to the rules of tests would touch the configuration of production code |
+| An ArchUnit rule for the rules that depend on a test annotation | it cannot compute a complexity, and runs only in the full build |
+| Reviewers alone for those rules | the build could hold them |
+| The limit of parameters lifted for the five test annotations | C16 lifts it for a parameterised test only |
+| `@DisplayName` left to reviewers until every test is renamed | each new test could add one that a later change removes |
+| CPD on test code only | production code would keep no check of copies, against the section on copies |
+| Entries checked only by the guard test | a pull request could add a finding with its entry |
+| One entry per file and rule | an entry would hide any new finding of the rule in its file |
+| CI comparing the number of entries | a pull request could remove three entries and add two |
+| One list of findings for all modules | each module read all 2,651 entries: with Checkstyle alone, a warm `validate` took about 8.3 s on one machine, and 4.9 s with one list per module |
+| The warnings of tests in a third file, run by a third execution with no list | the warnings came out the same, but `validate` took 4.3 s warm, from 5.6 s, and 11.1 s cold, from 9.2 s: too little for a third file and execution |
+
+### What counts as the same exception
+
+A temporary exception names the identity of a finding, which moving code by some lines does not
+change:
+
+- **A finding of a check of the syntax tree:** the file, the check, and the path to its element by
+  the names of its classes, method, field or import, as Checkstyle writes it with `-g`. Renaming
+  the element, or moving it to another class, makes a new identity, so whoever renames it fixes
+  it.
+- **A line too long:** the file and the length that the message gives, such as `(found 188)`.
+- **A file too long:** the file.
+- **A copy:** the file of each of its places, named by its package and name, such as
+  `io.restest.gen.DictionariesTest.java` twice for a copy inside that file. A third place of the
+  same code adds a name to the line of its copy. A second copy between the same files repeats the
+  line. CPD in the build reads a line as the set of its files, and the extension stays so that its
+  match by substring cannot take `FooTest` for `FooTestSupport.java`.
+
+### What each place catches
+
+| Place | Catches | Misses |
+|---|---|---|
+| `./mvnw validate`, in every module | a finding whose identity the list of its module does not name; a copy between files no line names | a second finding of an identity already named; a second copy between the same files |
+| `./mvnw verify`, `TemporaryExceptionsTest` in `restest-arch-tests` | lists that differ from the findings and copies of today, counted with repeats: a second finding or copy of a named identity, an entry with nothing left to name, a list with no entry | an entry added with its finding |
+| CI, on each pull request | an entry the base of the pull request does not have as many times: an entry added, or put in place of another | nothing in the lists; a change to the configuration of the checks, which review holds |
+
+**What none catches:**
+
+- A new finding with the same identity as one fixed in the same pull request. A line of 188
+  characters fixed and another of 188 added in the same file pass, as does a copy between two
+  files removed and another between the same two added. An element of the same name, such as an
+  overloaded method, shares its identity too.
+- A finding or copy that gets worse and keeps its identity: a longer file or method, a higher
+  complexity, a longer copy. An identity names the element, not its size. `RunLoopTest`, with
+  2,253 lines, can grow without any check failing.
+
+Reviewers check both.
+
+**The limit of the test annotations:** a method under an annotation of RESTest that carries
+`@Test` would be held as a support method. There is none today.
+
+**The end of the lists:** when the last temporary exception goes, the lists go, and with them the
+step of CI and `TemporaryExceptionsTest`, with the two filters of `checkstyle-tests.xml` that read
+the lists. The rules and `TestCheckRulesTest`, with the test on planted files and the comparison
+of the checks both files share, stay.
+
+### How each count is made
+
+The pull request of this amendment gives the scripts and the commands that reproduce every count.
+
+- **The errors and warnings:** `checkstyle-tests.xml` without its lists, run on `src/test/java` of
+  the nine modules.
+- **The copies:** CPD, one analysis per module on `src/main/java` and `src/test/java` together, at
+  100 tokens. The duplicated lines of a copy are its lines times its occurrences after the first.
+- **The time of `validate`:** three rounds of one run after `./mvnw clean` and two runs after it,
+  before and after the change, on one machine.
+
+### Consequences
+
+- A new test meets C8 and C16 in `./mvnw validate`, which names the file, the line and the rule.
+- `./mvnw validate` takes longer: one more pass of Checkstyle, which reads the list of each module,
+  and one of CPD. On one machine, a warm run takes about 5.6 s, from 1.6 s, and a run after
+  `./mvnw clean` 9.2 s, from 3.4 s. Checkstyle checks a file with a warning again on every build,
+  and the entries of its file make that slower.
+- Each change that fixes a finding of the lists deletes its temporary exception, as
+  `TemporaryExceptionsTest` asks.

@@ -27,7 +27,9 @@ whole reactor:
 ```
 
 Each row then reads the log of that command, and fails a module with production code that JaCoCo
-did not check ([Coverage](#coverage)).
+did not check ([Coverage](#coverage)). On a pull request, the `ubuntu-latest` / Java 25 row first
+checks that the temporary exceptions of tests only shrink
+([Temporary exceptions of tests](#temporary-exceptions-of-tests)).
 
 Three operating systems because path handling, line endings and file locking differ, and RESTest
 reads and writes files on all of them. Three Java versions because 21 is the bytecode target we
@@ -102,7 +104,12 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | Gate | Where it lives | What it fails on |
 |---|---|---|
 | Compilation and unit tests | every module, main and test code | code that does not compile, a test that fails, any warning javac gives, such as a raw type, a redundant cast or a public signature in an exported package showing a type of a module not required `transitive`; not a `requires` of a library whose jar holds no `module-info` |
-| Coding conventions | Checkstyle, configured in `config/checkstyle/`, on `src/main/java` of every module in the `validate` phase | a broken rule of the [coding conventions](code-conventions.md) that has a check: a name in the wrong form; a method over 80 counted lines or 7 parameters, or with a cyclomatic complexity over 15; a file over 1,000 lines; a line over 120 columns, `package` and `import` lines aside; a simple mistake such as an unused import, a missing brace or trailing whitespace; a type without Javadoc, or a Javadoc on a private declaration or out of place; a `TODO`. Not one of the two exceptions [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) keeps. A name of more than four words only warns |
+| Coding conventions | Checkstyle with `config/checkstyle/checkstyle.xml`, on `src/main/java` of every module in the `validate` phase | a broken rule of the [coding conventions](code-conventions.md) that has a check: a name in the wrong form; a method over 80 counted lines or 7 parameters, or with a cyclomatic complexity over 15; a file over 1,000 lines; a line over 120 columns, `package` and `import` lines aside; a simple mistake such as an unused import, a missing brace or trailing whitespace; a type without Javadoc, or a Javadoc on a private declaration or out of place; a `TODO`. Not one of the two exceptions [ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) keeps. A name of more than four words only warns |
+| Coding conventions in tests | Checkstyle with `config/checkstyle/checkstyle-tests.xml`, on `src/test/java` of every module in the `validate` phase | the same as in production code, except the rules of Javadoc, and also: a test method not in `snake_case`, or with a cyclomatic complexity over 5; a `/* */` comment; a `@DisplayName`. A test method carries `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` or `@TestTemplate`; only a `@ParameterizedTest` has no limit of parameters, and the name of a test method never warns. Not a finding that a temporary exception of its module names ([C15](code-conventions.md#c15-where-the-checks-run-and-exceptions)) |
+| Copies of code | CPD, configured in the root `pom.xml`, in the `validate` phase of every module, on `src/main/java` and `src/test/java` together | a copy of 100 tokens or more, naming its places, between files that no line of `config/cpd/copies-in-tests.txt` names. Not a second copy between files a line names: `TemporaryExceptionsTest` catches it |
+| The checks of tests themselves | `TestCheckRulesTest` | the checks of tests missing a planted finding, reporting it on another line or with another rule, or reporting a planted look-alike; a check of `checkstyle.xml` that `checkstyle-tests.xml` keeps with other settings |
+| Temporary exceptions of tests | `TemporaryExceptionsTest` | a list that differs from the findings and copies of today, counted with repeats: a second finding or copy that a line already names, a line whose finding or copy is gone, a list with no line, or a list for no module. Not a line added with its finding |
+| Temporary exceptions only shrink | `check-exceptions-only-shrink.sh`, on each pull request, on the `ubuntu-latest` / Java 25 row before the build, against the first parent of the merge commit | a line of a list that the base of the pull request does not have as many times: a temporary exception added, or put in place of another. Not a change to the configuration of the checks: review holds it |
 | Java 21 bytecode | `PublishedBytecodeTest` | a class file compiled for a later release; a published jar that does not say which version of RESTest it is |
 | Module boundaries | `ProductionArchitectureTest` | a dependency pointing outwards; a class in no module; a cycle between packages, in any module; `io.swagger` outside `restest-spec`; the HTTP client outside `restest-exec`; the schema validator outside `restest-oracles`; the JSON library outside `restest-core`; the YAML reader outside `restest-core` and `restest-spec`; the regular-expression builder outside `restest-gen`; the command-line framework outside `restest-cli`; the database driver outside `restest-store`; process termination outside `restest-cli` (`System.exit`, `Runtime.exit`/`halt`, this JVM's `ProcessHandle.destroy`, whether called or referenced); the environment or the system properties read outside `restest-cli`; a random generator asked for by name; a reassignable static field; a network dependency in `restest-core` |
 | The published JSON Schemas | `PublishedSchemasTest` | a schema and RESTest's reader disagreeing about a file: a whole example in `README.md` or `docs/`, the plan RESTest carries, or a file with one thing broken; a member or a word one allows and the other does not; a keyword the engines that hold a language model to a schema do not all accept; an `$id` that does not name the version being prepared |
@@ -118,6 +125,25 @@ itself, in its first stage, and needs nothing the smoke run built, so the two ru
 | How RESTest starts | `check-restest.sh`, in the `smoke` and `image` jobs, in `release.yml` and, through `check-homebrew.sh`, in `homebrew.yml` | the image, a launcher or Homebrew's command failing to start, saying the wrong version, or answering with a number other than RESTest's own: `2` for a wrong option, `3` when nothing answers, `127` from a launcher or the image when there is no Java it can use — and anything but `0` from Homebrew's command, which brings its Java — and `143` when `docker stop` ends a run in the image; the image, or a release's folder, without the JSON Schemas of a dictionary and a plan, without the skill for coding agents, or without `THIRD-PARTY.txt`; Homebrew's formula failing `brew style` or, once a release is published, `brew audit --strict --online`, failing to install or its own test, or installing anything but the archive as it is |
 | Documentation held to the tool | `DocumentedCommandLineTest`, `DocumentedSettingsTest`, `DocumentedSwitchesTest`, `DocumentedReportTest`, `DocumentedSkillTest`, `DocumentedLinksTest`, `DocumentationSiteTest`, `DocumentedRunTest` | a reference page that disagrees with the tool: the command line, its options and exit codes against the help; the settings template against `--print-settings`; a switch, a file of settings or a plan on the switches page the tool does not have or does not accept; a key of `report.json`, a kind of fault, its title, severity or advice, or a reason a reply was not checked, against what a run writes and the code; the skill for coding agents giving a command, an option, a setting, an exit code or a key of `report.json` RESTest does not have, or finding a run's summary by a line a run does not print, with a heading agents cannot read, a link into the repository, or a copy at the end of `docs/for-coding-agents.md` that differs from it; a README that asks a coding agent in other words than that page; a relative link that leads nowhere, or to a page's own title; a page the documentation's website could not build: the manual's index without its numbered list of chapters, a chapter missing from it or one not starting with its link, a section of `docs/README.md` without a table of pages, a page that is no entry of either index, a page with no title, or with front matter; the run the manual pictures, and the website's first page shows, made by a snapshot build, cut short, given another time than the default minute, given a plan, settings or values, without one of its six pictures, or by a version chapter 4 does not name |
 | Runs on a plain runtime | `StockJreRunTest`, in the `smoke` job | the tool reaching for a part of Java that a runtime carrying only the compulsory modules does not have, which stops it before its first request; a seed meaning a different run there than it does here; and a key left in `RESTEST_AUTH` failing to reach an API that refuses every request without it, or being written into any file the run leaves behind — the one place the variable is read from a real environment rather than handed to the command by a test. Pinned to Java 21, the oldest release supported and one of the two where the generators RESTest once named are optional; the gate refuses to run on an image where they are not |
+
+### Temporary exceptions of tests
+
+The checks of tests and CPD found errors and copies in the tests of 26 December 2026. A temporary
+exception names each, one line in a list, so the build passes with them; they only shrink.
+[C15](code-conventions.md#c15-where-the-checks-run-and-exceptions) gives the rule, and
+[ADR-0049](adr/0049-coding-conventions-and-automated-checks.md) the reasons and what counts as the
+same exception.
+
+| Place | Catches | Misses |
+|---|---|---|
+| `./mvnw validate`, in every module | a finding whose identity the list of its module does not name; a copy between files no line names | a second finding of an identity already named; a second copy between the same files |
+| `./mvnw verify`, `TemporaryExceptionsTest` | lists that differ from the findings and copies of today, counted with repeats | a line added with its finding |
+| CI, on each pull request | a line the base of the pull request does not have as many times | nothing in the lists; a change to the configuration of the checks |
+
+None catches a new finding with the identity of one fixed in the same pull request, such as a line
+of 188 columns fixed and another of 188 added in the same file, nor a finding or copy with a
+temporary exception that gets worse and keeps its identity, such as a longer file or method, a
+higher complexity or a longer copy. Reviewers check for both.
 
 ### Compiler warnings
 
@@ -418,6 +444,13 @@ they read, with no coverage check, which would read the data an earlier build le
 
 ```bash
 ./mvnw -q verify -pl restest-arch-tests -am -Dtest='io.restest.arch.**' -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
+```
+
+The check that the temporary exceptions of tests only shrink, against the commit of `master` this
+branch starts from, as CI compares with the base of the merge:
+
+```bash
+git fetch origin master && .github/scripts/check-exceptions-only-shrink.sh "$(git merge-base HEAD origin/master)"
 ```
 
 The smoke job, given a running container runtime:
