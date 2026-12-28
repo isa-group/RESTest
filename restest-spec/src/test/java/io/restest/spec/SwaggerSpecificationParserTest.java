@@ -13,18 +13,17 @@ import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SwaggerSpecificationParserTest {
 
     private final SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
     @Test
-    @DisplayName("the largest description read is a setting, and it holds for a file on this "
-            + "machine as well as for one fetched over the network")
-    void the_largest_description_read_is_a_setting(@TempDir Path directory) throws Exception {
+    void a_file_larger_than_the_setting_is_one_issue_naming_it(@TempDir Path directory) throws Exception {
         Path document = directory.resolve("openapi.yaml");
         Files.writeString(document, """
                 openapi: 3.0.3
@@ -52,29 +51,23 @@ class SwaggerSpecificationParserTest {
     }
 
     @Test
-    @DisplayName("a plain OAS 3.0.x document from the priority corpus reads without crashing")
-    void a_3_0_document_from_the_priority_corpus_reads_without_crashing() {
+    void a_3_0_document_from_the_priority_corpus_reads_with_no_issue() {
         ApiModel api = parser.parse("specifications/restleague-2027/pet-clinic/openapi.yaml");
 
         assertThat(api.operations()).isNotEmpty();
         assertThat(api.title()).isNotBlank();
-        // The whole document reads now. Every resource it describes is built by combining shapes,
-        // which used to be reported twice over - once against the named schema and again against
-        // every operation whose data reached it. Nothing is left unread, so there is nothing to
-        // report at all: no operation skipped, and none tested with less than the document states.
+        // Its resources combine shapes, which were once reported twice: against the named schema
+        // and against every operation that reached it.
         assertThat(api.issues()).isEmpty();
     }
 
     @Test
-    @DisplayName("a Swagger 2.0 document converts to the same shape a native 3.x document would have")
-    void a_2_0_document_converts_cleanly() {
+    void a_2_0_body_parameter_becomes_a_required_request_body() {
         ApiModel api = parser.parse("specifications/community/Petstore/openapi.yaml");
 
         assertThat(api.operations()).isNotEmpty();
         Operation addPet = api.operation(OperationId.of("addPet")).orElseThrow();
         assertThat(addPet.method()).isEqualTo(HttpMethod.POST);
-        // OpenAPI 2.0's `in: body` became a RequestBodyModel - no BODY/FORM_DATA parameter location
-        // exists in this model at all, so this is only possible if the conversion actually happened.
         assertThat(addPet.requestBody()).isPresent();
         assertThat(addPet.requestBody().orElseThrow().required()).isTrue();
         CanonicalSchema body = addPet.requestBody().orElseThrow().schemaFor("application/json")
@@ -83,8 +76,7 @@ class SwaggerSpecificationParserTest {
     }
 
     @Test
-    @DisplayName("OAS 3.1's nullable-as-type-array and numeric exclusiveMinimum are both read correctly")
-    void oas_3_1_traps_are_read_correctly() {
+    void a_3_1_nullable_type_array_numeric_exclusive_minimum_and_examples_are_read() {
         ApiModel api = parser.parse("specifications/fixtures/oas31-traps/openapi.yaml");
 
         assertThat(api.isComplete()).isTrue();
@@ -105,8 +97,7 @@ class SwaggerSpecificationParserTest {
     }
 
     @Test
-    @DisplayName("a dangling $ref degrades gracefully by the model's own design, not special parser handling")
-    void a_dangling_reference_resolves_to_empty_without_crashing() {
+    void a_dangling_reference_resolves_to_nothing_and_drops_no_operation() {
         ApiModel api = parser.parse("specifications/fixtures/malformed/openapi.yaml");
 
         Operation attachGadget = api.operation(OperationId.of("attachGadget")).orElseThrow();
@@ -114,13 +105,11 @@ class SwaggerSpecificationParserTest {
                 .schemaFor("application/json").orElseThrow();
         assertThat(requestSchema).isEqualTo(SchemaReference.to("Gadget"));
         assertThat(api.resolve((SchemaReference) requestSchema)).isEmpty();
-        // The operation with the dangling reference is still present and testable - not skipped.
         assertThat(api.operation(OperationId.of("listWidgets"))).isPresent();
     }
 
     @Test
-    @DisplayName("an OAS 3.2 document is reported as unsupported, in its own words, rather than parsed")
-    void an_unsupported_version_is_reported_not_parsed() {
+    void a_3_2_document_is_one_issue_naming_its_version_and_no_operation() {
         ApiModel api = parser.parse("specifications/fixtures/unsupported-version/openapi.yaml");
 
         assertThat(api.operations()).isEmpty();
@@ -130,20 +119,10 @@ class SwaggerSpecificationParserTest {
         assertThat(issue.message()).contains("3.2");
     }
 
-    @Test
-    @DisplayName("a document that is not valid YAML at all is reported, never thrown")
-    void an_unparseable_document_is_reported_not_thrown() {
-        ApiModel api = parser.parse("specifications/fixtures/unparseable/openapi.yaml");
-
-        assertThat(api.operations()).isEmpty();
-        assertThat(api.issues()).hasSize(1);
-        assertThat(api.issues().get(0).effect()).isEqualTo(SpecificationIssue.Effect.DOCUMENT);
-    }
-
-    @Test
-    @DisplayName("a location nothing answers at is reported, never thrown and never silent")
-    void a_missing_location_is_reported_not_thrown() {
-        ApiModel api = parser.parse("specifications/does/not/exist.yaml");
+    @ParameterizedTest
+    @ValueSource(strings = {"specifications/fixtures/unparseable/openapi.yaml", "specifications/does/not/exist.yaml"})
+    void a_document_that_cannot_be_read_is_one_issue_and_no_operation(String location) {
+        ApiModel api = parser.parse(location);
 
         assertThat(api.operations()).isEmpty();
         assertThat(api.issues()).hasSize(1);
