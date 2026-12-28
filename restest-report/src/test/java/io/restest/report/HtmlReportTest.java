@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.restest.core.event.RunEvent;
 import io.restest.core.json.JsonText;
-import io.restest.core.json.JsonValue;
 import io.restest.core.model.SpecificationIssue;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;
@@ -23,7 +22,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,8 +36,6 @@ class HtmlReportTest {
             + "</SCRIPT > line\u2028paragraph\u2029 $1 \\ \\u003c <";
 
     @Test
-    @DisplayName("the page is written beside the JSON report when the run finishes, and nothing "
-            + "is left of the file it was written into first")
     void the_page_is_written(@TempDir Path directory) throws IOException {
         Path json = directory.resolve("report.json");
         Path page = directory.resolve("report.html");
@@ -53,7 +49,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("the run in the page, read back, is the run in report.json, value for value")
     void the_page_holds_the_same_run(@TempDir Path directory) throws IOException {
         Path json = directory.resolve("report.json");
         Path page = directory.resolve("report.html");
@@ -65,8 +60,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("a reply that tries to end the element the run sits in leaves exactly one such "
-            + "element, and the run in it reads back intact")
     void a_hostile_reply_cannot_break_out(@TempDir Path directory) throws IOException {
         Path json = directory.resolve("report.json");
         Path page = directory.resolve("report.html");
@@ -89,8 +82,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("half a character in the run, which UTF-8 cannot hold, is written as a question "
-            + "mark, and both files are still written")
     void half_a_character_is_written_as_a_question_mark(@TempDir Path directory)
             throws IOException {
         Path json = directory.resolve("report.json");
@@ -108,9 +99,7 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("what changes in the run's text is only what has to, written so that JSON reads "
-            + "it back the same")
-    void only_what_has_to_change_changes() throws IOException {
+    void writing_for_a_script_escapes_only_what_it_must() throws IOException {
         StringWriter out = new StringWriter();
 
         HtmlReport.writeForAScript("a<b \u2028 \u2029 $1 \\ \\u003c </script>", out);
@@ -120,8 +109,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("the page tells the browser to fetch nothing, run nothing it did not bring, and "
-            + "load no picture but its own")
     void the_page_fetches_nothing() {
         String page = HtmlReport.template();
 
@@ -140,8 +127,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("the page says what each part of the document it could not use cost an operation "
-            + "that was still tested")
     void the_page_says_what_every_issue_cost() {
         String page = HtmlReport.template();
 
@@ -154,8 +139,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("the page puts what came from the API on the screen only as text, never as markup "
-            + "or as code")
     void the_page_writes_text_as_text() {
         String page = HtmlReport.template();
 
@@ -168,8 +151,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("a page that cannot be written is not left half-written, and says where it was "
-            + "going")
     void a_page_is_whole_or_absent(@TempDir Path directory) throws IOException {
         Path taken = directory.resolve("report.html");
         Files.createDirectories(taken);
@@ -183,7 +164,6 @@ class HtmlReportTest {
     }
 
     @Test
-    @DisplayName("the JSON report hears every event through the page, once")
     void the_json_report_hears_everything_once() {
         JsonReport json = JsonReport.inMemory(Clock.fixed(WHEN, ZoneOffset.UTC),
                 SettingsInEffect.of(Settings.defaults()));

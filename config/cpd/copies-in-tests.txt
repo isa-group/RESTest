@@ -20,5 +20,3 @@ io.restest.gen.IdentifiersByResourceAcrossTheCorpusTest.java,io.restest.gen.Requ
 io.restest.gen.LikeliestRequestTest.java,io.restest.gen.OptionalPartsRunTest.java
 io.restest.gen.OpeningLapTest.java,io.restest.gen.RunOrderTest.java
 io.restest.gen.SequencesAcrossTheCorpusTest.java,io.restest.gen.SequencesTest.java
-io.restest.report.ConsoleReportTest.java,io.restest.report.JsonReportTest.java
-io.restest.report.JsonReportTest.java,io.restest.report.JsonReportTest.java

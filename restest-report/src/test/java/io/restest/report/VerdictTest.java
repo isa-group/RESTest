@@ -4,14 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.report.Verdict.Stop;
 import java.util.Arrays;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class VerdictTest {
 
     @Test
-    @DisplayName("the questions are asked in order: stopped, then stopped by the API, then nothing "
-            + "sent, then nothing answered, and only then errors and warnings")
     void the_questions_are_asked_in_order() {
         assertThat(Verdict.of(Stop.FROM_OUTSIDE, 0, 0, 9, 9, true)).isEqualTo(Verdict.STOPPED);
         assertThat(Verdict.of(Stop.UNAUTHORIZED, 38, 38, 9, 9, true))
@@ -29,7 +26,6 @@ class VerdictTest {
     }
 
     @Test
-    @DisplayName("each verdict has a word of its own")
     void each_verdict_has_a_word_of_its_own() {
         assertThat(Arrays.stream(Verdict.values()).map(Verdict::word))
                 .containsExactly("stopped", "unauthorized", "nothingTested", "nothingAnswered",
@@ -37,8 +33,6 @@ class VerdictTest {
     }
 
     @Test
-    @DisplayName("a run stopped from outside while it waited for the answers its refused lap was "
-            + "still owed is stopped, and one stopped by nothing else is stopped by nothing")
     void being_stopped_from_outside_wins() {
         assertThat(Stop.of(true, true)).isEqualTo(Stop.FROM_OUTSIDE);
         assertThat(Stop.of(true, false)).isEqualTo(Stop.FROM_OUTSIDE);

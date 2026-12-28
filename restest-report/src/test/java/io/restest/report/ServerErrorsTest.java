@@ -14,28 +14,23 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ServerErrorsTest {
 
     @Test
-    @DisplayName("one operation broken many times over is one broken operation")
     void an_operation_is_counted_once_however_often_it_breaks() {
         ServerErrors errors = new ServerErrors();
         for (int again = 0; again < 1_000; again++) {
             errors.note(answered("GET /pets", 500));
         }
 
-        // A run spends its whole budget, so counting replies would measure how long the run was
-        // rather than how much of the API is broken.
         assertThat(errors.operationsAnswering500()).isEqualTo(1);
         assertThat(errors.operationsAnsweringAny5xx()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("the 5xx family is counted apart from the 500 the catalogue names")
-    void the_family_and_the_named_fault_are_counted_apart() {
+    void any_5xx_is_counted_apart_from_500() {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /pets", 500));
         errors.note(answered("GET /shelters", 503));
@@ -46,14 +41,11 @@ class ServerErrorsTest {
     }
 
     @Test
-    @DisplayName("only the 5xx family counts, and the family has both an upper and a lower edge")
-    void only_the_family_counts() {
+    void only_statuses_from_500_to_599_count() {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /a", 499));
         errors.note(answered("GET /b", 600));
-        // Nothing in the model stops an API answering this, real ones do it, and the shared
-        // catalogue carries a fault for exactly that. It is not a server error and must not be
-        // counted as one, which is the half of the range test a reader is likeliest to delete.
+        // Real APIs answer 999, and the catalogue has a fault for it; it is no server error.
         errors.note(answered("GET /c", 999));
 
         assertThat(errors.none()).isTrue();
@@ -67,15 +59,11 @@ class ServerErrorsTest {
     }
 
     @Test
-    @DisplayName("a reply that broke off after saying 500 still said 500")
     void a_reply_cut_short_after_its_status_line_still_counts() {
         ServerErrors errors = new ServerErrors();
         errors.note(cutShortAfter("GET /pets", 500));
         errors.note(cutShortWithNoStatus("GET /shelters"));
 
-        // The status line arrives first and is complete long before the body it precedes. An API
-        // that answered 500 and then dropped the connection did answer 500, and a count of how the
-        // API behaved that dropped those would read lower than the truth.
         assertThat(errors.operationsAnswering500()).isEqualTo(1);
         assertThat(errors.operationsAnsweringAny5xx()).isEqualTo(1);
     }

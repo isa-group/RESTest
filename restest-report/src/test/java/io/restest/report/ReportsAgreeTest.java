@@ -1,5 +1,6 @@
 package io.restest.report;
 
+import static io.restest.report.JsonMembers.number;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
@@ -24,7 +25,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -43,8 +43,6 @@ class ReportsAgreeTest {
 
     @ParameterizedTest(name = "{0}; warnings fail the run: {1}")
     @MethodSource("runs")
-    @DisplayName("the console and report.json count the same errors and warnings, and Verdict "
-            + "gives from the counts of the console the verdict report.json writes")
     void the_console_and_the_file_agree(Run run, boolean warningsFail) {
         Settings settings = Settings.from(Map.of(
                 "report.faultsShownOnTheConsole", String.valueOf(FAULTS_SHOWN),
@@ -84,11 +82,10 @@ class ReportsAgreeTest {
         assertThat(console.warnings())
                 .describedAs("the warnings the console counted and the ones report.json counted")
                 .isEqualTo(number(totals, "warnings"));
-        // The rule the exit code is worked out by, handed what the console counted and the
-        // requests the run sent and had answered. Nothing stopped these runs early.
-        // ExitCode takes the number of requests sent and answered from the run loop, not from the
-        // events. This test counts them from the events, as JsonReport does, and so covers only
-        // the part the two reports share: the errors, the warnings and the rule in Verdict.
+        // Stop.NONE, since nothing stopped these runs. ExitCode takes the requests sent and answered
+        // from the run loop, not from the events. This test counts them from the events, as
+        // JsonReport does, and so covers only the part the two reports share: the errors, the
+        // warnings and the rule in Verdict.
         assertThat(Verdict.of(Verdict.Stop.NONE, run.sent(), run.answered(), console.errors(),
                 console.warnings(), warningsFail).word())
                 .describedAs("the verdict from what the console counted, and the one report.json "
@@ -178,9 +175,5 @@ class ReportsAgreeTest {
         return kinds.stream()
                 .filter(kind -> FaultReading.of(kind).severity() == severity)
                 .toList();
-    }
-
-    private static int number(JsonValue.JsonObject parent, String name) {
-        return ((JsonValue.JsonNumber) parent.member(name).orElseThrow()).value().intValueExact();
     }
 }

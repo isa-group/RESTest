@@ -13,7 +13,6 @@ import io.restest.core.model.ParameterLocation;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ReplyTallyTest {
@@ -21,8 +20,7 @@ class ReplyTallyTest {
     private final ReplyTally tally = new ReplyTally();
 
     @Test
-    @DisplayName("a tally that heard of no request counts nothing")
-    void nothing_heard_nothing_counted() {
+    void a_tally_that_noted_nothing_counts_nothing() {
         assertThat(tally.requests()).isZero();
         assertThat(tally.operations()).isZero();
         assertThat(tally.byStatusClass()).isEmpty();
@@ -35,8 +33,7 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("every request is counted once, and every operation once however many went to it")
-    void requests_and_operations() {
+    void each_request_and_each_operation_is_counted_once() {
         tally.note(Runs.attempt("listPets", "/pets", 200));
         tally.note(Runs.attempt("listPets", "/pets", 500));
         tally.note(Runs.neverAnswering(TestCase.of(OperationId.of("getPet"), List.of())));
@@ -46,9 +43,7 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("replies are counted by family, in the order of the families, a request that got "
-            + "none last")
-    void replies_by_family() {
+    void replies_are_counted_by_status_class_with_no_reply_last() {
         tally.note(Runs.neverAnswering(TestCase.of(OperationId.of("getPet"), List.of())));
         tally.note(Runs.attempt("listPets", "/pets", 503));
         tally.note(Runs.attempt("listPets", "/pets", 404));
@@ -61,7 +56,6 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("what is read back cannot change the tally")
     void what_is_read_back_is_read_only() {
         tally.note(Runs.attempt("listPets", "/pets", 200));
 
@@ -72,9 +66,7 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("requests are counted apart by what each says it was: pushing, or a change to an "
-            + "accepted request, whatever it expected")
-    void pushing_and_changed() {
+    void pushing_and_changed_requests_are_counted_apart() {
         tally.note(Runs.answering(TestCase.of(OperationId.of("listPets"), List.of()), 200));
         tally.note(Runs.answering(TestCase.of(OperationId.of("listPets"), List.of(),
                 Optional.empty(), Intent.PUSHING), 400));
@@ -88,15 +80,13 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("a creation the API accepted begins a series and is its first step; every later "
-            + "step counts, whatever came back")
-    void steps_of_series() {
-        tally.note(Runs.answering(step(SequenceStep.first("readAfterDelete", "create a thing")),
+    void an_accepted_creation_begins_a_sequence_and_every_later_step_counts() {
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("readAfterDelete", "create a thing")),
                 201));
-        tally.note(Runs.answering(step(later("readAfterDelete", 2)), 204));
-        tally.note(Runs.answering(step(later("readAfterDelete", 3)), 404));
-        tally.note(Runs.neverAnswering(step(later("readAfterDelete", 3))));
-        tally.note(Runs.answering(step(SequenceStep.first("createTwice", "create a thing")), 200));
+        tally.note(Runs.answering(Runs.stepOf("addPet", later("readAfterDelete", 2)), 204));
+        tally.note(Runs.answering(Runs.stepOf("addPet", later("readAfterDelete", 3)), 404));
+        tally.note(Runs.neverAnswering(Runs.stepOf("addPet", later("readAfterDelete", 3))));
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("createTwice", "create a thing")), 200));
 
         assertThat(tally.stepsByShape()).containsExactly(Map.entry("readAfterDelete", 4L),
                 Map.entry("createTwice", 1L));
@@ -105,11 +95,9 @@ class ReplyTallyTest {
     }
 
     @Test
-    @DisplayName("a creation the API refused, or never answered, begins no series and is no step "
-            + "of one")
     void a_creation_not_accepted_begins_nothing() {
-        tally.note(Runs.answering(step(SequenceStep.first("deleteTwice", "create a thing")), 400));
-        tally.note(Runs.neverAnswering(step(SequenceStep.first("deleteTwice", "create a thing"))));
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("deleteTwice", "create a thing")), 400));
+        tally.note(Runs.neverAnswering(Runs.stepOf("addPet", SequenceStep.first("deleteTwice", "create a thing"))));
 
         assertThat(tally.stepsByShape()).isEmpty();
         assertThat(tally.sequencesBegun()).isZero();
@@ -124,13 +112,9 @@ class ReplyTallyTest {
                 "limit", "left out 'limit'");
     }
 
-    private static SequenceStep later(String series, int step) {
-        return new SequenceStep(series, step, List.of(InteractionId.of("creation")),
+    private static SequenceStep later(String shape, int step) {
+        return new SequenceStep(shape, step, List.of(InteractionId.of("creation")),
                 "step " + step);
     }
 
-    private static TestCase step(SequenceStep step) {
-        return TestCase.stepOf(OperationId.of("addPet"), List.of(), Optional.empty(),
-                Intent.UNKNOWN, step);
-    }
 }
