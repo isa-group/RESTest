@@ -9,7 +9,6 @@ import io.restest.core.oracle.WfcFault;
 import io.restest.core.oracle.WhyNotJudged;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class JudgementTest {
@@ -19,17 +18,13 @@ class JudgementTest {
             "the API answered 500");
 
     @Test
-    @DisplayName("a rule that found something wrong with a reply has judged it, so cannot also say "
-            + "it could not")
-    void a_judgement_with_faults_has_no_reason_it_could_not_judge() {
+    void a_judgement_with_findings_cannot_have_a_reason_not_judged() {
         assertThatIllegalArgumentException().isThrownBy(() -> new Judgement(List.of(FELL_OVER),
                 Optional.of(WhyNotJudged.NO_SHAPE_DECLARED)));
     }
 
     @Test
-    @DisplayName("a judgement is the faults found, or the reason the rule could not judge, or "
-            + "neither")
-    void a_judgement_is_faults_or_a_reason_or_neither() {
+    void a_judgement_holds_findings_or_a_reason_or_neither() {
         assertThat(Judgement.of(FELL_OVER).findings()).containsExactly(FELL_OVER);
         assertThat(Judgement.of(FELL_OVER).notJudged()).isEmpty();
         assertThat(Judgement.couldNot(WhyNotJudged.CUT_SHORT).findings()).isEmpty();

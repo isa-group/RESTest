@@ -10,7 +10,6 @@ import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,9 +27,7 @@ class InvalidDataAcceptedOracleTest {
 
     @ParameterizedTest
     @ValueSource(ints = {200, 201, 204, 299})
-    @DisplayName("a request broken on purpose and answered with a success is reported, saying what "
-            + "was broken")
-    void a_broken_request_accepted_is_reported(int status) {
+    void a_success_to_a_request_broken_on_purpose_is_reported(int status) {
         List<Finding> found = oracle.judge(Attempts.answered(NAME_LEFT_OUT, "/pets", status), API);
 
         assertThat(found).hasSize(1);
@@ -45,16 +42,12 @@ class InvalidDataAcceptedOracleTest {
 
     @ParameterizedTest
     @ValueSource(ints = {100, 199, 300, 304, 400, 404, 415, 422, 500, 503})
-    @DisplayName("anything but a success is left alone: a refusal was expected, and a server error "
-            + "is the other rules' to report")
-    void anything_but_a_success_is_left_alone(int status) {
+    void a_status_other_than_a_success_is_not_reported(int status) {
         assertThat(oracle.judge(Attempts.answered(NAME_LEFT_OUT, "/pets", status), API)).isEmpty();
     }
 
     @Test
-    @DisplayName("a value that breaks only the format the document names counts like any other "
-            + "change the document forbids")
-    void a_value_off_its_format_counts() {
+    void a_value_off_its_format_accepted_is_reported() {
         TestCase notADate = Attempts.changed(ADD_PET, Intent.REFUSAL_EXPECTED, "breakAFormat",
                 "sent \"2021-02-30\" for body.born, which is not a valid date");
 
@@ -65,9 +58,7 @@ class InvalidDataAcceptedOracleTest {
     }
 
     @Test
-    @DisplayName("a changed request that expected nothing in particular is left alone, so it is "
-            + "the expectation that is read and not only the change")
-    void a_change_that_expected_nothing_is_left_alone() {
+    void a_changed_request_expecting_nothing_is_not_reported() {
         TestCase nothingExpected = Attempts.changed(ADD_PET, Intent.UNKNOWN, "dropRequired",
                 "left out the required body.name");
 
@@ -75,9 +66,7 @@ class InvalidDataAcceptedOracleTest {
     }
 
     @Test
-    @DisplayName("reading again what the API said it deleted, and getting it, is a different kind "
-            + "of fault, about deleting, and left to the rule for that")
-    void a_step_of_a_series_is_left_alone() {
+    void a_read_after_delete_is_not_reported() {
         TestCase readAgain = Attempts.readAfterDelete(OperationId.of("GET /pets/{petId}"));
 
         assertThat(oracle.judge(Attempts.answered(readAgain, "/pets/7", 200), API)).isEmpty();
@@ -85,28 +74,24 @@ class InvalidDataAcceptedOracleTest {
 
     @ParameterizedTest
     @EnumSource(value = Intent.class, names = {"UNKNOWN", "PUSHING", "ACCEPTABLE"})
-    @DisplayName("a request built from nothing is left alone whatever it expected")
-    void a_request_built_from_nothing_is_left_alone(Intent intent) {
+    void an_unchanged_request_is_not_reported(Intent intent) {
         TestCase built = TestCase.of(ADD_PET, List.of(), Optional.empty(), intent);
 
         assertThat(oracle.judge(Attempts.answered(built, "/pets", 200), API)).isEmpty();
     }
 
     @Test
-    @DisplayName("a reply that broke off is not evidence about the API, whatever its status line said")
-    void a_reply_that_broke_off_is_left_alone() {
+    void a_response_that_broke_off_is_not_reported() {
         assertThat(oracle.judge(Attempts.brokenOff(NAME_LEFT_OUT, "/pets", 201), API)).isEmpty();
     }
 
     @Test
-    @DisplayName("a request that got no answer was not accepted")
-    void a_request_with_no_answer_is_left_alone() {
+    void a_request_never_answered_is_not_reported() {
         assertThat(oracle.judge(Attempts.neverAnswered(NAME_LEFT_OUT, "/pets"), API)).isEmpty();
     }
 
     @Test
-    @DisplayName("the rule says what it is called and what it checks")
-    void the_rule_describes_itself() {
+    void the_oracle_describes_itself() {
         assertThat(oracle.name()).isEqualTo("invalid-data-accepted");
         assertThat(oracle.description()).contains("accepted").contains("broken on purpose");
     }

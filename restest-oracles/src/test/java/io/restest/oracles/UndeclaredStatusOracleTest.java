@@ -21,8 +21,6 @@ import io.restest.core.schema.AnySchema;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -86,235 +84,184 @@ class UndeclaredStatusOracleTest {
                 "{}");
     }
 
-    @Nested
-    @DisplayName("a status code the document declares")
-    class Declared {
-
-        @Test
-        @DisplayName("by its number is not reported")
-        void by_its_number() {
-            assertThat(judge(LIST_PETS, 200)).isEmpty();
-            assertThat(judge(LIST_PETS, 404)).isEmpty();
-        }
-
-        @ParameterizedTest
-        @ValueSource(ints = {200, 201, 204, 299})
-        @DisplayName("by its range is not reported")
-        void by_its_range(int status) {
-            assertThat(judge(LIST_VISITS, status)).isEmpty();
-        }
-
-        @ParameterizedTest
-        @ValueSource(ints = {201, 302, 400, 418, 499})
-        @DisplayName("by a default reply, which covers every code the document does not name, is not "
-                + "reported")
-        void by_a_default(int status) {
-            assertThat(judge(LIST_OWNERS, status)).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("a status code the document does not declare")
-    class Undeclared {
-
-        @ParameterizedTest
-        @ValueSource(ints = {100, 201, 302, 400, 499})
-        @DisplayName("below 500 is reported, saying what came and what the document declares")
-        void is_reported(int status) {
-            List<Finding> found = judge(LIST_PETS, status);
-
-            assertThat(found).hasSize(1);
-            Finding finding = found.get(0);
-            assertThat(finding.category()).isEqualTo(RestestFault.UNDECLARED_STATUS_CODE);
-            assertThat(finding.operation()).isEqualTo(LIST_PETS.id());
-            assertThat(finding.summary()).isEqualTo("the API answered " + status + ", which the "
-                    + "document does not declare for this operation; it declares 200, 404");
-            assertThat(finding.details()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("names what the document declares in the document's own order and words")
-        void names_ranges_and_default_as_declared() {
-            Operation odd = Operation.of(HttpMethod.GET, "/odd")
-                    .withResponses(List.of(ResponseModel.empty("404"), ResponseModel.empty("2xx")));
-
-            assertThat(oracle.judge(Attempts.answered(odd.id(), "/odd", 302, "text/html", "<p>"),
-                    ApiModel.of("Odd", "1", List.of(odd))))
-                    .extracting(Finding::summary)
-                    .containsExactly("the API answered 302, which the document does not declare "
-                            + "for this operation; it declares 404, 2XX");
-        }
-
-        @Test
-        @DisplayName("is reported for a request broken on purpose too: refusing it with a code the "
-                + "document leaves out is still a code it leaves out")
-        void is_reported_for_a_request_broken_on_purpose() {
-            Interaction refused = Attempts.answered(Attempts.changed(LIST_PETS.id(),
-                    Intent.REFUSAL_EXPECTED, "wrongType", "sent a word where a number goes"),
-                    "/pets", 400);
-
-            assertThat(oracle.judge(refused, API)).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is reported from its status line, though only part of the body was kept")
-        void is_reported_though_the_body_was_kept_in_part() {
-            assertThat(oracle.judge(Attempts.answeredWithPartOfTheBody(LIST_PETS.id(), "/pets",
-                    201, "application/json", "{\"na", 5000), API)).hasSize(1);
-        }
-    }
-
-    @Nested
-    @DisplayName("left alone")
-    class LeftAlone {
-
-        @ParameterizedTest
-        @ValueSource(ints = {99, 500, 501, 503, 599, 600})
-        @DisplayName("a server error, which other rules report, and a code outside 100 to 599")
-        void a_server_error_and_a_code_outside_the_range(int status) {
-            assertThat(judge(LIST_PETS, status)).isEmpty();
-            assertThat(why(LIST_PETS, status)).describedAs("nothing for this rule to judge")
-                    .isEmpty();
-        }
-
-        @ParameterizedTest
-        @ValueSource(ints = {200, 400, 404})
-        @DisplayName("an operation whose document declares no reply at all, since it promised none, "
-                + "which the rule says it could not judge")
-        void an_operation_that_declares_nothing(int status) {
-            assertThat(judge(HEALTH, status)).isEmpty();
-            assertThat(why(HEALTH, status)).contains(WhyNotJudged.NO_REPLY_DECLARED);
-        }
-
-        @Test
-        @DisplayName("an operation RESTest could not read in full, where a reply it could not read "
-                + "would look undeclared; the others in the same document are still judged")
-        void an_operation_read_in_part() {
-            assertThat(judge(LIST_VETS, 404)).isEmpty();
-            assertThat(why(LIST_VETS, 404)).contains(WhyNotJudged.READ_IN_PART);
-            assertThat(judge(LIST_PETS, 400)).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("an operation read in part that seems to declare no reply says it was read in "
-                + "part, since the reply it declares may be the part that could not be read")
-        void read_in_part_comes_before_declaring_nothing() {
-            assertThat(why(LIST_KENNELS, 200)).contains(WhyNotJudged.READ_IN_PART);
-        }
-
-        @Test
-        @DisplayName("but a code an operation read in part does declare is judged, and is fine")
-        void a_declared_code_on_an_operation_read_in_part_is_judged() {
-            assertThat(judge(LIST_VETS, 200)).isEmpty();
-            assertThat(why(LIST_VETS, 200)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("but not an operation RESTest only had to give another name, because the "
-                + "document gives its name to another operation too: it was read whole")
-        void not_an_operation_only_renamed() {
-            assertThat(judge(LIST_CLINICS, 400)).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("an operation the document does not declare")
-        void an_operation_the_document_does_not_declare() {
-            Interaction unknown = Attempts.answered(OperationId.of("GET /cats"), "/cats", 400,
-                    "application/json", "{}");
-
-            assertThat(oracle.judge(unknown, API)).isEmpty();
-            assertThat(oracle.judgement(unknown, API).notJudged()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("but not an operation that only shares its name with one RESTest could not read "
-                + "at all, which is not among the operations")
-        void not_an_operation_named_by_one_that_was_skipped() {
-            ApiModel withASkippedNamesake = API.withIssues(List.of(SpecificationIssue.skipped(
-                    "paths./pets/{petId}.get", LIST_PETS.id(), "the operation could not be "
-                            + "represented")));
-
-            assertThat(oracle.judge(Attempts.answered(LIST_PETS.id(), "/pets", 400,
-                    "application/json", "{}"), withASkippedNamesake)).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("a reply that broke off, and a request that got none")
-        void no_well_formed_reply() {
-            assertThat(oracle.judge(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API))
-                    .isEmpty();
-            assertThat(oracle.judge(Attempts.neverAnswered(LIST_PETS.id(), "/pets"), API))
-                    .isEmpty();
-            assertThat(oracle.judgement(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API)
-                    .notJudged()).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("a request whose body went as a kind the operation does not accept")
-    class BodyNotAccepted {
-
-        private List<Finding> judge(Operation operation, HttpRequestRecord request) {
-            return oracle.judge(Attempts.replied(Attempts.testCase(operation.id()), request, 415,
-                    List.of(Header.of("Content-Type", "text/html")),
-                    Attempts.body("<p>Unsupported</p>", "text/html")), API);
-        }
-
-        @Test
-        @DisplayName("is left alone: a document is not expected to say how a body it never took is "
-                + "refused")
-        void is_left_alone() {
-            assertThat(judge(ADD_PET, Attempts.sentWithBody(HttpMethod.POST, "/pets",
-                    "text/plain"))).isEmpty();
-            assertThat(oracle.judgement(Attempts.replied(Attempts.testCase(ADD_PET.id()),
-                    Attempts.sentWithBody(HttpMethod.POST, "/pets", "text/plain"), 415,
-                    List.of(), Optional.empty()), API).notJudged())
-                    .describedAs("not one the rule could not judge: nothing to judge").isEmpty();
-        }
-
-        @Test
-        @DisplayName("is not a body under the accepted kind written differently")
-        void the_accepted_kind_written_differently_is_judged() {
-            assertThat(judge(ADD_PET, Attempts.sentWithBody(HttpMethod.POST, "/pets",
-                    "Application/JSON; charset=UTF-8"))).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is not a body under a kind a range the operation accepts covers")
-        void a_kind_a_range_covers_is_judged() {
-            assertThat(judge(ADD_OWNER, Attempts.sentWithBody(HttpMethod.POST, "/owners",
-                    "application/xml"))).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is not a request with no body")
-        void a_request_with_no_body_is_judged() {
-            assertThat(judge(ADD_PET, Attempts.sentWithoutBody(HttpMethod.POST, "/pets")))
-                    .hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is not a body whose media type was left empty")
-        void a_body_with_an_empty_media_type_is_judged() {
-            HttpRequestRecord leftEmpty = new HttpRequestRecord(HttpMethod.POST,
-                    Attempts.BASE + "/pets", List.of(Header.of("Content-Type", " ")),
-                    Optional.of(Payload.text("{}", "application/json")));
-
-            assertThat(judge(ADD_PET, leftEmpty)).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("is not a body to an operation that declares none")
-        void a_body_to_an_operation_that_takes_none_is_judged() {
-            assertThat(oracle.judge(Attempts.replied(Attempts.testCase(LIST_PETS.id()),
-                    Attempts.sentWithBody(HttpMethod.GET, "/pets", "text/plain"), 400,
-                    List.of(), Optional.empty()), API)).hasSize(1);
-        }
+    private List<Finding> judge(Operation operation, HttpRequestRecord request) {
+        return oracle.judge(Attempts.replied(Attempts.testCase(operation.id()), request, 415,
+                List.of(Header.of("Content-Type", "text/html")),
+                Attempts.body("<p>Unsupported</p>", "text/html")), API);
     }
 
     @Test
-    @DisplayName("the rule says what it is called and what it checks")
-    void the_rule_describes_itself() {
+    void a_status_code_declared_by_its_number_is_not_reported() {
+        assertThat(judge(LIST_PETS, 200)).isEmpty();
+        assertThat(judge(LIST_PETS, 404)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 201, 204, 299})
+    void a_status_code_declared_by_its_range_is_not_reported(int status) {
+        assertThat(judge(LIST_VISITS, status)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {201, 302, 400, 418, 499})
+    void a_status_code_a_default_response_covers_is_not_reported(int status) {
+        assertThat(judge(LIST_OWNERS, status)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {100, 201, 302, 400, 499})
+    void an_undeclared_status_code_below_500_is_reported_with_the_declared_ones(int status) {
+        List<Finding> found = judge(LIST_PETS, status);
+
+        assertThat(found).hasSize(1);
+        Finding finding = found.get(0);
+        assertThat(finding.category()).isEqualTo(RestestFault.UNDECLARED_STATUS_CODE);
+        assertThat(finding.operation()).isEqualTo(LIST_PETS.id());
+        assertThat(finding.summary()).isEqualTo("the API answered " + status + ", which the "
+                + "document does not declare for this operation; it declares 200, 404");
+        assertThat(finding.details()).isEmpty();
+    }
+
+    @Test
+    void the_declared_status_codes_are_listed_in_document_order() {
+        Operation odd = Operation.of(HttpMethod.GET, "/odd")
+                .withResponses(List.of(ResponseModel.empty("404"), ResponseModel.empty("2xx")));
+
+        assertThat(oracle.judge(Attempts.answered(odd.id(), "/odd", 302, "text/html", "<p>"),
+                ApiModel.of("Odd", "1", List.of(odd))))
+                .extracting(Finding::summary)
+                .containsExactly("the API answered 302, which the document does not declare "
+                        + "for this operation; it declares 404, 2XX");
+    }
+
+    @Test
+    void an_undeclared_status_code_to_a_request_broken_on_purpose_is_reported() {
+        Interaction refused = Attempts.answered(Attempts.changed(LIST_PETS.id(),
+                Intent.REFUSAL_EXPECTED, "wrongType", "sent a word where a number goes"),
+                "/pets", 400);
+
+        assertThat(oracle.judge(refused, API)).hasSize(1);
+    }
+
+    @Test
+    void an_undeclared_status_code_with_part_of_its_body_is_reported() {
+        assertThat(oracle.judge(Attempts.answeredWithPartOfTheBody(LIST_PETS.id(), "/pets",
+                201, "application/json", "{\"na", 5000), API)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {99, 500, 501, 503, 599, 600})
+    void a_server_error_or_a_code_outside_100_to_599_is_not_judged(int status) {
+        assertThat(judge(LIST_PETS, status)).isEmpty();
+        assertThat(why(LIST_PETS, status)).describedAs("nothing for this rule to judge")
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 400, 404})
+    void an_operation_declaring_no_response_is_not_judged(int status) {
+        assertThat(judge(HEALTH, status)).isEmpty();
+        assertThat(why(HEALTH, status)).contains(WhyNotJudged.NO_REPLY_DECLARED);
+    }
+
+    @Test
+    void an_operation_read_in_part_is_not_judged_while_the_others_are() {
+        assertThat(judge(LIST_VETS, 404)).isEmpty();
+        assertThat(why(LIST_VETS, 404)).contains(WhyNotJudged.READ_IN_PART);
+        assertThat(judge(LIST_PETS, 400)).hasSize(1);
+    }
+
+    @Test
+    void read_in_part_is_given_before_no_response_declared() {
+        assertThat(why(LIST_KENNELS, 200)).contains(WhyNotJudged.READ_IN_PART);
+    }
+
+    @Test
+    void a_declared_code_on_an_operation_read_in_part_is_judged() {
+        assertThat(judge(LIST_VETS, 200)).isEmpty();
+        assertThat(why(LIST_VETS, 200)).isEmpty();
+    }
+
+    @Test
+    void an_operation_only_renamed_is_judged() {
+        assertThat(judge(LIST_CLINICS, 400)).hasSize(1);
+    }
+
+    @Test
+    void an_undeclared_operation_is_not_judged() {
+        Interaction unknown = Attempts.answered(OperationId.of("GET /cats"), "/cats", 400,
+                "application/json", "{}");
+
+        assertThat(oracle.judge(unknown, API)).isEmpty();
+        assertThat(oracle.judgement(unknown, API).notJudged()).isEmpty();
+    }
+
+    @Test
+    void an_operation_sharing_its_name_with_a_skipped_one_is_judged() {
+        ApiModel withASkippedNamesake = API.withIssues(List.of(SpecificationIssue.skipped(
+                "paths./pets/{petId}.get", LIST_PETS.id(), "the operation could not be "
+                        + "represented")));
+
+        assertThat(oracle.judge(Attempts.answered(LIST_PETS.id(), "/pets", 400,
+                "application/json", "{}"), withASkippedNamesake)).hasSize(1);
+    }
+
+    @Test
+    void a_broken_off_or_missing_response_is_not_judged() {
+        assertThat(oracle.judge(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API))
+                .isEmpty();
+        assertThat(oracle.judge(Attempts.neverAnswered(LIST_PETS.id(), "/pets"), API))
+                .isEmpty();
+        assertThat(oracle.judgement(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API)
+                .notJudged()).isEmpty();
+    }
+
+    @Test
+    void a_response_to_a_body_of_a_kind_not_accepted_is_not_judged() {
+        assertThat(judge(ADD_PET, Attempts.sentWithBody(HttpMethod.POST, "/pets",
+                "text/plain"))).isEmpty();
+        assertThat(oracle.judgement(Attempts.replied(Attempts.testCase(ADD_PET.id()),
+                Attempts.sentWithBody(HttpMethod.POST, "/pets", "text/plain"), 415,
+                List.of(), Optional.empty()), API).notJudged())
+                .describedAs("not one the rule could not judge: nothing to judge").isEmpty();
+    }
+
+    @Test
+    void a_body_of_the_accepted_kind_written_differently_is_judged() {
+        assertThat(judge(ADD_PET, Attempts.sentWithBody(HttpMethod.POST, "/pets",
+                "Application/JSON; charset=UTF-8"))).hasSize(1);
+    }
+
+    @Test
+    void a_body_of_a_kind_an_accepted_range_covers_is_judged() {
+        assertThat(judge(ADD_OWNER, Attempts.sentWithBody(HttpMethod.POST, "/owners",
+                "application/xml"))).hasSize(1);
+    }
+
+    @Test
+    void a_request_without_a_body_is_judged() {
+        assertThat(judge(ADD_PET, Attempts.sentWithoutBody(HttpMethod.POST, "/pets")))
+                .hasSize(1);
+    }
+
+    @Test
+    void a_body_with_an_empty_media_type_is_judged() {
+        HttpRequestRecord leftEmpty = new HttpRequestRecord(HttpMethod.POST,
+                Attempts.BASE + "/pets", List.of(Header.of("Content-Type", " ")),
+                Optional.of(Payload.text("{}", "application/json")));
+
+        assertThat(judge(ADD_PET, leftEmpty)).hasSize(1);
+    }
+
+    @Test
+    void a_body_to_an_operation_that_takes_none_is_judged() {
+        assertThat(oracle.judge(Attempts.replied(Attempts.testCase(LIST_PETS.id()),
+                Attempts.sentWithBody(HttpMethod.GET, "/pets", "text/plain"), 400,
+                List.of(), Optional.empty()), API)).hasSize(1);
+    }
+
+    @Test
+    void the_oracle_describes_itself() {
         assertThat(oracle.name()).isEqualTo("undeclared-status-code");
         assertThat(oracle.kind()).isEqualTo(RestestFault.UNDECLARED_STATUS_CODE);
         assertThat(oracle.what()).isEqualTo("the status code");
