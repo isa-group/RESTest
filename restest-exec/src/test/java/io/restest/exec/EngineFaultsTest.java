@@ -162,7 +162,7 @@ class EngineFaultsTest {
 
     @ParameterizedTest
     @EnumSource(value = Fault.class, names = {"EMPTY_RESPONSE", "RANDOM_DATA_THEN_CLOSE"})
-    void a_connection_closed_without_a_response_is_a_transport_failure_with_no_wait(Fault fault) {
+    void a_connection_that_ends_without_a_readable_response_is_a_transport_failure_with_no_wait(Fault fault) {
         api.stubFor(get(urlEqualTo("/nothing")).willReturn(aResponse().withFault(fault)));
 
         try (OkHttpEngine engine = new OkHttpEngine()) {
@@ -180,7 +180,7 @@ class EngineFaultsTest {
     @Test
     void a_response_that_stops_halfway_is_malformed_and_keeps_what_arrived() throws Exception {
         try (ServerSocket cutsOff = new ServerSocket(0)) {
-            Thread server = Thread.ofVirtual().start(() -> serveHalfAReply(cutsOff));
+            Thread server = Thread.ofVirtual().start(() -> serveHalfAResponse(cutsOff));
             try (OkHttpEngine engine = new OkHttpEngine()) {
                 Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/half"),
                         Requests.get("http://localhost:" + cutsOff.getLocalPort() + "/half"));
@@ -307,7 +307,7 @@ class EngineFaultsTest {
                 ? failure.timedOutWaitingFor() : Optional.empty();
     }
 
-    private static void serveHalfAReply(ServerSocket socket) {
+    private static void serveHalfAResponse(ServerSocket socket) {
         try (Socket connection = socket.accept()) {
             connection.getInputStream().read(new byte[1024]);
             OutputStream out = connection.getOutputStream();

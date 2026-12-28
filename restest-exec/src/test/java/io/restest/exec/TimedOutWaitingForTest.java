@@ -19,17 +19,17 @@ class TimedOutWaitingForTest {
 
     @ParameterizedTest(name = "{0}, connection open {1}: {2}")
     @MethodSource("timeouts")
-    void a_timeout_waits_for_the_reply_once_a_connection_is_open(InterruptedIOException timeout,
-            boolean connected, Wait wait) {
+    void a_timeout_is_a_wait_for_the_reply_with_a_connection_open_and_for_the_connection_without_one(
+            InterruptedIOException timeout, boolean connected, Wait wait) {
         assertThat(OkHttpEngine.timedOutWaitingFor(timeout, connected)).contains(wait);
     }
 
     static Stream<Arguments> timeouts() {
         return Stream.of(
-                Arguments.of(new SocketTimeoutException("timeout"), true, Wait.REPLY),
-                Arguments.of(new SocketTimeoutException("Connect timed out"), false, Wait.CONNECTION),
-                Arguments.of(new InterruptedIOException("timeout"), true, Wait.REPLY),
-                Arguments.of(new InterruptedIOException("timeout"), false, Wait.CONNECTION));
+                Arguments.of(new SocketTimeoutException("read timed out"), true, Wait.REPLY),
+                Arguments.of(new SocketTimeoutException("connect timed out"), false, Wait.CONNECTION),
+                Arguments.of(new InterruptedIOException("call timed out"), true, Wait.REPLY),
+                Arguments.of(new InterruptedIOException("call timed out"), false, Wait.CONNECTION));
     }
 
     @Test

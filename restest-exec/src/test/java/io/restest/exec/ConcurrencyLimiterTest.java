@@ -451,27 +451,28 @@ class ConcurrencyLimiterTest {
         }
     }
 
-    @ParameterizedTest(name = "slowdown factor {0}: limit {3}")
+    @ParameterizedTest(name = "{0}, slowdown factor {1}: limit {4}")
     @MethodSource("slowdownFactors")
-    void the_slowdown_factor_decides_whether_a_slower_answer_lowers_the_limit(double factor, long usual,
-            long slower, int limit, String why) {
+    void the_slowdown_factor_decides_whether_a_slower_answer_lowers_the_limit(String setting, double factor,
+            long answersBefore, long answerAfter, int expectedLimit, String why) {
         ConcurrencyLimiter limiter = new ConcurrencyLimiter(EngineSettings.defaults()
                 .withConcurrency(1, 4, 16)
                 .withSlowdownFactor(factor));
         for (int i = 0; i < 5; i++) {
-            limiter.observe(usual, false);
+            limiter.observe(answersBefore, false);
         }
 
-        limiter.observe(slower, false);
+        limiter.observe(answerAfter, false);
 
-        assertThat(limiter.limit()).describedAs(why).isEqualTo(limit);
+        assertThat(limiter.limit()).describedAs(why).isEqualTo(expectedLimit);
     }
 
     static Stream<Arguments> slowdownFactors() {
         return Stream.of(
-                Arguments.of(1_000.0, FAST, SLOW, 4, "the same answer lowers the limit at the usual setting, "
-                        + "and an API that is simply uneven rather than struggling is what this is for"),
-                Arguments.of(1.01, USUAL, USUAL * 2, 3,
+                Arguments.of("forgiving", 1_000.0, FAST, SLOW, 4,
+                        "the same answer lowers the limit at the usual setting, and an API "
+                                + "that is simply uneven rather than struggling is what this is for"),
+                Arguments.of("strict", 1.01, USUAL, USUAL * 2, 3,
                         "told to be strict, the engine backs off where it would have carried on"));
     }
 

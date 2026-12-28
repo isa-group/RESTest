@@ -41,7 +41,7 @@ class ConnectionsTheApiClosesTest {
 
     @Test
     void every_request_to_an_http_1_0_api_closing_after_each_response_is_answered() throws Exception {
-        try (OldApi api = OldApi.closingAfterEachReply();
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine()) {
             List<Interaction> interactions = IntStream.range(0, REQUESTS)
                     .mapToObj(i -> engine.send(Requests.testCase(HttpMethod.GET, "/widgets"),
@@ -58,7 +58,7 @@ class ConnectionsTheApiClosesTest {
 
     @Test
     void a_post_to_an_api_closing_after_each_response_is_sent_once() throws Exception {
-        try (OldApi api = OldApi.closingAfterEachReply();
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine()) {
             List<Interaction> interactions = IntStream.range(0, REQUESTS)
                     .mapToObj(i -> engine.send(Requests.testCase(HttpMethod.POST, "/widgets"),
@@ -79,7 +79,7 @@ class ConnectionsTheApiClosesTest {
     @Test
     void requests_in_flight_together_are_all_answered() throws Exception {
         EngineSettings settings = EngineSettings.defaults().withConcurrency(8, 8, 8);
-        try (OldApi api = OldApi.closingAfterEachReply();
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine(settings)) {
             List<CompletableFuture<Interaction>> answers = IntStream.range(0, REQUESTS * 4)
                     .mapToObj(i -> engine.sendAsync(Requests.testCase(HttpMethod.GET, "/widgets"),
@@ -132,7 +132,7 @@ class ConnectionsTheApiClosesTest {
     }
 
     @ParameterizedTest(name = "{0} with Connection {1}: {2}")
-    @MethodSource("replies")
+    @MethodSource("responses")
     void only_an_http_1_0_response_without_keep_alive_closes_the_connection(Protocol protocol,
             List<String> connection, boolean closes) {
         Response.Builder reply = new Response.Builder()
@@ -145,7 +145,7 @@ class ConnectionsTheApiClosesTest {
         assertThat(ConnectionsTheApiCloses.closesAfter(reply.build())).isEqualTo(closes);
     }
 
-    static Stream<Arguments> replies() {
+    static Stream<Arguments> responses() {
         return Stream.of(
                 Arguments.of(Protocol.HTTP_1_0, List.of(), true),
                 Arguments.of(Protocol.HTTP_1_0, List.of("close"), true),
@@ -177,7 +177,7 @@ class ConnectionsTheApiClosesTest {
             Thread.ofVirtual().start(this::accept);
         }
 
-        static OldApi closingAfterEachReply() throws IOException {
+        static OldApi closingAfterEachResponse() throws IOException {
             return new OldApi(false, false);
         }
 
