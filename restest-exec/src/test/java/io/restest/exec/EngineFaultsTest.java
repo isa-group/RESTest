@@ -27,7 +27,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EngineFaultsTest {
@@ -53,8 +52,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a refused connection is reported, and the engine sends the next request")
-    void a_refused_connection_is_reported() throws IOException {
+    void a_refused_connection_is_a_transport_failure_and_the_next_request_goes() throws IOException {
         int nothingListening;
         try (ServerSocket closed = new ServerSocket(0)) {
             nothingListening = closed.getLocalPort();
@@ -76,8 +74,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("an API that never answers costs us the timeout, not the run")
-    void a_read_timeout_is_reported() {
+    void a_read_timeout_is_a_wait_for_the_reply() {
         api.stubFor(get(urlEqualTo("/slow")).willReturn(aResponse()
                 .withStatus(200)
                 .withFixedDelay(2000)));
@@ -96,9 +93,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a reply whose first line never finishes arriving is no reply once the whole "
-            + "request has taken as long as it may")
-    void a_status_line_that_never_finishes_is_no_reply() throws Exception {
+    void a_status_line_that_never_finishes_is_a_wait_for_the_reply() throws Exception {
         try (ServerSocket trickles = new ServerSocket(0)) {
             Thread server = Thread.ofVirtual().start(() -> trickle(trickles, "", "H"));
             Duration wait = Duration.ofMillis(500);
@@ -119,9 +114,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a connection that never finishes being made is a wait for a connection, not for "
-            + "a reply")
-    void a_connection_that_never_finishes_is_not_a_wait_for_a_reply() throws Exception {
+    void a_connection_that_never_finishes_is_a_wait_for_a_connection() throws Exception {
         try (ServerSocket silent = new ServerSocket(0)) {
             try (OkHttpEngine engine = new OkHttpEngine(
                     EngineSettings.defaults().withReadTimeout(Duration.ofMillis(300)))) {
@@ -137,9 +130,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a redirection to an address that cannot be reached in time is a wait for a "
-            + "connection, though the first address answered")
-    void a_redirection_nowhere_is_a_wait_for_a_connection() throws Exception {
+    void a_redirect_nowhere_is_a_wait_for_a_connection() throws Exception {
         try (ServerSocket silent = new ServerSocket(0);
                 ServerSocket answersFirst = new ServerSocket()) {
             // Little kept unread on this side, so that the body is many times what both sides
@@ -168,7 +159,6 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("an API that hangs up without answering at all is reported")
     void an_empty_reply_is_reported() {
         api.stubFor(get(urlEqualTo("/nothing"))
                 .willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
@@ -185,7 +175,6 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("an API that sends nonsense instead of a reply is reported")
     void garbage_instead_of_a_reply_is_reported() {
         api.stubFor(get(urlEqualTo("/garbage"))
                 .willReturn(aResponse().withFault(Fault.RANDOM_DATA_THEN_CLOSE)));
@@ -200,8 +189,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a reply that stops halfway keeps its status, its headers and the part that arrived")
-    void a_reply_that_stops_halfway_is_malformed_rather_than_lost() throws Exception {
+    void a_response_that_stops_halfway_is_malformed_and_keeps_what_arrived() throws Exception {
         try (ServerSocket cutsOff = new ServerSocket(0)) {
             Thread server = Thread.ofVirtual().start(() -> serveHalfAReply(cutsOff));
             try (OkHttpEngine engine = new OkHttpEngine()) {
@@ -223,8 +211,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a reply whose body stops arriving keeps its status, and is no wait for a reply")
-    void a_reply_whose_body_stalls_is_malformed_and_no_wait() throws Exception {
+    void a_response_whose_body_stalls_is_malformed_and_no_reply_timeout() throws Exception {
         try (ServerSocket stalls = new ServerSocket(0)) {
             Thread server = Thread.ofVirtual().start(() -> sayThenWait(stalls, "HTTP/1.1 200 OK\r\n"
                     + "Content-Type: application/json\r\n"
@@ -246,9 +233,7 @@ class EngineFaultsTest {
     }
 
     @Test
-    @DisplayName("a reply that never stops arriving is cut off once the whole request has taken as "
-            + "long as it may, keeping what arrived")
-    void a_reply_that_never_ends_is_cut_off() throws Exception {
+    void a_response_that_never_ends_is_cut_off_at_the_call_timeout() throws Exception {
         try (ServerSocket streams = new ServerSocket(0)) {
             Thread server = Thread.ofVirtual().start(() -> trickle(streams, "HTTP/1.1 200 OK\r\n"
                     + "Content-Type: text/event-stream\r\n"

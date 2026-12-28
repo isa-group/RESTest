@@ -10,7 +10,6 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -18,15 +17,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 class TimedOutWaitingForTest {
 
     @Test
-    @DisplayName("a wait on the connection that ran out, with a connection open, is a wait for the "
-            + "reply")
     void a_socket_timeout_on_an_open_connection_is_a_wait_for_the_reply() {
         assertThat(OkHttpEngine.timedOutWaitingFor(new SocketTimeoutException("timeout"), true))
                 .contains(Wait.REPLY);
     }
 
     @Test
-    @DisplayName("the same with no connection open yet is a wait for a connection")
     void a_socket_timeout_with_no_connection_is_a_wait_for_a_connection() {
         assertThat(OkHttpEngine.timedOutWaitingFor(
                 new SocketTimeoutException("Connect timed out"), false))
@@ -34,7 +30,6 @@ class TimedOutWaitingForTest {
     }
 
     @Test
-    @DisplayName("the limit on the whole request running out is a timeout, either way")
     void the_whole_request_running_out_is_a_timeout() {
         InterruptedIOException wholeRequest = new InterruptedIOException("timeout");
 
@@ -44,7 +39,6 @@ class TimedOutWaitingForTest {
     }
 
     @Test
-    @DisplayName("the run stopping is not a timeout, though it reaches the engine the same way")
     void an_interrupted_thread_is_not_a_timeout() {
         Thread.currentThread().interrupt();
         try {
@@ -56,15 +50,13 @@ class TimedOutWaitingForTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("failuresThatAreNoTimeout")
-    @DisplayName("a connection refused, cut or reset, an address not found, or RESTest's own "
-            + "mistake is no timeout")
+    @MethodSource("failuresOtherThanTimeouts")
     void other_failures_are_no_timeout(Exception failure) {
         assertThat(OkHttpEngine.timedOutWaitingFor(failure, true)).isEmpty();
         assertThat(OkHttpEngine.timedOutWaitingFor(failure, false)).isEmpty();
     }
 
-    static Stream<Exception> failuresThatAreNoTimeout() {
+    static Stream<Exception> failuresOtherThanTimeouts() {
         return Stream.of(
                 new ConnectException("Failed to connect to localhost/127.0.0.1:1"),
                 new UnknownHostException("nowhere.invalid"),

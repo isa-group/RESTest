@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.restest.core.exec.EngineStatistics;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EngineActivityTest {
@@ -17,7 +16,6 @@ class EngineActivityTest {
     private final AtomicLong turn = new AtomicLong();
 
     @Test
-    @DisplayName("time spent before the first request is idle: that is the whole point of measuring")
     void the_wait_before_the_first_request_is_idle_time() {
         clock.set(seconds(30));
 
@@ -30,8 +28,7 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("a request that never reached the network still counts as one the engine failed")
-    void an_attempt_that_never_went_out_is_still_counted() {
+    void a_request_never_sent_is_still_counted() {
         clock.set(seconds(2));
         activity.requestNeverSent();
         activity.requestNeverSent();
@@ -43,7 +40,6 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("time after the last answer counts as idle: the engine had nothing in flight")
     void the_gap_after_a_request_is_idle() {
         clock.set(seconds(1));
         activity.requestStarted();
@@ -61,7 +57,6 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("a gap between two requests is idle, and the time waiting on the API is not")
     void only_the_gaps_between_requests_are_idle() {
         clock.set(seconds(0));
         activity.requestStarted();
@@ -81,7 +76,6 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("overlapping requests are never idle, and the busiest moment is remembered")
     void overlapping_requests_record_a_peak_and_no_idle_time() {
         clock.set(seconds(0));
         activity.requestStarted();
@@ -101,8 +95,7 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("a snapshot does not change afterwards")
-    void a_snapshot_is_a_moment_not_a_view() {
+    void a_snapshot_does_not_change_afterwards() {
         clock.set(seconds(1));
         activity.requestStarted();
         clock.set(seconds(2));
@@ -116,8 +109,7 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("with a rate to keep to, the idle time before each turn is the rate's, and only that")
-    void the_idle_time_before_a_turn_is_the_rates() {
+    void only_the_idle_time_before_a_turn_is_idle_keeping_to_the_rate() {
         EngineActivity kept = new EngineActivity(clock::get, turn::get);
         clock.set(seconds(1));
         turn.set(seconds(11));
@@ -146,8 +138,7 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("time with a request in flight is not idle, whatever the rate")
-    void time_in_flight_is_not_the_rates() {
+    void time_in_flight_is_not_idle_keeping_to_the_rate() {
         EngineActivity kept = new EngineActivity(clock::get, turn::get);
         turn.set(seconds(10));
         kept.requestStarted();
@@ -161,8 +152,7 @@ class EngineActivityTest {
     }
 
     @Test
-    @DisplayName("an engine that keeps to no rate counts none of its idle time as the rate's")
-    void no_rate_no_idle_kept_to_it() {
+    void without_a_rate_idle_keeping_to_the_rate_is_zero() {
         activity.requestStarted();
         clock.set(seconds(1));
         activity.requestFinished(Duration.ofSeconds(1));
