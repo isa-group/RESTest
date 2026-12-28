@@ -111,9 +111,6 @@ class ResponseSchemaOracleTest {
 
     @Test
     void a_media_type_with_a_plus_sign_is_found() {
-        // A plus sign is legal in a web address and is read back as a space, so a name written
-        // with one and then escaped anywhere else in the same name goes looking for something
-        // that was never filed. RFC 7807's media type is the everyday case.
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /problem"), "/problem",
                 200, "application/problem+json", "{\"title\": \"gone wrong\"}"), pets))
                 .isEmpty();
@@ -123,9 +120,6 @@ class ResponseSchemaOracleTest {
 
     @Test
     void a_declared_format_is_not_asserted() {
-        // A Java service returning a date with no time zone writes it exactly like this, and a
-        // document generated from that service calls it a date-time. Both are ordinary; neither
-        // is a fault, and a tool that says otherwise is one nobody leaves switched on.
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /seen"), "/seen", 200,
                 JSON, "{\"at\": \"2026-09-13T10:30:00\"}"), pets)).isEmpty();
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /seen"), "/seen", 200,
@@ -205,8 +199,6 @@ class ResponseSchemaOracleTest {
 
     @Test
     void a_response_without_a_content_type_has_nothing_to_judge() {
-        // Another rule's to report: the document declares what types come with a 200. The body
-        // breaks the shape, so this rule would report it if it read it as JSON.
         String offShape = "{\"id\": \"seven\", \"name\": \"Rex\"}";
         assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON, offShape),
                 pets)).describedAs("the same body, said to be JSON").isNotEmpty();
@@ -248,9 +240,6 @@ class ResponseSchemaOracleTest {
     @Test
     void a_response_with_a_hidden_key_is_judged_on_what_the_key_cannot_change() {
         OperationId label = OperationId.of("GET /label");
-        // What the text written in a key's place can change: a length, a pattern, a value
-        // from a list, the name of a member, and a number it breaks into something that is
-        // not JSON at all.
         for (String changed : List.of(
                 "{\"name\": \"a\", \"short\": \"REDACTED-AUTH.api_key\"}",
                 "{\"name\": \"a\", \"letters\": \"abREDACTED-AUTH\"}",
@@ -260,16 +249,12 @@ class ResponseSchemaOracleTest {
             assertThat(oracle.judge(Attempts.answered(label, "/label", 200, JSON, changed),
                     pets)).describedAs(changed).isEmpty();
         }
-        // Of those, the one the hiding made into something that is not JSON at all could not
-        // be judged; the others were, on everything the hiding cannot have changed.
         assertThat(why(Attempts.answered(label, "/label", 200, JSON,
                 "{\"name\": \"a\", \"count\": 9REDACTED-AUTH.digits}"), pets))
                 .contains(WhyNotJudged.KEY_HIDDEN);
         assertThat(why(Attempts.answered(label, "/label", 200, JSON,
                 "{\"name\": \"a\", \"short\": \"REDACTED-AUTH.api_key\"}"), pets))
                 .isEmpty();
-        // What it can never change: a kind of value, even of the replacement itself, a missing
-        // member, anything wrong somewhere else in the same reply.
         for (String wrong : List.of(
                 "{\"name\": \"a\", \"count\": \"REDACTED-AUTH\"}",
                 "{\"name\": \"REDACTED-AUTH\", \"count\": \"seven\"}",
@@ -289,11 +274,6 @@ class ResponseSchemaOracleTest {
     @Test
     void what_a_choice_objects_to_in_a_response_with_a_hidden_key_is_excused() {
         ApiModel choices = Specifications.choices31();
-        // Each of these is what an API sent with a key in it, a valid reply, once the key is
-        // hidden: the replacement breaks the shape the reply really has - the cat's link, the
-        // key's length, the key's letters, the token - or the name it is counted under, and
-        // then the other shape, the other branch, or the rule for what is left over objects to
-        // parts of the reply the replacement never touched.
         Map<String, String> validOnceTheKeyIsBack = Map.of(
                 "/pet", "{\"kind\": \"cat\", \"name\": \"Tom\", "
                         + "\"self\": \"/pets/1?key=REDACTED-AUTH\"}",
@@ -305,7 +285,6 @@ class ResponseSchemaOracleTest {
                 Attempts.answered(OperationId.of("GET " + path), path, 200, JSON, body),
                 choices)).describedAs(path + " " + body).isEmpty());
 
-        // Outside every choice, what the replacement cannot have changed still stands.
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /me"), "/me", 200, JSON,
                 "{\"name\": 7, \"token\": \"abREDACTED-AUTH\"}"), choices)).singleElement()
                 .satisfies(finding -> assertThat(finding.details()).singleElement().asString()
@@ -314,8 +293,6 @@ class ResponseSchemaOracleTest {
                 JSON, "{\"REDACTED-AUTH\": 42, \"Other\": 5}"), choices)).singleElement()
                 .satisfies(finding -> assertThat(finding.details()).singleElement().asString()
                         .startsWith("/Other"));
-        // A member whose name is a word of a shape is still only a member, and one item more
-        // than a tuple allows is still one too many.
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /registry"), "/registry",
                 200, JSON, "{\"self\": \"/x?k=REDACTED-AUTH\", \"dependencies\": {\"a\": 7}}"),
                 choices)).singleElement()
@@ -325,7 +302,6 @@ class ResponseSchemaOracleTest {
                 JSON, "[\"REDACTED-AUTH\", 1, 2]"), choices)).singleElement()
                 .satisfies(finding -> assertThat(finding.details()).singleElement().asString()
                         .contains("additional items"));
-        // And with no key hidden in it, a reply is judged through every choice as ever.
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /pet"), "/pet", 200, JSON,
                 "{\"kind\": \"cat\", \"name\": \"Tom\", \"self\": \"/pets/1?key=ABC\"}"),
                 choices)).hasSize(1);
@@ -384,9 +360,7 @@ class ResponseSchemaOracleTest {
         ApiModel newer = Specifications.kinds31();
         ApiModel older = Specifications.kinds30();
 
-        // The same trail through two documents, pointing at two different shapes: text-or-nothing
-        // in one, a whole number in the other. Anything remembering a shape by its trail alone
-        // would answer the second question with the first document's answer.
+        // Both documents have this trail, to a different shape in each.
         assertThat(oracle.judge(Attempts.answered(KINDS, "/kinds", 200, JSON, "null"), newer))
                 .isEmpty();
         assertThat(oracle.judge(Attempts.answered(KINDS, "/kinds", 200, JSON, "null"), older))

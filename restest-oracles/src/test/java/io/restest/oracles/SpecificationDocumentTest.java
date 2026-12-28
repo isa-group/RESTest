@@ -81,9 +81,6 @@ class SpecificationDocumentTest {
                 operation(OperationId.of("GET /problem")), declared("GET /problem", 200),
                 "application/problem+json"));
 
-        // The plus sign is escaped rather than kept. It is legal to keep, and whoever reads the
-        // trail back would read it as a space, so the shape would be looked for under a name the
-        // document never used.
         assertThat(pointer.orElseThrow()).contains("application~1problem%2Bjson");
         assertThat(pointer.orElseThrow()).doesNotContain("+");
     }
