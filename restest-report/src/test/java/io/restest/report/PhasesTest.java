@@ -54,10 +54,10 @@ class PhasesTest {
 
         Phases.Phase lap = phases.all().get(0);
         assertThat(lap.requests())
-                .describedAs("the request sent after the stretch ended is not one of its own")
+                .describedAs("the request sent after the phase ended is not one of its own")
                 .isEqualTo(1);
         assertThat(lap.operationsAnswering2xx())
-                .describedAs("the slow answer arrived late and still belongs to the stretch")
+                .describedAs("the slow answer arrived late and still belongs to the phase")
                 .isEqualTo(1);
     }
 
@@ -88,7 +88,7 @@ class PhasesTest {
     }
 
     @Test
-    void requests_outside_any_phase_belong_to_none() {
+    void a_run_with_no_phase_reports_none() {
         TestCase outside = testCase("GET /pets");
 
         planned(outside);

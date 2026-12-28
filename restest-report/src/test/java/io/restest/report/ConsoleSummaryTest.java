@@ -13,12 +13,14 @@ import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
+import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.Finding;
-import io.restest.core.oracle.WfcFault;
 import io.restest.core.settings.ReportSettings;
+import io.restest.core.settings.Settings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,10 +67,10 @@ class ConsoleSummaryTest {
     @ParameterizedTest
     @CsvSource({"PT10S, answered some 5xx", "PT10S, could not be checked", "PT0.412S, series",
             "PT0.412S, could not be tested"})
-    void the_summary_leaves_out_each_line_with_nothing_to_say(Duration took, String line) {
+    void the_summary_leaves_out_each_line_with_nothing_to_say(Duration runLasted, String line) {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, took, Runs.engine()));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, runLasted, Runs.engine()));
 
         assertThat(screen.toString()).doesNotContain(line);
     }
@@ -91,8 +93,103 @@ class ConsoleSummaryTest {
     }
 
     @Test
+    void the_summary_says_errors_then_warnings() {
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
+                Runs.attempt("GET /pets", "/pets", 500)));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH,
+                Runs.undeclaredStatus(Runs.attempt("getPet", "/pets/1", 404))));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH,
+                Runs.undeclaredStatus(Runs.attempt("addPet", "/pets", 409))));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("getPet")));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+
+        List<String> lines = screen.toString().lines().toList();
+        int verdict = lines.indexOf("1 error, on 1 operation:");
+        assertThat(verdict).describedAs("the errors come first, though a warning was found first")
+                .isNotNegative();
+        assertThat(lines.subList(verdict, lines.size())).containsExactly(
+                "1 error, on 1 operation:",
+                "  1 x Internal server error  (F100)",
+                "        look in the API's log for what failed while it handled the request; the "
+                        + "document is not what to fix",
+                "3 warnings, on 2 operations, which do not fail the run (checks.failOnWarnings):",
+                "  2 x Undeclared status code  (F920)",
+                "        declare the status code for the operation in the document, or stop the "
+                        + "API answering it",
+                "  1 x Reply off schema  (F200)",
+                "        the API and its document disagree about the reply's body: compare the "
+                        + "places listed with the document, and fix whichever is wrong");
+        assertThat(report.errors()).isEqualTo(1);
+        assertThat(report.warnings()).isEqualTo(3);
+    }
+
+    @Test
+    void a_run_with_only_warnings_says_they_do_not_fail_it() {
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
+                Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(0)));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+
+        assertThat(screen.toString())
+                .contains("1 warning, on 1 operation, which does not fail the run "
+                        + "(checks.failOnWarnings):")
+                .doesNotContain(" error")
+                .doesNotContain("no faults found");
+        assertThat(report.errors()).isZero();
+    }
+
+    @Test
+    void told_that_warnings_fail_the_run_it_says_so() {
+        StringBuilder screen = new StringBuilder();
+        ConsoleReport report = ConsoleReport.to(screen, ReportSettings.defaults(),
+                Settings.from(Map.of("checks.failOnWarnings", "true")).checks(), "");
+
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
+                Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(0)));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+
+        assertThat(screen.toString())
+                .contains("1 warning, on 1 operation, which fails the run, as "
+                        + "checks.failOnWarnings asks:");
+    }
+
+    @Test
+    void a_kind_with_no_advice_has_no_second_line() {
+        FaultCategory somebodyElses = new FaultCategory() {
+            @Override
+            public int code() {
+                return 950;
+            }
+
+            @Override
+            public String descriptiveName() {
+                return "Somebody Else's Kind";
+            }
+
+            @Override
+            public String testCaseLabel() {
+                return "somebodyElses";
+            }
+        };
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
+                Runs.attempt("GET /pets", "/pets", 200)));
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(somebodyElses,
+                Runs.attempt("GET /pets", "/pets", 200), "something somebody else's rule saw")));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+
+        List<String> lines = screen.toString().lines().toList();
+        assertThat(lines).contains("error    Somebody Else's Kind  (F950)");
+        int verdict = lines.indexOf("1 error, on 1 operation:");
+        assertThat(lines.subList(verdict, lines.size())).containsExactly(
+                "1 error, on 1 operation:",
+                "  1 x Somebody Else's Kind  (F950)");
+    }
+
+    @Test
     void the_opening_lap_is_said_in_the_summary() {
-        Runs.withAnOpeningLap(Instant.EPOCH, second -> Runs.answering(second, 404))
+        Runs.runWithALap(Instant.EPOCH, second -> Runs.answering(second, 404))
                 .forEach(report::on);
 
         List<String> lines = screen.toString().lines().toList();
@@ -225,7 +322,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void a_run_that_tested_nothing_says_that_instead() {
+    void a_run_that_tested_nothing_does_not_say_no_faults_found() {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
 
         assertThat(screen.toString())
@@ -236,7 +333,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_summary_names_the_operations_that_could_not_be_tested() {
+    void the_summary_names_the_skipped_operations() {
         report.on(Runs.started(Instant.EPOCH));
         // Not in alphabetical order, so that an order made up on the way would show.
         report.on(skipped("uploadPhoto", "its body can only be sent as multipart/form-data"));
@@ -283,7 +380,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void ties_are_said_in_a_fixed_order() {
+    void checks_with_as_many_replies_are_said_in_a_fixed_order() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
         report.on(Runs.notJudged("GET /pets", Runs.NO_TYPE));
@@ -299,7 +396,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void after_a_list_of_faults_the_operations_that_could_not_be_tested_come_last() {
+    void after_a_list_of_faults_the_skipped_operations_come_last() {
         report.on(skipped("uploadPhoto", "its body can only be sent as multipart/form-data"));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 500)));
@@ -319,7 +416,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void past_the_setting_the_operations_that_could_not_be_tested_are_counted() {
+    void past_the_setting_the_skipped_operations_are_counted() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,
                 new ReportSettings(5, 1_000, 24L * 1024, 50, 10, 2, 10, 10, 60, true));
@@ -381,14 +478,14 @@ class ConsoleSummaryTest {
     @Test
     void steps_of_sequences_are_counted_by_shape() {
         InteractionId creation = InteractionId.generate();
-        TestCase refused = step("addPet", SequenceStep.first("deleteTwice",
+        TestCase refused = Runs.stepOf("addPet", SequenceStep.first("deleteTwice",
                 "create a thing to delete twice"));
         List<TestCase> accepted = List.of(
-                step("addPet", SequenceStep.first("readAfterDelete",
+                Runs.stepOf("addPet", SequenceStep.first("readAfterDelete",
                         "create a thing to read after deleting it")),
-                step("deletePet", new SequenceStep("readAfterDelete", 3, List.of(creation),
+                Runs.stepOf("deletePet", new SequenceStep("readAfterDelete", 3, List.of(creation),
                         "delete it")),
-                step("addPet", SequenceStep.first("createTwice",
+                Runs.stepOf("addPet", SequenceStep.first("createTwice",
                         "create a thing, to send the same creation again")),
                 TestCase.of(OperationId.of("listPets"), List.of()));
         for (TestCase each : accepted) {
@@ -407,7 +504,7 @@ class ConsoleSummaryTest {
 
     @Test
     void no_sequence_began_when_every_creation_was_refused() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(step("addPet",
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(Runs.stepOf("addPet",
                 SequenceStep.first("createTwice", "create a thing, to send the same creation "
                         + "again")), 400)));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
@@ -416,42 +513,6 @@ class ConsoleSummaryTest {
                 .contains("  1 creation(s) meant to begin a series about a thing the run created "
                         + "were not accepted, so no series began")
                 .doesNotContain("steps of");
-    }
-
-    @Test
-    void a_fault_found_by_a_step_says_which_step() {
-        TestCase readAgain = TestCase.stepOf(OperationId.of("getPet"), List.of(), Optional.empty(),
-                Intent.REFUSAL_EXPECTED, new SequenceStep("readAfterDelete", 4,
-                        List.of(InteractionId.generate(), InteractionId.generate()),
-                        "read it again: the API said it deleted it, so it should be gone"));
-
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(WfcFault.HTTP_STATUS_500,
-                Runs.answering(readAgain, 500), "the API answered 500")));
-
-        List<String> lines = screen.toString().lines().toList();
-        int said = lines.indexOf("         step 4 of a readAfterDelete series: read it again: the "
-                + "API said it deleted it, so it should be gone. The command below sends this step "
-                + "alone, without the ones before it");
-        assertThat(said)
-                .describedAs("the command on its own reads a thing nobody deleted, and would not "
-                        + "answer the same, so the fault says which step it was: %s", lines)
-                .isNotNegative();
-        assertThat(lines.get(said + 1)).describedAs("just above the command it is about")
-                .startsWith("         curl ");
-    }
-
-    @Test
-    void a_fault_found_by_a_first_step_is_printed_like_any_other() {
-        TestCase creation = step("addPet", SequenceStep.first("createTwice",
-                "create a thing, to send the same creation again"));
-
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(WfcFault.HTTP_STATUS_500,
-                Runs.answering(creation, 500), "the API answered 500")));
-
-        assertThat(screen.toString())
-                .contains("curl ")
-                .doesNotContain("step 1 of")
-                .doesNotContain("without the ones before it");
     }
 
     @Test
@@ -494,11 +555,6 @@ class ConsoleSummaryTest {
                 "  ids.yaml could not be read: while parsing",
                 "   in 'reader', line 1",
                 "          ^");
-    }
-
-    private static TestCase step(String operation, SequenceStep step) {
-        return TestCase.stepOf(OperationId.of(operation), List.of(), Optional.empty(),
-                Intent.UNKNOWN, step);
     }
 
     private static RunEvent.OperationSkipped skipped(String operation, String reason) {

@@ -21,7 +21,7 @@ class TimelineTest {
     private final Timeline timeline = new Timeline(60);
 
     @Test
-    void a_minute_is_cut_into_sixty_slices_of_a_second() {
+    void a_minute_is_cut_into_sixty_intervals_of_a_second() {
         ran(Duration.ofMinutes(1), Duration.ofMinutes(1));
 
         assertThat(timeline.budget()).isEqualTo(Duration.ofMinutes(1));
@@ -32,12 +32,12 @@ class TimelineTest {
 
     @ParameterizedTest
     @CsvSource({"PT10S, PT0.167S, 60", "PT0.03S, PT0.001S, 30"})
-    void a_slice_is_a_whole_millisecond_and_never_shorter_than_one(Duration time, Duration slice,
-            int slices) {
-        ran(time, time);
+    void an_interval_is_a_whole_millisecond_and_never_shorter_than_one(
+            Duration budgetAndElapsed, Duration interval, int intervals) {
+        ran(budgetAndElapsed, budgetAndElapsed);
 
-        assertThat(timeline.interval()).isEqualTo(slice);
-        assertThat(timeline.intervals()).hasSize(slices);
+        assertThat(timeline.interval()).isEqualTo(interval);
+        assertThat(timeline.intervals()).hasSize(intervals);
     }
 
     @Test
@@ -53,7 +53,7 @@ class TimelineTest {
     }
 
     @Test
-    void the_number_of_slices_is_what_it_is_told() {
+    void the_number_of_intervals_is_what_it_is_told() {
         Timeline four = new Timeline(4);
         four.on(started(Duration.ofMinutes(1)));
         four.on(finishedAfter(Duration.ofMinutes(1)));
@@ -72,22 +72,22 @@ class TimelineTest {
         // Sent with half a second to go, and given up on five seconds later, after the time was up.
         completed(Runs.unansweredSentAt(START.plusSeconds(59).plusMillis(500),
                 Duration.ofSeconds(5)));
-        // Sent just before a slice ended, and answered in the next.
+        // Sent just before an interval ended, and answered in the next.
         completed(Runs.sentAt(START.plusMillis(990), Duration.ofMillis(210), 204));
         timeline.on(finishedAfter(Duration.ofSeconds(65)));
 
-        List<SortedMap<String, Integer>> slices = timeline.intervals();
-        assertThat(slices).hasSize(60);
-        assertThat(slices.get(0)).containsExactly(Map.entry("2xx", 3), Map.entry("4xx", 1));
-        assertThat(slices.get(30)).containsExactly(Map.entry("5xx", 1));
-        assertThat(slices.get(59)).containsExactly(Map.entry("noReply", 1));
-        assertThat(slices.get(1))
-                .describedAs("a slice nothing came back in is shown, and is empty")
+        List<SortedMap<String, Integer>> intervals = timeline.intervals();
+        assertThat(intervals).hasSize(60);
+        assertThat(intervals.get(0)).containsExactly(Map.entry("2xx", 3), Map.entry("4xx", 1));
+        assertThat(intervals.get(30)).containsExactly(Map.entry("5xx", 1));
+        assertThat(intervals.get(59)).containsExactly(Map.entry("noReply", 1));
+        assertThat(intervals.get(1))
+                .describedAs("an interval nothing came back in is shown, and is empty")
                 .isEmpty();
     }
 
     @Test
-    void a_slice_holds_its_start_and_not_its_end() {
+    void an_interval_holds_its_start_and_not_its_end() {
         timeline.on(started(Duration.ofMinutes(1)));
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         completed(Runs.sentAt(START.minusMillis(5), 201));
@@ -95,10 +95,10 @@ class TimelineTest {
         completed(Runs.sentAt(START.plusSeconds(75), 203));
         timeline.on(finishedAfter(Duration.ofSeconds(80)));
 
-        List<SortedMap<String, Integer>> slices = timeline.intervals();
-        assertThat(slices.get(0)).containsExactly(Map.entry("2xx", 1));
-        assertThat(slices.get(1)).containsExactly(Map.entry("2xx", 1));
-        assertThat(slices.get(59)).containsExactly(Map.entry("2xx", 2));
+        List<SortedMap<String, Integer>> intervals = timeline.intervals();
+        assertThat(intervals.get(0)).containsExactly(Map.entry("2xx", 1));
+        assertThat(intervals.get(1)).containsExactly(Map.entry("2xx", 1));
+        assertThat(intervals.get(59)).containsExactly(Map.entry("2xx", 2));
     }
 
     @Test
@@ -106,7 +106,7 @@ class TimelineTest {
         ran(Duration.ofMinutes(1), Duration.ofSeconds(15));
 
         assertThat(timeline.intervals())
-                .describedAs("the slice beginning at 15 s began as the run ended, not before")
+                .describedAs("the interval beginning at 15 s began as the run ended, not before")
                 .hasSize(15);
 
         Timeline cutShort = new Timeline(60);
@@ -116,7 +116,7 @@ class TimelineTest {
     }
 
     @Test
-    void the_slices_reach_the_last_reply() {
+    void the_intervals_reach_the_last_reply() {
         timeline.on(started(Duration.ofMinutes(1)));
         completed(Runs.sentAt(START.plusSeconds(8), 200));
         timeline.on(finishedAfter(Duration.ofSeconds(5)));
@@ -125,13 +125,13 @@ class TimelineTest {
     }
 
     @Test
-    void a_reply_before_the_start_is_in_no_slice() {
+    void a_reply_before_the_start_is_in_no_interval() {
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         timeline.on(started(Duration.ofMinutes(1)));
         timeline.on(finishedAfter(Duration.ofMinutes(1)));
 
         assertThat(timeline.intervals()).hasSize(60)
-                .allSatisfy(slice -> assertThat(slice).isEmpty());
+                .allSatisfy(interval -> assertThat(interval).isEmpty());
     }
 
     @Test
@@ -145,7 +145,7 @@ class TimelineTest {
     }
 
     @Test
-    void a_run_that_never_began_has_no_slices() {
+    void a_run_that_never_began_has_no_intervals() {
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         timeline.on(finishedAfter(Duration.ofSeconds(12)));
 

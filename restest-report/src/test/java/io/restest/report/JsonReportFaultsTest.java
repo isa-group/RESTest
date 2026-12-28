@@ -1,9 +1,14 @@
 package io.restest.report;
 
 import static io.restest.report.JsonMembers.array;
+import static io.restest.report.JsonMembers.document;
 import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
+import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
+import static io.restest.report.Runs.WHEN;
+import static io.restest.report.Runs.fixedClock;
+import static io.restest.report.Runs.sendARunTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
@@ -13,10 +18,8 @@ import io.restest.core.oracle.Finding;
 import io.restest.core.settings.ReportSettings;
 import io.restest.core.settings.Settings;
 import io.restest.core.settings.SettingsInEffect;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -24,12 +27,10 @@ import org.junit.jupiter.api.Test;
 
 class JsonReportFaultsTest {
 
-    private static final Instant WHEN = Instant.parse("2026-09-13T10:30:00Z");
-
     @Test
     void each_fault_is_complete_on_its_own() {
         JsonValue.JsonArray findings =
-                array(run(JsonReport.inMemory(fixedClock())), "findings");
+                array(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
 
         JsonValue.JsonObject first = (JsonValue.JsonObject) findings.elements().get(0);
         assertThat(number(object(first, "category"), "code")).isEqualTo(100);
@@ -49,7 +50,7 @@ class JsonReportFaultsTest {
     @Test
     void each_fault_carries_its_evidence() {
         JsonValue.JsonArray findings =
-                array(run(JsonReport.inMemory(fixedClock())), "findings");
+                array(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
 
         JsonValue.JsonObject interaction =
                 object((JsonValue.JsonObject) findings.elements().get(0), "interaction");
@@ -63,7 +64,7 @@ class JsonReportFaultsTest {
     @Test
     void faults_are_counted_by_kind() {
         JsonValue.JsonArray byCategory =
-                array(run(JsonReport.inMemory(fixedClock())), "faultsByCategory");
+                array(sendARunTo(JsonReport.inMemory(fixedClock())), "faultsByCategory");
 
         assertThat(byCategory.elements()).hasSize(2);
         JsonValue.JsonObject first = (JsonValue.JsonObject) byCategory.elements().get(0);
@@ -76,14 +77,6 @@ class JsonReportFaultsTest {
                 .containsExactly("100 HTTP_STATUS_500", "200 SCHEMA_INVALID_RESPONSE");
     }
 
-    private static JsonValue.JsonObject run(JsonReport report) {
-        return Runs.documentOfARun(report, WHEN);
-    }
-
-    private static Clock fixedClock() {
-        return Clock.fixed(WHEN, ZoneOffset.UTC);
-    }
-
     @Test
     void how_many_write_ups_are_written_is_a_setting() {
         Settings told = Settings.from(Map.of("report.writeUpsPerOperationAndKind", "2"));
@@ -93,7 +86,7 @@ class JsonReportFaultsTest {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
         }
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         assertThat(array(written, "findings").elements())
                 .describedAs("at the usual setting this would be five")
@@ -131,7 +124,7 @@ class JsonReportFaultsTest {
         }
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /shelters")));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         assertThat(array(written, "findings").elements().stream()
                 .map(finding -> text((JsonValue.JsonObject) finding, "operation"))
@@ -149,7 +142,7 @@ class JsonReportFaultsTest {
         }
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /pets")));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         assertThat(array(written, "findings").elements().stream()
                 .map(finding -> number(object((JsonValue.JsonObject) finding, "category"), "code"))
@@ -169,7 +162,7 @@ class JsonReportFaultsTest {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /shelters")));
         }
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         List<JsonValue> rows = array(written, "faultsByOperation").elements();
         assertThat(rows).hasSize(2);
@@ -201,7 +194,7 @@ class JsonReportFaultsTest {
         assertThat(number((JsonValue.JsonObject) array(written, "faultsByOperation")
                 .elements().get(0), "count"))
                 .isEqualTo(40);
-        assertThat(faultsByCategory(written, 0, "count")).isEqualTo(40);
+        assertThat(number(objects(written, "faultsByCategory").get(0), "count")).isEqualTo(40);
     }
 
     @Test
@@ -225,10 +218,10 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.FaultFound(Instant.EPOCH,
                 Runs.fellOverWithBody("GET /pets", sent)));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
-        JsonValue.JsonObject body = object(object(object((JsonValue.JsonObject)
-                array(written, "findings").elements().get(0), "interaction"), "outcome"), "body");
+        JsonValue.JsonObject body = object(object(object(objects(written, "findings").get(0),
+                "interaction"), "outcome"), "body");
         assertThat(text(body, "text").length())
                 .describedAs("without this a single write-up is as big as the API felt like being, "
                         + "and counting write-ups would bound nothing at all")
@@ -243,28 +236,6 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void the_commonest_status_codes_are_listed_as_far_as_the_setting_allows() {
-        JsonReport report = JsonReport.inMemory(fixedClock(), SettingsInEffect.of(
-                Settings.from(Map.of("report.commonestStatusCodesListed", "2"))));
-        for (int status : new int[] {404, 200, 404, 500, 404, 200}) {
-            report.on(new RunEvent.InteractionCompleted(WHEN,
-                    Runs.attempt("GET /pets", "/pets", status)));
-        }
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject replies =
-                object((JsonValue.JsonObject) report.document().orElseThrow(), "replies");
-
-        List<JsonValue> commonest = array(replies, "commonest").elements();
-        assertThat(commonest).hasSize(2);
-        assertThat(number((JsonValue.JsonObject) commonest.get(0), "status")).isEqualTo(404);
-        assertThat(number((JsonValue.JsonObject) commonest.get(0), "count")).isEqualTo(3);
-        assertThat(number((JsonValue.JsonObject) commonest.get(1), "status")).isEqualTo(200);
-        assertThat(number(object(replies, "byClass"), "5xx"))
-                .describedAs("a status left off the list is still counted by its class")
-                .isEqualTo(1);
-    }
-
-    @Test
     void faults_are_counted_by_status_class() {
         JsonReport report = JsonReport.inMemory();
         for (int found = 0; found < 3; found++) {
@@ -273,7 +244,7 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /pets")));
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.neverAnswered("GET /gone")));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         assertThat(array(written, "faultsByStatus").elements().stream()
                 .map(row -> (JsonValue.JsonObject) row)
@@ -291,8 +262,7 @@ class JsonReportFaultsTest {
     void a_fault_says_what_came_back() {
         JsonValue.JsonObject written = afterFinding(1, Runs::fellOver);
 
-        JsonValue.JsonObject finding =
-                (JsonValue.JsonObject) array(written, "findings").elements().get(0);
+        JsonValue.JsonObject finding = objects(written, "findings").get(0);
         assertThat(number(finding, "status")).isEqualTo(500);
         assertThat(text(finding, "statusClass")).isEqualTo("5xx");
     }
@@ -301,8 +271,7 @@ class JsonReportFaultsTest {
     void a_request_with_no_reply_in_time_says_what_was_awaited() {
         JsonValue.JsonObject written = afterFinding(1, Runs::satOn);
 
-        JsonValue.JsonObject finding =
-                (JsonValue.JsonObject) array(written, "findings").elements().get(0);
+        JsonValue.JsonObject finding = objects(written, "findings").get(0);
         JsonValue.JsonObject outcome = object(object(finding, "interaction"), "outcome");
         assertThat(finding.member("status")).isEmpty();
         assertThat(text(finding, "statusClass")).isEqualTo("noReply");
@@ -312,7 +281,7 @@ class JsonReportFaultsTest {
 
     @Test
     void each_fault_row_says_its_severity_and_title() {
-        JsonValue.JsonObject written = run(JsonReport.inMemory(fixedClock()));
+        JsonValue.JsonObject written = sendARunTo(JsonReport.inMemory(fixedClock()));
 
         for (String table : List.of("faultsByCategory", "faultsByStatus", "faultsByOperation")) {
             assertThat(array(written, table).elements().stream()
@@ -323,15 +292,13 @@ class JsonReportFaultsTest {
                     .containsExactlyInAnyOrder("100 error Internal server error",
                             "200 warning Reply off schema");
         }
-        JsonValue.JsonObject byCategory =
-                (JsonValue.JsonObject) array(written, "faultsByCategory").elements().get(0);
+        JsonValue.JsonObject byCategory = objects(written, "faultsByCategory").get(0);
         assertThat(text(byCategory, "advice")).startsWith("look in the API's log");
         assertThat(array(written, "faultsByOperation").elements())
                 .allSatisfy(row -> assertThat(((JsonValue.JsonObject) row).member("advice"))
                         .describedAs("the advice is the kind's, said once, in faultsByCategory")
                         .isEmpty());
-        JsonValue.JsonObject category = object(
-                (JsonValue.JsonObject) array(written, "findings").elements().get(0), "category");
+        JsonValue.JsonObject category = object(objects(written, "findings").get(0), "category");
         assertThat(text(category, "severity")).isEqualTo("error");
         assertThat(text(category, "title")).isEqualTo("Internal server error");
         assertThat(category.member("advice"))
@@ -348,8 +315,7 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.FaultFound(WHEN, Runs.undeclaredStatus(accepted)));
         report.on(new RunEvent.FaultFound(WHEN, Runs.fellOver("getPet")));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject totals =
-                object((JsonValue.JsonObject) report.document().orElseThrow(), "totals");
+        JsonValue.JsonObject totals = object(document(report), "totals");
 
         assertThat(number(totals, "faults")).isEqualTo(3);
         assertThat(number(totals, "errors")).isEqualTo(2);
@@ -369,11 +335,6 @@ class JsonReportFaultsTest {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, maker.apply("GET /pets")));
         }
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        return (JsonValue.JsonObject) report.document().orElseThrow();
-    }
-
-    private static int faultsByCategory(JsonValue.JsonObject parent, int index, String name) {
-        return number((JsonValue.JsonObject) array(parent, "faultsByCategory")
-                .elements().get(index), name);
+        return document(report);
     }
 }

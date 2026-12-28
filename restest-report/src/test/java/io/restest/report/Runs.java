@@ -5,9 +5,11 @@ import io.restest.core.exec.EngineStatistics;
 import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.HttpResponseRecord;
+import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
+import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.json.JsonValue;
@@ -20,8 +22,10 @@ import io.restest.core.oracle.RestestFault;
 import io.restest.core.oracle.WfcFault;
 import io.restest.core.oracle.WhyNotJudged;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -31,6 +35,7 @@ final class Runs {
 
     static final String BASE = "https://api.example";
     static final String BODY = "{\"id\": \"seven\"}";
+    static final Instant WHEN = Instant.parse("2026-09-13T10:30:00Z");
 
     private Runs() {
     }
@@ -55,8 +60,8 @@ final class Runs {
         return new RunEvent.RunStarted(at, "Pets", BASE, budget);
     }
 
-    static List<RunEvent> withAnOpeningLap(Instant at,
-            Function<TestCase, Interaction> secondReply) {
+    static List<RunEvent> runWithALap(Instant at,
+            Function<TestCase, Interaction> howTheSecondEnds) {
         TestCase first = TestCase.of(OperationId.of("POST /pets"), List.of());
         TestCase second = TestCase.of(OperationId.of("GET /pets/{petId}"), List.of());
         return List.of(started(at),
@@ -64,22 +69,31 @@ final class Runs {
                 new RunEvent.TestCasePlanned(at, first),
                 new RunEvent.TestCasePlanned(at, second),
                 new RunEvent.InteractionCompleted(at, answering(first, 201)),
-                new RunEvent.InteractionCompleted(at, secondReply.apply(second)),
+                new RunEvent.InteractionCompleted(at, howTheSecondEnds.apply(second)),
                 new RunEvent.PhaseFinished(at.plusMillis(850), "opening lap", false),
                 new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
     }
 
-    static JsonValue.JsonObject documentOfARun(JsonReport report, Instant at) {
-        report.on(started(at));
-        report.on(new RunEvent.TestCasePlanned(at,
+    static JsonValue.JsonObject sendARunTo(JsonReport report) {
+        report.on(started(WHEN));
+        report.on(new RunEvent.TestCasePlanned(WHEN,
                 attempt("GET /pets", "/pets", 200).testCase()));
-        report.on(new RunEvent.InteractionCompleted(at, attempt("GET /pets", "/pets", 500)));
-        report.on(new RunEvent.InteractionCompleted(at,
+        report.on(new RunEvent.InteractionCompleted(WHEN, attempt("GET /pets", "/pets", 500)));
+        report.on(new RunEvent.InteractionCompleted(WHEN,
                 attempt("GET /pets/{petId}", "/pets/7", 200)));
-        report.on(new RunEvent.FaultFound(at, fellOver()));
-        report.on(new RunEvent.FaultFound(at, wrongShape(1)));
-        report.on(new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
-        return (JsonValue.JsonObject) report.document().orElseThrow();
+        report.on(new RunEvent.FaultFound(WHEN, fellOver()));
+        report.on(new RunEvent.FaultFound(WHEN, wrongShape(1)));
+        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), engine()));
+        return JsonMembers.document(report);
+    }
+
+    static Clock fixedClock() {
+        return Clock.fixed(WHEN, ZoneOffset.UTC);
+    }
+
+    static TestCase stepOf(String operation, SequenceStep step) {
+        return TestCase.stepOf(OperationId.of(operation), List.of(), Optional.empty(),
+                Intent.UNKNOWN, step);
     }
 
     static Interaction answering(TestCase testCase, int status) {

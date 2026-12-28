@@ -8,6 +8,10 @@ final class JsonMembers {
     private JsonMembers() {
     }
 
+    static JsonValue.JsonObject document(JsonReport report) {
+        return (JsonValue.JsonObject) report.document().orElseThrow();
+    }
+
     static JsonValue.JsonObject object(JsonValue.JsonObject parent, String name) {
         return (JsonValue.JsonObject) parent.member(name).orElseThrow();
     }

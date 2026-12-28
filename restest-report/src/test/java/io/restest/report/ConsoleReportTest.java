@@ -3,17 +3,21 @@ package io.restest.report;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
+import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
-import io.restest.core.oracle.FaultCategory;
+import io.restest.core.execution.InteractionId;
+import io.restest.core.execution.SequenceStep;
+import io.restest.core.execution.TestCase;
+import io.restest.core.model.OperationId;
 import io.restest.core.oracle.Finding;
+import io.restest.core.oracle.WfcFault;
 import io.restest.core.settings.CheckSettings;
 import io.restest.core.settings.ReportSettings;
-import io.restest.core.settings.Settings;
 import java.io.Flushable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -200,6 +204,42 @@ class ConsoleReportTest {
     }
 
     @Test
+    void a_fault_found_by_a_step_says_which_step() {
+        TestCase readAgain = TestCase.stepOf(OperationId.of("getPet"), List.of(), Optional.empty(),
+                Intent.REFUSAL_EXPECTED, new SequenceStep("readAfterDelete", 4,
+                        List.of(InteractionId.generate(), InteractionId.generate()),
+                        "read it again: the API said it deleted it, so it should be gone"));
+
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(WfcFault.HTTP_STATUS_500,
+                Runs.answering(readAgain, 500), "the API answered 500")));
+
+        List<String> lines = screen.toString().lines().toList();
+        int said = lines.indexOf("         step 4 of a readAfterDelete series: read it again: the "
+                + "API said it deleted it, so it should be gone. The command below sends this step "
+                + "alone, without the ones before it");
+        assertThat(said)
+                .describedAs("the command on its own reads a thing nobody deleted, and would not "
+                        + "answer the same, so the fault says which step it was: %s", lines)
+                .isNotNegative();
+        assertThat(lines.get(said + 1)).describedAs("just above the command it is about")
+                .startsWith("         curl ");
+    }
+
+    @Test
+    void a_fault_found_by_a_first_step_is_printed_like_any_other() {
+        TestCase creation = Runs.stepOf("addPet", SequenceStep.first("createTwice",
+                "create a thing, to send the same creation again"));
+
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(WfcFault.HTTP_STATUS_500,
+                Runs.answering(creation, 500), "the API answered 500")));
+
+        assertThat(screen.toString())
+                .contains("curl ")
+                .doesNotContain("step 1 of")
+                .doesNotContain("without the ones before it");
+    }
+
+    @Test
     void a_planned_test_case_is_not_printed() {
         report.on(new RunEvent.TestCasePlanned(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200).testCase()));
@@ -256,69 +296,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    void the_summary_says_errors_then_warnings() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 500)));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH,
-                Runs.undeclaredStatus(Runs.attempt("getPet", "/pets/1", 404))));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH,
-                Runs.undeclaredStatus(Runs.attempt("addPet", "/pets", 409))));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("getPet")));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        List<String> lines = screen.toString().lines().toList();
-        int verdict = lines.indexOf("1 error, on 1 operation:");
-        assertThat(verdict).describedAs("the errors come first, though a warning was found first")
-                .isNotNegative();
-        assertThat(lines.subList(verdict, lines.size())).containsExactly(
-                "1 error, on 1 operation:",
-                "  1 x Internal server error  (F100)",
-                "        look in the API's log for what failed while it handled the request; the "
-                        + "document is not what to fix",
-                "3 warnings, on 2 operations, which do not fail the run (checks.failOnWarnings):",
-                "  2 x Undeclared status code  (F920)",
-                "        declare the status code for the operation in the document, or stop the "
-                        + "API answering it",
-                "  1 x Reply off schema  (F200)",
-                "        the API and its document disagree about the reply's body: compare the "
-                        + "places listed with the document, and fix whichever is wrong");
-        assertThat(report.errors()).isEqualTo(1);
-        assertThat(report.warnings()).isEqualTo(3);
-    }
-
-    @Test
-    void a_run_with_only_warnings_says_they_do_not_fail_it() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(0)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString())
-                .contains("1 warning, on 1 operation, which does not fail the run "
-                        + "(checks.failOnWarnings):")
-                .doesNotContain(" error")
-                .doesNotContain("no faults found");
-        assertThat(report.errors()).isZero();
-    }
-
-    @Test
-    void told_that_warnings_fail_the_run_it_says_so() {
-        StringBuilder screen = new StringBuilder();
-        ConsoleReport report = ConsoleReport.to(screen, ReportSettings.defaults(),
-                Settings.from(Map.of("checks.failOnWarnings", "true")).checks(), "");
-
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(0)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString())
-                .contains("1 warning, on 1 operation, which fails the run, as "
-                        + "checks.failOnWarnings asks:");
-    }
-
-    @Test
     void one_reply_can_be_an_error_and_a_warning() {
         Interaction accepted = Runs.attempt("addPet", "/pets", 202);
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, accepted));
@@ -334,38 +311,6 @@ class ConsoleReportTest {
                 .contains("1 warning, on 1 operation, which does not fail the run");
         assertThat(report.errors()).isEqualTo(1);
         assertThat(report.warnings()).isEqualTo(1);
-    }
-
-    @Test
-    void a_kind_with_no_advice_has_no_second_line() {
-        FaultCategory somebodyElses = new FaultCategory() {
-            @Override
-            public int code() {
-                return 950;
-            }
-
-            @Override
-            public String descriptiveName() {
-                return "Somebody Else's Kind";
-            }
-
-            @Override
-            public String testCaseLabel() {
-                return "somebodyElses";
-            }
-        };
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(somebodyElses,
-                Runs.attempt("GET /pets", "/pets", 200), "something somebody else's rule saw")));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        List<String> lines = screen.toString().lines().toList();
-        assertThat(lines).contains("error    Somebody Else's Kind  (F950)");
-        int verdict = lines.indexOf("1 error, on 1 operation:");
-        assertThat(lines.subList(verdict, lines.size())).containsExactly(
-                "1 error, on 1 operation:",
-                "  1 x Somebody Else's Kind  (F950)");
     }
 
     @Test

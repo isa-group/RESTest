@@ -266,14 +266,14 @@ class WholeOutputOfOneRunTest {
                 Optional.empty());
     }
 
-    private static TestCase first(Endpoint to, String series) {
+    private static TestCase first(Endpoint to, String shape) {
         return testCase(to, Intent.UNKNOWN, Optional.empty(),
-                Optional.of(SequenceStep.first(series, "create a thing")));
+                Optional.of(SequenceStep.first(shape, "create a thing")));
     }
 
-    private static TestCase later(Endpoint to, String series, int step, String description,
+    private static TestCase later(Endpoint to, String shape, int step, String description,
             String... follows) {
-        return testCase(to, Intent.UNKNOWN, Optional.empty(), Optional.of(new SequenceStep(series,
+        return testCase(to, Intent.UNKNOWN, Optional.empty(), Optional.of(new SequenceStep(shape,
                 step, Arrays.stream(follows).map(InteractionId::of).toList(), description)));
     }
 

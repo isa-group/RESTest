@@ -1,10 +1,14 @@
 package io.restest.report;
 
 import static io.restest.report.JsonMembers.array;
+import static io.restest.report.JsonMembers.document;
 import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
 import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
+import static io.restest.report.Runs.WHEN;
+import static io.restest.report.Runs.fixedClock;
+import static io.restest.report.Runs.sendARunTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -27,10 +31,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,11 +44,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class JsonReportTest {
 
-    private static final Instant WHEN = Instant.parse("2026-09-13T10:30:00Z");
-
     @Test
     void the_report_names_the_tool_the_catalogue_the_time_and_the_api() {
-        JsonValue.JsonObject report = run(JsonReport.inMemory(fixedClock()));
+        JsonValue.JsonObject report = sendARunTo(JsonReport.inMemory(fixedClock()));
 
         assertThat(text(object(report, "tool"), "name")).isEqualTo("RESTest");
         assertThat(text(object(report, "faultCatalogue"), "name"))
@@ -59,7 +59,7 @@ class JsonReportTest {
 
     @Test
     void the_members_are_written_in_a_fixed_order() {
-        JsonValue.JsonObject report = run(JsonReport.inMemory(fixedClock()));
+        JsonValue.JsonObject report = sendARunTo(JsonReport.inMemory(fixedClock()));
 
         // The order is named, not compared across two runs: a map of these objects written the short
         // way changes its order once per process, so two runs in one test would agree.
@@ -82,7 +82,7 @@ class JsonReportTest {
         assertThat(object(report, "run").members().keySet())
                 .containsExactly("plan", "settingsFile", "stored");
         assertThat(report.members().keySet())
-                .describedAs("the run over time straight after its stretches, which are marked on it")
+                .describedAs("the timeline straight after its phases, which are marked on it")
                 .containsSubsequence("phases", "timeline", "replies");
         assertThat(object(report, "timeline").members().keySet())
                 .containsExactly("startedAt", "budget", "interval", "intervals");
@@ -90,7 +90,7 @@ class JsonReportTest {
 
     @Test
     void a_run_told_to_wait_says_who_and_for_how_long() {
-        assertThat(run(JsonReport.inMemory(fixedClock())).member("toldToWait"))
+        assertThat(sendARunTo(JsonReport.inMemory(fixedClock())).member("toldToWait"))
                 .describedAs("a run that does not wait when told to")
                 .contains(JsonValue.NULL);
 
@@ -113,14 +113,14 @@ class JsonReportTest {
 
     @Test
     void a_run_stopped_from_outside_says_so() {
-        assertThat(run(JsonReport.inMemory(fixedClock())).member("cutShort"))
+        assertThat(sendARunTo(JsonReport.inMemory(fixedClock())).member("cutShort"))
                 .contains(JsonValue.of(false));
 
         JsonReport stopped = JsonReport.inMemory(fixedClock());
         stopped.on(Runs.started(WHEN));
         stopped.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
         stopped.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(3), Runs.engine(), true));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) stopped.document().orElseThrow();
+        JsonValue.JsonObject written = document(stopped);
 
         assertThat(written.member("cutShort")).contains(JsonValue.of(true));
         assertThat(number(object(written, "totals"), "requests"))
@@ -130,7 +130,7 @@ class JsonReportTest {
 
     @Test
     void a_run_the_api_refused_says_so() {
-        JsonValue.JsonObject ordinary = run(JsonReport.inMemory(fixedClock()));
+        JsonValue.JsonObject ordinary = sendARunTo(JsonReport.inMemory(fixedClock()));
         assertThat(ordinary.member("unauthorized")).contains(JsonValue.NULL);
 
         Unauthorized stop = new Unauthorized(WHEN, 2);
@@ -163,7 +163,7 @@ class JsonReportTest {
                 Runs.attempt("GET /pets/{petId}", "/pets/1", 401)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(1), Runs.engine(),
                 thenCutShort, Optional.of(stop)));
-        return (JsonValue.JsonObject) report.document().orElseThrow();
+        return document(report);
     }
 
     @Test
@@ -178,8 +178,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /vets", "/vets", 200)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        JsonValue.JsonObject errors =
-                object((JsonValue.JsonObject) report.document().orElseThrow(), "serverErrors");
+        JsonValue.JsonObject errors = object(document(report), "serverErrors");
 
         assertThat(number(errors, "operationsAnswering500")).isEqualTo(1);
         assertThat(number(errors, "operationsAnsweringAny5xx")).isEqualTo(2);
@@ -197,8 +196,7 @@ class JsonReportTest {
         report.on(Runs.notJudged("GET /owners", Runs.NO_TYPE));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        JsonValue.JsonArray notChecked =
-                array((JsonValue.JsonObject) report.document().orElseThrow(), "notChecked");
+        JsonValue.JsonArray notChecked = array(document(report), "notChecked");
 
         assertThat(notChecked.elements()).hasSize(2);
         JsonValue.JsonObject shape = (JsonValue.JsonObject) notChecked.elements().get(0);
@@ -228,13 +226,13 @@ class JsonReportTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"notChecked", "skippedOperations", "phases"})
-    void a_run_with_none_writes_an_empty_list(String member) {
-        assertThat(array(run(JsonReport.inMemory(fixedClock())), member).elements()).isEmpty();
+    void a_run_with_nothing_to_list_writes_an_empty_list(String member) {
+        assertThat(array(sendARunTo(JsonReport.inMemory(fixedClock())), member).elements()).isEmpty();
     }
 
     @Test
     void the_totals_are_counted() {
-        JsonValue.JsonObject totals = object(run(JsonReport.inMemory(fixedClock())), "totals");
+        JsonValue.JsonObject totals = object(sendARunTo(JsonReport.inMemory(fixedClock())), "totals");
 
         assertThat(number(totals, "requests")).isEqualTo(2);
         assertThat(number(totals, "operations")).isEqualTo(2);
@@ -243,7 +241,7 @@ class JsonReportTest {
     }
 
     @Test
-    void every_operation_that_could_not_be_tested_is_named_with_its_reason() {
+    void every_skipped_operation_is_named_with_its_reason() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
         // Not in alphabetical order, so that an order made up on the way would show.
@@ -253,8 +251,7 @@ class JsonReportTest {
                 "its parameter 'filter' is written in the deepObject style"));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        List<JsonValue.JsonObject> skipped = objects(
-                (JsonValue.JsonObject) report.document().orElseThrow(), "skippedOperations");
+        List<JsonValue.JsonObject> skipped = objects(document(report), "skippedOperations");
 
         assertThat(skipped).extracting(each -> text(each, "operation"))
                 .containsExactly("uploadPhoto", "filterPets");
@@ -277,7 +274,7 @@ class JsonReportTest {
         }
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        assertThat(array((JsonValue.JsonObject) report.document().orElseThrow(),
+        assertThat(array(document(report),
                 "skippedOperations").elements()).hasSize(12);
     }
 
@@ -291,8 +288,7 @@ class JsonReportTest {
                 "dictionaries/broken.yaml could not be read: unclosed list"));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        JsonValue.JsonObject dictionaries =
-                object((JsonValue.JsonObject) report.document().orElseThrow(), "dictionaries");
+        JsonValue.JsonObject dictionaries = object(document(report), "dictionaries");
 
         List<JsonValue.JsonObject> read = objects(dictionaries, "read");
         assertThat(read).extracting(each -> text(each, "name"))
@@ -314,14 +310,14 @@ class JsonReportTest {
     @Test
     void a_run_that_refused_no_dictionary_writes_an_empty_list() {
         JsonValue.JsonObject dictionaries =
-                object(run(JsonReport.inMemory(fixedClock())), "dictionaries");
+                object(sendARunTo(JsonReport.inMemory(fixedClock())), "dictionaries");
 
         assertThat(array(dictionaries, "refused").elements()).isEmpty();
     }
 
     @Test
     void the_engine_statistics_are_reported() {
-        JsonValue.JsonObject engine = object(run(JsonReport.inMemory(fixedClock())), "engine");
+        JsonValue.JsonObject engine = object(sendARunTo(JsonReport.inMemory(fixedClock())), "engine");
 
         assertThat(number(engine, "requestsSent")).isEqualTo(20);
         assertThat(text(engine, "wallClock")).isEqualTo("PT10S");
@@ -335,7 +331,7 @@ class JsonReportTest {
     void the_report_is_written_to_a_file(@TempDir Path directory) throws IOException {
         Path file = directory.resolve("report.json");
 
-        run(JsonReport.to(file));
+        sendARunTo(JsonReport.to(file));
 
         assertThat(file).exists();
         JsonValue written = JsonText.read(Files.readString(file));
@@ -351,7 +347,7 @@ class JsonReportTest {
         Path earlier = directory.resolve("earlier").resolve("report.json");
         Files.createDirectories(earlier.getParent());
         Files.writeString(earlier, "{\"an\": \"earlier report\"}");
-        run(JsonReport.to(earlier));
+        sendARunTo(JsonReport.to(earlier));
         assertThat(((JsonValue.JsonObject) JsonText.read(Files.readString(earlier)))
                 .member("findings")).describedAs("one already there is replaced whole").isPresent();
 
@@ -359,7 +355,7 @@ class JsonReportTest {
         Path taken = directory.resolve("taken").resolve("report.json");
         Files.createDirectories(taken);
         Files.writeString(taken.resolve("something"), "not ours");
-        assertThatThrownBy(() -> run(JsonReport.to(taken)))
+        assertThatThrownBy(() -> sendARunTo(JsonReport.to(taken)))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasMessageContaining("the report could not be written to " + taken);
         assertThat(JsonReport.whileBeingWritten(taken))
@@ -382,7 +378,7 @@ class JsonReportTest {
         report.on(Runs.started(WHEN));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(1), Runs.engine()));
 
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
         assertThat(array(written, "findings").elements()).isEmpty();
         assertThat(number(object(written, "totals"), "faults")).isZero();
         assertThat(report.asText()).isPresent();
@@ -391,9 +387,9 @@ class JsonReportTest {
     @Test
     void each_phase_is_written_with_its_time_and_counts() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        Runs.withAnOpeningLap(WHEN, Runs::neverAnswering).forEach(report::on);
+        Runs.runWithALap(WHEN, Runs::neverAnswering).forEach(report::on);
 
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
         JsonValue.JsonArray phases = array(written, "phases");
         assertThat(phases.elements()).hasSize(1);
         JsonValue.JsonObject lap = (JsonValue.JsonObject) phases.elements().get(0);
@@ -411,7 +407,7 @@ class JsonReportTest {
     }
 
     @Test
-    void the_timeline_is_written_and_its_slices_add_up_to_the_replies() {
+    void the_timeline_is_written_and_its_intervals_add_up_to_the_replies() {
         Instant start = Instant.parse("2026-10-25T10:00:00Z");
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(start, Duration.ofMinutes(1)));
@@ -425,26 +421,26 @@ class JsonReportTest {
         report.on(new RunEvent.RunFinished(start.plusSeconds(61), Duration.ofSeconds(61),
                 Runs.engine()));
 
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
         JsonValue.JsonObject timeline = object(written, "timeline");
         assertThat(text(timeline, "startedAt")).isEqualTo("2026-10-25T10:00:00Z");
         assertThat(text(timeline, "budget")).isEqualTo("PT1M");
         assertThat(text(timeline, "interval")).isEqualTo("PT1S");
-        List<JsonValue> slices = array(timeline, "intervals").elements();
-        assertThat(slices).hasSize(60);
-        assertThat(slices.get(1))
+        List<JsonValue> intervals = array(timeline, "intervals").elements();
+        assertThat(intervals).hasSize(60);
+        assertThat(intervals.get(1))
                 .isEqualTo(JsonText.read("{\"byClass\": {\"2xx\": 1, \"4xx\": 1}}"));
 
         Map<String, Integer> added = new TreeMap<>();
-        slices.forEach(slice -> {
-            JsonValue.JsonObject byClass = object((JsonValue.JsonObject) slice, "byClass");
-            byClass.members().keySet().forEach(family ->
-                    added.merge(family, number(byClass, family), Integer::sum));
+        intervals.forEach(interval -> {
+            JsonValue.JsonObject byClass = object((JsonValue.JsonObject) interval, "byClass");
+            byClass.members().keySet().forEach(statusClass ->
+                    added.merge(statusClass, number(byClass, statusClass), Integer::sum));
         });
         JsonValue.JsonObject wholeRun = object(object(written, "replies"), "byClass");
         assertThat(added).containsOnlyKeys(wholeRun.members().keySet())
-                .allSatisfy((family, count) -> assertThat(count)
-                        .isEqualTo(number(wholeRun, family)));
+                .allSatisfy((statusClass, count) -> assertThat(count)
+                        .isEqualTo(number(wholeRun, statusClass)));
     }
 
     @Test
@@ -455,8 +451,7 @@ class JsonReportTest {
         report.on(new RunEvent.RunFinished(WHEN.plusSeconds(60), Duration.ofSeconds(60),
                 Runs.engine()));
 
-        JsonValue.JsonObject timeline = object(
-                (JsonValue.JsonObject) report.document().orElseThrow(), "timeline");
+        JsonValue.JsonObject timeline = object(document(report), "timeline");
         assertThat(text(timeline, "interval")).isEqualTo("PT15S");
         assertThat(array(timeline, "intervals").elements()).hasSize(4);
     }
@@ -480,7 +475,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 500)));
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> operations = objects(written, "operations");
         assertThat(operations).extracting(row -> text(row, "operation"))
@@ -531,7 +526,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(WHEN,
                 Runs.attempt("GET /zebras", "/zebras", 404)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> operations = objects(written, "operations");
         assertThat(operations).extracting(row -> text(row, "operation"))
@@ -553,7 +548,7 @@ class JsonReportTest {
                 SpecificationIssue.skipped("paths./x.foo", OperationId.of("FOO /x"),
                         "FOO is not a method RESTest can send"))));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> issues = objects(written, "documentIssues");
         assertThat(issues).extracting(row -> text(row, "effect"))
@@ -566,7 +561,7 @@ class JsonReportTest {
 
     @Test
     void how_the_run_was_started_is_written() {
-        JsonValue.JsonObject handed = run(JsonReport.inMemory(fixedClock(),
+        JsonValue.JsonObject handed = sendARunTo(JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(Settings.defaults()),
                 new JsonReport.Invocation(Optional.of("plans/no-deletes.yaml"),
                         Optional.of("restest.yaml"), true,
@@ -583,7 +578,7 @@ class JsonReportTest {
         assertThat(text(key, "name")).isEqualTo("X-API-Key");
         assertThat(number(key, "operations")).isEqualTo(3);
 
-        JsonValue.JsonObject plain = run(JsonReport.inMemory(fixedClock()));
+        JsonValue.JsonObject plain = sendARunTo(JsonReport.inMemory(fixedClock()));
         assertThat(object(plain, "run").member("plan")).contains(JsonValue.NULL);
         assertThat(object(plain, "run").member("settingsFile")).contains(JsonValue.NULL);
         assertThat(object(plain, "run").member("stored")).contains(JsonValue.of(false));
@@ -607,7 +602,7 @@ class JsonReportTest {
         unanswered.on(new RunEvent.InteractionCompleted(WHEN, Runs.unansweredSentAt(WHEN)));
         unanswered.on(new RunEvent.FaultFound(WHEN, Runs.neverAnswered("GET /pets")));
         unanswered.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
-        assertThat(text((JsonValue.JsonObject) unanswered.document().orElseThrow(), "verdict"))
+        assertThat(text(document(unanswered), "verdict"))
                 .describedAs("an API that answered nothing found no errors in itself, whatever was "
                         + "counted against it")
                 .isEqualTo("nothingAnswered");
@@ -616,7 +611,7 @@ class JsonReportTest {
         silent.on(Runs.started(WHEN));
         silent.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10),
                 EngineStatistics.none()));
-        assertThat(text((JsonValue.JsonObject) silent.document().orElseThrow(), "verdict"))
+        assertThat(text(document(silent), "verdict"))
                 .isEqualTo("nothingTested");
     }
 
@@ -625,7 +620,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.FaultFound(WHEN, withAnError ? Runs.fellOver() : Runs.wrongShape(1)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine(), stopped));
-        return text((JsonValue.JsonObject) report.document().orElseThrow(), "verdict");
+        return text(document(report), "verdict");
     }
 
     private static JsonValue.JsonObject waitedRun(Waited waited) {
@@ -634,15 +629,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine(), false,
                 Optional.empty(), Optional.of(waited)));
-        return (JsonValue.JsonObject) report.document().orElseThrow();
-    }
-
-    private static JsonValue.JsonObject run(JsonReport report) {
-        return Runs.documentOfARun(report, WHEN);
-    }
-
-    private static Clock fixedClock() {
-        return Clock.fixed(WHEN, ZoneOffset.UTC);
+        return document(report);
     }
 
     @Test
@@ -655,7 +642,7 @@ class JsonReportTest {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, fault.interaction()));
         report.on(new RunEvent.FaultFound(Instant.EPOCH, fault));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
+        JsonValue.JsonObject written = document(report);
 
         JsonValue.JsonObject replies = object(written, "replies");
         assertThat(number(replies, "total")).isEqualTo(4);
@@ -671,5 +658,26 @@ class JsonReportTest {
                         + "by subtracting faults from attempts: one attempt can be wrong in several "
                         + "ways at once, so the two counts are of different things")
                 .isEqualTo(3);
+    }
+
+    @Test
+    void the_commonest_status_codes_are_listed_as_far_as_the_setting_allows() {
+        JsonReport report = JsonReport.inMemory(fixedClock(), SettingsInEffect.of(
+                Settings.from(Map.of("report.commonestStatusCodesListed", "2"))));
+        for (int status : new int[] {404, 200, 404, 500, 404, 200}) {
+            report.on(new RunEvent.InteractionCompleted(WHEN,
+                    Runs.attempt("GET /pets", "/pets", status)));
+        }
+        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        JsonValue.JsonObject replies = object(document(report), "replies");
+
+        List<JsonValue> commonest = array(replies, "commonest").elements();
+        assertThat(commonest).hasSize(2);
+        assertThat(number((JsonValue.JsonObject) commonest.get(0), "status")).isEqualTo(404);
+        assertThat(number((JsonValue.JsonObject) commonest.get(0), "count")).isEqualTo(3);
+        assertThat(number((JsonValue.JsonObject) commonest.get(1), "status")).isEqualTo(200);
+        assertThat(number(object(replies, "byClass"), "5xx"))
+                .describedAs("a status left off the list is still counted by its class")
+                .isEqualTo(1);
     }
 }

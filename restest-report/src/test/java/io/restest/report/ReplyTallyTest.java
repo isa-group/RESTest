@@ -112,8 +112,8 @@ class ReplyTallyTest {
                 "limit", "left out 'limit'");
     }
 
-    private static SequenceStep later(String series, int step) {
-        return new SequenceStep(series, step, List.of(InteractionId.of("creation")),
+    private static SequenceStep later(String shape, int step) {
+        return new SequenceStep(shape, step, List.of(InteractionId.of("creation")),
                 "step " + step);
     }
 
