@@ -245,7 +245,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    void a_half_naming_nothing_is_reported() {
+    void a_half_naming_an_undeclared_shape_is_reported() {
         Schema<Object> reference = new Schema<>();
         reference.set$ref("#/components/schemas/Missing");
         Schema<Object> combined = new Schema<>();
@@ -335,7 +335,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    void a_combination_that_branches_beyond_the_budget_is_reported() {
+    void a_combination_that_branches_beyond_the_budget_is_converted_within_ten_seconds() {
         int depth = 40;
         Map<String, Schema<?>> schemas = new LinkedHashMap<>();
         for (int level = 0; level < depth; level++) {
@@ -467,11 +467,11 @@ class SchemaConverterTest {
 
     @Test
     void an_example_written_as_null_is_kept() {
-        Schema<Object> nothing = stringSchema();
-        nothing.setExample(null);
-        nothing.setExampleSetFlag(true);
+        Schema<Object> withNullExample = stringSchema();
+        withNullExample.setExample(null);
+        withNullExample.setExampleSetFlag(true);
 
-        assertThat(convert(nothing).metadata().examples()).containsExactly(JsonValue.NULL);
+        assertThat(convert(withNullExample).metadata().examples()).containsExactly(JsonValue.NULL);
     }
 
     @Test
@@ -750,7 +750,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    void a_dangling_reference_is_unsupported() {
+    void a_dangling_reference_is_an_unsupported_construct_until_declared() {
         Schema<Object> reference = new Schema<>();
         reference.set$ref("#/components/schemas/Missing");
 

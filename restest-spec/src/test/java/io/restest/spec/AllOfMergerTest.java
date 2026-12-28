@@ -258,7 +258,8 @@ class AllOfMergerTest {
                 Map.of("id", string()), Set.of("id"), Optional.empty(), Optional.empty(),
                 Optional.empty());
 
-        // The first half forbids every property it does not name, so the second's required 'id'.
+        // The first half forbids every property it does not name, so the second's required 'id'
+        // cannot exist.
         assertThat(AllOfMerger.merge(closedAroundName, alsoWantsAnIdentifier))
                 .isInstanceOf(NothingSchema.class);
 
@@ -392,7 +393,7 @@ class AllOfMergerTest {
     }
 
     @Test
-    void a_choice_survives_being_combined_with_nothing() {
+    void a_choice_survives_being_combined_with_a_half_that_accepts_anything() {
         ChoiceSchema numberOrWord = ChoiceSchema.of(List.of(
                 NumberSchema.of(NumberKind.INTEGER), string()));
 
@@ -414,14 +415,14 @@ class AllOfMergerTest {
 
     @Test
     void an_example_the_combination_rules_out_is_dropped() {
-        StringSchema sampled = new StringSchema(
+        StringSchema withExamples = new StringSchema(
                 SchemaMetadata.none().withExamples(List.of(
                         JsonValue.of("a much longer word"), JsonValue.of("ok"))),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         StringSchema atMostFour = new StringSchema(SchemaMetadata.none(), Optional.empty(),
                 Optional.of(4), Optional.empty(), Optional.empty());
 
-        assertThat(AllOfMerger.merge(sampled, atMostFour).metadata().examples())
+        assertThat(AllOfMerger.merge(withExamples, atMostFour).metadata().examples())
                 .describedAs("we made this contradiction by putting the halves together, so "
                         + "removing it restores what the document said")
                 .containsExactly(JsonValue.of("ok"));
@@ -495,7 +496,7 @@ class AllOfMergerTest {
         assertThat(reasonOf(numberFormatted("int32"), numberFormatted("int64"))).isEqualTo(
                 "this is written in two different formats at once ('int32' and 'int64'), and "
                         + "working out what satisfies both is not supported yet");
-        assertThat(reasonOf(everyStep(new BigDecimal("0.5")), everyStep(BigDecimal.valueOf(3))))
+        assertThat(reasonOf(everyMultipleOf(new BigDecimal("0.5")), everyMultipleOf(BigDecimal.valueOf(3))))
                 .isEqualTo("this has to be a multiple of two different numbers at once (0.5 and "
                         + "3), and working out what satisfies both is not supported yet");
     }
@@ -568,9 +569,9 @@ class AllOfMergerTest {
                 Optional.of(format));
     }
 
-    private static NumberSchema everyStep(BigDecimal step) {
+    private static NumberSchema everyMultipleOf(BigDecimal multiple) {
         return new NumberSchema(SchemaMetadata.none(), NumberKind.NUMBER, Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(step),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(multiple),
                 Optional.empty());
     }
 

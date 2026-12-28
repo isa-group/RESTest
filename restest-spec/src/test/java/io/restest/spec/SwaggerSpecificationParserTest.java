@@ -23,7 +23,7 @@ class SwaggerSpecificationParserTest {
     private final SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
     @Test
-    void a_file_larger_than_the_setting_is_one_issue_naming_it(@TempDir Path directory) throws Exception {
+    void a_file_larger_than_most_bytes_read_is_one_issue_naming_that_setting(@TempDir Path directory) throws Exception {
         Path document = directory.resolve("openapi.yaml");
         Files.writeString(document, """
                 openapi: 3.0.3

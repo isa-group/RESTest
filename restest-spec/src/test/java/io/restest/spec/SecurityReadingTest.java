@@ -34,7 +34,7 @@ class SecurityReadingTest {
     private final SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
     @Nested
-    class CurrentFormat {
+    class OpenApi3Documents {
 
         @Test
         void every_kind_of_scheme_is_read_as_what_it_is_with_no_issue(@TempDir Path dir) throws IOException {
@@ -274,7 +274,7 @@ class SecurityReadingTest {
     }
 
     @Test
-    void a_2_0_documents_definitions_and_requirements_are_read_the_same_way(@TempDir Path dir) throws IOException {
+    void the_security_definitions_and_requirements_of_a_2_0_document_are_read(@TempDir Path dir) throws IOException {
         ApiModel api = parse(dir, """
                 swagger: '2.0'
                 info: {title: t, version: '1'}
@@ -328,7 +328,7 @@ class SecurityReadingTest {
                 String name = file.getParent().getFileName().toString();
                 keyed.add(name);
                 keys.values().forEach(key -> where.add(key.location()));
-                if (!isAskedFor(api, keys)) {
+                if (!rootNamesAScheme(api) && !anOperationNames(api, keys)) {
                     askedForNowhere.add(name);
                 }
             }
@@ -407,11 +407,14 @@ class SecurityReadingTest {
         return keys;
     }
 
-    private static boolean isAskedFor(ApiModel api, Map<String, SecurityScheme.ApiKey> keys) {
-        return api.security().map(root -> !root.schemesNamed().isEmpty()).orElse(false)
-                || api.operations().stream().anyMatch(operation -> operation.security()
-                        .map(own -> own.schemesNamed().stream().anyMatch(keys::containsKey))
-                        .orElse(false));
+    private static boolean rootNamesAScheme(ApiModel api) {
+        return api.security().map(root -> !root.schemesNamed().isEmpty()).orElse(false);
+    }
+
+    private static boolean anOperationNames(ApiModel api, Map<String, SecurityScheme.ApiKey> keys) {
+        return api.operations().stream().anyMatch(operation -> operation.security()
+                .map(own -> own.schemesNamed().stream().anyMatch(keys::containsKey))
+                .orElse(false));
     }
 
     private ApiModel parse(Path dir, String document) throws IOException {

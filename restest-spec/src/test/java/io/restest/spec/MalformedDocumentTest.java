@@ -257,7 +257,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void the_version_gate_accepts_a_document_past_snakeyamls_default_limit() {
+    void the_version_gate_accepts_a_document_past_the_default_limit_of_snakeyaml() {
         // SnakeYAML's default loader refuses more than about 3,145,728 characters.
         String hugeComment = "# " + "x".repeat(4_000_000) + "\n";
         String document = "openapi: 3.0.0\ninfo:\n  title: t\n  version: '1'\n" + hugeComment;
@@ -508,7 +508,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_parameter_with_no_place_in_the_path_is_left_out_and_reported(@TempDir Path dir)
+    void a_path_parameter_with_no_placeholder_in_the_path_is_left_out_and_reported(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -542,7 +542,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_level_parameter_with_no_place_is_left_out_of_every_operation(@TempDir Path dir)
+    void a_path_level_parameter_with_no_placeholder_is_left_out_of_every_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -571,9 +571,10 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_parameter_with_no_place_in_a_2_0_document_is_left_out(@TempDir Path dir)
+    void a_path_parameter_with_no_placeholder_in_a_2_0_document_is_left_out(@TempDir Path dir)
             throws Exception {
-        // The shape a real API's document has, met in the release evaluation of 2.2.0.
+        // A real API's document of this shape once had RESTest change a parameter no request
+        // carries, and report the API accepting it as invalid data accepted.
         ApiModel api = parse(dir, """
                 swagger: '2.0'
                 info: {title: t, version: '1'}
@@ -597,7 +598,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_parameter_is_matched_to_its_place_by_its_exact_name(@TempDir Path dir)
+    void a_path_parameter_is_matched_to_its_placeholder_by_its_exact_name(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -627,7 +628,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_parameter_with_no_place_and_an_unresolved_one_each_cost_an_issue_not_the_operation(@TempDir Path dir)
+    void a_path_parameter_with_no_placeholder_and_an_unresolved_one_cost_issues_not_the_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
@@ -652,7 +653,7 @@ class MalformedDocumentTest {
     }
 
     @Test
-    void a_path_parameter_with_no_place_declared_twice_still_skips_the_operation(@TempDir Path dir)
+    void a_path_parameter_with_no_placeholder_declared_twice_still_skips_the_operation(@TempDir Path dir)
             throws Exception {
         ApiModel api = parse(dir, """
                 openapi: 3.0.0
