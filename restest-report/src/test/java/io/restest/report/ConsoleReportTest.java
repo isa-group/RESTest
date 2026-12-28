@@ -9,9 +9,11 @@ import io.restest.core.exec.EngineStatistics;
 import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
+import io.restest.core.execution.Mutation;
 import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.OperationId;
+import io.restest.core.model.ParameterLocation;
 import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;
@@ -75,7 +77,8 @@ class ConsoleReportTest {
     void what_the_command_says_first_is_sent_on_its_way_at_once() {
         BufferedScreen terminal = new BufferedScreen();
         ConsoleReport live = ConsoleReport.to(terminal, ReportSettings.defaults(),
-                CheckSettings.defaults(), "4 of 4 operations can be tested, seed 1, budget 1s" + System.lineSeparator());
+                CheckSettings.defaults(),
+                "4 of 4 operations can be tested, seed 1, budget 1s" + System.lineSeparator());
 
         live.on(Runs.started(Instant.EPOCH));
 
@@ -294,22 +297,12 @@ class ConsoleReportTest {
     @Test
     @DisplayName("how a run began is said straight after how long it lasted")
     void the_opening_lap_is_said_in_the_summary() {
-        io.restest.core.execution.TestCase first = io.restest.core.execution.TestCase.of(
-                io.restest.core.model.OperationId.of("POST /pets"), java.util.List.of());
-        io.restest.core.execution.TestCase second = io.restest.core.execution.TestCase.of(
-                io.restest.core.model.OperationId.of("GET /pets/{petId}"), java.util.List.of());
-        report.on(Runs.started(Instant.EPOCH));
-        report.on(new RunEvent.PhaseStarted(Instant.EPOCH, "opening lap"));
-        report.on(new RunEvent.TestCasePlanned(Instant.EPOCH, first));
-        report.on(new RunEvent.TestCasePlanned(Instant.EPOCH, second));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(first, 201)));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(second, 404)));
-        report.on(new RunEvent.PhaseFinished(Instant.EPOCH.plusMillis(850), "opening lap", false));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+        Runs.runWithAnOpeningLap(Instant.EPOCH, second -> Runs.answering(second, 404))
+                .forEach(report::on);
 
         // Compared line by line: the report ends a line the way the machine it runs on does, which
         // on Windows is not the same character as everywhere else.
-        java.util.List<String> lines = screen.toString().lines().toList();
+        List<String> lines = screen.toString().lines().toList();
         int summary = lines.indexOf("2 requests to 2 operations in 10.0s, 30% of it idle");
         assertThat(summary).describedAs("the first line of the summary is there").isNotNegative();
         assertThat(lines.get(summary + 1))
@@ -325,7 +318,7 @@ class ConsoleReportTest {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine(),
                 true));
 
-        java.util.List<String> lines = screen.toString().lines().toList();
+        List<String> lines = screen.toString().lines().toList();
         assertThat(lines)
                 .contains("1 requests to 1 operations in 10.0s, 30% of it idle, cut short")
                 .describedAs("what it found until then is said as it would have been")
@@ -426,8 +419,7 @@ class ConsoleReportTest {
     @Test
     @DisplayName("a first round that ended before it was done says so")
     void an_opening_lap_cut_short_says_so() {
-        io.restest.core.execution.TestCase only = io.restest.core.execution.TestCase.of(
-                io.restest.core.model.OperationId.of("GET /pets"), java.util.List.of());
+        TestCase only = TestCase.of(OperationId.of("GET /pets"), List.of());
         report.on(new RunEvent.PhaseStarted(Instant.EPOCH, "opening lap"));
         report.on(new RunEvent.TestCasePlanned(Instant.EPOCH, only));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(only, 200)));
@@ -605,20 +597,17 @@ class ConsoleReportTest {
     @DisplayName("requests that pushed, and requests that changed one thing in an accepted one, are "
             + "counted apart by what each says it was")
     void pushing_and_changed_requests_are_counted_by_what_they_say() {
-        io.restest.core.execution.Mutation change = new io.restest.core.execution.Mutation(
-                io.restest.core.execution.InteractionId.generate(), "dropRequired",
-                io.restest.core.model.ParameterLocation.QUERY, "limit", "left out 'limit'");
-        List<io.restest.core.execution.TestCase> sent = List.of(
-                io.restest.core.execution.TestCase.of(OperationId.of("listPets"), List.of()),
-                io.restest.core.execution.TestCase.of(OperationId.of("listPets"), List.of(),
-                        java.util.Optional.empty(), io.restest.core.execution.Intent.PUSHING),
-                io.restest.core.execution.TestCase.changed(OperationId.of("listPets"), List.of(),
-                        java.util.Optional.empty(),
-                        io.restest.core.execution.Intent.REFUSAL_EXPECTED, change),
-                io.restest.core.execution.TestCase.changed(OperationId.of("listPets"), List.of(),
-                        java.util.Optional.empty(), io.restest.core.execution.Intent.UNKNOWN,
-                        change));
-        for (io.restest.core.execution.TestCase each : sent) {
+        Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
+                ParameterLocation.QUERY, "limit", "left out 'limit'");
+        List<TestCase> sent = List.of(
+                TestCase.of(OperationId.of("listPets"), List.of()),
+                TestCase.of(OperationId.of("listPets"), List.of(), Optional.empty(),
+                        Intent.PUSHING),
+                TestCase.changed(OperationId.of("listPets"), List.of(), Optional.empty(),
+                        Intent.REFUSAL_EXPECTED, change),
+                TestCase.changed(OperationId.of("listPets"), List.of(), Optional.empty(),
+                        Intent.UNKNOWN, change));
+        for (TestCase each : sent) {
             report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                     Runs.answering(each, 400)));
         }

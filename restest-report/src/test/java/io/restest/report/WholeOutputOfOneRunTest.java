@@ -75,7 +75,7 @@ class WholeOutputOfOneRunTest {
             SettingsInEffect.of(SETTINGS));
 
     @BeforeEach
-    void tell_both_reports_the_run() {
+    void tellBothReportsTheRun() {
         for (RunEvent event : run()) {
             console.on(event);
             file.on(event);
@@ -133,6 +133,17 @@ class WholeOutputOfOneRunTest {
 
     private static List<RunEvent> run() {
         List<RunEvent> events = new ArrayList<>();
+        addStartDictionariesSkips(events);
+        addOpeningLap(events);
+        addPushingAndChanges(events);
+        addSequences(events);
+        addRepliesOffSchema(events);
+        addOtherFaults(events);
+        addRunFinished(events);
+        return events;
+    }
+
+    private static void addStartDictionariesSkips(List<RunEvent> events) {
         events.add(new RunEvent.RunStarted(START, "Pets", Runs.BASE, Duration.ofSeconds(20)));
         events.add(new RunEvent.DictionaryRead(START, "fuzzing", "built in"));
         events.add(new RunEvent.DictionaryRefused(START, "ids.yaml",
@@ -141,7 +152,9 @@ class WholeOutputOfOneRunTest {
                 "its body can only be sent as multipart/form-data"));
         events.add(new RunEvent.OperationSkipped(START, OperationId.of("updatePet"),
                 "its body could not be read"));
+    }
 
+    private static void addOpeningLap(List<RunEvent> events) {
         events.add(new RunEvent.PhaseStarted(START, "opening lap"));
         List<Interaction> lap = List.of(
                 answered("i01", plain(LIST, Intent.UNKNOWN), 200, 0),
@@ -151,7 +164,9 @@ class WholeOutputOfOneRunTest {
         lap.forEach(each -> events.add(new RunEvent.TestCasePlanned(START, each.testCase())));
         lap.forEach(each -> events.add(completed(each)));
         events.add(new RunEvent.PhaseFinished(START.plusSeconds(1), "opening lap", false));
+    }
 
+    private static void addPushingAndChanges(List<RunEvent> events) {
         Interaction pushing = answered("i05", plain(LIST, Intent.PUSHING), 400, 2);
         events.add(completed(pushing));
         events.add(new RunEvent.ReplyNotJudged(pushing.sentAt(), pushing, List.of(Runs.NO_TYPE)));
@@ -164,7 +179,9 @@ class WholeOutputOfOneRunTest {
         found(events, RestestFault.UNDECLARED_STATUS_CODE,
                 answered("i08", changed(GET, "i03", Intent.UNKNOWN), 400, 5),
                 "the API answered 400, which the document does not declare for this operation");
+    }
 
+    private static void addSequences(List<RunEvent> events) {
         events.add(completed(answered("i09", first(ADD, "createTwice"), 201, 6)));
         found(events, WfcFault.HTTP_OTHER_STATUS_5XX,
                 answered("i10", later(ADD, "createTwice", 2, "send the same creation again",
@@ -176,7 +193,9 @@ class WholeOutputOfOneRunTest {
         events.add(completed(answered("i13", later(GET, "readAfterDelete", 3,
                 "read it after deleting it", "i11", "i12"), 404, 8)));
         events.add(completed(answered("i14", first(ADD, "deleteTwice"), 400, 8)));
+    }
 
+    private static void addRepliesOffSchema(List<RunEvent> events) {
         Interaction offSchema = answered("i15", plain(LIST, Intent.UNKNOWN), 200, 9);
         events.add(completed(offSchema));
         events.add(new RunEvent.FaultFound(offSchema.sentAt(), Finding.of(
@@ -191,7 +210,9 @@ class WholeOutputOfOneRunTest {
                 answered("i16", plain(LIST, Intent.UNKNOWN), 200, 10),
                 "the body does not match the shape the document declares for it");
         events.add(completed(answered("i17", plain(LIST, Intent.UNKNOWN), 302, 10)));
+    }
 
+    private static void addOtherFaults(List<RunEvent> events) {
         found(events, new Runs.AnotherPartysKind(950, ""),
                 malformed("i18", plain(GET, Intent.UNKNOWN), Optional.of(StatusLine.of(200)), 11),
                 "another party's rule found something");
@@ -215,7 +236,9 @@ class WholeOutputOfOneRunTest {
                 answered("i24", plain(GET, Intent.UNKNOWN), 500, 17), "the API answered 500");
         found(events, WfcFault.HTTP_STATUS_500,
                 answered("i25", plain(LIST, Intent.UNKNOWN), 500, 18), "the API answered 500");
+    }
 
+    private static void addRunFinished(List<RunEvent> events) {
         events.add(new RunEvent.RunFinished(START.plusSeconds(20), Duration.ofSeconds(20),
                 new EngineStatistics(25, Duration.ofSeconds(20), Duration.ofSeconds(6),
                         Duration.ofSeconds(1), 4, 8, Duration.ofSeconds(2)),
@@ -223,7 +246,6 @@ class WholeOutputOfOneRunTest {
                         new Waited.WholeApi(2, Duration.ofSeconds(3)), List.of(
                                 told(LIST, 3, 2), told(ADD, 1, 0), told(GET, 2, 1),
                                 told(DELETE, 1, 1))))));
-        return events;
     }
 
     // Each operation, how it is called and where, so that every request to it reads alike.

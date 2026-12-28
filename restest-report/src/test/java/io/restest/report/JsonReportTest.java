@@ -271,9 +271,8 @@ class JsonReportTest {
                 "its parameter 'filter' is written in the deepObject style"));
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
 
-        List<JsonValue.JsonObject> skipped = array(
-                (JsonValue.JsonObject) report.document().orElseThrow(), "skippedOperations")
-                .elements().stream().map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> skipped = objects(
+                (JsonValue.JsonObject) report.document().orElseThrow(), "skippedOperations");
 
         assertThat(skipped).extracting(each -> text(each, "operation"))
                 .containsExactly("uploadPhoto", "filterPets");
@@ -288,10 +287,9 @@ class JsonReportTest {
     @Test
     @DisplayName("the report names all of them, however few of them the screen was told to name")
     void the_report_names_every_one_whatever_the_screen_names() {
-        io.restest.core.settings.Settings told = io.restest.core.settings.Settings.from(
-                java.util.Map.of("report.skippedOperationsShownOnTheConsole", "1"));
+        Settings told = Settings.from(Map.of("report.skippedOperationsShownOnTheConsole", "1"));
         JsonReport report = JsonReport.inMemory(fixedClock(),
-                io.restest.core.settings.SettingsInEffect.of(told));
+                SettingsInEffect.of(told));
         for (int operation = 0; operation < 12; operation++) {
             report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("operation" + operation),
                     "a reason"));
@@ -325,8 +323,7 @@ class JsonReportTest {
         JsonValue.JsonObject dictionaries =
                 object((JsonValue.JsonObject) report.document().orElseThrow(), "dictionaries");
 
-        List<JsonValue.JsonObject> read = array(dictionaries, "read").elements().stream()
-                .map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> read = objects(dictionaries, "read");
         assertThat(read).extracting(each -> text(each, "name"))
                 .containsExactly("fuzzing", "petshop-ids");
         assertThat(read).extracting(each -> text(each, "from"))
@@ -334,8 +331,7 @@ class JsonReportTest {
                         + "is what whoever ran it knows")
                 .containsExactly("built in", "dictionaries/ids.yaml");
         assertThat(read.get(0).members().keySet()).containsExactly("name", "from");
-        List<JsonValue.JsonObject> refused = array(dictionaries, "refused").elements().stream()
-                .map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> refused = objects(dictionaries, "refused");
         assertThat(refused).singleElement().satisfies(each -> {
             assertThat(text(each, "from")).isEqualTo("dictionaries/broken.yaml");
             assertThat(text(each, "reason")).contains("unclosed list");
@@ -484,18 +480,7 @@ class JsonReportTest {
     @DisplayName("each stretch of the run is written with how long it took and what it achieved")
     void each_stretch_of_the_run_is_written() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        io.restest.core.execution.TestCase first = io.restest.core.execution.TestCase.of(
-                io.restest.core.model.OperationId.of("POST /pets"), java.util.List.of());
-        io.restest.core.execution.TestCase second = io.restest.core.execution.TestCase.of(
-                io.restest.core.model.OperationId.of("GET /pets/{petId}"), java.util.List.of());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.PhaseStarted(WHEN, "opening lap"));
-        report.on(new RunEvent.TestCasePlanned(WHEN, first));
-        report.on(new RunEvent.TestCasePlanned(WHEN, second));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.answering(first, 201)));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.neverAnswering(second)));
-        report.on(new RunEvent.PhaseFinished(WHEN.plusMillis(850), "opening lap", false));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        Runs.runWithAnOpeningLap(WHEN, Runs::neverAnswering).forEach(report::on);
 
         JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
         JsonValue.JsonArray phases = array(written, "phases");
@@ -600,8 +585,7 @@ class JsonReportTest {
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
 
-        List<JsonValue.JsonObject> operations = array(written, "operations").elements().stream()
-                .map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> operations = objects(written, "operations");
         assertThat(operations).extracting(row -> text(row, "operation"))
                 .containsExactly("GET /pets", "POST /pets", "DELETE /pets", "GET /owners",
                         "FOO /x");
@@ -655,8 +639,7 @@ class JsonReportTest {
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
 
-        List<JsonValue.JsonObject> operations = array(written, "operations").elements().stream()
-                .map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> operations = objects(written, "operations");
         assertThat(operations).extracting(row -> text(row, "operation"))
                 .containsExactly("FOO /x", "GET /zebras", "GET /ants");
         assertThat(operations).extracting(row -> text(row, "state"))
@@ -680,8 +663,7 @@ class JsonReportTest {
         report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
 
-        List<JsonValue.JsonObject> issues = array(written, "documentIssues").elements().stream()
-                .map(JsonValue.JsonObject.class::cast).toList();
+        List<JsonValue.JsonObject> issues = objects(written, "documentIssues");
         assertThat(issues).extracting(row -> text(row, "effect"))
                 .containsExactly("document", "operationSkipped");
         assertThat(text(issues.get(0), "location")).isEqualTo("info");
@@ -793,6 +775,11 @@ class JsonReportTest {
         return (JsonValue.JsonArray) parent.member(name).orElseThrow();
     }
 
+    private static List<JsonValue.JsonObject> objects(JsonValue.JsonObject parent, String name) {
+        return array(parent, name).elements().stream().map(JsonValue.JsonObject.class::cast)
+                .toList();
+    }
+
     private static String text(JsonValue.JsonObject parent, String name) {
         return ((JsonValue.JsonString) parent.member(name).orElseThrow()).value();
     }
@@ -805,10 +792,9 @@ class JsonReportTest {
     @DisplayName("how many write-ups a file holds is a setting: told two, it writes two, and says "
             + "in its own limits block that two is what it was told")
     void how_much_is_written_out_is_a_setting() {
-        io.restest.core.settings.Settings told = io.restest.core.settings.Settings.from(
-                java.util.Map.of("report.writeUpsPerOperationAndKind", "2"));
+        Settings told = Settings.from(Map.of("report.writeUpsPerOperationAndKind", "2"));
         JsonReport report = JsonReport.inMemory(fixedClock(),
-                io.restest.core.settings.SettingsInEffect.of(told));
+                SettingsInEffect.of(told));
         for (int found = 0; found < 20; found++) {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
         }

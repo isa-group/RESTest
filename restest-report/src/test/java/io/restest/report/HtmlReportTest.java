@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.restest.core.event.RunEvent;
 import io.restest.core.json.JsonText;
-import io.restest.core.json.JsonValue;
 import io.restest.core.model.SpecificationIssue;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;

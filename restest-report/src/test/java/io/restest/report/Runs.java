@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 final class Runs {
@@ -51,6 +52,20 @@ final class Runs {
 
     static RunEvent.RunStarted started(Instant at, Duration budget) {
         return new RunEvent.RunStarted(at, "Pets", BASE, budget);
+    }
+
+    static List<RunEvent> runWithAnOpeningLap(Instant at,
+            Function<TestCase, Interaction> secondReply) {
+        TestCase first = TestCase.of(OperationId.of("POST /pets"), List.of());
+        TestCase second = TestCase.of(OperationId.of("GET /pets/{petId}"), List.of());
+        return List.of(started(at),
+                new RunEvent.PhaseStarted(at, "opening lap"),
+                new RunEvent.TestCasePlanned(at, first),
+                new RunEvent.TestCasePlanned(at, second),
+                new RunEvent.InteractionCompleted(at, answering(first, 201)),
+                new RunEvent.InteractionCompleted(at, secondReply.apply(second)),
+                new RunEvent.PhaseFinished(at.plusMillis(850), "opening lap", false),
+                new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
     }
 
     static Interaction answering(TestCase testCase, int status) {
