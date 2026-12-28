@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,8 +43,7 @@ class JsonReportTest {
     private static final Instant WHEN = Instant.parse("2026-09-13T10:30:00Z");
 
     @Test
-    @DisplayName("the report says what found it, against which catalogue, and when")
-    void the_report_names_itself() {
+    void the_report_names_the_tool_the_catalogue_the_time_and_the_api() {
         JsonValue.JsonObject report = run(JsonReport.inMemory(fixedClock()));
 
         assertThat(text(object(report, "tool"), "name")).isEqualTo("RESTest");
@@ -58,7 +56,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the report writes its members in one fixed order, so two runs can be compared")
     void the_members_are_written_in_a_fixed_order() {
         JsonValue.JsonObject report = run(JsonReport.inMemory(fixedClock()));
 
@@ -93,9 +90,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run told to wait says how much of its idle time that was, how often and how long "
-            + "the whole API waited, and each operation told to wait; one never told says so with "
-            + "zeros; one that does not wait when told says nothing")
     void a_run_told_to_wait_says_who_and_for_how_long() {
         assertThat(run(JsonReport.inMemory(fixedClock())).member("toldToWait"))
                 .describedAs("a run that does not wait when told to")
@@ -119,7 +113,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run that ended by itself says it was not cut short; one stopped from outside says it was")
     void a_run_stopped_from_outside_says_so() {
         assertThat(run(JsonReport.inMemory(fixedClock())).member("cutShort"))
                 .contains(JsonValue.of(false));
@@ -137,9 +130,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run the API stopped by refusing its whole opening lap says when, how many "
-            + "requests that lap sent and where each key it held went, and ends as unauthorized; "
-            + "one stopped from outside as well is stopped, and still says it")
     void a_run_the_api_refused_says_so() {
         JsonValue.JsonObject ordinary = run(JsonReport.inMemory(fixedClock()));
         assertThat(ordinary.member("unauthorized")).contains(JsonValue.NULL);
@@ -178,7 +168,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("server errors are counted over replies and by operation, and say so")
     void server_errors_are_counted_and_the_counting_is_stated() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         for (int again = 0; again < 50; again++) {
@@ -203,8 +192,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the report says how many replies each check could not judge and why, on every "
-            + "operation they came from, most first")
     void what_could_not_be_checked_is_written() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
@@ -244,14 +231,12 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run that checked everything it could says so with an empty list")
     void a_run_that_checked_everything_writes_an_empty_list() {
         assertThat(array(run(JsonReport.inMemory(fixedClock())), "notChecked").elements())
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("the totals say how much was attempted and how much was found")
     void the_totals_are_counted() {
         JsonValue.JsonObject totals = object(run(JsonReport.inMemory(fixedClock())), "totals");
 
@@ -262,8 +247,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the report names every operation the run could not try, with the reason, in the "
-            + "order it was told of them")
     void every_operation_that_could_not_be_tested_is_named_with_its_reason() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -288,8 +271,7 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the report names all of them, however few of them the screen was told to name")
-    void the_report_names_every_one_whatever_the_screen_names() {
+    void every_skipped_operation_is_named_whatever_the_console_shows() {
         Settings told = Settings.from(Map.of("report.skippedOperationsShownOnTheConsole", "1"));
         JsonReport report = JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(told));
@@ -304,17 +286,13 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run that could try every operation says so with an empty list, rather than by "
-            + "leaving the list out")
     void a_run_that_skipped_nothing_writes_an_empty_list() {
         assertThat(array(run(JsonReport.inMemory(fixedClock())), "skippedOperations").elements())
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("the report names every list of values the run held, with where it came from, and "
-            + "every one it could not read, with the reason")
-    void the_lists_read_and_refused_are_named() {
+    void the_dictionaries_read_and_refused_are_named() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
         report.on(new RunEvent.DictionaryRead(WHEN, "fuzzing", "built in"));
@@ -344,8 +322,7 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run that was handed nothing it could not read says so with an empty list")
-    void a_run_that_refused_no_list_writes_an_empty_list() {
+    void a_run_that_refused_no_dictionary_writes_an_empty_list() {
         JsonValue.JsonObject dictionaries =
                 object(run(JsonReport.inMemory(fixedClock())), "dictionaries");
 
@@ -353,7 +330,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("how much of the run was spent waiting for the API is in the report")
     void the_engine_statistics_are_reported() {
         JsonValue.JsonObject engine = object(run(JsonReport.inMemory(fixedClock())), "engine");
 
@@ -366,7 +342,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the report is written to a file when the run finishes, and can be read back")
     void the_report_is_written_to_a_file(@TempDir Path directory) throws IOException {
         Path file = directory.resolve("report.json");
 
@@ -382,7 +357,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a report is written whole under its name or not at all, never half of it")
     void a_report_is_whole_or_absent(@TempDir Path directory) throws IOException {
         Path earlier = directory.resolve("earlier").resolve("report.json");
         Files.createDirectories(earlier.getParent());
@@ -404,7 +378,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("nothing has been written before the run finishes")
     void nothing_is_written_before_the_end() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -414,7 +387,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run that found nothing still produces a report, with nothing in it")
     void a_clean_run_still_reports() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -427,10 +399,9 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("each stretch of the run is written with how long it took and what it achieved")
-    void each_stretch_of_the_run_is_written() {
+    void each_phase_is_written_with_its_time_and_counts() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        Runs.runWithAnOpeningLap(WHEN, Runs::neverAnswering).forEach(report::on);
+        Runs.withAnOpeningLap(WHEN, Runs::neverAnswering).forEach(report::on);
 
         JsonValue.JsonObject written = (JsonValue.JsonObject) report.document().orElseThrow();
         JsonValue.JsonArray phases = array(written, "phases");
@@ -450,17 +421,14 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run with no stretch of its own writes an empty list, not nothing")
-    void a_run_without_stretches_writes_an_empty_list() {
+    void a_run_without_phases_writes_an_empty_list() {
         JsonValue.JsonArray phases = array(run(JsonReport.inMemory(fixedClock())), "phases");
 
         assertThat(phases.elements()).isEmpty();
     }
 
     @Test
-    @DisplayName("the run over time says when the run began, the time it had, and what came back "
-            + "in each slice of it, the slices adding up to the replies of the whole run")
-    void the_run_over_time_is_written() {
+    void the_timeline_is_written_and_its_slices_add_up_to_the_replies() {
         Instant start = Instant.parse("2026-10-25T10:00:00Z");
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(start, Duration.ofMinutes(1)));
@@ -497,8 +465,7 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("how many slices the run's time is cut into is a setting")
-    void how_finely_the_time_is_cut_is_a_setting() {
+    void how_many_intervals_the_timeline_has_is_a_setting() {
         JsonReport report = JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(Settings.from(Map.of("report.timelineIntervals", "4"))));
         report.on(Runs.started(WHEN, Duration.ofMinutes(1)));
@@ -512,9 +479,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("every operation the document describes is listed with what happened to it: "
-            + "tested, never reached, could not be tested, or left alone by the plan, in the "
-            + "document's order with the unreadable ones last")
     void every_operation_is_listed_with_what_happened_to_it() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -573,9 +537,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("a run whose document was never said to have been read still lists every "
-            + "operation it skipped, then every one a request went to in the order of the first "
-            + "request, so that the operations add up to the totals")
     void operations_add_up_without_the_document() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
@@ -600,9 +561,7 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("every part of the document that could not be used is written, with where it is, "
-            + "the operation it belongs to when it belongs to one, and what it cost")
-    void every_part_of_the_document_that_could_not_be_used_is_written() {
+    void every_document_issue_is_written_with_its_location_and_effect() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         report.on(Runs.started(WHEN));
         report.on(new RunEvent.DocumentRead(WHEN, List.of(), List.of(
@@ -623,9 +582,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("how the run was started is written: the plan and the file of settings as they "
-            + "were named, whether it was kept, and the keys nobody handed over; and nothing of the "
-            + "kind when it was started with none of them")
     void how_the_run_was_started_is_written() {
         JsonValue.JsonObject handed = run(JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(Settings.defaults()),
@@ -652,8 +608,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("the verdict is the word for what the run amounts to: errors found, none, only "
-            + "warnings that were told to fail it, nothing answered, nothing sent, or stopped")
     void the_verdict_says_what_the_run_amounts_to() {
         assertThat(verdictOf(JsonReport.inMemory(fixedClock()), true, false))
                 .isEqualTo("errorsFound");
@@ -709,7 +663,6 @@ class JsonReportTest {
     }
 
     @Test
-    @DisplayName("every attempt is accounted for, not only the ones something was wrong with")
     void every_attempt_is_accounted_for() {
         JsonReport report = JsonReport.inMemory();
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.attempt("GET /pets", "/pets", 200)));

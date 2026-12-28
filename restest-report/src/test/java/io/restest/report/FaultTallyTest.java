@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.Severity;
 import io.restest.core.oracle.WfcFault;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class FaultTallyTest {
@@ -15,8 +14,7 @@ class FaultTallyTest {
     private final FaultTally tally = new FaultTally();
 
     @Test
-    @DisplayName("a tally that heard of no fault counts nothing, of either severity, on no operation")
-    void nothing_heard_nothing_counted() {
+    void a_tally_that_noted_no_fault_counts_nothing() {
         assertThat(tally.isEmpty()).isTrue();
         assertThat(tally.kinds()).isEmpty();
         assertThat(tally.total()).isZero();
@@ -27,9 +25,7 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("faults of one number are one kind, counted together, and the kinds come in the "
-            + "order each was first found")
-    void kinds_in_the_order_first_found() {
+    void faults_of_one_code_are_one_kind_in_the_order_first_found() {
         FaultTally.KindFound first = tally.note(Runs.wrongShape("listPets"));
         tally.note(Runs.fellOver("listPets"));
         FaultTally.KindFound again = tally.note(Runs.wrongShape("getPet"));
@@ -43,9 +39,7 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("errors and warnings are counted apart, each with the operations it was found on, "
-            + "and an operation with both is counted under both")
-    void errors_and_warnings_apart() {
+    void errors_and_warnings_are_counted_apart_with_their_operations() {
         tally.note(Runs.fellOver("listPets"));
         tally.note(Runs.fellOver("listPets"));
         tally.note(Runs.acceptedBroken(Runs.attempt("addPet", "/pets", 201)));
@@ -60,9 +54,7 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("a kind RESTest does not know is an error, and is described by the first fault "
-            + "that carried its number, however many descriptions of it arrive")
-    void a_kind_of_another_party() {
+    void an_unknown_kind_is_an_error_described_by_its_first_fault() {
         FaultTally.KindFound kind = tally.note(Finding.of(new Runs.AnotherPartysKind(950, ""),
                 Runs.attempt("listPets", "/pets", 200), "another party's rule found something"));
         tally.note(Finding.of(new Runs.AnotherPartysKind(950, "Odd thing"),
@@ -78,9 +70,7 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("a number gives the kind found with it, as the first fault of that number "
-            + "described it")
-    void the_kind_of_a_number() {
+    void a_code_gives_the_kind_first_found_with_it() {
         FaultTally.KindFound first = tally.note(Finding.of(new Runs.AnotherPartysKind(950, ""),
                 Runs.attempt("listPets", "/pets", 200), "another party's rule found something"));
         tally.note(Finding.of(new Runs.AnotherPartysKind(950, "Odd thing"),
@@ -91,8 +81,7 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("a number no fault carried has no kind, and asking for it is refused")
-    void no_kind_for_a_number_never_found() {
+    void a_code_never_found_has_no_kind() {
         tally.note(Runs.fellOver("listPets"));
 
         assertThatThrownBy(() -> tally.kind(200))
@@ -101,7 +90,6 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("the kinds read back cannot change the tally")
     void the_kinds_read_back_are_read_only() {
         tally.note(Runs.fellOver("listPets"));
 
@@ -111,7 +99,6 @@ class FaultTallyTest {
     }
 
     @Test
-    @DisplayName("how a known kind is read comes from the catalogue RESTest keeps")
     void a_known_kind_is_read_as_restest_reads_it() {
         FaultTally.KindFound kind = tally.note(Runs.fellOver("listPets"));
 

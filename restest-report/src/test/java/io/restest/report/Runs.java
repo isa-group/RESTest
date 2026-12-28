@@ -55,7 +55,7 @@ final class Runs {
         return new RunEvent.RunStarted(at, "Pets", BASE, budget);
     }
 
-    static List<RunEvent> runWithAnOpeningLap(Instant at,
+    static List<RunEvent> withAnOpeningLap(Instant at,
             Function<TestCase, Interaction> secondReply) {
         TestCase first = TestCase.of(OperationId.of("POST /pets"), List.of());
         TestCase second = TestCase.of(OperationId.of("GET /pets/{petId}"), List.of());

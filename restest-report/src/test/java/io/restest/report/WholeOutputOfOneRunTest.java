@@ -44,7 +44,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class WholeOutputOfOneRunTest {
@@ -84,16 +83,13 @@ class WholeOutputOfOneRunTest {
     }
 
     @Test
-    @DisplayName("the whole console text of a run that reaches every count, character for "
-            + "character")
-    void the_console_text_of_a_run_that_reaches_every_count() {
+    void the_console_prints_the_whole_expected_text() {
         assertThat(screen.toString()).isEqualTo(
                 expected("console.txt").replace("\n", System.lineSeparator()));
     }
 
     @Test
-    @DisplayName("the whole report.json of a run that reaches every count, byte for byte")
-    void report_json_of_a_run_that_reaches_every_count() {
+    void report_json_is_the_whole_expected_document() {
         // Held indented so that a reader can follow it; written back as the report writes JSON,
         // which keeps every member, its order and the form of every number.
         assertThat(file.asText().orElseThrow())
@@ -101,8 +97,6 @@ class WholeOutputOfOneRunTest {
     }
 
     @Test
-    @DisplayName("faults past every limit on what is printed or written out are still counted, by "
-            + "the console and by report.json alike")
     void faults_past_every_limit_are_still_counted() {
         JsonValue.JsonObject totals = (JsonValue.JsonObject) ((JsonValue.JsonObject)
                 file.document().orElseThrow()).member("totals").orElseThrow();

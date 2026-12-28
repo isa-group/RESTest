@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class TimelineTest {
@@ -20,8 +19,7 @@ class TimelineTest {
     private final Timeline timeline = new Timeline(60);
 
     @Test
-    @DisplayName("a minute is cut into sixty slices of a second")
-    void a_minute_is_sixty_seconds() {
+    void a_minute_is_cut_into_sixty_slices_of_a_second() {
         ran(Duration.ofMinutes(1), Duration.ofMinutes(1));
 
         assertThat(timeline.budget()).isEqualTo(Duration.ofMinutes(1));
@@ -31,8 +29,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a slice is rounded up to a whole millisecond, so ten seconds are sixty slices of "
-            + "167 ms, the last ending after the time does")
     void a_slice_is_a_whole_number_of_milliseconds() {
         ran(Duration.ofSeconds(10), Duration.ofSeconds(10));
 
@@ -41,8 +37,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a slice is never shorter than a millisecond, so thirty milliseconds are thirty "
-            + "slices")
     void a_slice_is_at_least_a_millisecond() {
         ran(Duration.ofMillis(30), Duration.ofMillis(30));
 
@@ -51,7 +45,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a run given centuries is cut like any other, and counts its replies")
     void a_run_given_centuries_is_cut_like_any_other() {
         Duration aThousandYears = Duration.ofDays(365L * 1_000);
         timeline.on(started(aThousandYears));
@@ -64,7 +57,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a timeline told to cut the time into four slices cuts it into four")
     void the_number_of_slices_is_what_it_is_told() {
         Timeline four = new Timeline(4);
         four.on(started(Duration.ofMinutes(1)));
@@ -75,8 +67,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a reply counts in the slice its request was sent in, by family, and one answered "
-            + "after the time was up still counts where it was asked")
     void a_reply_counts_where_its_request_was_sent() {
         timeline.on(started(Duration.ofMinutes(1)));
         completed(Runs.sentAt(START.plusMillis(500), 200));
@@ -101,9 +91,7 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a slice holds its beginning and not its end; a request sent before the start "
-            + "counts in the first slice, and one sent once the time was up in the last")
-    void the_edges_of_a_slice() {
+    void a_slice_holds_its_start_and_not_its_end() {
         timeline.on(started(Duration.ofMinutes(1)));
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         completed(Runs.sentAt(START.minusMillis(5), 201));
@@ -118,8 +106,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a run that ends early shows the slices that began before it ended, and none of "
-            + "the time it did not use")
     void a_run_that_ends_early_shows_only_what_it_used() {
         ran(Duration.ofMinutes(1), Duration.ofSeconds(15));
 
@@ -134,8 +120,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("the slices shown reach the last one something came back in, even one the run "
-            + "said it had ended before")
     void the_slices_reach_the_last_reply() {
         timeline.on(started(Duration.ofMinutes(1)));
         completed(Runs.sentAt(START.plusSeconds(8), 200));
@@ -145,7 +129,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a reply heard before the run said it had begun is in no slice")
     void a_reply_before_the_start_is_in_no_slice() {
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         timeline.on(started(Duration.ofMinutes(1)));
@@ -156,8 +139,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a run that says twice that it has begun keeps the first, so the slices already "
-            + "counted stay where they are")
     void a_second_start_is_ignored() {
         timeline.on(started(Duration.ofMinutes(1)));
         timeline.on(Runs.started(START.plusSeconds(30), Duration.ofSeconds(10)));
@@ -168,8 +149,6 @@ class TimelineTest {
     }
 
     @Test
-    @DisplayName("a run that never said it began has no time to cut: no slices, a time of nothing, "
-            + "and a start worked out from its end")
     void a_run_that_never_began_has_no_slices() {
         completed(Runs.sentAt(START.plusSeconds(1), 200));
         timeline.on(finishedAfter(Duration.ofSeconds(12)));

@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ConsoleReportTest {
@@ -24,8 +23,6 @@ class ConsoleReportTest {
     private final ConsoleReport report = ConsoleReport.to(screen);
 
     @Test
-    @DisplayName("how many faults belong on a screen is a setting: told two, it prints two and "
-            + "says so, while still counting every one of them")
     void how_many_faults_reach_the_screen_is_a_setting() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,
@@ -45,9 +42,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("what the command says before the run begins comes straight under the line naming "
-            + "the API, exactly as it was given")
-    void what_the_command_says_first_comes_under_the_first_line() {
+    void the_introduction_comes_under_the_first_line_as_given() {
         StringBuilder screen = new StringBuilder();
         String introduction = "4 of 4 operations can be tested, seed 1, budget 1s"
                 + System.lineSeparator() + System.lineSeparator();
@@ -61,8 +56,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("what the command says first reaches the screen the moment the run begins")
-    void what_the_command_says_first_is_sent_on_its_way_at_once() {
+    void the_introduction_is_flushed_when_the_run_starts() {
         BufferedScreen terminal = new BufferedScreen();
         ConsoleReport live = ConsoleReport.to(terminal, ReportSettings.defaults(),
                 CheckSettings.defaults(),
@@ -77,7 +71,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("an introduction whose last line is left open does not carry the next line on")
     void an_introduction_left_open_is_closed() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen, ReportSettings.defaults(),
@@ -92,7 +85,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a fault is printed with its kind, its operation, what is wrong, and a command")
     void a_fault_is_printed_with_everything_needed_to_check_it() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
 
@@ -104,9 +96,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("an error is printed first as an error, in RESTest's own words, with the "
-            + "catalogue's number after them and every line under it in one column")
-    void an_error_reads_as_an_error() {
+    void an_error_is_printed_with_its_severity_title_and_code() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
 
         assertThat(screen.toString().lines().toList()).containsExactly(
@@ -121,9 +111,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a warning is printed first as a warning, its title in the same column as an "
-            + "error's")
-    void a_warning_reads_as_a_warning() {
+    void a_warning_is_printed_with_its_severity_and_title_aligned() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH,
                 Runs.undeclaredStatus(Runs.attempt("GET /pets", "/pets", 404))));
 
@@ -135,7 +123,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a fault says what the API answered, which is the first thing anybody asks")
     void a_fault_says_what_came_back() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
 
@@ -146,7 +133,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("an attempt that got no reply says so rather than showing a code it never got")
     void an_attempt_with_no_reply_says_so() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.neverAnswered("GET /gone")));
 
@@ -157,8 +143,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("the particular disagreements are listed under the fault")
-    void the_details_are_listed() {
+    void the_details_of_a_fault_are_listed_under_it() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(2)));
 
         assertThat(screen.toString())
@@ -167,7 +152,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a fault with very many disagreements is cut short, saying how many remain")
     void a_long_list_of_details_is_cut_short() {
         report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(25)));
 
@@ -178,7 +162,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("how many particulars are printed under a fault is a setting")
     void how_many_details_are_printed_is_a_setting() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,
@@ -193,7 +176,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a run finding the same fault over and over stops filling the screen with it")
     void very_many_faults_stop_being_printed_but_are_still_counted() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 500)));
@@ -218,8 +200,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a planned test that was never sent is not printed")
-    void a_plan_is_not_news() {
+    void a_planned_test_case_is_not_printed() {
         report.on(new RunEvent.TestCasePlanned(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200).testCase()));
 
@@ -227,8 +208,7 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a fault reaches the screen the moment it is found, not when the run ends")
-    void a_fault_is_sent_on_its_way_as_soon_as_it_is_printed() {
+    void a_fault_is_flushed_as_soon_as_it_is_printed() {
         BufferedScreen terminal = new BufferedScreen();
         ConsoleReport live = ConsoleReport.to(terminal);
 
@@ -276,8 +256,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("the summary says the errors first and then the warnings, each kind with what to "
-            + "look at, and that the warnings did not fail the run")
     void the_summary_says_errors_then_warnings() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 500)));
@@ -310,8 +288,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a run that found only warnings counts them with no line of errors, and says how to "
-            + "make them fail it")
     void a_run_with_only_warnings_says_they_do_not_fail_it() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
@@ -327,7 +303,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("told that warnings fail the run, the summary says they did")
     void told_that_warnings_fail_the_run_it_says_so() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen, ReportSettings.defaults(),
@@ -344,7 +319,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("one reply that is both an error and a warning is counted in both")
     void one_reply_can_be_an_error_and_a_warning() {
         Interaction accepted = Runs.attempt("addPet", "/pets", 202);
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, accepted));
@@ -363,8 +337,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("a kind RESTest has no words for is an error under its own name, with no line of "
-            + "advice under it")
     void a_kind_with_no_advice_has_no_second_line() {
         FaultCategory somebodyElses = new FaultCategory() {
             @Override
@@ -397,8 +369,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("warnings found first take only their share of the screen, so errors found later "
-            + "are still printed, and each limit is said once")
     void warnings_found_first_leave_room_for_errors() {
         for (int found = 0; found < 30; found++) {
             report.on(new RunEvent.FaultFound(Instant.EPOCH,
@@ -422,7 +392,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    @DisplayName("room for more warnings than faults leaves the number of faults as the limit")
     void the_number_of_faults_is_the_limit_however_many_warnings_may_be_printed() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,

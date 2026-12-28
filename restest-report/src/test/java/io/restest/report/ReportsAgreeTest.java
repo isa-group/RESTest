@@ -25,7 +25,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -44,8 +43,6 @@ class ReportsAgreeTest {
 
     @ParameterizedTest(name = "{0}; warnings fail the run: {1}")
     @MethodSource("runs")
-    @DisplayName("the console and report.json count the same errors and warnings, and Verdict "
-            + "gives from the counts of the console the verdict report.json writes")
     void the_console_and_the_file_agree(Run run, boolean warningsFail) {
         Settings settings = Settings.from(Map.of(
                 "report.faultsShownOnTheConsole", String.valueOf(FAULTS_SHOWN),

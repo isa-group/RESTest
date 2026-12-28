@@ -8,13 +8,11 @@ import io.restest.core.execution.Payload;
 import io.restest.core.model.HttpMethod;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CurlCommandTest {
 
     @Test
-    @DisplayName("a plain request becomes a command that repeats it")
     void a_plain_request_is_written_out() {
         String command = CurlCommand.of(
                 HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets?limit=10"));
@@ -23,7 +21,6 @@ class CurlCommandTest {
     }
 
     @Test
-    @DisplayName("every header that was sent is in the command")
     void headers_are_carried() {
         String command = CurlCommand.of(new HttpRequestRecord(HttpMethod.GET,
                 "https://api.example/pets",
@@ -37,7 +34,6 @@ class CurlCommandTest {
     }
 
     @Test
-    @DisplayName("the length of the body is left to curl, which works it out and would disagree")
     void content_length_is_left_out() {
         String command = CurlCommand.of(new HttpRequestRecord(HttpMethod.POST,
                 "https://api.example/pets",
@@ -50,7 +46,6 @@ class CurlCommandTest {
     }
 
     @Test
-    @DisplayName("a value containing a quote still produces a command a shell will accept")
     void a_quote_inside_a_value_is_escaped() {
         String command = CurlCommand.of(
                 HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets?name=it's"));
@@ -59,7 +54,6 @@ class CurlCommandTest {
     }
 
     @Test
-    @DisplayName("a body that is not text is written so that the command still runs")
     void a_body_that_is_not_text_is_written_as_letters_and_digits() {
         byte[] notText = {(byte) 0xFF, (byte) 0xFE, 0x00, 0x01};
 
@@ -71,14 +65,12 @@ class CurlCommandTest {
     }
 
     @Test
-    @DisplayName("the method is always spelled out, so the command says what it does")
     void the_method_is_always_written() {
         assertThat(CurlCommand.of(HttpRequestRecord.of(HttpMethod.DELETE,
                 "https://api.example/pets/1"))).startsWith("curl -i -X DELETE ");
     }
 
     @Test
-    @DisplayName("asking only for the headers is asked for the way curl asks for it")
     void a_head_request_uses_the_flag_curl_has_for_it() {
         // -X HEAD leaves curl waiting for a body the server will never send, so the command hangs
         // until it gives up. --head is how curl is told to expect headers and nothing else.

@@ -14,13 +14,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ServerErrorsTest {
 
     @Test
-    @DisplayName("one operation broken many times over is one broken operation")
     void an_operation_is_counted_once_however_often_it_breaks() {
         ServerErrors errors = new ServerErrors();
         for (int again = 0; again < 1_000; again++) {
@@ -34,8 +32,7 @@ class ServerErrorsTest {
     }
 
     @Test
-    @DisplayName("the 5xx family is counted apart from the 500 the catalogue names")
-    void the_family_and_the_named_fault_are_counted_apart() {
+    void any_5xx_is_counted_apart_from_500() {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /pets", 500));
         errors.note(answered("GET /shelters", 503));
@@ -46,8 +43,7 @@ class ServerErrorsTest {
     }
 
     @Test
-    @DisplayName("only the 5xx family counts, and the family has both an upper and a lower edge")
-    void only_the_family_counts() {
+    void only_statuses_from_500_to_599_count() {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /a", 499));
         errors.note(answered("GET /b", 600));
@@ -67,7 +63,6 @@ class ServerErrorsTest {
     }
 
     @Test
-    @DisplayName("a reply that broke off after saying 500 still said 500")
     void a_reply_cut_short_after_its_status_line_still_counts() {
         ServerErrors errors = new ServerErrors();
         errors.note(cutShortAfter("GET /pets", 500));

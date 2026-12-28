@@ -28,7 +28,7 @@ class ConsoleSummaryTest {
     private final ConsoleReport report = ConsoleReport.to(screen);
 
     @Test
-    void the_run_says_how_the_api_answered_overall() {
+    void the_summary_counts_the_replies_by_status_class() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
@@ -44,7 +44,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_run_counts_the_operations_that_fell_over() {
+    void the_summary_counts_operations_answering_500_and_any_5xx() {
         // Three operations. One answers 500 many times over, one answers 503, one behaves. The
         // number a benchmark compares tools on is how many operations broke, not how many replies
         // were broken, so asking the same broken operation a hundred times must not count a hundred.
@@ -72,7 +72,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_summary_says_what_happened() {
+    void the_summary_says_requests_operations_idle_time_and_faults() {
         report.on(Runs.started(Instant.EPOCH));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 500)));
@@ -90,7 +90,7 @@ class ConsoleSummaryTest {
 
     @Test
     void the_opening_lap_is_said_in_the_summary() {
-        Runs.runWithAnOpeningLap(Instant.EPOCH, second -> Runs.answering(second, 404))
+        Runs.withAnOpeningLap(Instant.EPOCH, second -> Runs.answering(second, 404))
                 .forEach(report::on);
 
         // Compared line by line: the report ends a line the way the machine it runs on does, which
@@ -389,7 +389,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void steps_of_series_are_counted_by_kind() {
+    void steps_of_sequences_are_counted_by_shape() {
         InteractionId creation = InteractionId.generate();
         TestCase refused = step("addPet", SequenceStep.first("deleteTwice",
                 "create a thing to delete twice"));
@@ -416,7 +416,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void no_series_began() {
+    void no_sequence_began_when_every_creation_was_refused() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(step("addPet",
                 SequenceStep.first("createTwice", "create a thing, to send the same creation "
                         + "again")), 400)));
@@ -465,7 +465,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void no_series_no_line() {
+    void a_run_without_sequences_says_nothing_about_them() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
@@ -483,7 +483,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_summary_repeats_the_lists_that_could_not_be_read() {
+    void the_summary_repeats_the_dictionaries_refused() {
         report.on(Runs.started(Instant.EPOCH));
         report.on(new RunEvent.DictionaryRead(Instant.EPOCH, "fuzzing", "built in"));
         report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "ids.yaml",
@@ -499,7 +499,7 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void every_list_that_could_not_be_read_is_named() {
+    void every_dictionary_refused_is_named() {
         report.on(new RunEvent.DictionaryRead(Instant.EPOCH, "petshop-ids", "ids.yaml"));
         report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "a.yaml", "a.yaml: first"));
         report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "b.yaml", "b.yaml: second"));

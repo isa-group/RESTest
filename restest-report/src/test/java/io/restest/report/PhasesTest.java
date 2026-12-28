@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class PhasesTest {
@@ -19,9 +18,7 @@ class PhasesTest {
     private final Phases phases = new Phases();
 
     @Test
-    @DisplayName("a stretch of the run counts its requests, their replies, and the operations "
-            + "that answered with a success")
-    void a_stretch_counts_what_it_sent_and_what_came_back() {
+    void a_phase_counts_its_requests_replies_and_operations_answering_2xx() {
         TestCase listPets = testCase("GET /pets");
         TestCase addPet = testCase("POST /pets");
         TestCase getPet = testCase("GET /pets/{petId}");
@@ -44,7 +41,6 @@ class PhasesTest {
     }
 
     @Test
-    @DisplayName("an answer that arrives after its stretch has ended still counts in that stretch")
     void a_late_answer_counts_where_it_was_sent() {
         TestCase slow = testCase("POST /pets");
         TestCase afterwards = testCase("GET /pets");
@@ -66,8 +62,7 @@ class PhasesTest {
     }
 
     @Test
-    @DisplayName("a stretch still going when the run ends was cut short by the budget")
-    void a_stretch_still_open_at_the_end_was_cut_short() {
+    void a_phase_still_open_when_the_run_finishes_was_cut_short() {
         phases.on(new RunEvent.PhaseStarted(START, "opening lap"));
         planned(testCase("GET /pets"));
         phases.on(new RunEvent.RunFinished(START.plusSeconds(5), Duration.ofSeconds(5),
@@ -80,8 +75,6 @@ class PhasesTest {
     }
 
     @Test
-    @DisplayName("a request that got no reply at all is counted as that, not as a failure of "
-            + "some kind")
     void no_reply_is_counted_apart() {
         TestCase refused = testCase("GET /pets");
 
@@ -95,9 +88,7 @@ class PhasesTest {
     }
 
     @Test
-    @DisplayName("requests sent outside any stretch are not counted in one, and a run with no "
-            + "stretch has none to report")
-    void requests_outside_any_stretch_belong_to_none() {
+    void requests_outside_any_phase_belong_to_none() {
         TestCase outside = testCase("GET /pets");
 
         planned(outside);
@@ -109,9 +100,7 @@ class PhasesTest {
     }
 
     @Test
-    @DisplayName("a stretch that begins while another is going ends the first, which did not "
-            + "get to finish")
-    void a_new_stretch_ends_the_one_before() {
+    void a_new_phase_cuts_short_the_one_before() {
         phases.on(new RunEvent.PhaseStarted(START, "first"));
         phases.on(new RunEvent.PhaseStarted(START.plusSeconds(1), "second"));
         phases.on(new RunEvent.PhaseFinished(START.plusSeconds(2), "first", false));

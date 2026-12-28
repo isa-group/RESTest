@@ -85,7 +85,7 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void how_much_is_written_out_is_a_setting() {
+    void how_many_write_ups_are_written_is_a_setting() {
         Settings told = Settings.from(Map.of("report.writeUpsPerOperationAndKind", "2"));
         JsonReport report = JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(told));
@@ -122,7 +122,7 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void the_allowance_is_per_operation_and_kind() {
+    void write_ups_are_allowed_per_operation_and_kind() {
         JsonReport report = JsonReport.inMemory();
         // The first operation misbehaves five hundred times before the second is even tried, which
         // is exactly the order that used to consume the whole file.
@@ -160,7 +160,7 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void every_pair_is_counted_exactly() {
+    void every_operation_and_kind_with_faults_is_counted_exactly() {
         JsonReport report = JsonReport.inMemory();
         for (int found = 0; found < 300; found++) {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
@@ -265,7 +265,7 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void faults_are_counted_by_the_answer_that_carried_them() {
+    void faults_are_counted_by_status_class() {
         JsonReport report = JsonReport.inMemory();
         for (int found = 0; found < 3; found++) {
             report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
