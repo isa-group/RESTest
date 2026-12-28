@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class KeepingToARateTest {
@@ -39,7 +38,7 @@ class KeepingToARateTest {
     private ServerSocket api;
 
     @BeforeEach
-    void anApiThatStallsAndThenAnswersEverything() throws IOException {
+    void startAStallingApi() throws IOException {
         api = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         Thread.ofVirtual().start(() -> {
             while (!api.isClosed()) {
@@ -84,9 +83,7 @@ class KeepingToARateTest {
     }
 
     @Test
-    @DisplayName("requests that waited behind a stall go out one turn apart when the answers come "
-            + "back together, never in a burst")
-    void no_burst_after_a_stall() throws InterruptedException {
+    void requests_queued_behind_a_stall_go_one_turn_apart() throws InterruptedException {
         EngineSettings settings = EngineSettings.defaults()
                 .withConcurrency(1, IN_FLIGHT, IN_FLIGHT)
                 .withMostRequestsPerMinute((int) (Duration.ofMinutes(1).toMillis()
@@ -99,6 +96,7 @@ class KeepingToARateTest {
                             Requests.get(url)))
                     .toList();
             assertThat(everyFirstArrived.await(10, TimeUnit.SECONDS)).isTrue();
+            // Real time: requests queue behind the stall, and the test measures when they arrive.
             Thread.sleep(300);
             answerAtLast.countDown();
             sent.forEach(CompletableFuture::join);

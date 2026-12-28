@@ -15,7 +15,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ConnectionReuseTest {
@@ -40,8 +39,6 @@ class ConnectionReuseTest {
     }
 
     @Test
-    @DisplayName("as many connections are kept for the next requests as there can be requests in "
-            + "flight, not the handful the HTTP client keeps by default")
     void connections_are_kept_up_to_the_concurrency_limit() {
         EngineSettings settings = EngineSettings.defaults()
                 .withConcurrency(IN_FLIGHT, IN_FLIGHT, IN_FLIGHT);

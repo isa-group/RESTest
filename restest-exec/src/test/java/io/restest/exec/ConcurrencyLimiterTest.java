@@ -10,9 +10,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.DisplayName;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ConcurrencyLimiterTest {
@@ -22,14 +24,12 @@ class ConcurrencyLimiterTest {
     private static final long SLOW = Duration.ofMillis(400).toNanos();
 
     @Test
-    @DisplayName("the engine starts where the settings say, before anything is known about the API")
     void the_limit_starts_at_the_configured_value() {
         assertThat(limiter(1, 4, 16).limit()).isEqualTo(4);
     }
 
     @Test
-    @DisplayName("quick answers alone are no reason to allow more: the slots were never all in use")
-    void the_limit_does_not_grow_without_evidence() {
+    void quick_answers_with_slots_left_do_not_raise_the_limit() {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
 
         for (int i = 0; i < 20; i++) {
@@ -40,7 +40,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("quick answers while every slot is in use are a reason to allow one more")
     void running_out_of_slots_and_answering_quickly_raises_the_limit()
             throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 2, 16);
@@ -51,8 +50,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("answers much slower than the running average mean requests are queueing: allow "
-            + "fewer")
     void a_slowdown_lowers_the_limit() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         for (int i = 0; i < 5; i++) {
@@ -65,7 +62,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("one unusually quick answer does not convince the engine that everything else is slow")
     void a_single_fast_answer_does_not_collapse_the_limit() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         for (int i = 0; i < 10; i++) {
@@ -73,8 +69,6 @@ class ConcurrencyLimiterTest {
         }
         int before = limiter.limit();
 
-        // A 404 for an identifier that does not exist, or a 400 refusing deliberately invalid
-        // input: this tool produces those constantly, and they come back in no time at all.
         limiter.observe(FAST, false);
         for (int i = 0; i < 20; i++) {
             limiter.observe(USUAL, false);
@@ -86,7 +80,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a slowdown that passes is recovered from, rather than held against the API")
     void the_limit_climbs_back_after_a_slowdown_ends() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         for (int i = 0; i < 10; i++) {
@@ -105,7 +98,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a request that failed outright halves the limit at once")
     void a_failure_halves_the_limit() {
         ConcurrencyLimiter limiter = limiter(1, 16, 16);
 
@@ -115,8 +107,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("however badly it goes, the engine keeps sending; however well, it stays bounded")
-    void the_limit_stays_between_the_floor_and_the_ceiling() throws InterruptedException {
+    void the_limit_stays_between_the_minimum_and_the_maximum() throws InterruptedException {
         ConcurrencyLimiter falling = limiter(2, 4, 8);
         for (int i = 0; i < 10; i++) {
             falling.observe(FAST, true);
@@ -131,7 +122,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a request waits when every slot is taken, and goes as soon as one is freed")
     void acquire_waits_for_a_free_slot() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 1, 1);
         limiter.acquire();
@@ -158,8 +148,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a hold gives no slot to anybody until it is over, however many are free")
-    void a_hold_gives_nothing_until_it_is_over() throws InterruptedException {
+    void a_hold_gives_no_slot_until_it_is_over() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         limiter.holdFor(Duration.ofMillis(300));
         long before = System.nanoTime();
@@ -173,8 +162,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a hold sends the limit to the floor, and quick answers during it earn nothing")
-    void a_hold_starts_again_from_the_floor() throws InterruptedException {
+    void a_hold_sends_the_limit_to_the_minimum() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 8, 16);
         useEverySlot(limiter);
         assertThat(limiter.limit()).isEqualTo(9);
@@ -194,8 +182,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a shorter hold leaves a longer one in force")
-    void a_shorter_hold_changes_nothing() throws InterruptedException {
+    void a_shorter_hold_leaves_a_longer_one_in_force() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         limiter.holdFor(Duration.ofMillis(400));
         limiter.holdFor(Duration.ofMillis(10));
@@ -207,7 +194,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a longer hold moves the end of one in force later")
     void a_longer_hold_extends_one_in_force() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         limiter.holdFor(Duration.ofMillis(50));
@@ -222,9 +208,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("what is held is dropped: a request waiting out a hold goes away without a slot, "
-            + "and one with no hold in force is untouched")
-    void what_is_held_is_dropped() throws InterruptedException {
+    void dropping_what_is_held_lets_only_held_requests_go_without_a_slot() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 1, 1);
         limiter.holdFor(Duration.ofHours(1));
         Took held = takeASlotElsewhere(limiter);
@@ -247,7 +231,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a request waiting out a hold when the engine closes goes away without a slot")
     void closing_lets_a_held_request_go_without_a_slot() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         limiter.holdFor(Duration.ofHours(1));
@@ -261,8 +244,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a hold longer than anything a clock counts is still a hold, never a failure")
-    void a_hold_of_centuries_is_a_hold() throws InterruptedException {
+    void a_hold_too_long_for_the_clock_still_holds() throws InterruptedException {
         ConcurrencyLimiter limiter = limiter(1, 4, 16);
         limiter.holdFor(Duration.ofSeconds(Long.MAX_VALUE));
         Took took = takeASlotElsewhere(limiter);
@@ -273,8 +255,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("with a rate, the first request goes at once and the next waits for its turn, "
-            + "however many slots are free")
     void the_next_request_waits_for_its_turn() throws InterruptedException {
         ConcurrencyLimiter limiter = paced(300);
         long before = System.nanoTime();
@@ -293,8 +273,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a quiet spell is never made up for: after it, the requests are as far apart as "
-            + "ever")
     void no_burst_after_a_quiet_spell() throws InterruptedException {
         AtomicLong clock = new AtomicLong();
         ConcurrencyLimiter limiter = new ConcurrencyLimiter(
@@ -312,8 +290,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("waiting for a turn is not running out of room, so it earns nothing")
-    void waiting_for_a_turn_earns_nothing() throws InterruptedException {
+    void waiting_for_a_turn_does_not_raise_the_limit() throws InterruptedException {
         ConcurrencyLimiter limiter = new ConcurrencyLimiter(EngineSettings.defaults()
                 .withConcurrency(1, 2, 16).withMostRequestsPerMinute(1));
         limiter.acquire();
@@ -327,9 +304,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a hold the API asks for while a request waits for its turn still holds it once "
-            + "the turn has come")
-    void a_hold_during_a_turn_still_holds() throws InterruptedException {
+    void a_hold_while_waiting_for_a_turn_still_holds_after_the_turn() throws InterruptedException {
         ConcurrencyLimiter limiter = paced(300);
         long before = System.nanoTime();
         limiter.acquire();
@@ -348,8 +323,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("a request waiting for its turn when the engine closes goes away without a slot")
-    void closing_lets_a_request_waiting_for_its_turn_go() throws InterruptedException {
+    void closing_lets_a_request_waiting_for_its_turn_go_without_a_slot() throws InterruptedException {
         ConcurrencyLimiter limiter = paced(1);
         limiter.acquire();
         Took next = takeASlotElsewhere(limiter);
@@ -362,9 +336,7 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("once what is held is dropped, a request that would wait for its turn goes away "
-            + "without a slot, and one whose turn has come still goes")
-    void dropping_lets_a_request_waiting_for_its_turn_go() throws InterruptedException {
+    void dropping_what_is_held_lets_a_request_waiting_for_its_turn_go_without_a_slot() throws InterruptedException {
         ConcurrencyLimiter limiter = paced(1);
         limiter.acquire();
         Took next = takeASlotElsewhere(limiter);
@@ -375,10 +347,11 @@ class ConcurrencyLimiterTest {
         assertThat(next.done().await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(next.got()).isFalse();
 
+        AtomicLong clock = new AtomicLong();
         ConcurrencyLimiter full = new ConcurrencyLimiter(EngineSettings.defaults()
-                .withoutConcurrency().withMostRequestsPerMinute(6000));
+                .withoutConcurrency().withMostRequestsPerMinute(6000), clock::get);
         full.acquire();
-        Thread.sleep(50);
+        clock.addAndGet(Duration.ofMillis(50).toNanos());
         Took waiting = takeASlotElsewhere(full);
         full.dropWhatIsHeld();
         assertThat(waiting.done().await(200, TimeUnit.MILLISECONDS))
@@ -389,8 +362,6 @@ class ConcurrencyLimiterTest {
     }
 
     @Test
-    @DisplayName("how long one more request would wait counts the turns of those handed over "
-            + "before it")
     void the_wait_for_a_turn_counts_those_before_it() throws InterruptedException {
         AtomicLong clock = new AtomicLong(1_000);
         ConcurrencyLimiter limiter = new ConcurrencyLimiter(
@@ -419,8 +390,6 @@ class ConcurrencyLimiterTest {
 
     @ParameterizedTest
     @ValueSource(longs = {Long.MIN_VALUE + 5, -1, Long.MAX_VALUE - 5})
-    @DisplayName("wherever the clock begins, and when it goes round, the first request goes at "
-            + "once and the next waits a turn")
     void the_first_turn_is_now_whatever_the_clock(long start) throws InterruptedException {
         AtomicLong clock = new AtomicLong(start);
         ConcurrencyLimiter limiter = new ConcurrencyLimiter(
@@ -482,38 +451,29 @@ class ConcurrencyLimiterTest {
         }
     }
 
-    @Test
-    @DisplayName("how much slower counts as struggling is a setting: told to be forgiving, the "
-            + "engine keeps the same number of requests in flight where it would have backed off")
-    void how_forgiving_to_be_is_a_setting() throws InterruptedException {
-        ConcurrencyLimiter forgiving = new ConcurrencyLimiter(EngineSettings.defaults()
+    @ParameterizedTest(name = "{0}, slowdown factor {1}: limit {4}")
+    @MethodSource("slowdownFactors")
+    void the_slowdown_factor_decides_whether_a_slower_answer_lowers_the_limit(String setting, double factor,
+            long answersBefore, long answerAfter, int expectedLimit, String why) {
+        ConcurrencyLimiter limiter = new ConcurrencyLimiter(EngineSettings.defaults()
                 .withConcurrency(1, 4, 16)
-                .withSlowdownFactor(1_000));
+                .withSlowdownFactor(factor));
         for (int i = 0; i < 5; i++) {
-            forgiving.observe(FAST, false);
+            limiter.observe(answersBefore, false);
         }
 
-        forgiving.observe(SLOW, false);
+        limiter.observe(answerAfter, false);
 
-        assertThat(forgiving.limit())
-                .describedAs("the same answer lowers the limit at the usual setting, and an API "
-                        + "that is simply uneven rather than struggling is what this is for")
-                .isEqualTo(4);
+        assertThat(limiter.limit()).describedAs(why).isEqualTo(expectedLimit);
     }
 
-    @Test
-    @DisplayName("and told to be strict, it backs off where it would have carried on")
-    void being_strict_is_the_same_setting() {
-        ConcurrencyLimiter strict = new ConcurrencyLimiter(EngineSettings.defaults()
-                .withConcurrency(1, 4, 16)
-                .withSlowdownFactor(1.01));
-        for (int i = 0; i < 5; i++) {
-            strict.observe(USUAL, false);
-        }
-
-        strict.observe(USUAL * 2, false);
-
-        assertThat(strict.limit()).isEqualTo(3);
+    static Stream<Arguments> slowdownFactors() {
+        return Stream.of(
+                Arguments.of("forgiving", 1_000.0, FAST, SLOW, 4,
+                        "the same answer lowers the limit at the usual setting, and an API "
+                                + "that is simply uneven rather than struggling is what this is for"),
+                Arguments.of("strict", 1.01, USUAL, USUAL * 2, 3,
+                        "told to be strict, the engine backs off where it would have carried on"));
     }
 
     private static void goes(ConcurrencyLimiter limiter) {

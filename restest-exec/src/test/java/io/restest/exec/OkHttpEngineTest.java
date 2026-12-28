@@ -26,8 +26,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class OkHttpEngineTest {
 
@@ -58,8 +60,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a reply is recorded with its status, its headers and its body")
-    void a_reply_is_recorded_in_full() {
+    void a_response_is_recorded_with_its_status_headers_and_body() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse()
                 .withStatus(200)
                 .withHeader("Content-Type", "application/json")
@@ -84,7 +85,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("the recorded request is the one that went out, headers the client added included")
     void the_recorded_request_is_the_one_that_went_out() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         HttpRequestRecord asked = new HttpRequestRecord(HttpMethod.GET, url("/widgets"),
@@ -100,7 +100,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a caller that sets its own user agent keeps it")
     void a_user_agent_the_caller_set_is_left_alone() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         HttpRequestRecord asked = new HttpRequestRecord(HttpMethod.GET, url("/widgets"),
@@ -113,7 +112,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a body is sent as given, and recorded as sent")
     void a_request_body_is_sent_and_recorded() {
         api.stubFor(post(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(201)));
 
@@ -134,7 +132,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a write operation with nothing to say is still sent")
     void a_post_without_a_body_is_still_sent() {
         api.stubFor(post(urlEqualTo("/widgets/1/publish")).willReturn(aResponse().withStatus(202)));
 
@@ -145,7 +142,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a reply with no content has no body, rather than an empty one")
     void a_204_has_no_body() {
         api.stubFor(delete(urlEqualTo("/widgets/1")).willReturn(aResponse().withStatus(204)));
 
@@ -157,42 +153,26 @@ class OkHttpEngineTest {
         assertThat(response.body()).isEmpty();
     }
 
-    @Test
-    @DisplayName("a redirection is reported as a redirection, not quietly followed")
-    void a_redirect_is_reported_rather_than_followed() {
+    @ParameterizedTest(name = "follow redirects {0}: status {1}")
+    @CsvSource({"false, 302, 0", "true, 200, 1"})
+    void a_redirect_is_followed_only_when_the_settings_say_so(boolean follow, int status, int requestsToTheTarget) {
         api.stubFor(get(urlEqualTo("/old")).willReturn(aResponse()
                 .withStatus(302)
                 .withHeader("Location", "/new")));
         api.stubFor(get(urlEqualTo("/new")).willReturn(aResponse().withStatus(200)));
 
-        Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/old"),
-                Requests.get(url("/old")));
+        try (OkHttpEngine configured = new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(follow))) {
+            Interaction interaction = configured.send(Requests.testCase(HttpMethod.GET, "/old"),
+                    Requests.get(url("/old")));
 
-        assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(302);
-        api.verify(0, com.github.tomakehurst.wiremock.client.WireMock
+            assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(status);
+        }
+        api.verify(requestsToTheTarget, com.github.tomakehurst.wiremock.client.WireMock
                 .getRequestedFor(urlEqualTo("/new")));
     }
 
     @Test
-    @DisplayName("a caller who wants redirections followed can have them")
-    void redirects_can_be_switched_on() {
-        api.stubFor(get(urlEqualTo("/old")).willReturn(aResponse()
-                .withStatus(302)
-                .withHeader("Location", "/new")));
-        api.stubFor(get(urlEqualTo("/new")).willReturn(aResponse().withStatus(200)));
-
-        try (OkHttpEngine following =
-                new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(true))) {
-            Interaction interaction = following.send(Requests.testCase(HttpMethod.GET, "/old"),
-                    Requests.get(url("/old")));
-
-            assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(200);
-        }
-    }
-
-    @Test
-    @DisplayName("a reply too big to keep is kept in part, and still says how big it was")
-    void a_large_reply_is_kept_only_in_part() {
+    void a_large_response_body_is_truncated_and_keeps_its_delivered_length() {
         String large = "x".repeat(4096);
         api.stubFor(get(urlEqualTo("/large")).willReturn(aResponse()
                 .withStatus(200)
@@ -212,8 +192,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a compressed reply is recorded as what it says, not as the compressed bytes")
-    void a_compressed_reply_is_recorded_readable() {
+    void a_compressed_response_is_recorded_decompressed() {
         String json = "{\"widgets\":[\"one\",\"two\",\"three\"]}";
         api.stubFor(get(urlEqualTo("/compressed")).willReturn(aResponse()
                 .withStatus(200)
@@ -238,8 +217,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("the engine counts what it sent and how long it was doing nothing")
-    void statistics_describe_the_run() {
+    void the_statistics_count_requests_sent_and_idle_time() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         assertThat(engine.statistics().requestsSent()).isZero();
 
@@ -255,8 +233,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("two engines in one program do not see each other's traffic")
-    void two_engines_keep_separate_books() {
+    void two_engines_count_their_requests_apart() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
 
         try (OkHttpEngine other = new OkHttpEngine()) {
@@ -273,7 +250,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a closed engine says so rather than failing obscurely, and closing twice is fine")
     void a_closed_engine_refuses_new_work() {
         engine.close();
         engine.close();
@@ -289,7 +265,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a held engine sends nothing until the hold is over, then sends what it was given")
     void a_held_engine_sends_nothing_until_the_hold_is_over() throws Exception {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         engine.holdFor(java.time.Duration.ofMillis(400));
@@ -297,6 +272,7 @@ class OkHttpEngineTest {
         var reply = engine.sendAsync(Requests.testCase(HttpMethod.GET, "/widgets"),
                 Requests.get(url("/widgets")));
 
+        // Real time: a hold waits on a condition with a timeout, which a moved clock never ends.
         Thread.sleep(200);
         assertThat(api.getAllServeEvents()).describedAs("held: nothing has reached the API")
                 .isEmpty();
@@ -305,9 +281,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("what is held is dropped on request, never reaching the API, while a request not "
-            + "held is sent as usual")
-    void what_is_held_is_dropped() throws Exception {
+    void dropping_what_is_held_never_sends_it_and_leaves_other_requests_alone() throws Exception {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         engine.holdFor(java.time.Duration.ofHours(1));
         var held = engine.sendAsync(Requests.testCase(HttpMethod.GET, "/widgets"),
@@ -330,7 +304,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("a request held when the engine closes never reaches the API, and says so")
     void a_request_held_when_the_engine_closes_is_never_sent() throws Exception {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         engine.holdFor(java.time.Duration.ofHours(1));
@@ -349,8 +322,6 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("an engine that keeps to a rate says how long the next request would wait for its "
-            + "turn, and one that keeps to none says it would not wait")
     void the_engine_says_how_long_a_request_would_wait_for_its_turn() {
         api.stubFor(get(urlEqualTo("/widgets")).willReturn(aResponse().withStatus(200)));
         // A clock that stands still, so that the wait is the turn alone and not the time it took
@@ -376,8 +347,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    @DisplayName("an address that is not an address is reported, counted, and nothing is sent")
-    void an_unusable_address_is_reported_rather_than_thrown() {
+    void an_unusable_address_is_counted_and_never_sent() {
         Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/widgets"),
                 Requests.get("not even a URL"));
 
@@ -389,17 +359,14 @@ class OkHttpEngineTest {
                 .isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("a GET or a HEAD carrying a body never leaves the machine: the client refuses to "
-            + "build it")
-    void a_body_on_a_get_or_a_head_is_never_sent() {
-        for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
-            Interaction interaction = engine.send(Requests.testCase(method, "/widgets/search"),
-                    Requests.json(method, url("/widgets/search"), "{\"name\":\"a widget\"}"));
+    @ParameterizedTest
+    @EnumSource(value = HttpMethod.class, names = {"GET", "HEAD"})
+    void a_body_on_a_get_or_a_head_is_never_sent(HttpMethod method) {
+        Interaction interaction = engine.send(Requests.testCase(method, "/widgets/search"),
+                Requests.json(method, url("/widgets/search"), "{\"name\":\"a widget\"}"));
 
-            assertThat(interaction.isAnswered()).describedAs("%s with a body", method).isFalse();
-            assertThat(interaction.outcome().toString()).contains("could not be assembled");
-        }
+        assertThat(interaction.isAnswered()).isFalse();
+        assertThat(interaction.outcome().toString()).contains("could not be assembled");
         assertThat(api.getAllServeEvents())
                 .describedAs("refused before the API heard anything. This is the rule the part "
                         + "that decides which operations can be tested copies, and the test that "
@@ -407,31 +374,24 @@ class OkHttpEngineTest {
                 .isEmpty();
     }
 
-    @Test
-    @DisplayName("every other method is sent with its body - TRACE included, although HTTP forbids "
-            + "one there - which is where that rule stops")
-    void a_body_on_every_other_method_is_sent() {
+    @ParameterizedTest
+    @EnumSource(value = HttpMethod.class, names = {"GET", "HEAD"}, mode = EnumSource.Mode.EXCLUDE)
+    void a_body_on_every_other_method_is_sent(HttpMethod method) {
         api.stubFor(com.github.tomakehurst.wiremock.client.WireMock.any(urlEqualTo("/widgets/7"))
                 .willReturn(aResponse().withStatus(204)));
 
-        for (HttpMethod method : HttpMethod.values()) {
-            if (method == HttpMethod.GET || method == HttpMethod.HEAD) {
-                continue;
-            }
-            Interaction interaction = engine.send(Requests.testCase(method, "/widgets/7"),
-                    Requests.json(method, url("/widgets/7"), "{\"reason\":\"sold\"}"));
+        Interaction interaction = engine.send(Requests.testCase(method, "/widgets/7"),
+                Requests.json(method, url("/widgets/7"), "{\"reason\":\"sold\"}"));
 
-            assertThat(interaction.isAnswered()).describedAs("%s with a body", method).isTrue();
-            api.verify(new com.github.tomakehurst.wiremock.matching.RequestPatternBuilder(
-                            com.github.tomakehurst.wiremock.http.RequestMethod.fromString(
-                                    method.name()), urlEqualTo("/widgets/7"))
-                    .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock
-                            .equalToJson("{\"reason\":\"sold\"}")));
-        }
+        assertThat(interaction.isAnswered()).isTrue();
+        api.verify(new com.github.tomakehurst.wiremock.matching.RequestPatternBuilder(
+                        com.github.tomakehurst.wiremock.http.RequestMethod.fromString(
+                                method.name()), urlEqualTo("/widgets/7"))
+                .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock
+                        .equalToJson("{\"reason\":\"sold\"}")));
     }
 
     @Test
-    @DisplayName("a body the API promised and then did not send is not the same as no body")
     void an_empty_body_with_a_declared_type_is_kept() {
         api.stubFor(get(urlEqualTo("/promised")).willReturn(aResponse()
                 .withStatus(200)

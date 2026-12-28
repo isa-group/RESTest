@@ -14,11 +14,11 @@ import io.restest.core.model.HttpMethod;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EnginePacingTest {
@@ -49,8 +49,7 @@ class EnginePacingTest {
     }
 
     @Test
-    @DisplayName("a slow API is met with several requests at once, and never more than allowed")
-    void requests_overlap_but_stay_within_the_ceiling() {
+    void requests_overlap_but_never_exceed_the_maximum_concurrency() {
         EngineSettings settings = EngineSettings.defaults().withConcurrency(1, 2, 6);
 
         try (OkHttpEngine engine = new OkHttpEngine(settings)) {
@@ -75,8 +74,7 @@ class EnginePacingTest {
     }
 
     @Test
-    @DisplayName("the ceiling holds: one request at a time takes as long as one at a time takes")
-    void a_ceiling_of_one_sends_them_strictly_one_after_another() {
+    void without_concurrency_requests_go_one_after_another() {
         int few = 6;
 
         try (OkHttpEngine engine =
@@ -94,10 +92,10 @@ class EnginePacingTest {
     }
 
     @Test
-    @DisplayName("waiting on the API is not idle time; having nothing to do is")
-    void idle_time_counts_the_gaps_and_not_the_waiting() throws InterruptedException {
+    void idle_time_counts_the_gaps_and_not_the_waiting() {
+        AtomicLong clock = new AtomicLong();
         try (OkHttpEngine busy = new OkHttpEngine(EngineSettings.defaults().withConcurrency(1, 4, 8));
-                OkHttpEngine idle = new OkHttpEngine()) {
+                OkHttpEngine idle = new OkHttpEngine(EngineSettings.defaults(), clock::get)) {
 
             sendAll(busy, REQUESTS);
             assertThat(busy.statistics().idleFraction())
@@ -106,7 +104,7 @@ class EnginePacingTest {
 
             idle.send(Requests.testCase(HttpMethod.GET, "/slow"), Requests.get(api.baseUrl()
                     + "/slow"));
-            Thread.sleep(800);
+            clock.addAndGet(Duration.ofMillis(800).toNanos());
             assertThat(idle.statistics().idle())
                     .describedAs("a run that stopped sending anything is idle, and says so")
                     .isGreaterThan(Duration.ofMillis(500));

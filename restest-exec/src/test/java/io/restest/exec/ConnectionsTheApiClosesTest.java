@@ -30,7 +30,6 @@ import java.util.stream.Stream;
 import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -41,10 +40,8 @@ class ConnectionsTheApiClosesTest {
     private static final int REQUESTS = 20;
 
     @Test
-    @DisplayName("every request to an API that answers in HTTP/1.0 and hangs up after each reply "
-            + "gets its reply")
-    void every_request_to_an_api_that_hangs_up_after_each_reply_is_answered() throws Exception {
-        try (OldApi api = OldApi.closingAfterEachReply();
+    void every_request_to_an_http_1_0_api_closing_after_each_response_is_answered() throws Exception {
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine()) {
             List<Interaction> interactions = IntStream.range(0, REQUESTS)
                     .mapToObj(i -> engine.send(Requests.testCase(HttpMethod.GET, "/widgets"),
@@ -60,10 +57,8 @@ class ConnectionsTheApiClosesTest {
     }
 
     @Test
-    @DisplayName("a request that creates something is sent once, and answered, when the API hangs "
-            + "up after each reply")
-    void a_post_is_sent_once_and_answered() throws Exception {
-        try (OldApi api = OldApi.closingAfterEachReply();
+    void a_post_to_an_api_closing_after_each_response_is_sent_once() throws Exception {
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine()) {
             List<Interaction> interactions = IntStream.range(0, REQUESTS)
                     .mapToObj(i -> engine.send(Requests.testCase(HttpMethod.POST, "/widgets"),
@@ -82,11 +77,9 @@ class ConnectionsTheApiClosesTest {
     }
 
     @Test
-    @DisplayName("requests sent several at once to an API that hangs up after each reply are all "
-            + "answered")
     void requests_in_flight_together_are_all_answered() throws Exception {
         EngineSettings settings = EngineSettings.defaults().withConcurrency(8, 8, 8);
-        try (OldApi api = OldApi.closingAfterEachReply();
+        try (OldApi api = OldApi.closingAfterEachResponse();
                 OkHttpEngine engine = new OkHttpEngine(settings)) {
             List<CompletableFuture<Interaction>> answers = IntStream.range(0, REQUESTS * 4)
                     .mapToObj(i -> engine.sendAsync(Requests.testCase(HttpMethod.GET, "/widgets"),
@@ -102,7 +95,6 @@ class ConnectionsTheApiClosesTest {
     }
 
     @Test
-    @DisplayName("an API that answers in HTTP/1.0 and asks to keep the connection keeps it")
     void a_connection_kept_alive_in_http_1_0_is_used_again() throws Exception {
         try (OldApi api = OldApi.keepingConnections(); OkHttpEngine engine = new OkHttpEngine()) {
             List<Interaction> interactions = IntStream.range(0, REQUESTS)
@@ -119,10 +111,8 @@ class ConnectionsTheApiClosesTest {
     }
 
     @Test
-    @DisplayName("a connection the API said it will close is ended outright once its reply is in, "
-            + "so that RESTest holds none of its own addresses after it")
     void a_connection_the_api_closes_is_ended_outright() throws Exception {
-        try (OldApi api = OldApi.watchingHowTheClientLeaves()) {
+        try (OldApi api = OldApi.watchingTheClientLeave()) {
             try (OkHttpEngine engine = new OkHttpEngine()) {
                 for (int i = 0; i < 2; i++) {
                     Interaction interaction = engine.send(
@@ -142,11 +132,9 @@ class ConnectionsTheApiClosesTest {
     }
 
     @ParameterizedTest(name = "{0} with Connection {1}: {2}")
-    @MethodSource("replies")
-    @DisplayName("a reply in HTTP/1.0 closes the connection unless it asks to keep it; one in "
-            + "HTTP/1.1 is left to the HTTP client, which hears Connection: close by itself")
-    void which_replies_close_the_connection(Protocol protocol, List<String> connection,
-            boolean closes) {
+    @MethodSource("responses")
+    void only_an_http_1_0_response_without_keep_alive_closes_the_connection(Protocol protocol,
+            List<String> connection, boolean closes) {
         Response.Builder reply = new Response.Builder()
                 .request(new Request.Builder().url("http://localhost/widgets").build())
                 .protocol(protocol)
@@ -157,7 +145,7 @@ class ConnectionsTheApiClosesTest {
         assertThat(ConnectionsTheApiCloses.closesAfter(reply.build())).isEqualTo(closes);
     }
 
-    static Stream<Arguments> replies() {
+    static Stream<Arguments> responses() {
         return Stream.of(
                 Arguments.of(Protocol.HTTP_1_0, List.of(), true),
                 Arguments.of(Protocol.HTTP_1_0, List.of("close"), true),
@@ -177,23 +165,23 @@ class ConnectionsTheApiClosesTest {
 
         private final ServerSocket socket;
         private final boolean keepsAlive;
-        private final boolean watchesHowTheClientLeaves;
+        private final boolean watchesTheClientLeave;
         private final AtomicInteger requests = new AtomicInteger();
         private final AtomicInteger connections = new AtomicInteger();
         private final BlockingQueue<String> leavings = new LinkedBlockingQueue<>();
 
-        private OldApi(boolean keepsAlive, boolean watchesHowTheClientLeaves) throws IOException {
+        private OldApi(boolean keepsAlive, boolean watchesTheClientLeave) throws IOException {
             this.socket = new ServerSocket(0);
             this.keepsAlive = keepsAlive;
-            this.watchesHowTheClientLeaves = watchesHowTheClientLeaves;
+            this.watchesTheClientLeave = watchesTheClientLeave;
             Thread.ofVirtual().start(this::accept);
         }
 
-        static OldApi closingAfterEachReply() throws IOException {
+        static OldApi closingAfterEachResponse() throws IOException {
             return new OldApi(false, false);
         }
 
-        static OldApi watchingHowTheClientLeaves() throws IOException {
+        static OldApi watchingTheClientLeave() throws IOException {
             return new OldApi(false, true);
         }
 
@@ -252,7 +240,7 @@ class ConnectionsTheApiClosesTest {
                             + body).getBytes(StandardCharsets.US_ASCII));
                     out.flush();
                 } while (keepsAlive);
-                if (watchesHowTheClientLeaves) {
+                if (watchesTheClientLeave) {
                     leavings.add(howTheClientLeaves(connection, in));
                 }
             } catch (IOException e) {
