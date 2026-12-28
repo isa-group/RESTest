@@ -272,6 +272,7 @@ class OkHttpEngineTest {
         var reply = engine.sendAsync(Requests.testCase(HttpMethod.GET, "/widgets"),
                 Requests.get(url("/widgets")));
 
+        // Real time: a hold waits on a condition with a timeout, which a moved clock never ends.
         Thread.sleep(200);
         assertThat(api.getAllServeEvents()).describedAs("held: nothing has reached the API")
                 .isEmpty();

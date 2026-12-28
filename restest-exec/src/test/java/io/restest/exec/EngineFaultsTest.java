@@ -263,6 +263,7 @@ class EngineFaultsTest {
             while (System.nanoTime() < until) {
                 out.write(every.getBytes(StandardCharsets.UTF_8));
                 out.flush();
+                // Real time: a byte sooner than a read timeout, so only the call timeout ends it.
                 Thread.sleep(100);
             }
         } catch (IOException | InterruptedException e) {

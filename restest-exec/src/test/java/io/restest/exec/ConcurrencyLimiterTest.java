@@ -347,10 +347,11 @@ class ConcurrencyLimiterTest {
         assertThat(next.done().await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(next.got()).isFalse();
 
+        AtomicLong clock = new AtomicLong();
         ConcurrencyLimiter full = new ConcurrencyLimiter(EngineSettings.defaults()
-                .withoutConcurrency().withMostRequestsPerMinute(6000));
+                .withoutConcurrency().withMostRequestsPerMinute(6000), clock::get);
         full.acquire();
-        Thread.sleep(50);
+        clock.addAndGet(Duration.ofMillis(50).toNanos());
         Took waiting = takeASlotElsewhere(full);
         full.dropWhatIsHeld();
         assertThat(waiting.done().await(200, TimeUnit.MILLISECONDS))

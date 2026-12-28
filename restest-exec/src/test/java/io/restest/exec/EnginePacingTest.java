@@ -14,6 +14,7 @@ import io.restest.core.model.HttpMethod;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -91,9 +92,10 @@ class EnginePacingTest {
     }
 
     @Test
-    void idle_time_counts_the_gaps_and_not_the_waiting() throws InterruptedException {
+    void idle_time_counts_the_gaps_and_not_the_waiting() {
+        AtomicLong clock = new AtomicLong();
         try (OkHttpEngine busy = new OkHttpEngine(EngineSettings.defaults().withConcurrency(1, 4, 8));
-                OkHttpEngine idle = new OkHttpEngine()) {
+                OkHttpEngine idle = new OkHttpEngine(EngineSettings.defaults(), clock::get)) {
 
             sendAll(busy, REQUESTS);
             assertThat(busy.statistics().idleFraction())
@@ -102,7 +104,7 @@ class EnginePacingTest {
 
             idle.send(Requests.testCase(HttpMethod.GET, "/slow"), Requests.get(api.baseUrl()
                     + "/slow"));
-            Thread.sleep(800);
+            clock.addAndGet(Duration.ofMillis(800).toNanos());
             assertThat(idle.statistics().idle())
                     .describedAs("a run that stopped sending anything is idle, and says so")
                     .isGreaterThan(Duration.ofMillis(500));

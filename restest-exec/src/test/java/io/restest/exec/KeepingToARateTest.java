@@ -96,6 +96,7 @@ class KeepingToARateTest {
                             Requests.get(url)))
                     .toList();
             assertThat(everyFirstArrived.await(10, TimeUnit.SECONDS)).isTrue();
+            // Real time: requests queue behind the stall, and the test measures when they arrive.
             Thread.sleep(300);
             answerAtLast.countDown();
             sent.forEach(CompletableFuture::join);
