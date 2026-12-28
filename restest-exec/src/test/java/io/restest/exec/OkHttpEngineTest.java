@@ -161,8 +161,8 @@ class OkHttpEngineTest {
                 .withHeader("Location", "/new")));
         api.stubFor(get(urlEqualTo("/new")).willReturn(aResponse().withStatus(200)));
 
-        try (OkHttpEngine engine = new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(follow))) {
-            Interaction interaction = engine.send(Requests.testCase(HttpMethod.GET, "/old"),
+        try (OkHttpEngine configured = new OkHttpEngine(EngineSettings.defaults().withFollowRedirects(follow))) {
+            Interaction interaction = configured.send(Requests.testCase(HttpMethod.GET, "/old"),
                     Requests.get(url("/old")));
 
             assertThat(interaction.response().orElseThrow().statusCode()).isEqualTo(status);
