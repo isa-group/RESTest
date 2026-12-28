@@ -30,64 +30,41 @@ class SpecificationDocumentTest {
                 .contains("#/paths/~1pets/get/responses/200/content/application~1json/schema");
     }
 
-    @Test
-    void a_templated_path_is_escaped() {
+    @ParameterizedTest
+    @CsvSource({
+            "GET /pets/{petId}, 200, application/json, ~1pets~1%7BpetId%7D",
+            "GET /kinds,        201, application/json, /responses/2xx/",
+            "GET /pets/{petId}, 404, application/json, /responses/default/content/Application~1JSON/schema",
+            "GET /charsetkey,   200, application/json, application~1json%3B%20charset%3Dutf-8"})
+    void the_trail_keeps_the_spelling_of_the_document_escaped(String operation, int status,
+            String mediaType, String segment) {
         Optional<String> pointer = trail(document().pointerToSchema(
-                operation(OperationId.of("GET /pets/{petId}")),
-                declared("GET /pets/{petId}", 200), "application/json"));
+                operation(OperationId.of(operation)), declared(operation, status), mediaType));
 
-        assertThat(pointer.orElseThrow()).contains("~1pets~1%7BpetId%7D");
+        assertThat(pointer.orElseThrow()).contains(segment);
     }
 
-    @Test
-    void a_status_spelled_differently_is_found() {
-        Optional<String> pointer = trail(document().pointerToSchema(
-                operation(OperationId.of("GET /kinds")), declared("GET /kinds", 201),
-                "application/json"));
-
-        assertThat(pointer.orElseThrow()).contains("/responses/2xx/");
+    @ParameterizedTest
+    @CsvSource({
+            "GET /unsaid,    application/json, NONE_GIVEN",
+            "GET /elsewhere, application/json, OUT_OF_REACH",
+            "GET /noreply,   application/json, OUT_OF_REACH",
+            "GET /pets,      application/xml,  OUT_OF_REACH"})
+    void a_response_without_a_reachable_shape_has_no_trail(String operation, String mediaType,
+            Shape.Missing missing) {
+        assertThat(document().pointerToSchema(operation(OperationId.of(operation)),
+                declared(operation, 200), mediaType))
+                .isEqualTo(missing);
     }
 
-    @Test
-    void a_media_type_spelled_differently_is_found() {
-        Optional<String> pointer = trail(document().pointerToSchema(
-                operation(OperationId.of("GET /pets/{petId}")),
-                declared("GET /pets/{petId}", 404), "application/json"));
-
-        assertThat(pointer.orElseThrow())
-                .contains("/responses/default/content/Application~1JSON/schema");
-    }
-
-    @Test
-    void a_reply_without_a_shape_has_no_trail() {
-        assertThat(document().pointerToSchema(operation(OperationId.of("GET /unsaid")),
-                declared("GET /unsaid", 200), "application/json"))
-                .isEqualTo(Shape.Missing.NONE_GIVEN);
-    }
-
-    @Test
-    void an_operation_outside_the_document_has_no_trail() {
-        Operation notThere = Operation.of(HttpMethod.GET, "/not-there")
+    @ParameterizedTest
+    @ValueSource(strings = {"/not-there", "/wordreply"})
+    void an_operation_the_document_cannot_lead_to_has_no_trail(String path) {
+        Operation notReached = Operation.of(HttpMethod.GET, path)
                 .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
 
-        assertThat(document().pointerToSchema(notThere, notThere.responses().get(0),
+        assertThat(document().pointerToSchema(notReached, notReached.responses().get(0),
                 "application/json")).isEqualTo(Shape.Missing.OUT_OF_REACH);
-    }
-
-    @Test
-    void a_reply_written_as_a_word_has_no_trail() {
-        Operation wordReply = Operation.of(HttpMethod.GET, "/wordreply")
-                .withResponses(List.of(ResponseModel.json("200", AnySchema.of())));
-
-        assertThat(document().pointerToSchema(wordReply, wordReply.responses().get(0),
-                "application/json")).isEqualTo(Shape.Missing.OUT_OF_REACH);
-    }
-
-    @Test
-    void a_reply_pointing_elsewhere_has_no_trail() {
-        assertThat(document().pointerToSchema(operation(OperationId.of("GET /elsewhere")),
-                declared("GET /elsewhere", 200), "application/json"))
-                .isEqualTo(Shape.Missing.OUT_OF_REACH);
     }
 
     @Test
@@ -96,27 +73,6 @@ class SpecificationDocumentTest {
 
         assertThat(document().pointerToSchema(operation(OperationId.of("GET /pets")),
                 notInTheDocument, "application/json")).isEqualTo(Shape.Missing.OUT_OF_REACH);
-    }
-
-    @Test
-    void a_reply_with_no_body_declared_has_no_trail() {
-        assertThat(document().pointerToSchema(operation(OperationId.of("GET /noreply")),
-                declared("GET /noreply", 200), "application/json"))
-                .isEqualTo(Shape.Missing.OUT_OF_REACH);
-    }
-
-    @Test
-    void a_media_type_outside_the_document_has_no_trail() {
-        assertThat(document().pointerToSchema(operation(OperationId.of("GET /pets")),
-                declared("GET /pets", 200), "application/xml"))
-                .isEqualTo(Shape.Missing.OUT_OF_REACH);
-    }
-
-    @Test
-    void a_declared_media_type_carrying_a_charset_is_matched() {
-        assertThat(trail(document().pointerToSchema(operation(OperationId.of("GET /charsetkey")),
-                declared("GET /charsetkey", 200), "application/json")).orElseThrow())
-                .contains("application~1json%3B%20charset%3Dutf-8");
     }
 
     @Test
@@ -149,15 +105,9 @@ class SpecificationDocumentTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"%", "%4", "%ZZ", "%4Z", "%Z4", "abc%", "a%2"})
-    void a_broken_escape_reads_back_as_nothing(String written) {
+    @ValueSource(strings = {"%", "%4", "%ZZ", "%4Z", "%Z4", "abc%", "a%2", "application/json", "a+b"})
+    void a_name_without_a_whole_escape_reads_back_as_nothing(String written) {
         assertThat(SpecificationDocument.withoutPercentEscapes(written)).isEmpty();
-    }
-
-    @Test
-    void a_name_with_no_escapes_has_nothing_to_undo() {
-        assertThat(SpecificationDocument.withoutPercentEscapes("application/json")).isEmpty();
-        assertThat(SpecificationDocument.withoutPercentEscapes("a+b")).isEmpty();
     }
 
     @Test

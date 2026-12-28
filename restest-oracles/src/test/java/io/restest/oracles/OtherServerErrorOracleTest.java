@@ -33,23 +33,9 @@ class OtherServerErrorOracleTest {
         assertThat(finding.details()).isEmpty();
     }
 
-    @Test
-    void a_500_is_left_to_its_own_rule() {
-        assertThat(oracle.judge(
-                Attempts.answered(LIST_PETS, "/pets", 500, "application/json", "{}"), API))
-                .isEmpty();
-    }
-
-    @Test
-    void a_501_is_left_alone() {
-        assertThat(oracle.judge(
-                Attempts.answered(LIST_PETS, "/pets", 501, "application/json", "{}"), API))
-                .isEmpty();
-    }
-
     @ParameterizedTest
-    @ValueSource(ints = {200, 204, 301, 404, 429, 499, 600, 999})
-    void anything_else_is_left_alone(int status) {
+    @ValueSource(ints = {500, 501, 200, 204, 301, 404, 429, 499, 600, 999})
+    void a_status_outside_502_to_599_is_not_reported(int status) {
         assertThat(oracle.judge(
                 Attempts.answered(LIST_PETS, "/pets", status, "application/json", "{}"), API))
                 .isEmpty();

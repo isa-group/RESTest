@@ -31,16 +31,8 @@ class ServerErrorOracleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 201, 204, 301, 400, 401, 404, 409, 422, 429})
-    void other_status_codes_are_left_alone(int status) {
-        assertThat(oracle.judge(
-                Attempts.answered(LIST_PETS, "/pets", status, "application/json", "{}"), API))
-                .isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {501, 502, 503, 504})
-    void the_other_server_status_codes_are_not_reported(int status) {
+    @ValueSource(ints = {200, 201, 204, 301, 400, 401, 404, 409, 422, 429, 501, 502, 503, 504})
+    void a_status_other_than_500_is_not_reported(int status) {
         assertThat(oracle.judge(
                 Attempts.answered(LIST_PETS, "/pets", status, "application/json", "{}"), API))
                 .isEmpty();

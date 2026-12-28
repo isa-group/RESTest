@@ -41,7 +41,8 @@ class HidingToleranceTest {
         "{\"properties\": {\"v\": {\"maxLength\": 4}}}|{\"v\": \"REDACTED-AUTH.api_key\"}",
         "{\"properties\": {\"v\": {\"pattern\": \"^[a-z]+$\"}}}|{\"v\": \"abREDACTED-AUTH\"}",
         "{\"properties\": {\"v\": {\"enum\": [\"red\", \"blue\"]}}}|{\"v\": \"REDACTED-AUTH\"}",
-        "{\"properties\": {\"v\": {\"const\": \"x\"}}}|{\"v\": \"REDACTED-AUTH\"}"
+        "{\"properties\": {\"v\": {\"const\": \"x\"}}}|{\"v\": \"REDACTED-AUTH\"}",
+        "{\"additionalProperties\": {\"type\": \"integer\"}}|{\"REDACTED-AUTH.api_key\": \"seven\"}"
     })
     void what_the_marker_can_break_is_excused(String shape, String body) {
         assertThat(HidingTolerance.of(body).excuses(objection(shape, body))).isTrue();
@@ -52,9 +53,13 @@ class HidingToleranceTest {
         "{\"properties\": {\"v\": {\"type\": \"integer\"}}}|{\"v\": \"REDACTED-AUTH\"}",
         "{\"properties\": {\"v\": {\"maxItems\": 1}}}|{\"v\": [\"REDACTED-AUTH\", \"x\"]}",
         "{\"properties\": {\"v\": {\"maxProperties\": 1}}}|{\"v\": {\"a\": \"REDACTED-AUTH\", \"b\": 1}}",
-        "{\"properties\": {\"v\": {\"maxLength\": 4}}}|{\"v\": \"abcdef\", \"w\": \"REDACTED-AUTH\"}"
+        "{\"properties\": {\"v\": {\"maxLength\": 4}}}|{\"v\": \"abcdef\", \"w\": \"REDACTED-AUTH\"}",
+        "{\"properties\": {\"else\": {\"type\": \"integer\"}}}|{\"else\": \"x\", \"k\": \"REDACTED-AUTH\"}",
+        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}",
+        "{\"properties\": {\"dependencies\": {\"properties\": {\"if\": {\"type\": \"integer\"}}}}}"
+                + "|{\"dependencies\": {\"if\": \"x\"}, \"k\": \"REDACTED-AUTH\"}"
     })
-    void what_the_marker_cannot_change_stands(String shape, String body) {
+    void what_the_marker_cannot_change_is_not_excused(String shape, String body) {
         assertThat(HidingTolerance.of(body).excuses(objection(shape, body))).isFalse();
     }
 
@@ -66,14 +71,6 @@ class HidingToleranceTest {
 
         assertThat(HidingTolerance.of(inAName).excuses(objection(required, inAName))).isTrue();
         assertThat(HidingTolerance.of(inAValue).excuses(objection(required, inAValue))).isFalse();
-    }
-
-    @Test
-    void an_objection_under_a_hidden_name_is_excused() {
-        String body = "{\"REDACTED-AUTH.api_key\": \"seven\"}";
-
-        assertThat(HidingTolerance.of(body).excuses(objection(
-                "{\"additionalProperties\": {\"type\": \"integer\"}}", body))).isTrue();
     }
 
     @Test
@@ -90,16 +87,6 @@ class HidingToleranceTest {
                 .allSatisfy(error -> assertThat(HidingTolerance.of(body).excuses(error)).isTrue());
         assertThat(throughThen).singleElement()
                 .satisfies(error -> assertThat(HidingTolerance.of(body).excuses(error)).isTrue());
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @CsvSource(delimiter = '|', value = {
-        "{\"properties\": {\"else\": {\"type\": \"integer\"}}}|{\"else\": \"x\", \"k\": \"REDACTED-AUTH\"}",
-        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}",
-        "{\"properties\": {\"dependencies\": {\"properties\": {\"if\": {\"type\": \"integer\"}}}}}|{\"dependencies\": {\"if\": \"x\"}, \"k\": \"REDACTED-AUTH\"}"
-    })
-    void a_member_named_like_a_choice_is_not_one(String shape, String body) {
-        assertThat(HidingTolerance.of(body).excuses(objection(shape, body))).isFalse();
     }
 
     @Test

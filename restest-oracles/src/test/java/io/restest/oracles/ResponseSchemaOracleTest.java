@@ -13,14 +13,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ResponseSchemaOracleTest {
 
-    private static final OperationId LIST_PETS = OperationId.of("GET /pets");
     private static final OperationId ONE_PET = OperationId.of("GET /pets/{petId}");
     private static final OperationId KINDS = OperationId.of("GET /kinds");
     private static final OperationId RAW = OperationId.of("GET /raw");
-    private static final OperationId UNSAID = OperationId.of("GET /unsaid");
     private static final OperationId SETTINGS = OperationId.of("GET /settings");
     private static final String JSON = "application/json";
 
@@ -51,63 +52,35 @@ class ResponseSchemaOracleTest {
                         + "[\"ntfy\", \"gotify\", \"pushover\"]");
     }
 
-    @Test
-    void a_missing_required_field_is_reported() {
-        List<Finding> found = oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON,
-                "{\"id\": 7}"), pets);
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "GET /pets/{petId}|/pets/7|{\"id\": 7}|name",
+        "GET /pets/{petId}|/pets/7|{\"id\": 7, \"name\": \"Rex\", \"colour\": \"brown\"}|colour",
+        "GET /pets|/pets|[{\"id\": 1, \"name\": \"Rex\"}, {\"id\": 2}]|/1"
+    })
+    void a_response_off_its_shape_names_where(String operation, String path, String body,
+            String where) {
+        List<Finding> found = oracle.judge(Attempts.answered(OperationId.of(operation), path, 200,
+                JSON, body), pets);
 
         assertThat(found).hasSize(1);
         assertThat(found.get(0).details()).anySatisfy(detail ->
-                assertThat(detail).contains("name"));
+                assertThat(detail).contains(where));
     }
 
-    @Test
-    void an_undeclared_field_is_reported() {
-        List<Finding> found = oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON,
-                "{\"id\": 7, \"name\": \"Rex\", \"colour\": \"brown\"}"), pets);
-
-        assertThat(found).hasSize(1);
-        assertThat(found.get(0).details()).anySatisfy(detail ->
-                assertThat(detail).contains("colour"));
-    }
-
-    @Test
-    void a_bad_entry_in_a_list_is_located() {
-        List<Finding> found = oracle.judge(Attempts.answered(LIST_PETS, "/pets", 200, JSON,
-                "[{\"id\": 1, \"name\": \"Rex\"}, {\"id\": 2}]"), pets);
-
-        assertThat(found).hasSize(1);
-        assertThat(found.get(0).details()).anySatisfy(detail ->
-                assertThat(detail).contains("/1"));
-    }
-
-    @Test
-    void a_body_that_is_not_json_is_reported() {
-        List<Finding> found = oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON,
-                "<html><body>Sorry</body></html>"), pets);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<html><body>Sorry</body></html>",
+        "{\"id\": 7, \"name\": \"Rex\"}{\"id\": 8, \"name\": \"Bo\"}",
+        "{\"id\": 7, \"name\": \"Rex\"}\n<html>Fatal error</html>",
+        "{\"id\": 7, \"name\": \"Rex\"}\nWarning: connection reused"
+    })
+    void a_body_that_is_not_json_throughout_is_reported(String body) {
+        List<Finding> found = oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON, body),
+                pets);
 
         assertThat(found).hasSize(1);
         assertThat(found.get(0).summary()).contains("not JSON");
-    }
-
-    @Test
-    void a_body_with_anything_after_the_json_is_reported() {
-        // Three real ways a reply goes wrong after it has started well: the handler wrote the
-        // payload twice, an error page was appended, a warning was printed after the answer.
-        // Each of them is a body no client can read, and each has to be said out loud - a
-        // reader that stopped at the end of the first value would call all three correct.
-        for (String body : List.of(
-                "{\"id\": 7, \"name\": \"Rex\"}{\"id\": 8, \"name\": \"Bo\"}",
-                "{\"id\": 7, \"name\": \"Rex\"}\n<html>Fatal error</html>",
-                "{\"id\": 7, \"name\": \"Rex\"}\nWarning: connection reused")) {
-            List<Finding> found = oracle.judge(
-                    Attempts.answered(ONE_PET, "/pets/7", 200, JSON, body), pets);
-
-            assertThat(found)
-                    .describedAs("a reply that carries on after its JSON ends: %s", body)
-                    .hasSize(1);
-            assertThat(found.get(0).summary()).contains("not JSON");
-        }
     }
 
     @Test
@@ -128,19 +101,12 @@ class ResponseSchemaOracleTest {
                 "/byreference", 200, JSON, "{\"id\": \"seven\"}"), pets)).hasSize(1);
     }
 
-    @Test
-    void a_name_with_a_stray_per_cent_sign_is_followed() {
-        // Two spellings of a trail of names cannot be told apart by looking. Following this one
-        // as the document wrote it is the only reading that leads anywhere, and pasting it into
-        // a web address unexamined is what used to throw and lose the operation without a word.
-        assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /strayescape"),
-                "/strayescape", 200, JSON, "{\"id\": \"seven\"}"), pets)).hasSize(1);
-    }
-
-    @Test
-    void a_pointer_written_for_a_web_address_is_followed() {
-        assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /encodedref"),
-                "/encodedref", 200, JSON, "{\"id\": \"seven\"}"), pets)).hasSize(1);
+    // /strayescape: following its trail unexamined used to throw and lose the operation.
+    @ParameterizedTest
+    @ValueSource(strings = {"/strayescape", "/encodedref", "/bychain"})
+    void a_shape_behind_an_unusual_reference_is_judged(String path) {
+        assertThat(oracle.judge(Attempts.answered(OperationId.of("GET " + path), path, 200, JSON,
+                "{\"id\": \"seven\"}"), pets)).hasSize(1);
     }
 
     @Test
@@ -156,12 +122,6 @@ class ResponseSchemaOracleTest {
     }
 
     @Test
-    void a_chain_of_references_is_followed() {
-        assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /bychain"), "/bychain",
-                200, JSON, "{\"id\": \"seven\"}"), pets)).hasSize(1);
-    }
-
-    @Test
     void a_declared_format_is_not_asserted() {
         // A Java service returning a date with no time zone writes it exactly like this, and a
         // document generated from that service calls it a date-time. Both are ordinary; neither
@@ -174,16 +134,14 @@ class ResponseSchemaOracleTest {
                 JSON, "{\"at\": 7}"), pets)).hasSize(1);
     }
 
-    @Test
-    void a_matching_reply_passes() {
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON,
-                "{\"id\": 7, \"name\": \"Rex\", \"tag\": \"dog\"}"), pets)).isEmpty();
-    }
-
-    @Test
-    void a_nullable_field_may_be_null() {
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON,
-                "{\"id\": 7, \"name\": null}"), pets)).isEmpty();
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"id\": 7, \"name\": \"Rex\", \"tag\": \"dog\"}",
+        "{\"id\": 7, \"name\": null}"
+    })
+    void a_response_of_the_promised_shape_passes(String body) {
+        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, JSON, body), pets))
+                .isEmpty();
     }
 
     @Test
@@ -257,16 +215,28 @@ class ResponseSchemaOracleTest {
                 pets);
     }
 
-    @Test
-    void an_undeclared_status_is_left_alone() {
-        // Another rule's to report.
-        nothingToJudge(Attempts.answered(LIST_PETS, "/pets", 418, JSON, "{}"), pets);
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "/pets|418|{}",
+        "/onlyxml|200|{\"anything\": true}",
+        "/unknown|200|{\"id\": \"seven\"}"
+    })
+    void a_response_the_document_does_not_declare_has_nothing_to_judge(String path, int status,
+            String body) {
+        nothingToJudge(Attempts.answered(OperationId.of("GET " + path), path, status, JSON, body),
+                pets);
     }
 
-    @Test
-    void a_declared_reply_with_no_shape_is_left_alone() {
-        notJudged(Attempts.answered(UNSAID, "/unsaid", 200, JSON,
-                "anything at all, and not even JSON"), pets, WhyNotJudged.NO_SHAPE_DECLARED);
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "/unsaid|application/json|anything at all, and not even JSON",
+        "/noreply|application/json|{\"anything\": true}",
+        "/unsaidtext|text/plain|hello"
+    })
+    void a_response_the_document_gives_no_shape_is_not_judged(String path, String mediaType,
+            String body) {
+        notJudged(Attempts.answered(OperationId.of("GET " + path), path, 200, mediaType, body),
+                pets, WhyNotJudged.NO_SHAPE_DECLARED);
     }
 
     @Test
@@ -368,29 +338,28 @@ class ResponseSchemaOracleTest {
                 WhyNotJudged.NOT_UTF8);
     }
 
-    @Test
-    void an_api_without_its_document_is_left_alone() {
-        notJudged(Attempts.answered(ONE_PET, "/pets/7", 200, JSON, "{\"id\": \"seven\"}"),
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "GET /pets/{petId}|/pets/7|application/json|{\"id\": \"seven\"}",
+        "GET /raw|/raw|text/plain|hello"
+    })
+    void a_response_of_an_api_without_its_document_is_not_judged(String operation, String path,
+            String mediaType, String body) {
+        notJudged(Attempts.answered(OperationId.of(operation), path, 200, mediaType, body),
                 Specifications.petsWithoutItsDocument(), WhyNotJudged.SHAPE_UNUSABLE);
     }
 
-    @Test
-    void a_declared_reply_with_no_content_at_all_is_left_alone() {
-        notJudged(Attempts.answered(OperationId.of("GET /noreply"), "/noreply", 200, JSON,
-                "{\"anything\": true}"), pets, WhyNotJudged.NO_SHAPE_DECLARED);
-    }
-
-    @Test
-    void a_media_type_the_document_never_declared_is_left_alone() {
-        // Another rule's to report: the document declares the types that come with a 200.
-        nothingToJudge(Attempts.answered(OperationId.of("GET /onlyxml"), "/onlyxml", 200, JSON,
-                "{\"anything\": true}"), pets);
-    }
-
-    @Test
-    void a_shape_the_document_never_defines_is_left_alone() {
-        notJudged(Attempts.answered(OperationId.of("GET /dangling"), "/dangling", 200, JSON,
-                "{\"anything\": true}"), pets, WhyNotJudged.SHAPE_UNUSABLE);
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "/dangling|{\"anything\": true}",
+        "/cycle|{\"id\": \"seven\"}",
+        "/nowhere|{\"id\": \"seven\"}",
+        "/elsewhere|{\"id\": \"seven\"}",
+        "/badpattern|\"anything\""
+    })
+    void a_shape_that_cannot_be_used_is_not_judged(String path, String body) {
+        notJudged(Attempts.answered(OperationId.of("GET " + path), path, 200, JSON, body), pets,
+                WhyNotJudged.SHAPE_UNUSABLE);
     }
 
     @Test
@@ -400,50 +369,8 @@ class ResponseSchemaOracleTest {
     }
 
     @Test
-    void a_cycle_of_pointers_is_given_up_on() {
-        notJudged(Attempts.answered(OperationId.of("GET /cycle"), "/cycle", 200, JSON,
-                "{\"id\": \"seven\"}"), pets, WhyNotJudged.SHAPE_UNUSABLE);
-    }
-
-    @Test
-    void a_pointer_at_nothing_is_left_alone() {
-        notJudged(Attempts.answered(OperationId.of("GET /nowhere"), "/nowhere", 200, JSON,
-                "{\"id\": \"seven\"}"), pets, WhyNotJudged.SHAPE_UNUSABLE);
-    }
-
-    @Test
-    void a_reference_to_another_document_is_left_alone() {
-        notJudged(Attempts.answered(OperationId.of("GET /elsewhere"), "/elsewhere", 200, JSON,
-                "{\"id\": \"seven\"}"), pets, WhyNotJudged.SHAPE_UNUSABLE);
-    }
-
-    @Test
     void a_response_without_a_body_has_nothing_to_judge() {
         nothingToJudge(Attempts.answeredWithoutBody(ONE_PET, "/pets/7", 200, JSON), pets);
-    }
-
-    @Test
-    void an_unknown_operation_is_left_alone() {
-        nothingToJudge(Attempts.answered(OperationId.of("GET /unknown"), "/unknown", 200, JSON,
-                "{\"id\": \"seven\"}"), pets);
-    }
-
-    @Test
-    void a_reply_of_another_kind_with_no_shape_says_there_is_no_shape() {
-        notJudged(Attempts.answered(OperationId.of("GET /unsaidtext"), "/unsaidtext", 200,
-                "text/plain", "hello"), pets, WhyNotJudged.NO_SHAPE_DECLARED);
-    }
-
-    @Test
-    void a_reply_of_another_kind_without_the_document_says_the_shape_is_unusable() {
-        notJudged(Attempts.answered(RAW, "/raw", 200, "text/plain", "hello"),
-                Specifications.petsWithoutItsDocument(), WhyNotJudged.SHAPE_UNUSABLE);
-    }
-
-    @Test
-    void a_shape_the_checker_cannot_use_is_left_alone() {
-        notJudged(Attempts.answered(OperationId.of("GET /badpattern"), "/badpattern", 200, JSON,
-                "\"anything\""), pets, WhyNotJudged.SHAPE_UNUSABLE);
     }
 
     @Test
@@ -470,12 +397,17 @@ class ResponseSchemaOracleTest {
                 .hasSize(1);
     }
 
-    @Test
-    void a_parameter_without_a_value_is_ignored() {
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200,
-                "application/json; odd", "{\"id\": \"seven\"}"), pets)).hasSize(1);
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200,
-                "application/json; CHARSET=UTF-8", "{\"id\": \"seven\"}"), pets)).hasSize(1);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "application/json; odd",
+        "application/json; CHARSET=UTF-8",
+        "application/json; charset=UTF-8",
+        "application/json; charset=\"utf-8\"",
+        "application/json; charset="
+    })
+    void a_media_type_with_unusual_parameters_is_still_judged(String mediaType) {
+        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200, mediaType,
+                "{\"id\": \"seven\"}"), pets)).hasSize(1);
     }
 
     @Test
@@ -493,17 +425,6 @@ class ResponseSchemaOracleTest {
     void the_oracle_describes_itself() {
         assertThat(oracle.name()).isEqualTo("response-schema");
         assertThat(oracle.description()).contains("specification");
-    }
-
-    @Test
-    void an_explicit_utf8_charset_is_still_judged() {
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200,
-                "application/json; charset=UTF-8", "{\"id\": \"seven\"}"), pets)).hasSize(1);
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200,
-                "application/json; charset=\"utf-8\"", "{\"id\": \"seven\"}"), pets))
-                .hasSize(1);
-        assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 200,
-                "application/json; charset=", "{\"id\": \"seven\"}"), pets)).hasSize(1);
     }
 
     @Test
