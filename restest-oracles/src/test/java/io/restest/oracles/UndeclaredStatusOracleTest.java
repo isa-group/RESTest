@@ -84,6 +84,12 @@ class UndeclaredStatusOracleTest {
                 "{}");
     }
 
+    private List<Finding> judge(Operation operation, HttpRequestRecord request) {
+        return oracle.judge(Attempts.replied(Attempts.testCase(operation.id()), request, 415,
+                List.of(Header.of("Content-Type", "text/html")),
+                Attempts.body("<p>Unsupported</p>", "text/html")), API);
+    }
+
     @Test
     void a_status_code_declared_by_its_number_is_not_reported() {
         assertThat(judge(LIST_PETS, 200)).isEmpty();
@@ -117,7 +123,7 @@ class UndeclaredStatusOracleTest {
     }
 
     @Test
-    void the_declared_status_codes_are_named_as_the_document_writes_them() {
+    void the_declared_status_codes_are_listed_in_document_order() {
         Operation odd = Operation.of(HttpMethod.GET, "/odd")
                 .withResponses(List.of(ResponseModel.empty("404"), ResponseModel.empty("2xx")));
 
@@ -208,12 +214,6 @@ class UndeclaredStatusOracleTest {
                 .isEmpty();
         assertThat(oracle.judgement(Attempts.brokenOff(LIST_PETS.id(), "/pets", 400), API)
                 .notJudged()).isEmpty();
-    }
-
-    private List<Finding> judge(Operation operation, HttpRequestRecord request) {
-        return oracle.judge(Attempts.replied(Attempts.testCase(operation.id()), request, 415,
-                List.of(Header.of("Content-Type", "text/html")),
-                Attempts.body("<p>Unsupported</p>", "text/html")), API);
     }
 
     @Test

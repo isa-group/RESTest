@@ -27,6 +27,19 @@ class ResponseSchemaOracleTest {
 
     private final ResponseSchemaOracle oracle = new ResponseSchemaOracle();
     private final ApiModel pets = Specifications.pets();
+    private final OperationId oneUser = OperationId.of("GET /users/me");
+
+    private void notJudged(Interaction attempt, ApiModel api, WhyNotJudged why) {
+        assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.couldNot(why));
+    }
+
+    private void nothingToJudge(Interaction attempt, ApiModel api) {
+        assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.NOTHING);
+    }
+
+    private Optional<WhyNotJudged> why(Interaction attempt, ApiModel api) {
+        return oracle.judgement(attempt, api).notJudged();
+    }
 
     @Test
     void a_field_of_the_wrong_type_is_reported() {
@@ -59,13 +72,13 @@ class ResponseSchemaOracleTest {
         "GET /pets|/pets|[{\"id\": 1, \"name\": \"Rex\"}, {\"id\": 2}]|/1"
     })
     void a_response_off_its_shape_names_where(String operation, String path, String body,
-            String where) {
+            String mention) {
         List<Finding> found = oracle.judge(Attempts.answered(OperationId.of(operation), path, 200,
                 JSON, body), pets);
 
         assertThat(found).hasSize(1);
         assertThat(found.get(0).details()).anySatisfy(detail ->
-                assertThat(detail).contains(where));
+                assertThat(detail).contains(mention));
     }
 
     @ParameterizedTest
@@ -166,18 +179,6 @@ class ResponseSchemaOracleTest {
                 .hasSize(1);
     }
 
-    private void notJudged(Interaction attempt, ApiModel api, WhyNotJudged why) {
-        assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.couldNot(why));
-    }
-
-    private void nothingToJudge(Interaction attempt, ApiModel api) {
-        assertThat(oracle.judgement(attempt, api)).isEqualTo(Judgement.NOTHING);
-    }
-
-    private Optional<WhyNotJudged> why(Interaction attempt, ApiModel api) {
-        return oracle.judgement(attempt, api).notJudged();
-    }
-
     @Test
     void a_request_never_answered_has_nothing_to_judge() {
         nothingToJudge(Attempts.neverAnswered(ONE_PET, "/pets/7"), pets);
@@ -272,7 +273,7 @@ class ResponseSchemaOracleTest {
     }
 
     @Test
-    void what_a_choice_objects_to_in_a_response_with_a_hidden_key_is_excused() {
+    void what_a_choice_objects_to_is_excused_only_for_a_hidden_key() {
         ApiModel choices = Specifications.choices31();
         Map<String, String> validOnceTheKeyIsBack = Map.of(
                 "/pet", "{\"kind\": \"cat\", \"name\": \"Tom\", "
@@ -339,7 +340,7 @@ class ResponseSchemaOracleTest {
     }
 
     @Test
-    void a_media_type_with_another_parameter_is_still_judged() {
+    void a_response_of_the_promised_shape_passes_with_a_media_type_parameter() {
         nothingToJudge(Attempts.answered(ONE_PET, "/pets/7", 200,
                 "application/json; boundary=x", "{\"id\": 7, \"name\": \"Rex\"}"), pets);
     }
@@ -408,8 +409,6 @@ class ResponseSchemaOracleTest {
         assertThat(oracle.judge(Attempts.answered(OperationId.of("GET /charsetkey"), "/charsetkey",
                 200, JSON, "\"seven\""), pets)).hasSize(1);
     }
-
-    private final OperationId oneUser = OperationId.of("GET /users/me");
 
     @Test
     void a_required_write_only_property_is_not_expected_back() {

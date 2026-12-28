@@ -74,7 +74,7 @@ class InvalidDataAcceptedOracleTest {
 
     @ParameterizedTest
     @EnumSource(value = Intent.class, names = {"UNKNOWN", "PUSHING", "ACCEPTABLE"})
-    void an_unchanged_request_is_not_reported_whatever_its_intent(Intent intent) {
+    void an_unchanged_request_is_not_reported(Intent intent) {
         TestCase built = TestCase.of(ADD_PET, List.of(), Optional.empty(), intent);
 
         assertThat(oracle.judge(Attempts.answered(built, "/pets", 200), API)).isEmpty();

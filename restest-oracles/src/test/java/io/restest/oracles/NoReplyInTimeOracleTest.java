@@ -58,7 +58,7 @@ class NoReplyInTimeOracleTest {
     }
 
     @Test
-    void a_response_that_broke_off_after_its_headers_is_not_reported() {
+    void a_response_that_broke_off_after_its_status_line_is_not_reported() {
         assertThat(oracle.judge(Attempts.brokenOff(FETCH, "/fetch", 200), API)).isEmpty();
     }
 

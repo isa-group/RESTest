@@ -37,11 +37,11 @@ class SpecificationDocumentTest {
             "GET /pets/{petId}, 404, application/json, /responses/default/content/Application~1JSON/schema",
             "GET /charsetkey,   200, application/json, application~1json%3B%20charset%3Dutf-8"})
     void the_trail_keeps_the_spelling_of_the_document_escaped(String operation, int status,
-            String mediaType, String segment) {
+            String mediaType, String expectedPart) {
         Optional<String> pointer = trail(document().pointerToSchema(
                 operation(OperationId.of(operation)), declared(operation, status), mediaType));
 
-        assertThat(pointer.orElseThrow()).contains(segment);
+        assertThat(pointer.orElseThrow()).contains(expectedPart);
     }
 
     @ParameterizedTest

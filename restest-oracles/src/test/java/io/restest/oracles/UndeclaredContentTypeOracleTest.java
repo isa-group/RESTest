@@ -100,6 +100,12 @@ class UndeclaredContentTypeOracleTest {
         return judge(operation, status, List.of(Header.of("Content-Type", contentType)));
     }
 
+    private List<Finding> judge(HttpRequestRecord request) {
+        return oracle.judge(Attempts.replied(Attempts.testCase(ADD_PET.id()), request, 400,
+                List.of(Header.of("Content-Type", "text/html")),
+                Attempts.body("<p>Bad request</p>", "text/html")), API);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"application/json", "APPLICATION/JSON",
             "application/json; charset=utf-8", "application/json;charset=ISO-8859-1"})
@@ -286,12 +292,6 @@ class UndeclaredContentTypeOracleTest {
         assertThat(oracle.judge(Attempts.brokenOff(ADD_PET.id(), "/pets", 200), API))
                 .isEmpty();
         assertThat(oracle.judge(Attempts.neverAnswered(ADD_PET.id(), "/pets"), API)).isEmpty();
-    }
-
-    private List<Finding> judge(HttpRequestRecord request) {
-        return oracle.judge(Attempts.replied(Attempts.testCase(ADD_PET.id()), request, 400,
-                List.of(Header.of("Content-Type", "text/html")),
-                Attempts.body("<p>Bad request</p>", "text/html")), API);
     }
 
     @Test

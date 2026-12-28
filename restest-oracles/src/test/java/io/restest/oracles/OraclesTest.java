@@ -48,11 +48,11 @@ class OraclesTest {
             "checks.noReplyInTime, no-reply-in-time",
             "checks.undeclaredStatusCode, undeclared-status-code",
             "checks.undeclaredContentType, undeclared-content-type"})
-    void a_check_switched_off_leaves_out_its_oracle_only(String check, String rule) {
+    void a_check_switched_off_leaves_out_its_oracle_only(String check, String oracle) {
         assertThat(Oracles.standard(Settings.from(Map.of(check, "false")).checks()))
                 .extracting(Oracle::name)
                 .containsExactlyElementsOf(SHIPPED.stream()
-                        .filter(name -> !name.equals(rule))
+                        .filter(name -> !name.equals(oracle))
                         .toList());
     }
 
@@ -95,11 +95,11 @@ class OraclesTest {
 
     @Test
     void the_listener_publishes_what_the_oracles_find() {
-        List<RunEvent.FaultFound> announced;
+        List<RunEvent.FaultFound> published;
         ApiModel api = Specifications.pets();
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.FaultFound.class);
+            published = collecting(events, RunEvent.FaultFound.class);
             events.subscribe(OracleListener.standard(api, CheckSettings.defaults(), events));
 
             events.publish(new RunEvent.InteractionCompleted(Instant.EPOCH,
@@ -107,17 +107,17 @@ class OraclesTest {
                             "application/json", "{\"id\": \"seven\"}")));
         }
 
-        assertThat(announced).extracting(RunEvent.FaultFound::finding).extracting(Finding::category)
+        assertThat(published).extracting(RunEvent.FaultFound::finding).extracting(Finding::category)
                 .containsExactly(WfcFault.HTTP_STATUS_500, WfcFault.SCHEMA_INVALID_RESPONSE);
     }
 
     @Test
     void a_clean_attempt_publishes_no_fault() {
-        List<RunEvent.FaultFound> announced;
+        List<RunEvent.FaultFound> published;
         ApiModel api = Specifications.pets();
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.FaultFound.class);
+            published = collecting(events, RunEvent.FaultFound.class);
             events.subscribe(OracleListener.standard(api, CheckSettings.defaults(), events));
 
             events.publish(new RunEvent.InteractionCompleted(Instant.EPOCH,
@@ -125,16 +125,16 @@ class OraclesTest {
                             "application/json", "{\"id\": 7, \"name\": \"Rex\"}")));
         }
 
-        assertThat(announced).isEmpty();
+        assertThat(published).isEmpty();
     }
 
     @Test
     void a_run_started_event_publishes_no_fault() {
-        List<RunEvent.FaultFound> announced;
+        List<RunEvent.FaultFound> published;
         ApiModel api = Specifications.pets();
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.FaultFound.class);
+            published = collecting(events, RunEvent.FaultFound.class);
             OracleListener listener = new OracleListener(api,
                     Oracles.standard(CheckSettings.defaults()), events,
                     Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
@@ -146,21 +146,20 @@ class OraclesTest {
             assertThat(listener.oracles()).hasSize(SHIPPED.size());
         }
 
-        assertThat(announced)
-                .describedAs("a test case that has only been planned has not been answered, so "
-                        + "there is nothing yet for any rule to have an opinion about")
+        assertThat(published)
+                .describedAs("a run start has no interaction to judge")
                 .isEmpty();
     }
 
     @Test
-    void a_throwing_oracle_does_not_stop_the_oracles_after_it() {
-        List<RunEvent.FaultFound> announced;
+    void a_throwing_oracle_does_not_stop_the_oracles_after_it_and_counts_as_a_failure() {
+        List<RunEvent.FaultFound> published;
         ApiModel api = Specifications.pets();
         OracleListener listener;
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.FaultFound.class);
-            // First, so that an oracle giving up on the whole attempt would lose the 500.
+            published = collecting(events, RunEvent.FaultFound.class);
+            // AlwaysThrows is first, so that an oracle giving up on the whole attempt would lose the 500.
             listener = new OracleListener(api, List.of(new AlwaysThrows(), new ServerErrorOracle()),
                     events, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
             events.subscribe(listener);
@@ -170,7 +169,7 @@ class OraclesTest {
                             "application/json", "{}")));
         }
 
-        assertThat(announced)
+        assertThat(published)
                 .describedAs("the rule after the broken one still had to judge this attempt")
                 .hasSize(1);
         assertThat(listener.failures())
@@ -180,7 +179,7 @@ class OraclesTest {
     }
 
     @Test
-    void a_throwing_oracle_counts_once_however_often_it_fails() {
+    void a_throwing_oracle_is_one_failed_oracle_however_often_it_throws() {
         ApiModel api = Specifications.pets();
         OracleListener listener;
 
@@ -202,12 +201,12 @@ class OraclesTest {
 
     @Test
     void a_reply_not_judged_is_published_once_with_every_oracle_that_could_not() {
-        List<RunEvent.ReplyNotJudged> announced;
+        List<RunEvent.ReplyNotJudged> published;
         Interaction attempt = Attempts.answered(OperationId.of("GET /noreply"), "/noreply", 200,
                 "application/json", "{\"anything\": true}");
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.ReplyNotJudged.class);
+            published = collecting(events, RunEvent.ReplyNotJudged.class);
             events.subscribe(new OracleListener(Specifications.pets(),
                     Oracles.standard(CheckSettings.defaults()), events,
                     Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)));
@@ -216,7 +215,7 @@ class OraclesTest {
         }
 
         // The document describes this 200 in words only: no shape and no content type.
-        assertThat(announced).singleElement().satisfies(notJudged -> {
+        assertThat(published).singleElement().satisfies(notJudged -> {
             assertThat(notJudged.at()).isEqualTo(Instant.EPOCH);
             assertThat(notJudged.interaction()).isEqualTo(attempt);
             assertThat(notJudged.checks()).containsExactly(
@@ -228,11 +227,11 @@ class OraclesTest {
     }
 
     @Test
-    void a_response_every_oracle_judged_is_no_reply_not_judged() {
-        List<RunEvent.ReplyNotJudged> announced;
+    void no_reply_not_judged_is_published_for_a_judged_response_or_a_request_never_answered() {
+        List<RunEvent.ReplyNotJudged> published;
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.ReplyNotJudged.class);
+            published = collecting(events, RunEvent.ReplyNotJudged.class);
             events.subscribe(OracleListener.standard(Specifications.pets(),
                     CheckSettings.defaults(), events));
 
@@ -243,16 +242,16 @@ class OraclesTest {
                     Attempts.neverAnswered(OperationId.of("GET /pets/{petId}"), "/pets/7")));
         }
 
-        assertThat(announced).isEmpty();
+        assertThat(published).isEmpty();
     }
 
     @Test
-    void a_throwing_oracle_is_no_reply_not_judged() {
-        List<RunEvent.ReplyNotJudged> announced;
+    void a_throwing_oracle_is_not_among_the_checks_that_could_not_judge() {
+        List<RunEvent.ReplyNotJudged> published;
         OracleListener listener;
 
         try (EventStream events = new EventStream()) {
-            announced = published(events, RunEvent.ReplyNotJudged.class);
+            published = collecting(events, RunEvent.ReplyNotJudged.class);
             listener = new OracleListener(Specifications.pets(),
                     List.of(new AlwaysThrows(), new ResponseSchemaOracle()), events,
                     Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
@@ -264,7 +263,7 @@ class OraclesTest {
         }
 
         assertThat(listener.failures()).isEqualTo(1);
-        assertThat(announced).singleElement().satisfies(notJudged ->
+        assertThat(published).singleElement().satisfies(notJudged ->
                 assertThat(notJudged.checks()).extracting(CouldNotJudge::why)
                         .containsExactly(WhyNotJudged.NO_SHAPE_DECLARED));
     }
@@ -279,22 +278,22 @@ class OraclesTest {
                 Attempts.answered(OperationId.of("GET /pets"), "/pets", 200, "text/html", "<p>"),
                 Attempts.answered(OperationId.of("GET /noreply"), "/noreply", 200,
                         "application/json", "{}"));
-        List<SaysWhyNot> rules = Oracles.standard(CheckSettings.defaults()).stream()
+        List<SaysWhyNot> oracles = Oracles.standard(CheckSettings.defaults()).stream()
                 .filter(SaysWhyNot.class::isInstance).map(SaysWhyNot.class::cast).toList();
-        assertThat(rules).extracting(Oracle::name).containsExactly("response-schema",
+        assertThat(oracles).extracting(Oracle::name).containsExactly("response-schema",
                 "undeclared-status-code", "undeclared-content-type");
 
-        for (SaysWhyNot rule : rules) {
-            assertThat(attempts).describedAs("%s finds a fault in one of the attempts", rule.name())
+        for (SaysWhyNot oracle : oracles) {
+            assertThat(attempts).describedAs("%s finds a fault in one of the attempts", oracle.name())
                     .anySatisfy(attempt ->
-                            assertThat(rule.judgement(attempt, api).findings()).isNotEmpty());
-            attempts.forEach(attempt -> assertThat(rule.judge(attempt, api))
-                    .describedAs(rule.name())
-                    .isEqualTo(rule.judgement(attempt, api).findings()));
+                            assertThat(oracle.judgement(attempt, api).findings()).isNotEmpty());
+            attempts.forEach(attempt -> assertThat(oracle.judge(attempt, api))
+                    .describedAs(oracle.name())
+                    .isEqualTo(oracle.judgement(attempt, api).findings()));
         }
     }
 
-    private static <T extends RunEvent> List<T> published(EventStream events, Class<T> kind) {
+    private static <T extends RunEvent> List<T> collecting(EventStream events, Class<T> kind) {
         List<T> published = new CopyOnWriteArrayList<>();
         events.subscribe(event -> {
             if (kind.isInstance(event)) {
