@@ -6,7 +6,7 @@ import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
 import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
-import static io.restest.report.Runs.WHEN;
+import static io.restest.report.Runs.REPORT_TIME;
 import static io.restest.report.Runs.fixedClock;
 import static io.restest.report.Runs.sendARunTo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,9 +117,9 @@ class JsonReportTest {
                 .contains(JsonValue.of(false));
 
         JsonReport stopped = JsonReport.inMemory(fixedClock());
-        stopped.on(Runs.started(WHEN));
-        stopped.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
-        stopped.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(3), Runs.engine(), true));
+        stopped.on(Runs.started(REPORT_TIME));
+        stopped.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 200)));
+        stopped.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(3), Runs.engine(), true));
         JsonValue.JsonObject written = document(stopped);
 
         assertThat(written.member("cutShort")).contains(JsonValue.of(true));
@@ -133,12 +133,12 @@ class JsonReportTest {
         JsonValue.JsonObject ordinary = sendARunTo(JsonReport.inMemory(fixedClock()));
         assertThat(ordinary.member("unauthorized")).contains(JsonValue.NULL);
 
-        Unauthorized stop = new Unauthorized(WHEN, 2);
+        Unauthorized stop = new Unauthorized(REPORT_TIME, 2);
         JsonValue.JsonObject refused = refusedRun(false, stop);
         assertThat(text(refused, "verdict")).isEqualTo("unauthorized");
         JsonValue.JsonObject block = object(refused, "unauthorized");
         assertThat(block.members().keySet()).containsExactly("at", "lapRequests", "keysHeld");
-        assertThat(text(block, "at")).isEqualTo(WHEN.toString());
+        assertThat(text(block, "at")).isEqualTo(REPORT_TIME.toString());
         assertThat(number(block, "lapRequests")).isEqualTo(2);
         assertThat(JsonText.write(block.member("keysHeld").orElseThrow()))
                 .isEqualTo("[{\"in\":\"header\",\"name\":\"X-Shelter-Key\"}]");
@@ -157,11 +157,11 @@ class JsonReportTest {
                 SettingsInEffect.of(Settings.defaults()),
                 new JsonReport.Invocation(Optional.empty(), Optional.empty(), false, List.of(),
                         List.of(new Place(Place.Where.HEADER, "X-Shelter-Key"))));
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 401)));
-        report.on(new RunEvent.InteractionCompleted(WHEN,
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 401)));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                 Runs.attempt("GET /pets/{petId}", "/pets/1", 401)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(1), Runs.engine(),
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(1), Runs.engine(),
                 thenCutShort, Optional.of(stop)));
         return document(report);
     }
@@ -170,13 +170,13 @@ class JsonReportTest {
     void server_errors_are_counted_and_the_counting_is_stated() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         for (int again = 0; again < 50; again++) {
-            report.on(new RunEvent.InteractionCompleted(WHEN,
+            report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                     Runs.attempt("GET /pets", "/pets", 500)));
         }
-        report.on(new RunEvent.InteractionCompleted(WHEN,
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                 Runs.attempt("GET /shelters", "/shelters", 503)));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /vets", "/vets", 200)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /vets", "/vets", 200)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
 
         JsonValue.JsonObject errors = object(document(report), "serverErrors");
 
@@ -189,17 +189,17 @@ class JsonReportTest {
     @Test
     void what_could_not_be_checked_is_written() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 200)));
         report.on(Runs.notJudged("GET /vets", Runs.NO_SHAPE));
         report.on(Runs.notJudged("GET /pets", Runs.NO_SHAPE, Runs.NO_TYPE));
         report.on(Runs.notJudged("GET /pets", Runs.NO_SHAPE));
         report.on(Runs.notJudged("GET /owners", Runs.NO_TYPE));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
 
-        JsonValue.JsonArray notChecked = array(document(report), "notChecked");
+        List<JsonValue.JsonObject> notChecked = objects(document(report), "notChecked");
 
-        assertThat(notChecked.elements()).hasSize(2);
-        JsonValue.JsonObject shape = (JsonValue.JsonObject) notChecked.elements().get(0);
+        assertThat(notChecked).hasSize(2);
+        JsonValue.JsonObject shape = notChecked.get(0);
         assertThat(shape.members().keySet()).containsExactly("code", "id", "label", "what",
                 "reason", "why", "replies", "operations");
         assertThat(number(shape, "code")).isEqualTo(200);
@@ -215,12 +215,12 @@ class JsonReportTest {
                                 "replies", JsonValue.of(2))),
                         JsonValue.object(Map.of("operation", JsonValue.of("GET /vets"),
                                 "replies", JsonValue.of(1))));
-        JsonValue.JsonObject type = (JsonValue.JsonObject) notChecked.elements().get(1);
+        JsonValue.JsonObject type = notChecked.get(1);
         assertThat(number(type, "code")).isEqualTo(921);
         assertThat(text(type, "reason")).isEqualTo("noContentTypeDeclared");
-        assertThat(array(type, "operations").elements())
+        assertThat(objects(type, "operations"))
                 .describedAs("as many on each, so by name")
-                .extracting(operation -> text((JsonValue.JsonObject) operation, "operation"))
+                .extracting(operation -> text(operation, "operation"))
                 .containsExactly("GET /owners", "GET /pets");
     }
 
@@ -243,13 +243,13 @@ class JsonReportTest {
     @Test
     void every_skipped_operation_is_named_with_its_reason() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
+        report.on(Runs.started(REPORT_TIME));
         // Not in alphabetical order, so that an order made up on the way would show.
-        report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("uploadPhoto"),
+        report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("uploadPhoto"),
                 "its body can only be sent as multipart/form-data"));
-        report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("filterPets"),
+        report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("filterPets"),
                 "its parameter 'filter' is written in the deepObject style"));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
 
         List<JsonValue.JsonObject> skipped = objects(document(report), "skippedOperations");
 
@@ -269,10 +269,10 @@ class JsonReportTest {
         JsonReport report = JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(told));
         for (int operation = 0; operation < 12; operation++) {
-            report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("operation" + operation),
+            report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("operation" + operation),
                     "a reason"));
         }
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
 
         assertThat(array(document(report),
                 "skippedOperations").elements()).hasSize(12);
@@ -281,12 +281,12 @@ class JsonReportTest {
     @Test
     void the_dictionaries_read_and_refused_are_named() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.DictionaryRead(WHEN, "fuzzing", "built in"));
-        report.on(new RunEvent.DictionaryRead(WHEN, "petshop-ids", "dictionaries/ids.yaml"));
-        report.on(new RunEvent.DictionaryRefused(WHEN, "dictionaries/broken.yaml",
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.DictionaryRead(REPORT_TIME, "fuzzing", "built in"));
+        report.on(new RunEvent.DictionaryRead(REPORT_TIME, "petshop-ids", "dictionaries/ids.yaml"));
+        report.on(new RunEvent.DictionaryRefused(REPORT_TIME, "dictionaries/broken.yaml",
                 "dictionaries/broken.yaml could not be read: unclosed list"));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
 
         JsonValue.JsonObject dictionaries = object(document(report), "dictionaries");
 
@@ -366,7 +366,7 @@ class JsonReportTest {
     @Test
     void nothing_is_written_before_the_end() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
+        report.on(Runs.started(REPORT_TIME));
 
         assertThat(report.document()).isEmpty();
         assertThat(report.asText()).isEmpty();
@@ -375,8 +375,8 @@ class JsonReportTest {
     @Test
     void a_clean_run_still_reports() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(1), Runs.engine()));
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(1), Runs.engine()));
 
         JsonValue.JsonObject written = document(report);
         assertThat(array(written, "findings").elements()).isEmpty();
@@ -387,15 +387,15 @@ class JsonReportTest {
     @Test
     void each_phase_is_written_with_its_time_and_counts() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        Runs.runWithALap(WHEN, Runs::neverAnswering).forEach(report::on);
+        Runs.runWithALap(REPORT_TIME, Runs::neverAnswering).forEach(report::on);
 
         JsonValue.JsonObject written = document(report);
-        JsonValue.JsonArray phases = array(written, "phases");
-        assertThat(phases.elements()).hasSize(1);
-        JsonValue.JsonObject lap = (JsonValue.JsonObject) phases.elements().get(0);
+        List<JsonValue.JsonObject> phases = objects(written, "phases");
+        assertThat(phases).hasSize(1);
+        JsonValue.JsonObject lap = phases.get(0);
         assertThat(text(lap, "name")).isEqualTo("opening lap");
-        assertThat(text(lap, "startedAt")).isEqualTo(WHEN.toString());
-        assertThat(text(lap, "finishedAt")).isEqualTo(WHEN.plusMillis(850).toString());
+        assertThat(text(lap, "startedAt")).isEqualTo(REPORT_TIME.toString());
+        assertThat(text(lap, "finishedAt")).isEqualTo(REPORT_TIME.plusMillis(850).toString());
         assertThat(text(lap, "elapsed")).isEqualTo("PT0.85S");
         assertThat(lap.member("cutShort")).contains(JsonValue.of(false));
         assertThat(number(lap, "requests")).isEqualTo(2);
@@ -426,14 +426,14 @@ class JsonReportTest {
         assertThat(text(timeline, "startedAt")).isEqualTo("2026-10-25T10:00:00Z");
         assertThat(text(timeline, "budget")).isEqualTo("PT1M");
         assertThat(text(timeline, "interval")).isEqualTo("PT1S");
-        List<JsonValue> intervals = array(timeline, "intervals").elements();
+        List<JsonValue.JsonObject> intervals = objects(timeline, "intervals");
         assertThat(intervals).hasSize(60);
         assertThat(intervals.get(1))
                 .isEqualTo(JsonText.read("{\"byClass\": {\"2xx\": 1, \"4xx\": 1}}"));
 
         Map<String, Integer> added = new TreeMap<>();
         intervals.forEach(interval -> {
-            JsonValue.JsonObject byClass = object((JsonValue.JsonObject) interval, "byClass");
+            JsonValue.JsonObject byClass = object(interval, "byClass");
             byClass.members().keySet().forEach(statusClass ->
                     added.merge(statusClass, number(byClass, statusClass), Integer::sum));
         });
@@ -447,8 +447,8 @@ class JsonReportTest {
     void how_many_intervals_the_timeline_has_is_a_setting() {
         JsonReport report = JsonReport.inMemory(fixedClock(),
                 SettingsInEffect.of(Settings.from(Map.of("report.timelineIntervals", "4"))));
-        report.on(Runs.started(WHEN, Duration.ofMinutes(1)));
-        report.on(new RunEvent.RunFinished(WHEN.plusSeconds(60), Duration.ofSeconds(60),
+        report.on(Runs.started(REPORT_TIME, Duration.ofMinutes(1)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME.plusSeconds(60), Duration.ofSeconds(60),
                 Runs.engine()));
 
         JsonValue.JsonObject timeline = object(document(report), "timeline");
@@ -459,22 +459,22 @@ class JsonReportTest {
     @Test
     void every_operation_is_listed_with_what_happened_to_it() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.DocumentRead(WHEN, List.of(
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.DocumentRead(REPORT_TIME, List.of(
                 new Operation(OperationId.synthesised(HttpMethod.GET, "/pets"), HttpMethod.GET,
                         "/pets", List.of(), List.of(), Optional.empty(), List.of(), List.of(),
                         Optional.of("List the pets"), Optional.empty(), false, Optional.empty()),
                 Operation.of(HttpMethod.POST, "/pets"),
                 Operation.of(HttpMethod.DELETE, "/pets"),
                 Operation.of(HttpMethod.GET, "/owners")), List.of()));
-        report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("POST /pets"),
+        report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("POST /pets"),
                 "a file upload, which RESTest cannot send yet"));
-        report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("FOO /x"),
+        report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("FOO /x"),
                 "the document could not be read for it"));
-        report.on(new RunEvent.OperationSetAside(WHEN, OperationId.of("DELETE /pets")));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 500)));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.OperationSetAside(REPORT_TIME, OperationId.of("DELETE /pets")));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 500)));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 200)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> operations = objects(written, "operations");
@@ -517,15 +517,15 @@ class JsonReportTest {
     @Test
     void operations_add_up_without_the_document() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.OperationSkipped(WHEN, OperationId.of("FOO /x"),
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.OperationSkipped(REPORT_TIME, OperationId.of("FOO /x"),
                 "the document could not be read for it"));
-        report.on(new RunEvent.InteractionCompleted(WHEN,
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                 Runs.attempt("GET /zebras", "/zebras", 200)));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /ants", "/ants", 500)));
-        report.on(new RunEvent.InteractionCompleted(WHEN,
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /ants", "/ants", 500)));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                 Runs.attempt("GET /zebras", "/zebras", 404)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> operations = objects(written, "operations");
@@ -541,13 +541,13 @@ class JsonReportTest {
     @Test
     void every_document_issue_is_written_with_its_location_and_effect() {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.DocumentRead(WHEN, List.of(), List.of(
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.DocumentRead(REPORT_TIME, List.of(), List.of(
                 SpecificationIssue.document("info", "attribute info.license.extensions is "
                         + "unexpected"),
                 SpecificationIssue.skipped("paths./x.foo", OperationId.of("FOO /x"),
                         "FOO is not a method RESTest can send"))));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
         List<JsonValue.JsonObject> issues = objects(written, "documentIssues");
@@ -571,8 +571,7 @@ class JsonReportTest {
         assertThat(text(run, "plan")).isEqualTo("plans/no-deletes.yaml");
         assertThat(text(run, "settingsFile")).isEqualTo("restest.yaml");
         assertThat(run.member("stored")).contains(JsonValue.of(true));
-        JsonValue.JsonObject key = (JsonValue.JsonObject) array(handed, "keysNotGiven")
-                .elements().getFirst();
+        JsonValue.JsonObject key = objects(handed, "keysNotGiven").getFirst();
         assertThat(text(key, "scheme")).isEqualTo("api_key");
         assertThat(text(key, "in")).isEqualTo("header");
         assertThat(text(key, "name")).isEqualTo("X-API-Key");
@@ -598,36 +597,36 @@ class JsonReportTest {
                 .isEqualTo("stopped");
 
         JsonReport unanswered = JsonReport.inMemory(fixedClock());
-        unanswered.on(Runs.started(WHEN));
-        unanswered.on(new RunEvent.InteractionCompleted(WHEN, Runs.unansweredSentAt(WHEN)));
-        unanswered.on(new RunEvent.FaultFound(WHEN, Runs.neverAnswered("GET /pets")));
-        unanswered.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        unanswered.on(Runs.started(REPORT_TIME));
+        unanswered.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.unansweredSentAt(REPORT_TIME)));
+        unanswered.on(new RunEvent.FaultFound(REPORT_TIME, Runs.neverAnswered("GET /pets")));
+        unanswered.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         assertThat(text(document(unanswered), "verdict"))
                 .describedAs("an API that answered nothing found no errors in itself, whatever was "
                         + "counted against it")
                 .isEqualTo("nothingAnswered");
 
         JsonReport silent = JsonReport.inMemory(fixedClock());
-        silent.on(Runs.started(WHEN));
-        silent.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10),
+        silent.on(Runs.started(REPORT_TIME));
+        silent.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10),
                 EngineStatistics.none()));
         assertThat(text(document(silent), "verdict"))
                 .isEqualTo("nothingTested");
     }
 
     private static String verdictOf(JsonReport report, boolean withAnError, boolean stopped) {
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.FaultFound(WHEN, withAnError ? Runs.fellOver() : Runs.wrongShape(1)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine(), stopped));
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 200)));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, withAnError ? Runs.fellOver() : Runs.wrongShape(1)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine(), stopped));
         return text(document(report), "verdict");
     }
 
     private static JsonValue.JsonObject waitedRun(Waited waited) {
         JsonReport report = JsonReport.inMemory(fixedClock());
-        report.on(Runs.started(WHEN));
-        report.on(new RunEvent.InteractionCompleted(WHEN, Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine(), false,
+        report.on(Runs.started(REPORT_TIME));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, Runs.attempt("GET /pets", "/pets", 200)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine(), false,
                 Optional.empty(), Optional.of(waited)));
         return document(report);
     }
@@ -665,17 +664,17 @@ class JsonReportTest {
         JsonReport report = JsonReport.inMemory(fixedClock(), SettingsInEffect.of(
                 Settings.from(Map.of("report.commonestStatusCodesListed", "2"))));
         for (int status : new int[] {404, 200, 404, 500, 404, 200}) {
-            report.on(new RunEvent.InteractionCompleted(WHEN,
+            report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                     Runs.attempt("GET /pets", "/pets", status)));
         }
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject replies = object(document(report), "replies");
 
-        List<JsonValue> commonest = array(replies, "commonest").elements();
+        List<JsonValue.JsonObject> commonest = objects(replies, "commonest");
         assertThat(commonest).hasSize(2);
-        assertThat(number((JsonValue.JsonObject) commonest.get(0), "status")).isEqualTo(404);
-        assertThat(number((JsonValue.JsonObject) commonest.get(0), "count")).isEqualTo(3);
-        assertThat(number((JsonValue.JsonObject) commonest.get(1), "status")).isEqualTo(200);
+        assertThat(number(commonest.get(0), "status")).isEqualTo(404);
+        assertThat(number(commonest.get(0), "count")).isEqualTo(3);
+        assertThat(number(commonest.get(1), "status")).isEqualTo(200);
         assertThat(number(object(replies, "byClass"), "5xx"))
                 .describedAs("a status left off the list is still counted by its class")
                 .isEqualTo(1);

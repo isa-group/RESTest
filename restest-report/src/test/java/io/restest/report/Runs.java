@@ -35,7 +35,7 @@ final class Runs {
 
     static final String BASE = "https://api.example";
     static final String BODY = "{\"id\": \"seven\"}";
-    static final Instant WHEN = Instant.parse("2026-09-13T10:30:00Z");
+    static final Instant REPORT_TIME = Instant.parse("2026-09-13T10:30:00Z");
 
     private Runs() {
     }
@@ -75,20 +75,20 @@ final class Runs {
     }
 
     static JsonValue.JsonObject sendARunTo(JsonReport report) {
-        report.on(started(WHEN));
-        report.on(new RunEvent.TestCasePlanned(WHEN,
+        report.on(started(REPORT_TIME));
+        report.on(new RunEvent.TestCasePlanned(REPORT_TIME,
                 attempt("GET /pets", "/pets", 200).testCase()));
-        report.on(new RunEvent.InteractionCompleted(WHEN, attempt("GET /pets", "/pets", 500)));
-        report.on(new RunEvent.InteractionCompleted(WHEN,
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, attempt("GET /pets", "/pets", 500)));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME,
                 attempt("GET /pets/{petId}", "/pets/7", 200)));
-        report.on(new RunEvent.FaultFound(WHEN, fellOver()));
-        report.on(new RunEvent.FaultFound(WHEN, wrongShape(1)));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), engine()));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, fellOver()));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, wrongShape(1)));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), engine()));
         return JsonMembers.document(report);
     }
 
     static Clock fixedClock() {
-        return Clock.fixed(WHEN, ZoneOffset.UTC);
+        return Clock.fixed(REPORT_TIME, ZoneOffset.UTC);
     }
 
     static TestCase stepOf(String operation, SequenceStep step) {

@@ -6,7 +6,7 @@ import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
 import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
-import static io.restest.report.Runs.WHEN;
+import static io.restest.report.Runs.REPORT_TIME;
 import static io.restest.report.Runs.fixedClock;
 import static io.restest.report.Runs.sendARunTo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,10 +29,10 @@ class JsonReportFaultsTest {
 
     @Test
     void each_fault_is_complete_on_its_own() {
-        JsonValue.JsonArray findings =
-                array(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
+        List<JsonValue.JsonObject> findings =
+                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
 
-        JsonValue.JsonObject first = (JsonValue.JsonObject) findings.elements().get(0);
+        JsonValue.JsonObject first = findings.get(0);
         assertThat(number(object(first, "category"), "code")).isEqualTo(100);
         assertThat(text(object(first, "category"), "id")).isEqualTo("HTTP_STATUS_500");
         assertThat(text(object(first, "category"), "label")).isEqualTo("F100:HTTP Status 500");
@@ -40,8 +40,8 @@ class JsonReportFaultsTest {
                 .isEqualTo("causes500_internalServerError");
         assertThat(text(first, "operation")).isEqualTo("GET /pets");
         assertThat(text(first, "curl")).startsWith("curl -i -X GET 'https://api.example/pets'");
-        assertThat(findings.elements().stream()
-                .map(finding -> object((JsonValue.JsonObject) finding, "category"))
+        assertThat(findings.stream()
+                .map(finding -> object(finding, "category"))
                 .map(category -> number(category, "code") + " " + text(category, "id"))
                 .distinct())
                 .containsExactlyInAnyOrder("100 HTTP_STATUS_500", "200 SCHEMA_INVALID_RESPONSE");
@@ -49,11 +49,10 @@ class JsonReportFaultsTest {
 
     @Test
     void each_fault_carries_its_evidence() {
-        JsonValue.JsonArray findings =
-                array(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
+        List<JsonValue.JsonObject> findings =
+                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
 
-        JsonValue.JsonObject interaction =
-                object((JsonValue.JsonObject) findings.elements().get(0), "interaction");
+        JsonValue.JsonObject interaction = object(findings.get(0), "interaction");
         JsonValue.JsonObject request = object(interaction, "request");
 
         assertThat(text(request, "method")).isEqualTo("GET");
@@ -63,15 +62,14 @@ class JsonReportFaultsTest {
 
     @Test
     void faults_are_counted_by_kind() {
-        JsonValue.JsonArray byCategory =
-                array(sendARunTo(JsonReport.inMemory(fixedClock())), "faultsByCategory");
+        List<JsonValue.JsonObject> byCategory =
+                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "faultsByCategory");
 
-        assertThat(byCategory.elements()).hasSize(2);
-        JsonValue.JsonObject first = (JsonValue.JsonObject) byCategory.elements().get(0);
+        assertThat(byCategory).hasSize(2);
+        JsonValue.JsonObject first = byCategory.get(0);
         assertThat(number(first, "code")).isEqualTo(100);
         assertThat(number(first, "count")).isEqualTo(1);
-        assertThat(byCategory.elements().stream()
-                .map(row -> (JsonValue.JsonObject) row)
+        assertThat(byCategory.stream()
                 .map(row -> number(row, "code") + " " + text(row, "id")))
                 .describedAs("each kind carries the catalogue's key beside its number")
                 .containsExactly("100 HTTP_STATUS_500", "200 SCHEMA_INVALID_RESPONSE");
@@ -126,8 +124,8 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
-        assertThat(array(written, "findings").elements().stream()
-                .map(finding -> text((JsonValue.JsonObject) finding, "operation"))
+        assertThat(objects(written, "findings").stream()
+                .map(finding -> text(finding, "operation"))
                 .distinct())
                 .describedAs("the operation that faulted once still gets its attempt written out; "
                         + "a reader must not have to guess what went wrong there")
@@ -144,8 +142,8 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
-        assertThat(array(written, "findings").elements().stream()
-                .map(finding -> number(object((JsonValue.JsonObject) finding, "category"), "code"))
+        assertThat(objects(written, "findings").stream()
+                .map(finding -> number(object(finding, "category"), "code"))
                 .distinct())
                 .describedAs("a second kind of fault appearing late in a run is a discovery, and "
                         + "the report it never reaches is the report that hid it")
@@ -164,17 +162,16 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
-        List<JsonValue> rows = array(written, "faultsByOperation").elements();
+        List<JsonValue.JsonObject> rows = objects(written, "faultsByOperation");
         assertThat(rows).hasSize(2);
         assertThat(rows.stream()
-                .map(row -> text((JsonValue.JsonObject) row, "operation") + " "
-                        + text((JsonValue.JsonObject) row, "id") + " "
-                        + number((JsonValue.JsonObject) row, "count")))
+                .map(row -> text(row, "operation") + " " + text(row, "id") + " "
+                        + number(row, "count")))
                 .describedAs("the counting is exact and complete even where the writing is not: "
                         + "this list is as long as the API, not as long as the run")
                 .containsExactlyInAnyOrder("GET /pets HTTP_STATUS_500 300",
                         "GET /shelters SCHEMA_INVALID_RESPONSE 7");
-        JsonValue.JsonObject busiest = (JsonValue.JsonObject) rows.get(0);
+        JsonValue.JsonObject busiest = rows.get(0);
         assertThat(number(busiest, "writtenInFull") + number(busiest, "countedOnly"))
                 .describedAs("and each row's own numbers account for all of its faults")
                 .isEqualTo(300);
@@ -191,8 +188,7 @@ class JsonReportFaultsTest {
                         + "inference this version does not do. Forty identical-looking faults are "
                         + "forty faults, and this test exists to fail the day that changes")
                 .isEqualTo(40);
-        assertThat(number((JsonValue.JsonObject) array(written, "faultsByOperation")
-                .elements().get(0), "count"))
+        assertThat(number(objects(written, "faultsByOperation").get(0), "count"))
                 .isEqualTo(40);
         assertThat(number(objects(written, "faultsByCategory").get(0), "count")).isEqualTo(40);
     }
@@ -246,8 +242,7 @@ class JsonReportFaultsTest {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject written = document(report);
 
-        assertThat(array(written, "faultsByStatus").elements().stream()
-                .map(row -> (JsonValue.JsonObject) row)
+        assertThat(objects(written, "faultsByStatus").stream()
                 .map(row -> "F" + number(row, "code") + " " + text(row, "id") + " "
                         + text(row, "statusClass") + " = " + number(row, "count")))
                 .describedAs("a developer who only watches their logs for 500s is not seeing the "
@@ -284,8 +279,7 @@ class JsonReportFaultsTest {
         JsonValue.JsonObject written = sendARunTo(JsonReport.inMemory(fixedClock()));
 
         for (String table : List.of("faultsByCategory", "faultsByStatus", "faultsByOperation")) {
-            assertThat(array(written, table).elements().stream()
-                    .map(row -> (JsonValue.JsonObject) row)
+            assertThat(objects(written, table).stream()
                     .map(row -> number(row, "code") + " " + text(row, "severity") + " "
                             + text(row, "title")))
                     .describedAs("in %s", table)
@@ -294,8 +288,8 @@ class JsonReportFaultsTest {
         }
         JsonValue.JsonObject byCategory = objects(written, "faultsByCategory").get(0);
         assertThat(text(byCategory, "advice")).startsWith("look in the API's log");
-        assertThat(array(written, "faultsByOperation").elements())
-                .allSatisfy(row -> assertThat(((JsonValue.JsonObject) row).member("advice"))
+        assertThat(objects(written, "faultsByOperation"))
+                .allSatisfy(row -> assertThat(row.member("advice"))
                         .describedAs("the advice is the kind's, said once, in faultsByCategory")
                         .isEmpty());
         JsonValue.JsonObject category = object(objects(written, "findings").get(0), "category");
@@ -310,11 +304,11 @@ class JsonReportFaultsTest {
     void the_totals_count_errors_and_warnings_apart() {
         JsonReport report = JsonReport.inMemory(fixedClock());
         Interaction accepted = Runs.attempt("addPet", "/pets", 202);
-        report.on(new RunEvent.InteractionCompleted(WHEN, accepted));
-        report.on(new RunEvent.FaultFound(WHEN, Runs.acceptedBroken(accepted)));
-        report.on(new RunEvent.FaultFound(WHEN, Runs.undeclaredStatus(accepted)));
-        report.on(new RunEvent.FaultFound(WHEN, Runs.fellOver("getPet")));
-        report.on(new RunEvent.RunFinished(WHEN, Duration.ofSeconds(10), Runs.engine()));
+        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, accepted));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.acceptedBroken(accepted)));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.undeclaredStatus(accepted)));
+        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.fellOver("getPet")));
+        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
         JsonValue.JsonObject totals = object(document(report), "totals");
 
         assertThat(number(totals, "faults")).isEqualTo(3);

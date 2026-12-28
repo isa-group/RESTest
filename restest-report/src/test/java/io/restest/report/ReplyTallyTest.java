@@ -81,12 +81,12 @@ class ReplyTallyTest {
 
     @Test
     void an_accepted_creation_begins_a_sequence_and_every_later_step_counts() {
-        tally.note(Runs.answering(step(SequenceStep.first("readAfterDelete", "create a thing")),
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("readAfterDelete", "create a thing")),
                 201));
-        tally.note(Runs.answering(step(later("readAfterDelete", 2)), 204));
-        tally.note(Runs.answering(step(later("readAfterDelete", 3)), 404));
-        tally.note(Runs.neverAnswering(step(later("readAfterDelete", 3))));
-        tally.note(Runs.answering(step(SequenceStep.first("createTwice", "create a thing")), 200));
+        tally.note(Runs.answering(Runs.stepOf("addPet", later("readAfterDelete", 2)), 204));
+        tally.note(Runs.answering(Runs.stepOf("addPet", later("readAfterDelete", 3)), 404));
+        tally.note(Runs.neverAnswering(Runs.stepOf("addPet", later("readAfterDelete", 3))));
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("createTwice", "create a thing")), 200));
 
         assertThat(tally.stepsByShape()).containsExactly(Map.entry("readAfterDelete", 4L),
                 Map.entry("createTwice", 1L));
@@ -96,8 +96,8 @@ class ReplyTallyTest {
 
     @Test
     void a_creation_not_accepted_begins_nothing() {
-        tally.note(Runs.answering(step(SequenceStep.first("deleteTwice", "create a thing")), 400));
-        tally.note(Runs.neverAnswering(step(SequenceStep.first("deleteTwice", "create a thing"))));
+        tally.note(Runs.answering(Runs.stepOf("addPet", SequenceStep.first("deleteTwice", "create a thing")), 400));
+        tally.note(Runs.neverAnswering(Runs.stepOf("addPet", SequenceStep.first("deleteTwice", "create a thing"))));
 
         assertThat(tally.stepsByShape()).isEmpty();
         assertThat(tally.sequencesBegun()).isZero();
@@ -117,8 +117,4 @@ class ReplyTallyTest {
                 "step " + step);
     }
 
-    private static TestCase step(SequenceStep step) {
-        return TestCase.stepOf(OperationId.of("addPet"), List.of(), Optional.empty(),
-                Intent.UNKNOWN, step);
-    }
 }
