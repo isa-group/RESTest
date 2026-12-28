@@ -15,7 +15,6 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CorpusSanityTest {
@@ -24,8 +23,7 @@ class CorpusSanityTest {
             Pattern.compile("[\"']?(openapi|swagger)[\"']?\\s*:\\s*[\"']?([0-9][\\w.]*)");
 
     @Test
-    @DisplayName("every specification in the corpus declares an OpenAPI or Swagger version")
-    void every_document_declares_a_version() throws IOException {
+    void every_document_of_the_corpus_declares_an_openapi_or_swagger_version() throws IOException {
         for (Path file : specificationFiles()) {
             String content = Files.readString(file, StandardCharsets.UTF_8);
             assertThat(VERSION_KEY.matcher(content).find())
@@ -35,8 +33,7 @@ class CorpusSanityTest {
     }
 
     @Test
-    @DisplayName("exactly one specification in the corpus declares OpenAPI 3.2, the unsupported-version fixture")
-    void exactly_one_document_declares_oas_32() throws IOException {
+    void only_the_unsupported_version_fixture_declares_3_2() throws IOException {
         List<Path> declaring32 = specificationFiles().stream()
                 .filter(file -> {
                     String content = readQuietly(file);
@@ -53,8 +50,7 @@ class CorpusSanityTest {
     }
 
     @Test
-    @DisplayName("the malformed fixture references a schema that is never defined")
-    void malformed_fixture_has_a_dangling_reference() throws IOException {
+    void the_malformed_fixture_references_a_schema_never_defined() throws IOException {
         Path malformed = specificationsRoot().resolve("fixtures/malformed/openapi.yaml");
         String content = Files.readString(malformed, StandardCharsets.UTF_8);
 
@@ -67,15 +63,12 @@ class CorpusSanityTest {
     }
 
     @Test
-    @DisplayName("every specification in the corpus is read without throwing, and every real one yields operations")
-    void the_whole_corpus_can_be_read() throws IOException {
+    void every_document_reads_with_located_issues_and_every_real_one_has_operations() throws IOException {
         SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
         for (Path file : specificationFiles()) {
             ApiModel api = parser.parse(file.toString());
 
-            // Whatever a document turns out to contain, what could not be used has to be sayable:
-            // an issue nobody can locate is the same as no issue at all to whoever reads the report.
             assertThat(api.issues())
                     .describedAs("issues reported for %s", file)
                     .allSatisfy(issue -> {
@@ -99,15 +92,11 @@ class CorpusSanityTest {
     }
 
     @Test
-    @DisplayName("the two priority-corpus APIs that describe resources by combining shapes read completely")
-    void the_documents_that_combine_shapes_are_read_completely() {
+    void the_two_documents_that_combine_shapes_read_whole_with_no_issue() {
         SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
-        // These two are the reason combining exists at all: between them they describe their
-        // resources with 37 combinations, and 65 of their 85 operations - 37 of one document's 50
-        // and 28 of the other's 35 - used to be reported as carrying a shape RESTest could not
-        // fully read. Pinned at nothing left over rather than at a smaller number, because anything
-        // left over here is a shape we stopped being able to read and would want to hear about.
+        // 65 of their 85 operations were once reported as carrying a shape RESTest could not fully
+        // read.
         assertThat(parser.parse("specifications/restleague-2027/kafka-rest-proxy/openapi.yaml"))
                 .satisfies(api -> {
                     assertThat(api.operations()).hasSize(50);

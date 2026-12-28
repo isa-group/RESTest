@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.ApiModel;
-import io.restest.core.model.HttpMethod;
 import io.restest.core.model.Operation;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.Parameter;
@@ -23,14 +22,12 @@ import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class OperationConverterTest {
 
     @Test
-    @DisplayName("an operation's own parameter overrides a path-level one of the same name and location")
-    void operation_parameters_override_path_level_ones() {
+    void an_operations_parameter_overrides_a_path_level_one_of_the_same_name_and_location() {
         Schema<Object> pathLevelSchema = new Schema<>();
         pathLevelSchema.setType("string");
         io.swagger.v3.oas.models.parameters.Parameter pathLevel =
@@ -58,7 +55,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a duplicate parameter in the same location skips the operation, not the document")
     void a_duplicate_parameter_skips_only_its_operation() {
         io.swagger.v3.oas.models.parameters.Parameter first =
                 new io.swagger.v3.oas.models.parameters.Parameter()
@@ -82,7 +78,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a path template with nothing to fill one of its variables skips the operation")
     void an_unfillable_template_skips_the_operation() {
         PathItem pathItem = new PathItem();
         pathItem.setGet(new io.swagger.v3.oas.models.Operation().operationId("getWidget"));
@@ -96,8 +91,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a required request body declaring no media type skips the operation")
-    void a_required_body_with_no_content_skips_the_operation() {
+    void a_required_body_with_no_media_type_skips_the_operation() {
         PathItem pathItem = new PathItem();
         pathItem.setPost(new io.swagger.v3.oas.models.Operation().operationId("createWidget")
                 .requestBody(new RequestBody().required(true)));
@@ -111,8 +105,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("two operations sharing one operationId keep both operations, the second renamed")
-    void a_duplicate_operation_id_is_disambiguated_not_dropped() {
+    void a_repeated_operation_id_keeps_both_operations_and_renames_the_second() {
         PathItem widgets = new PathItem();
         widgets.setGet(new io.swagger.v3.oas.models.Operation().operationId("list"));
         PathItem gadgets = new PathItem();
@@ -137,8 +130,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("what could not be read about an operation renamed for a repeated operationId is "
-            + "said of it, under its new name, not of the operation that kept the name")
     void what_could_not_be_read_is_said_of_the_renamed_operation() {
         PathItem widgets = new PathItem();
         widgets.setGet(new io.swagger.v3.oas.models.Operation().operationId("list"));
@@ -161,8 +152,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("an operation that repeats an operationId and cannot be read at all is skipped "
-            + "under a name of its own, not under the name of the operation that kept it")
     void an_unreadable_repeat_is_skipped_under_a_name_of_its_own() {
         PathItem widgets = new PathItem();
         widgets.setGet(new io.swagger.v3.oas.models.Operation().operationId("get"));
@@ -181,9 +170,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("the first operation read keeps an operationId it shares even when it cannot be "
-            + "read, so what could not be read about it is never said of the one after it")
-    void the_first_keeps_a_shared_name_even_when_it_cannot_be_read() {
+    void the_first_operation_keeps_a_shared_operation_id_even_when_it_cannot_be_read() {
         PathItem widget = new PathItem();
         widget.setGet(new io.swagger.v3.oas.models.Operation().operationId("list")
                 .responses(new ApiResponses().addApiResponse("404",
@@ -208,9 +195,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("an operation whose method and path another operation declares as its "
-            + "operationId is numbered, and the issue says the name was taken, not that the "
-            + "document repeats it")
     void a_method_and_path_taken_as_an_operation_id_is_numbered() {
         PathItem widgets = new PathItem();
         widgets.setGet(new io.swagger.v3.oas.models.Operation().operationId("GET /gadgets"));
@@ -235,7 +219,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a media-type-serialised parameter is read by its content, not a style")
     void a_content_serialised_parameter_carries_its_media_type() {
         Schema<Object> filterSchema = new Schema<>();
         filterSchema.setType("object");
@@ -258,8 +241,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a declared style is translated to its RESTest equivalent")
-    void a_declared_style_is_translated() {
+    void a_declared_style_is_translated_to_its_parameter_style() {
         io.swagger.v3.oas.models.parameters.Parameter parameter =
                 new io.swagger.v3.oas.models.parameters.Parameter()
                         .name("tags").in("query").schema(new Schema<>().type("string"))
@@ -276,7 +258,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("every style a document can name is spelled back the way the document wrote it")
     void every_style_is_spelled_back_the_way_the_document_wrote_it() {
         for (StyleEnum declared : StyleEnum.values()) {
             io.swagger.v3.oas.models.parameters.Parameter parameter =
@@ -289,7 +270,6 @@ class OperationConverterTest {
 
             Operation operation = onlyOperation(apiWithPath("/widgets", pathItem));
 
-            // What a message says has to be the word the reader will search their document for.
             assertThat(operation.parameter("tags", ParameterLocation.QUERY).orElseThrow().style()
                     .written())
                     .describedAs("the style a document writes as '%s'", declared)
@@ -298,7 +278,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("every location a document can name is spelled back the way the document wrote it")
     void every_location_is_spelled_back_the_way_the_document_wrote_it() {
         for (String in : List.of("path", "query", "header", "cookie")) {
             io.swagger.v3.oas.models.parameters.Parameter parameter =
@@ -322,7 +301,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a parameter declaring no style at all falls back to the location's default")
     void no_declared_style_falls_back_to_the_locations_default() {
         io.swagger.v3.oas.models.parameters.Parameter parameter =
                 new io.swagger.v3.oas.models.parameters.Parameter()
@@ -339,7 +317,6 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("an operation that fails in a way nobody foresaw costs itself, and says whose fault it is")
     void an_unforeseen_failure_skips_one_operation_and_blames_the_tool() {
         Paths paths = new Paths();
         paths.addPathItem("/fine", new PathItem().get(new io.swagger.v3.oas.models.Operation()
@@ -354,23 +331,19 @@ class OperationConverterTest {
         OperationConverter.Result result = OperationConverter.convert(
                 new OpenAPI().paths(paths), java.util.Map.of());
 
-        // The two either side are the point. Before the catch was widened, one operation failing in
-        // a way this code did not expect escaped to the parser's last-resort handler, which answers
-        // with a model holding no operations at all - so a single accident cost every other
-        // operation in the document.
+        // One operation failing in a way nobody foresaw once cost every other operation of the
+        // document.
         assertThat(result.operations()).extracting(operation -> operation.id().value())
                 .containsExactly("fine", "alsoFine");
         assertThat(result.issues()).anySatisfy(issue -> {
             assertThat(issue.effect()).isEqualTo(SpecificationIssue.Effect.OPERATION_SKIPPED);
             assertThat(issue.operation()).isPresent();
-            // Worded so that nobody goes looking in the document for a fault that is ours.
             assertThat(issue.message()).contains("fault of the tool");
         });
     }
 
     @Test
-    @DisplayName("a parameter's own sample values are read, in both the spellings a document uses")
-    void a_parameters_own_samples_are_read() {
+    void a_parameters_examples_are_read_in_both_spellings() {
         io.swagger.v3.oas.models.parameters.Parameter single =
                 new io.swagger.v3.oas.models.parameters.Parameter()
                         .name("cluster_id").in("path").required(true).example("cluster-1")
@@ -397,8 +370,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a named sample kept among the document's reusable pieces is followed")
-    void a_sample_declared_once_and_named_is_followed() {
+    void a_named_example_among_the_components_is_followed() {
         io.swagger.v3.oas.models.parameters.Parameter parameter =
                 new io.swagger.v3.oas.models.parameters.Parameter()
                         .name("status").in("query").schema(new Schema<>().type("string"))
@@ -418,8 +390,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a named sample that points at nothing, or at itself, costs the parameter nothing")
-    void a_sample_pointing_nowhere_is_read_without_crashing() {
+    void a_named_example_pointing_nowhere_or_at_itself_costs_the_parameter_nothing() {
         io.swagger.v3.oas.models.parameters.Parameter parameter =
                 new io.swagger.v3.oas.models.parameters.Parameter()
                         .name("status").in("query").schema(new Schema<>().type("string"))
@@ -443,8 +414,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a sample that is only a web address is left alone, and costs the parameter nothing")
-    void a_sample_kept_elsewhere_on_the_web_is_not_fetched() {
+    void an_example_only_at_a_web_address_is_left_out_of_the_parameter() {
         io.swagger.v3.oas.models.parameters.Parameter parameter =
                 new io.swagger.v3.oas.models.parameters.Parameter()
                         .name("status").in("query").schema(new Schema<>().type("string"))
@@ -463,8 +433,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a parameter offering no sample offers none, rather than offering the word null")
-    void a_parameter_without_a_sample_offers_none() {
+    void a_parameter_without_an_example_offers_none() {
         Operation operation = onlyOperation(apiWithPath("/pets/{id}", new PathItem().get(
                 new io.swagger.v3.oas.models.Operation().operationId("getPet")
                         .parameters(List.of(new io.swagger.v3.oas.models.parameters.Parameter()
@@ -484,8 +453,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("the sample bodies written beside a media type are read, in both spellings")
-    void the_samples_a_body_declares_are_read() {
+    void a_bodys_examples_are_read_in_both_spellings() {
         MediaType json = new MediaType()
                 .schema(new Schema<>().type("object"))
                 .example(java.util.Map.of("name", "Bobby"));
@@ -512,8 +480,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a sample body kept among the document's reusable pieces is followed")
-    void a_sample_body_declared_once_and_named_is_followed() {
+    void a_named_body_example_among_the_components_is_followed() {
         MediaType json = new MediaType().schema(new Schema<>().type("object"))
                 .examples(new java.util.LinkedHashMap<>());
         json.getExamples().put("theUsualOne", new Example().$ref("#/components/examples/NewPet"));
@@ -533,8 +500,7 @@ class OperationConverterTest {
     }
 
     @Test
-    @DisplayName("a sample only a web address points at is left out, and costs the body nothing")
-    void a_sample_body_behind_a_web_address_is_left_out() {
+    void a_body_example_only_at_a_web_address_is_left_out() {
         MediaType json = new MediaType().schema(new Schema<>().type("object"))
                 .examples(new java.util.LinkedHashMap<>());
         json.getExamples().put("elsewhere",
