@@ -10,6 +10,7 @@ import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
+import io.restest.core.json.JsonValue;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.oracle.CouldNotJudge;
@@ -66,6 +67,19 @@ final class Runs {
                 new RunEvent.InteractionCompleted(at, secondReply.apply(second)),
                 new RunEvent.PhaseFinished(at.plusMillis(850), "opening lap", false),
                 new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
+    }
+
+    static JsonValue.JsonObject documentOfARun(JsonReport report, Instant at) {
+        report.on(started(at));
+        report.on(new RunEvent.TestCasePlanned(at,
+                attempt("GET /pets", "/pets", 200).testCase()));
+        report.on(new RunEvent.InteractionCompleted(at, attempt("GET /pets", "/pets", 500)));
+        report.on(new RunEvent.InteractionCompleted(at,
+                attempt("GET /pets/{petId}", "/pets/7", 200)));
+        report.on(new RunEvent.FaultFound(at, fellOver()));
+        report.on(new RunEvent.FaultFound(at, wrongShape(1)));
+        report.on(new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
+        return (JsonValue.JsonObject) report.document().orElseThrow();
     }
 
     static Interaction answering(TestCase testCase, int status) {

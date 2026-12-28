@@ -1,5 +1,6 @@
 package io.restest.report;
 
+import static io.restest.report.JsonMembers.number;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
@@ -178,9 +179,5 @@ class ReportsAgreeTest {
         return kinds.stream()
                 .filter(kind -> FaultReading.of(kind).severity() == severity)
                 .toList();
-    }
-
-    private static int number(JsonValue.JsonObject parent, String name) {
-        return ((JsonValue.JsonNumber) parent.member(name).orElseThrow()).value().intValueExact();
     }
 }
