@@ -19,12 +19,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,12 +34,10 @@ class SecurityReadingTest {
     private final SwaggerSpecificationParser parser = new SwaggerSpecificationParser();
 
     @Nested
-    @DisplayName("a document in the current format")
-    class Current {
+    class CurrentFormat {
 
         @Test
-        @DisplayName("every kind of scheme is read as what it is")
-        void every_kind_of_scheme_is_read(@TempDir Path dir) throws IOException {
+        void every_kind_of_scheme_is_read_as_what_it_is_with_no_issue(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -76,8 +74,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("an operation says nothing, asks for nothing, or offers alternatives, and each is kept apart")
-        void what_each_operation_asks_for_is_kept(@TempDir Path dir) throws IOException {
+        void silence_no_requirement_and_alternatives_are_kept_apart(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -116,7 +113,6 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("a security: [] for the whole document reads as saying nothing, because the parser drops it")
         void a_root_that_asks_for_nothing_reads_as_silence(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
@@ -130,16 +126,13 @@ class SecurityReadingTest {
                         key: {type: apiKey, name: X-API-Key, in: header}
                     """);
 
-            // Pinned as it is, not as it should be: the library the parser is built on keeps an
-            // operation's own `security: []` but not the document's. What that costs is written
-            // where the placing of keys is decided.
+            // The parser keeps an operation's own `security: []` but drops the document's.
             assertThat(api.security()).isEmpty();
             assertThat(api.securityFor(operation(api, "listPets"))).isEmpty();
         }
 
         @Test
-        @DisplayName("a scheme reached through a reference is the scheme it ends at, and a broken chain says so")
-        void references_are_followed(@TempDir Path dir) throws IOException {
+        void a_reference_reads_as_its_scheme_and_a_broken_chain_as_unreadable(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -166,8 +159,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("a key with no name, or no place, is kept as unusable and costs no operation")
-        void a_broken_key_costs_nothing_else(@TempDir Path dir) throws IOException {
+        void a_broken_scheme_is_unreadable_and_costs_no_operation(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -202,8 +194,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("asking for a scheme the document never declares is said once, where it is asked")
-        void an_undeclared_scheme_is_said(@TempDir Path dir) throws IOException {
+        void an_undeclared_scheme_is_one_issue_where_it_is_asked(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -238,8 +229,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("an alternative written as nothing at all lets anybody in, and costs no operation")
-        void a_null_alternative_is_the_empty_one(@TempDir Path dir) throws IOException {
+        void a_null_alternative_costs_no_operation_and_names_no_scheme(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.0.3
                     info: {title: t, version: '1'}
@@ -258,8 +248,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("in the 3.1 format a key can go in a cookie and a client certificate is kept by name")
-        void the_3_1_format_is_read_the_same_way(@TempDir Path dir) throws IOException {
+        void a_3_1_cookie_key_and_a_mutual_tls_scheme_are_read(@TempDir Path dir) throws IOException {
             ApiModel api = parse(dir, """
                     openapi: 3.1.0
                     info: {title: t, version: '1'}
@@ -285,8 +274,7 @@ class SecurityReadingTest {
     }
 
     @Test
-    @DisplayName("a Swagger 2.0 document's definitions and requirements are read the same way")
-    void a_2_0_document_is_read_the_same_way(@TempDir Path dir) throws IOException {
+    void a_2_0_documents_definitions_and_requirements_are_read_the_same_way(@TempDir Path dir) throws IOException {
         ApiModel api = parse(dir, """
                 swagger: '2.0'
                 info: {title: t, version: '1'}
@@ -324,35 +312,23 @@ class SecurityReadingTest {
     }
 
     @Nested
-    @DisplayName("the corpus")
     class TheCorpus {
 
         @Test
-        @DisplayName("eight documents declare a key, four in a header and four in the query, and two ask for it nowhere")
-        void the_corpus_declares_keys_as_the_record_says() throws IOException {
+        void eight_documents_declare_a_key_and_two_ask_for_it_nowhere() throws IOException {
             List<String> keyed = new ArrayList<>();
             List<ParameterLocation> where = new ArrayList<>();
             List<String> askedForNowhere = new ArrayList<>();
             for (Path file : realDocuments()) {
                 ApiModel api = parser.parse(file.toString());
-                Map<String, SecurityScheme> keys = new java.util.LinkedHashMap<>();
-                api.securitySchemes().forEach((name, scheme) -> {
-                    if (scheme instanceof SecurityScheme.ApiKey) {
-                        keys.put(name, scheme);
-                    }
-                });
+                Map<String, SecurityScheme.ApiKey> keys = keysOf(api);
                 if (keys.isEmpty()) {
                     continue;
                 }
                 String name = file.getParent().getFileName().toString();
                 keyed.add(name);
-                keys.values().forEach(key -> where.add(((SecurityScheme.ApiKey) key).location()));
-                boolean named = api.security().map(root -> !root.schemesNamed().isEmpty())
-                        .orElse(false)
-                        || api.operations().stream().anyMatch(operation -> operation.security()
-                                .map(own -> own.schemesNamed().stream().anyMatch(keys::containsKey))
-                                .orElse(false));
-                if (!named) {
+                keys.values().forEach(key -> where.add(key.location()));
+                if (!isAskedFor(api, keys)) {
                     askedForNowhere.add(name);
                 }
             }
@@ -367,8 +343,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("the Petstore declares its key as a scheme and as an ordinary header beside OAuth 2")
-        void the_petstore_has_its_key_twice() {
+        void the_petstore_declares_its_key_as_a_scheme_and_as_a_header() {
             ApiModel api = parser.parse("specifications/community/Petstore/openapi.yaml");
 
             assertThat(api.securitySchemes()).containsEntry("api_key",
@@ -386,8 +361,7 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("DHL names its scheme with a space in it, and LanguageTool asks for its key as ordinary inputs")
-        void two_documents_are_awkward_on_purpose() {
+        void dhl_names_a_scheme_with_a_space_and_language_tool_asks_for_its_key_as_inputs() {
             ApiModel dhl = parser.parse("specifications/community/DHL/openapi.yaml");
             ApiModel languageTool = parser.parse("specifications/community/LanguageTool/openapi.json");
 
@@ -406,7 +380,6 @@ class SecurityReadingTest {
         }
 
         @Test
-        @DisplayName("no document of the corpus asks for a scheme it does not declare")
         void no_requirement_names_an_undeclared_scheme() throws IOException {
             for (Path file : realDocuments()) {
                 ApiModel api = parser.parse(file.toString());
@@ -422,6 +395,23 @@ class SecurityReadingTest {
     private static Operation operation(ApiModel api, String id) {
         return api.operation(OperationId.of(id)).orElseThrow(() -> new AssertionError(
                 api.title() + " has no operation " + id));
+    }
+
+    private static Map<String, SecurityScheme.ApiKey> keysOf(ApiModel api) {
+        Map<String, SecurityScheme.ApiKey> keys = new LinkedHashMap<>();
+        api.securitySchemes().forEach((name, scheme) -> {
+            if (scheme instanceof SecurityScheme.ApiKey key) {
+                keys.put(name, key);
+            }
+        });
+        return keys;
+    }
+
+    private static boolean isAskedFor(ApiModel api, Map<String, SecurityScheme.ApiKey> keys) {
+        return api.security().map(root -> !root.schemesNamed().isEmpty()).orElse(false)
+                || api.operations().stream().anyMatch(operation -> operation.security()
+                        .map(own -> own.schemesNamed().stream().anyMatch(keys::containsKey))
+                        .orElse(false));
     }
 
     private ApiModel parse(Path dir, String document) throws IOException {
