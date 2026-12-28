@@ -35,8 +35,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class SchemaConverterTest {
 
@@ -45,8 +47,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a string schema carries its length, pattern and format constraints")
-    void a_string_type_becomes_a_string_schema() {
+    void a_string_schema_carries_its_length_pattern_and_format() {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
         schema.setMinLength(1);
@@ -65,7 +66,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("'integer' and 'number' are one record, distinguished by kind")
     void integer_and_number_become_number_schema_with_the_right_kind() {
         Schema<Object> integer = new Schema<>();
         integer.setType("integer");
@@ -77,7 +77,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a boolean schema has nothing to constrain beyond its type")
     void a_boolean_type_becomes_a_boolean_schema() {
         Schema<Object> schema = new Schema<>();
         schema.setType("boolean");
@@ -86,8 +85,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("an object schema carries its properties and required names")
-    void an_object_type_becomes_an_object_schema() {
+    void an_object_schema_carries_its_properties_and_required_names() {
         Schema<Object> name = new Schema<>();
         name.setType("string");
         Schema<Object> schema = new Schema<>();
@@ -104,7 +102,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("additionalProperties: false is NothingSchema, not a failure to read the document")
     void additional_properties_false_becomes_nothing_schema() {
         Schema<Object> schema = new Schema<>();
         schema.setType("object");
@@ -117,8 +114,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("an array schema carries the one shape every element has")
-    void an_array_type_becomes_an_array_schema() {
+    void an_array_schema_carries_the_shape_of_its_elements() {
         Schema<Object> items = new Schema<>();
         items.setType("string");
         Schema<Object> schema = new Schema<>();
@@ -137,16 +133,14 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("no declared type and no structural hint is AnySchema: any value will do")
-    void no_type_becomes_any_schema() {
+    void no_type_and_no_structural_hint_becomes_any_schema() {
         Schema<Object> schema = new Schema<>();
 
         assertThat(convert(schema)).isEqualTo(AnySchema.of());
     }
 
     @Test
-    @DisplayName("a $ref stays a lazy reference, never inlined")
-    void a_ref_becomes_a_schema_reference() {
+    void a_reference_stays_a_schema_reference_not_inlined() {
         Schema<Object> schema = new Schema<>();
         schema.set$ref("#/components/schemas/Pet");
 
@@ -156,8 +150,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("oneOf and anyOf both become a choice between shapes, which is one shape")
-    void a_choice_between_shapes_becomes_one_shape() {
+    void one_of_and_any_of_both_become_a_choice_schema() {
         Schema<Object> number = new Schema<>();
         number.setType("integer");
         Schema<Object> text = new Schema<>();
@@ -168,9 +161,6 @@ class SchemaConverterTest {
         Schema<Object> anyOf = new Schema<>();
         anyOf.setAnyOf(List.of(number, text));
 
-        // The document's word for the choice is not kept: nothing RESTest does acts on whether it
-        // had to be exactly one of the shapes or any of them, and the one thing that does - judging
-        // a reply - reads the document rather than this model.
         for (CanonicalSchema converted : List.of(convert(oneOf), convert(anyOf))) {
             assertThat(converted).asInstanceOf(type(ChoiceSchema.class))
                     .extracting(ChoiceSchema::alternatives).asInstanceOf(LIST)
@@ -183,7 +173,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a choice one of whose shapes cannot be read cannot be read either")
     void a_choice_with_an_unreadable_shape_is_unreadable() {
         Schema<Object> text = new Schema<>();
         text.setType("string");
@@ -193,16 +182,13 @@ class SchemaConverterTest {
         Schema<Object> choice = new Schema<>();
         choice.setOneOf(List.of(text, unreadable));
 
-        // Not a choice over the shape that survived: offering fewer shapes than the document is a
-        // narrower claim about what the API accepts, and it would be ours rather than the document's.
         assertThat(convert(choice)).asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString()
                 .contains("fewer shapes than the document");
     }
 
     @Test
-    @DisplayName("what the converter leaves out still says so, naming which construct it was")
-    void the_constructs_left_out_still_say_so() {
+    void a_construct_left_out_is_unsupported_with_its_name() {
         Schema<Object> option = new Schema<>();
         option.setType("string");
 
@@ -224,7 +210,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a value that has to be several shapes at once becomes one ordinary shape")
     void a_combination_becomes_one_shape() {
         Schema<Object> half = new Schema<>();
         half.setType("string");
@@ -237,7 +222,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a half that names a shape declared elsewhere is written out in place")
     void a_named_half_is_written_out_in_place() {
         Schema<Object> ownerFields = new Schema<>();
         ownerFields.setType("object");
@@ -261,7 +245,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a half naming a shape the document never declares is reported, not guessed at")
     void a_half_naming_nothing_is_reported() {
         Schema<Object> reference = new Schema<>();
         reference.set$ref("#/components/schemas/Missing");
@@ -274,7 +257,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a shape built from itself is reported rather than followed for ever")
     void a_shape_built_from_itself_is_reported() {
         Schema<Object> toB = new Schema<>();
         toB.set$ref("#/components/schemas/B");
@@ -295,8 +277,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a half naming a shape that is itself only another name is followed to the shape")
-    void a_half_naming_only_another_name_is_followed() {
+    void a_half_naming_only_another_name_is_followed_to_the_shape() {
         Schema<Object> real = new Schema<>();
         real.setType("object");
         real.setProperties(Map.of("telephone", stringSchema()));
@@ -318,7 +299,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a half declared in another document is not read as the local shape of the same name")
     void a_half_in_another_document_is_not_mistaken_for_a_local_one() {
         Schema<Object> localPet = new Schema<>();
         localPet.setType("object");
@@ -335,7 +315,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a combination nested far deeper than any real document is reported, not followed until the stack gives out")
     void a_combination_nested_too_deep_is_reported() {
         int depth = 5_000;
         Map<String, Schema<?>> schemas = new LinkedHashMap<>();
@@ -350,15 +329,12 @@ class SchemaConverterTest {
         Components components = new Components();
         components.setSchemas(new LinkedHashMap<>(schemas));
 
-        // Never mind the answer: the point is that there is one. Followed all the way down, this
-        // ends the whole run with an error no catch block here can hold, so one unusual document
-        // would cost every operation in it and the run itself.
+        // Followed all the way down, this once overflowed the stack and ended the run.
         assertThat(SchemaConverter.convert(schemas.get("S0"), components))
                 .isInstanceOf(UnsupportedSchema.class);
     }
 
     @Test
-    @DisplayName("a combination that branches faster than it can be worked through says so rather than stalling")
     void a_combination_that_branches_beyond_the_budget_is_reported() {
         int depth = 40;
         Map<String, Schema<?>> schemas = new LinkedHashMap<>();
@@ -380,7 +356,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("what the document states beside a choice still holds for every shape it offers")
     void what_is_stated_beside_a_choice_narrows_every_shape() {
         Schema<Object> completed = new Schema<>();
         completed.setType("object");
@@ -394,9 +369,6 @@ class SchemaConverterTest {
         body.setRequired(List.of("name", "head_sha"));
         body.setOneOf(List.of(completed, running));
 
-        // The value has to satisfy what was stated outside the choice *and* one of the shapes on
-        // offer. Reading only the shapes would leave a body accepting requests without the two
-        // properties the document says it always needs.
         assertThat(convert(body)).asInstanceOf(type(ChoiceSchema.class))
                 .extracting(ChoiceSchema::alternatives).asInstanceOf(LIST)
                 .allSatisfy(shape -> assertThat(shape).asInstanceOf(type(ObjectSchema.class))
@@ -407,7 +379,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a shape a choice offers by name stays a name, so a choice may describe itself")
     void a_shape_offered_by_name_stays_a_name() {
         Schema<Object> toItself = new Schema<>();
         toItself.set$ref("#/components/schemas/Comment");
@@ -427,8 +398,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a choice between no shapes at all does not bring the parser down")
-    void a_choice_between_nothing_is_read_without_crashing() {
+    void a_choice_between_no_shapes_is_read_as_the_type_beside_it() {
         Schema<Object> empty = new Schema<>();
         empty.setOneOf(List.of());
         empty.setType("string");
@@ -437,8 +407,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a sample value is read from the singular spelling OpenAPI 3.0 uses")
-    void a_single_sample_is_read() {
+    void a_single_3_0_example_is_read() {
         Schema<Object> named = stringSchema();
         named.setExample("Davis");
 
@@ -446,8 +415,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a sample value is read from the list OpenAPI 3.1 uses, and from both at once")
-    void several_samples_are_read() {
+    void a_3_1_list_of_examples_is_read_and_merged_with_a_single_one() {
         Schema<Object> several = stringSchema();
         several.setExamples(List.of("Jane Doe", "John Roe"));
 
@@ -465,11 +433,9 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("samples arrive as the parser holds them, and the same value written twice is one")
-    void samples_are_read_the_way_the_parser_hands_them_over(@org.junit.jupiter.api.io.TempDir
+    void examples_held_as_the_parsers_nodes_are_read_and_a_repeat_is_one(@org.junit.jupiter.api.io.TempDir
             java.nio.file.Path directory) throws java.io.IOException {
-        // What a real 3.1 document produces: the list holds the parser's own document nodes, not
-        // plain Java values, so a converter reading only the latter would find nothing at all.
+        // As in a real 3.1 document, the list holds the parser's own nodes, not plain Java values.
         io.restest.core.model.ApiModel api = parse(directory, """
                 openapi: 3.1.0
                 info: {title: samples, version: "1"}
@@ -495,14 +461,12 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a shape offering no sample says so, rather than offering the word null")
-    void no_sample_is_no_sample() {
+    void a_schema_without_an_example_offers_none() {
         assertThat(convert(stringSchema()).metadata().examples()).isEmpty();
     }
 
     @Test
-    @DisplayName("a sample written as null is the author saying null, and is kept")
-    void a_sample_that_is_null_is_still_a_sample() {
+    void an_example_written_as_null_is_kept() {
         Schema<Object> nothing = stringSchema();
         nothing.setExample(null);
         nothing.setExampleSetFlag(true);
@@ -511,8 +475,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a sample the document wrote as a date is offered the way the document wrote it")
-    void a_sample_is_offered_as_the_document_wrote_it() {
+    void an_example_written_as_a_date_is_offered_as_the_document_wrote_it() {
         Schema<Object> day = stringSchema();
         day.setFormat("date");
         day.setExample(java.util.Date.from(java.time.LocalDate.of(2020, 1, 31)
@@ -538,8 +501,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("OAS 3.0: nullable written beside an allOf of one reference, the usual way of "
-            + "saying a named shape may be null, is kept")
     void nullable_beside_an_all_of_of_a_reference_is_kept() {
         Schema<Object> pet = new Schema<>();
         pet.setType("object");
@@ -558,8 +519,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a half of an allOf that may be null keeps that, in either spelling of it")
-    void a_nullable_half_of_an_all_of_stays_nullable() {
+    void a_nullable_half_of_an_all_of_stays_nullable_in_either_spelling() {
         Schema<Object> nullableIn30 = new Schema<>();
         nullableIn30.setType("string");
         nullableIn30.setNullable(true);
@@ -581,8 +541,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("an alternative of a choice that may be null keeps that, and the others do not gain it")
-    void a_nullable_alternative_of_a_choice_stays_nullable() {
+    void only_the_nullable_alternative_of_a_choice_stays_nullable() {
         Schema<Object> word = new Schema<>();
         word.setType("string");
         word.setNullable(true);
@@ -608,7 +567,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a tuple-form array, where every element has its own shape, is not representable")
     void a_tuple_form_array_becomes_unsupported() {
         Schema<Object> first = new Schema<>();
         first.setType("string");
@@ -622,7 +580,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("OAS 3.0: nullable is a sibling boolean keyword")
     void nullable_as_a_3_0_boolean_is_read() {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
@@ -632,7 +589,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("OAS 3.1: nullable is a member of a JSON Schema type array, not a sibling keyword")
     void nullable_as_a_3_1_type_array_is_read() {
         Schema<Object> schema = new Schema<>();
         schema.setTypes(Set.of("string", "null"));
@@ -644,7 +600,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("OAS 3.0: exclusiveMinimum is a flag next to minimum, not a bound of its own")
     void exclusive_minimum_as_a_3_0_boolean_moves_the_bound() {
         Schema<Object> schema = new Schema<>();
         schema.setType("number");
@@ -658,7 +613,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("OAS 3.1: exclusiveMinimum is itself the numeric bound (JSON Schema 2020-12)")
     void exclusive_minimum_as_a_3_1_number_is_read_directly() {
         Schema<Object> schema = new Schema<>();
         schema.setType("number");
@@ -671,8 +625,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("readOnly and writeOnly become one Access, never both at once")
-    void read_only_and_write_only_become_access() {
+    void read_only_and_write_only_become_one_access() {
         Schema<Object> readOnly = new Schema<>();
         readOnly.setType("string");
         readOnly.setReadOnly(true);
@@ -687,8 +640,7 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("hasUnsupportedConstruct finds an unsupported shape nested inside an object or array")
-    void unsupported_constructs_are_found_when_nested() {
+    void has_unsupported_construct_finds_one_nested_in_an_object_or_an_array() {
         Schema<Object> composed = new Schema<>();
         composed.setNot(new Schema<>());
         Schema<Object> nestedInObject = new Schema<>();
@@ -709,7 +661,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a schema that names no type but describes an object is read as one")
     void properties_without_a_type_become_an_object_schema() {
         Schema<Object> name = new Schema<>();
         name.setType("string");
@@ -726,60 +677,37 @@ class SchemaConverterTest {
         assertThat(object.required()).containsExactly("name");
     }
 
-    @Test
-    @DisplayName("a date default is the day the document wrote, wherever the machine is")
-    void a_date_default_survives_the_machines_time_zone() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("formattedDefaults")
+    void a_formatted_default_is_read_back_as_the_text_the_document_wrote(String format,
+            Object parsed, String written, String description) {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
-        schema.setFormat("date");
-        // Built the way the parser builds one: midnight on that day, where this machine is.
-        schema.setDefault(Date.from(
-                LocalDate.of(2020, 1, 31).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        schema.setFormat(format);
+        schema.setDefault(parsed);
 
         assertThat(convert(schema).metadata().defaultValue())
-                .contains(JsonValue.of("2020-01-31"));
+                .describedAs(description)
+                .contains(JsonValue.of(written));
+    }
+
+    static List<Arguments> formattedDefaults() {
+        return List.of(
+                // Built the way the parser builds one: midnight on that day, where this machine is.
+                Arguments.of("date", Date.from(
+                        LocalDate.of(2020, 1, 31).atStartOfDay(ZoneId.systemDefault()).toInstant()),
+                        "2020-01-31", "the day the document wrote, wherever the machine is"),
+                Arguments.of("date-time", OffsetDateTime.parse("2020-01-31T10:00:00Z"),
+                        "2020-01-31T10:00:00Z", "a moment in time keeps its seconds"),
+                Arguments.of("byte", "hi".getBytes(java.nio.charset.StandardCharsets.UTF_8), "aGk=",
+                        "its base-64 text, not an address in memory"),
+                Arguments.of("uuid", UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),
+                        "550e8400-e29b-41d4-a716-446655440000",
+                        "the parser turns this one into an object of its own, whose text is "
+                                + "not JSON, so leaving it to the last resort would drop a good value"));
     }
 
     @Test
-    @DisplayName("a moment in time keeps its seconds, which the shorthand spelling drops")
-    void a_date_time_default_is_written_the_way_the_web_requires() {
-        Schema<Object> schema = new Schema<>();
-        schema.setType("string");
-        schema.setFormat("date-time");
-        schema.setDefault(OffsetDateTime.parse("2020-01-31T10:00:00Z"));
-
-        assertThat(convert(schema).metadata().defaultValue())
-                .contains(JsonValue.of("2020-01-31T10:00:00Z"));
-    }
-
-    @Test
-    @DisplayName("a base-64 default is read back as its text, not as an address in memory")
-    void a_byte_default_is_read_back_as_base_64() {
-        Schema<Object> schema = new Schema<>();
-        schema.setType("string");
-        schema.setFormat("byte");
-        schema.setDefault("hi".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        assertThat(convert(schema).metadata().defaultValue())
-                .contains(JsonValue.of("aGk="));
-    }
-
-    @Test
-    @DisplayName("an identifier default keeps the text the document wrote")
-    void a_uuid_default_is_read_back_as_its_text() {
-        Schema<Object> schema = new Schema<>();
-        schema.setType("string");
-        schema.setFormat("uuid");
-        schema.setDefault(UUID.fromString("550e8400-e29b-41d4-a716-446655440000"));
-
-        assertThat(convert(schema).metadata().defaultValue())
-                .describedAs("the parser turns this one into an object of its own, whose text is "
-                        + "not JSON, so leaving it to the last resort would drop a good value")
-                .contains(JsonValue.of("550e8400-e29b-41d4-a716-446655440000"));
-    }
-
-    @Test
-    @DisplayName("a default the parser hands over as a document node is read back as the value itself")
     void a_node_shaped_default_is_read_back_as_a_value() {
         Schema<Object> schema = new Schema<>();
         schema.setType("object");
@@ -791,7 +719,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a default that cannot be written down exactly is left out rather than invented")
     void an_unrepresentable_default_is_left_out() {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
@@ -801,7 +728,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("an enumeration that cannot be read in full is not read at all")
     void a_partly_unreadable_enumeration_is_unsupported() {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
@@ -809,17 +735,12 @@ class SchemaConverterTest {
 
         CanonicalSchema converted = convert(schema);
 
-        // Not the same answer as for a default, and the difference is the point. A default that
-        // cannot be read is dropped, and the schema then honestly says it has no default. Keeping
-        // two of three allowed values would instead state something the document never said: that
-        // the API accepts two things. Better to admit the list could not be read.
         assertThat(converted).isInstanceOf(UnsupportedSchema.class);
         assertThat(((UnsupportedSchema) converted).reason()).contains("allowed to take");
     }
 
     @Test
-    @DisplayName("an enumeration every member of which can be read is kept whole")
-    void a_readable_enumeration_is_kept() {
+    void a_readable_enumeration_is_kept_whole() {
         Schema<Object> schema = new Schema<>();
         schema.setType("string");
         schema.setEnum(List.of("a", "b"));
@@ -829,7 +750,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    @DisplayName("a reference to a name nothing declares counts as not understood")
     void a_dangling_reference_is_unsupported() {
         Schema<Object> reference = new Schema<>();
         reference.set$ref("#/components/schemas/Missing");
