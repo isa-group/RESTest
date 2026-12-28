@@ -4,20 +4,29 @@ import io.restest.core.execution.BodyValue;
 import io.restest.core.execution.Header;
 import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.HttpResponseRecord;
+import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
+import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.InteractionOutcome;
+import io.restest.core.execution.Mutation;
+import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.Payload;
+import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
+import io.restest.core.execution.TestCaseId;
 import io.restest.core.execution.ValueOrigin;
 import io.restest.core.json.JsonValue;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
-import io.restest.core.execution.ParameterValue;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 final class Interactions {
@@ -59,23 +68,21 @@ final class Interactions {
                                 Optional.of("http/1.1"))),
                         List.of(Header.of("Content-Type", "application/json")),
                         Optional.of(Payload.partial(
-                                "half".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                "half".getBytes(StandardCharsets.UTF_8),
                                 "application/json", 100))),
                 NOON,
                 Duration.ofMillis(13));
     }
 
-    static Interaction aStepOfASeries() {
-        io.restest.core.execution.InteractionId creation =
-                io.restest.core.execution.InteractionId.of("the-creation");
-        io.restest.core.execution.InteractionId deletion =
-                io.restest.core.execution.InteractionId.of("the-deletion");
+    static Interaction aSequenceStep() {
+        InteractionId creation = InteractionId.of("the-creation");
+        InteractionId deletion = InteractionId.of("the-deletion");
         TestCase read = TestCase.stepOf(OperationId.of("GET /widgets/{widgetId}"),
                 List.of(ParameterValue.of("widgetId", ParameterLocation.PATH, JsonValue.of(12L),
                         new ValueOrigin.Derived(creation,
                                 "the 'id' of what POST /widgets created, earlier in this series"))),
-                Optional.empty(), io.restest.core.execution.Intent.REFUSAL_EXPECTED,
-                new io.restest.core.execution.SequenceStep("readAfterDelete", 4,
+                Optional.empty(), Intent.REFUSAL_EXPECTED,
+                new SequenceStep("readAfterDelete", 4,
                         List.of(creation, deletion),
                         "read the widget the API said it deleted; it should be gone"));
         return Interaction.answered(read,
@@ -85,7 +92,7 @@ final class Interactions {
 
     static Interaction elaborate() {
         TestCase testCase = new TestCase(
-                io.restest.core.execution.TestCaseId.of("test-case-1"),
+                TestCaseId.of("test-case-1"),
                 OperationId.of("POST /widgets"),
                 List.of(
                         ParameterValue.of("widgetId", ParameterLocation.PATH,
@@ -93,17 +100,17 @@ final class Interactions {
                         ParameterValue.of("verbose", ParameterLocation.QUERY,
                                 JsonValue.TRUE, new ValueOrigin.Generated("random")),
                         ParameterValue.of("X-Trace", ParameterLocation.HEADER,
-                                JsonValue.of(new java.math.BigDecimal("90071992547409911")),
+                                JsonValue.of(new BigDecimal("90071992547409911")),
                                 new ValueOrigin.Derived(
-                                        io.restest.core.execution.InteractionId.of("earlier-one"),
+                                        InteractionId.of("earlier-one"),
                                         "the identifier the create call returned"))),
                 Optional.of(new BodyValue("application/json",
-                        JsonValue.object(new java.util.LinkedHashMap<>(java.util.Map.of(
+                        JsonValue.object(new LinkedHashMap<>(Map.of(
                                 "name", JsonValue.of("a widget")))),
                         new ValueOrigin.Generated("random"))),
-                io.restest.core.execution.Intent.REFUSAL_EXPECTED,
-                Optional.of(new io.restest.core.execution.Mutation(
-                        io.restest.core.execution.InteractionId.of("accepted-one"),
+                Intent.REFUSAL_EXPECTED,
+                Optional.of(new Mutation(
+                        InteractionId.of("accepted-one"),
                         "dropRequired", ParameterLocation.QUERY, "limit",
                         "left out the required query parameter 'limit'")),
                 Optional.empty());
@@ -121,7 +128,7 @@ final class Interactions {
                         Header.of("Set-Cookie", "a=1"),
                         Header.of("Set-Cookie", "b=2")),
                 Optional.of(Payload.partial("{\"id\":\"w-1\"".getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8), "application/json", 4096)));
+                        StandardCharsets.UTF_8), "application/json", 4096)));
 
         return Interaction.answered(testCase, request, response, NOON, Duration.ofMillis(123));
     }
