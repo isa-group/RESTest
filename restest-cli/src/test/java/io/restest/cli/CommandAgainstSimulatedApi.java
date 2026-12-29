@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 final class CommandAgainstSimulatedApi
         implements BeforeAllCallback, AfterAllCallback, BeforeEachCallback, AfterEachCallback {
 
+    // Of the test running now: one extension serves its class, whose tests run one at a time.
     private final StringWriter screen = new StringWriter();
     private final StringWriter problems = new StringWriter();
     private WireMockServer api;
@@ -41,6 +42,7 @@ final class CommandAgainstSimulatedApi
         }
     }
 
+    // Before the test class's own @BeforeEach, so the stubs it adds survive resetAll().
     @Override
     public void beforeEach(ExtensionContext context) throws IOException {
         api.resetAll();
@@ -89,6 +91,7 @@ final class CommandAgainstSimulatedApi
         return run(document, budget, Map.of(), more);
     }
 
+    // Forgets the previous run's screen, problems and requests.
     int run(String document, String budget, Map<String, String> environment, String... more)
             throws IOException {
         api.resetRequests();

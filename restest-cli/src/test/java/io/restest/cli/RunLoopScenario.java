@@ -28,7 +28,7 @@ final class RunLoopScenario {
 
     static final long NO_CAP = Long.MAX_VALUE;
 
-    private static final long SEED = 20260914L;
+    static final long SEED = 20260914L;
 
     @FunctionalInterface
     interface AfterTheLoop {
@@ -67,7 +67,7 @@ final class RunLoopScenario {
 
     // Read by listeners on other threads while the loop runs.
     private volatile Duration deadline;
-    private volatile Duration returnedAt;
+    private Duration returnedAt;
 
     private RunLoopScenario(WaitingClock clock, ApiModel model, HttpEngine engine,
             Supplier<Events> opening, Supplier<Duration> passed) {
@@ -98,6 +98,7 @@ final class RunLoopScenario {
         return this;
     }
 
+    // The scheduler's settings only: the loop's limits are the setters below, as RunLoop.Limits.
     RunLoopScenario schedule(ScheduleSettings settings) {
         this.schedule = settings;
         return this;
@@ -168,7 +169,6 @@ final class RunLoopScenario {
         return this;
     }
 
-    // From the start of the clock, as the moments the simulated engine keeps.
     Duration deadline() {
         return deadline;
     }
@@ -189,27 +189,18 @@ final class RunLoopScenario {
                     stop != null ? stop : new StopFromOutside(clock),
                     RefusedOpeningLap.watching(watchTheLap, clock), obeying(scheduler));
             beforeTheLoop.accept(scheduler, watchers);
-            RunLoop.Outcome outcome = loop(scheduler, watchers, events);
-            afterwards(events);
-            return outcome;
-        }
-    }
-
-    private RunLoop.Outcome loop(Scheduler scheduler, RunLoop.Watchers watchers, EventStream events) {
-        try {
-            RunLoop.Outcome outcome = RunLoop.run(scheduler, address,
-                    new RunLoop.Limits(workAhead, announcementsAllowed, mostRequests, stragglerTimeout,
-                            interruptGrace),
-                    watchers, engine, events, clock);
-            returnedAt = passed.get();
-            return outcome;
-        } catch (RuntimeException | Error failed) {
+            RunLoop.Outcome outcome;
             try {
+                outcome = RunLoop.run(scheduler, address,
+                        new RunLoop.Limits(workAhead, announcementsAllowed, mostRequests, stragglerTimeout,
+                                interruptGrace),
+                        watchers, engine, events, clock);
+                returnedAt = passed.get();
+            } finally {
+                // Also after a loop that fails: its late answers must arrive while the events are open.
                 afterwards(events);
-            } catch (RuntimeException | Error later) {
-                failed.addSuppressed(later);
             }
-            throw failed;
+            return outcome;
         }
     }
 
@@ -223,7 +214,7 @@ final class RunLoopScenario {
             afterTheLoop.accept(events);
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("interrupted after the loop", stopped);
+            throw new AssertionError("interrupted after the loop", stopped);
         }
     }
 }

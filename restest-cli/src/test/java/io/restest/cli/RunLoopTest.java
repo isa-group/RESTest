@@ -4,6 +4,7 @@ import static io.restest.cli.RunLoopScenario.ANNOUNCEMENTS_ALLOWED;
 import static io.restest.cli.RunLoopScenario.BUDGET;
 import static io.restest.cli.RunLoopScenario.GRACE;
 import static io.restest.cli.RunLoopScenario.PATIENT;
+import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -497,7 +498,7 @@ class RunLoopTest {
         // With a creation's body never filled afresh. The name in it is the sign that the list was
         // heard, and a body filled afresh would invent the name instead of taking the one the list
         // brought back, whatever the memory had heard by then.
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260914L,
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Campaigns.carried(),
                 Settings.from(Map.of("generation.freshWhereMade", "false")));
         List<TestCase> planned = new CopyOnWriteArrayList<>();
@@ -836,7 +837,8 @@ class RunLoopTest {
                 });
 
         org.assertj.core.api.Assertions.assertThatThrownBy(scenario::run)
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .hasNoSuppressedExceptions();
 
         assertThat(engine.asked()).describedAs("the premise: four went out").isEqualTo(4);
         assertThat(heard.completed.get())
@@ -1238,7 +1240,7 @@ class RunLoopTest {
                 return "identifiers";
             }
         };
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260914L,
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
                 List.of(identifiers), new Campaign(List.of(new Campaign.PlannedStrategy("listed",
                         100, List.of(new Campaign.Entry.Single(
                                 new Campaign.Source.OneList("identifiers"))))),
@@ -1490,7 +1492,7 @@ class RunLoopTest {
         });
         api.repliesWith(testCase -> testCase.operation().value().equals("listPets")
                 ? "[{\"id\": 7, \"name\": \"Rex\"}]" : "{\"id\": 7, \"name\": \"Rex\"}");
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260914L);
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED);
         RunLoopScenario.onAMovedClock(itsOwn, model, api).generator(generator)
                 .listening(events -> generator.runListeners().forEach(events::subscribe))
                 .run();
@@ -1617,7 +1619,7 @@ class RunLoopTest {
         Campaign onlySeries = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
                 List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
                         Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
-        return new RandomTestCaseGenerator(model, 20260914L, List.of(), onlySeries,
+        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySeries,
                 Settings.defaults().withSequences(
                         new SequenceSettings(false, false, false, false, true, false)));
     }
