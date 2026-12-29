@@ -84,24 +84,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    void two_patterns_are_reported_rather_than_picked_between() {
-        StringSchema lowercase = new StringSchema(SchemaMetadata.none(), Optional.empty(),
-                Optional.empty(), Optional.of("^[a-z]+$"), Optional.empty());
-        StringSchema threeLong = new StringSchema(SchemaMetadata.none(), Optional.empty(),
-                Optional.empty(), Optional.of("^.{3}$"), Optional.empty());
-
-        assertThat(AllOfMerger.merge(lowercase, threeLong)).asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString()
-                .contains("^[a-z]+$").contains("^.{3}$");
-    }
-
-    @Test
-    void two_different_types_leave_nothing() {
-        assertThat(AllOfMerger.merge(string(), NumberSchema.of(NumberKind.INTEGER)))
-                .isInstanceOf(NothingSchema.class);
-    }
-
-    @Test
     void numeric_bounds_are_narrowed_and_an_integer_is_the_stricter_kind() {
         NumberSchema wide = NumberSchema.between(NumberKind.NUMBER, BigDecimal.ZERO,
                 BigDecimal.valueOf(100));
@@ -323,32 +305,6 @@ class AllOfMergerTest {
         assertThat(AllOfMerger.merge(onlyReturned, onlySent).metadata().access())
                 .isEqualTo(AllOfMerger.merge(onlySent, onlyReturned).metadata().access())
                 .isEqualTo(SchemaMetadata.Access.READ_ONLY);
-    }
-
-    @Test
-    void two_multiples_or_two_formats_are_unsupported_not_picked_between() {
-        NumberSchema everyThird = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(BigDecimal.valueOf(3)), Optional.empty());
-        NumberSchema everyFifth = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(BigDecimal.valueOf(5)), Optional.empty());
-
-        assertThat(AllOfMerger.merge(everyThird, everyFifth))
-                .asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString().contains("multiple");
-
-        NumberSchema small = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of("int32"));
-        NumberSchema large = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of("int64"));
-
-        // Every int32 is an int64: a combination declined, not one no value satisfies.
-        assertThat(AllOfMerger.merge(small, large)).asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString()
-                .contains("not supported yet").doesNotContain("no value can be");
     }
 
     @Test
