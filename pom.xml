@@ -150,7 +150,7 @@
         <checkstyle.version>14.5.0</checkstyle.version>
         <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
         <!-- The PMD the plugin runs CPD with, and the one TemporaryExceptionsTest runs: the same. -->
-        <pmd.version>7.17.0</pmd.version>
+        <pmd.version>7.22.0</pmd.version>
 
         <!--
           Default for the JVM arguments surefire passes on. JaCoCo's prepare-agent goal replaces
