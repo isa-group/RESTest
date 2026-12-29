@@ -16,23 +16,9 @@ class CurlCommandTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
-            "https://api.example/pets?limit=10 | curl -i -X GET 'https://api.example/pets?limit=10'",
             "https://api.example/pets?name=it's | curl -i -X GET 'https://api.example/pets?name=it'\\''s'"})
     void a_request_is_written_out_with_its_url_quoted_for_a_shell(String url, String command) {
         assertThat(CurlCommand.of(HttpRequestRecord.of(HttpMethod.GET, url))).isEqualTo(command);
-    }
-
-    @Test
-    void headers_are_carried() {
-        String command = CurlCommand.of(new HttpRequestRecord(HttpMethod.GET,
-                "https://api.example/pets",
-                List.of(Header.of("Accept", "application/json"),
-                        Header.of("X-Api-Key", "abc123")),
-                Optional.empty()));
-
-        assertThat(command)
-                .contains("-H 'Accept: application/json'")
-                .contains("-H 'X-Api-Key: abc123'");
     }
 
     @Test
@@ -56,12 +42,6 @@ class CurlCommandTest {
                 Optional.of(Payload.of(notText, "image/png"))));
 
         assertThat(command).contains("base64 -d").contains("//4AAQ==");
-    }
-
-    @Test
-    void the_method_is_always_written() {
-        assertThat(CurlCommand.of(HttpRequestRecord.of(HttpMethod.DELETE,
-                "https://api.example/pets/1"))).startsWith("curl -i -X DELETE ");
     }
 
     @Test

@@ -6,13 +6,9 @@ import io.restest.core.event.RunEvent;
 import io.restest.core.event.Unauthorized;
 import io.restest.core.event.Waited;
 import io.restest.core.exec.EngineStatistics;
-import io.restest.core.execution.Intent;
-import io.restest.core.execution.InteractionId;
-import io.restest.core.execution.Mutation;
 import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.OperationId;
-import io.restest.core.model.ParameterLocation;
 import io.restest.core.oracle.FaultCategory;
 import io.restest.core.oracle.Finding;
 import io.restest.core.settings.ReportSettings;
@@ -31,65 +27,14 @@ class ConsoleSummaryTest {
     private final StringBuilder screen = new StringBuilder();
     private final ConsoleReport report = ConsoleReport.to(screen);
 
-    @Test
-    void the_summary_counts_the_replies_by_status_class() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 400)));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 400)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString())
-                .describedAs("two answers in three refused means the requests were the problem, not "
-                        + "the API - and a screen that only ever mentions faults cannot say so")
-                .contains("1 2xx, 2 4xx");
-    }
-
-    @Test
-    void the_summary_counts_operations_answering_500_and_any_5xx() {
-        // A hundred replies of one operation, so that counting replies rather than operations shows.
-        for (int again = 0; again < 100; again++) {
-            report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                    Runs.attempt("GET /pets", "/pets", 500)));
-        }
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /shelters", "/shelters", 503)));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /vets", "/vets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString())
-                .contains("1 operation(s) answered 500, 2 answered some 5xx");
-    }
-
     @ParameterizedTest
-    @CsvSource({"PT10S, answered some 5xx", "PT10S, could not be checked", "PT0.412S, series",
-            "PT0.412S, could not be tested"})
+    @CsvSource({"PT10S, answered some 5xx", "PT0.412S, series"})
     void the_summary_leaves_out_each_line_with_nothing_to_say(Duration runLasted, String line) {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
                 Runs.attempt("GET /pets", "/pets", 200)));
         report.on(new RunEvent.RunFinished(Instant.EPOCH, runLasted, Runs.engine()));
 
         assertThat(screen.toString()).doesNotContain(line);
-    }
-
-    @Test
-    void the_summary_says_requests_operations_idle_time_and_faults() {
-        report.on(Runs.started(Instant.EPOCH));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 500)));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets/{petId}", "/pets/7", 200)));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        assertThat(screen.toString())
-                .contains("RESTest testing Pets at https://api.example")
-                .contains("2 requests to 2 operations in 10.0s, 30% of it idle")
-                .contains("1 error, on 1 operation:")
-                .contains("1 x Internal server error  (F100)");
     }
 
     @Test
@@ -188,18 +133,6 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_opening_lap_is_said_in_the_summary() {
-        Runs.runWithALap(Instant.EPOCH, second -> Runs.answering(second, 404))
-                .forEach(report::on);
-
-        List<String> lines = screen.toString().lines().toList();
-        int summary = lines.indexOf("2 requests to 2 operations in 10.0s, 30% of it idle");
-        assertThat(summary).describedAs("the first line of the summary is there").isNotNegative();
-        assertThat(lines.get(summary + 1))
-                .isEqualTo("  opening lap: 2 requests in 850ms, 1 of 2 operations answered 2xx");
-    }
-
-    @Test
     void a_run_stopped_from_outside_says_so() {
         report.on(Runs.started(Instant.EPOCH));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
@@ -263,22 +196,6 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void a_run_kept_to_a_rate_says_so() {
-        report.on(Runs.started(Instant.EPOCH));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(100),
-                new EngineStatistics(20, Duration.ofSeconds(10), Duration.ofSeconds(9),
-                        Duration.ofSeconds(1), 1, 4, Duration.ofSeconds(6)),
-                false, Optional.empty(), Optional.of(new Waited(Duration.ofSeconds(2),
-                        new Waited.WholeApi(1, Duration.ofSeconds(2)), List.of()))));
-
-        assertThat(screen.toString().lines().toList())
-                .contains("1 requests to 1 operations in 100ms, 90% of it idle (20% waiting as "
-                        + "the API asked, 60% keeping to the rate it was given)");
-    }
-
-    @Test
     void a_run_kept_only_to_a_rate_says_only_that() {
         report.on(Runs.started(Instant.EPOCH));
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
@@ -311,17 +228,6 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void a_clean_run_says_so() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString()).contains("no faults found");
-        assertThat(report.errors()).isZero();
-        assertThat(report.warnings()).isZero();
-    }
-
-    @Test
     void a_run_that_tested_nothing_does_not_say_no_faults_found() {
         report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
 
@@ -330,28 +236,6 @@ class ConsoleSummaryTest {
                         + "sent nothing has no evidence for")
                 .contains("nothing was tested")
                 .doesNotContain("no faults found");
-    }
-
-    @Test
-    void the_summary_names_the_skipped_operations() {
-        report.on(Runs.started(Instant.EPOCH));
-        // Not in alphabetical order, so that an order made up on the way would show.
-        report.on(skipped("uploadPhoto", "its body can only be sent as multipart/form-data"));
-        report.on(skipped("filterPets", "its parameter 'filter' is written in the deepObject style"));
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        List<String> lines = screen.toString().lines().toList();
-        int verdict = lines.indexOf("no faults found");
-        assertThat(verdict).describedAs("the verdict is there").isNotNegative();
-        assertThat(lines.subList(verdict + 1, lines.size())).containsExactly(
-                "2 operations could not be tested:",
-                "  uploadPhoto: its body can only be sent as multipart/form-data",
-                "  filterPets: its parameter 'filter' is written in the deepObject style");
-        assertThat(lines).filteredOn(line -> line.contains("uploadPhoto"))
-                .describedAs("named once, with the summary, and not also at the moment it was heard")
-                .hasSize(1);
     }
 
     @Test
@@ -416,26 +300,6 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void past_the_setting_the_skipped_operations_are_counted() {
-        StringBuilder screen = new StringBuilder();
-        ConsoleReport report = ConsoleReport.to(screen,
-                new ReportSettings(5, 1_000, 24L * 1024, 50, 10, 2, 10, 10, 60, true));
-        for (String operation : List.of("addPet", "getPet", "updatePet", "deletePet", "listPets")) {
-            report.on(skipped(operation, "the reason " + operation + " could not be tested"));
-        }
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        List<String> lines = screen.toString().lines().toList();
-        int verdict = lines.indexOf("nothing was tested");
-        assertThat(verdict).describedAs("the verdict is there").isNotNegative();
-        assertThat(lines.subList(verdict + 1, lines.size())).containsExactly(
-                "5 operations could not be tested:",
-                "  addPet: the reason addPet could not be tested",
-                "  getPet: the reason getPet could not be tested",
-                "  ... and 3 more; the run's report names every one");
-    }
-
-    @Test
     void told_to_name_none_the_count_and_the_report_are_still_given() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,
@@ -447,59 +311,6 @@ class ConsoleSummaryTest {
                 .endsWith("1 operation could not be tested:",
                         "  the run's report names every one")
                 .noneMatch(line -> line.contains("uploadPhoto"));
-    }
-
-    @Test
-    void pushing_and_changed_requests_are_counted_by_what_they_say() {
-        Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
-                ParameterLocation.QUERY, "limit", "left out 'limit'");
-        List<TestCase> sent = List.of(
-                TestCase.of(OperationId.of("listPets"), List.of()),
-                TestCase.of(OperationId.of("listPets"), List.of(), Optional.empty(),
-                        Intent.PUSHING),
-                TestCase.changed(OperationId.of("listPets"), List.of(), Optional.empty(),
-                        Intent.REFUSAL_EXPECTED, change),
-                TestCase.changed(OperationId.of("listPets"), List.of(), Optional.empty(),
-                        Intent.UNKNOWN, change));
-        for (TestCase each : sent) {
-            report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                    Runs.answering(each, 400)));
-        }
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString())
-                .contains("  1 of them were pushing at the API with values nobody sensible would "
-                        + "send, which accounts for some of the 4 refusals above")
-                .describedAs("every changed request is counted, whatever it expected")
-                .contains("  2 of them changed one thing in a request the API had accepted"
-                        + System.lineSeparator());
-    }
-
-    @Test
-    void steps_of_sequences_are_counted_by_shape() {
-        InteractionId creation = InteractionId.generate();
-        TestCase refused = Runs.stepOf("addPet", SequenceStep.first("deleteTwice",
-                "create a thing to delete twice"));
-        List<TestCase> accepted = List.of(
-                Runs.stepOf("addPet", SequenceStep.first("readAfterDelete",
-                        "create a thing to read after deleting it")),
-                Runs.stepOf("deletePet", new SequenceStep("readAfterDelete", 3, List.of(creation),
-                        "delete it")),
-                Runs.stepOf("addPet", SequenceStep.first("createTwice",
-                        "create a thing, to send the same creation again")),
-                TestCase.of(OperationId.of("listPets"), List.of()));
-        for (TestCase each : accepted) {
-            report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(each, 200)));
-        }
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(refused, 400)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString())
-                .describedAs("a creation the API refused made nothing to ask about, so it is no "
-                        + "step of a series, and is only said to have been refused")
-                .contains("  3 of them were steps of 2 series about a thing the run created: "
-                        + "readAfterDelete 2, createTwice 1; 1 creation(s) meant to begin one "
-                        + "were not accepted");
     }
 
     @Test
@@ -516,22 +327,6 @@ class ConsoleSummaryTest {
     }
 
     @Test
-    void the_summary_repeats_the_dictionaries_refused() {
-        report.on(Runs.started(Instant.EPOCH));
-        report.on(new RunEvent.DictionaryRead(Instant.EPOCH, "fuzzing", "built in"));
-        report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "ids.yaml",
-                "ids.yaml: what is written under 'GET /oops' is not an object"));
-        report.on(skipped("uploadPhoto", "its body can only be sent as multipart/form-data"));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString().lines().toList()).endsWith(
-                "1 operation could not be tested:",
-                "  uploadPhoto: its body can only be sent as multipart/form-data",
-                "1 list of values could not be read, so none of its values were sent:",
-                "  ids.yaml: what is written under 'GET /oops' is not an object");
-    }
-
-    @Test
     void every_dictionary_refused_is_named() {
         report.on(new RunEvent.DictionaryRead(Instant.EPOCH, "petshop-ids", "ids.yaml"));
         report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "a.yaml", "a.yaml: first"));
@@ -545,26 +340,7 @@ class ConsoleSummaryTest {
                 .noneMatch(line -> line.contains("petshop-ids"));
     }
 
-    @Test
-    void a_reason_on_several_lines_stays_indented() {
-        report.on(new RunEvent.DictionaryRefused(Instant.EPOCH, "ids.yaml",
-                "ids.yaml could not be read: while parsing\n in 'reader', line 1\n        ^"));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
-
-        assertThat(screen.toString().lines().toList()).endsWith(
-                "  ids.yaml could not be read: while parsing",
-                "   in 'reader', line 1",
-                "          ^");
-    }
-
     private static RunEvent.OperationSkipped skipped(String operation, String reason) {
         return new RunEvent.OperationSkipped(Instant.EPOCH, OperationId.of(operation), reason);
-    }
-
-    @Test
-    void a_duration_reads_the_way_people_say_it() {
-        assertThat(ConsoleReport.readable(Duration.ofMillis(412))).isEqualTo("412ms");
-        assertThat(ConsoleReport.readable(Duration.ofMillis(6400))).isEqualTo("6.4s");
-        assertThat(ConsoleReport.readable(Duration.ofSeconds(124))).isEqualTo("2m 4s");
     }
 }

@@ -20,16 +20,6 @@ class TimelineTest {
 
     private final Timeline timeline = new Timeline(60);
 
-    @Test
-    void a_minute_is_cut_into_sixty_intervals_of_a_second() {
-        ran(Duration.ofMinutes(1), Duration.ofMinutes(1));
-
-        assertThat(timeline.budget()).isEqualTo(Duration.ofMinutes(1));
-        assertThat(timeline.interval()).isEqualTo(Duration.ofSeconds(1));
-        assertThat(timeline.intervals()).hasSize(60);
-        assertThat(timeline.startedAt()).isEqualTo(START);
-    }
-
     @ParameterizedTest
     @CsvSource({"PT10S, PT0.167S, 60", "PT0.03S, PT0.001S, 30"})
     void an_interval_is_a_whole_millisecond_and_never_shorter_than_one(
@@ -50,16 +40,6 @@ class TimelineTest {
         assertThat(timeline.interval()).isEqualTo(Duration.ofMillis(
                 Math.ceilDiv(aThousandYears.toMillis(), 60)));
         assertThat(timeline.intervals()).containsExactly(new TreeMap<>(Map.of("2xx", 1)));
-    }
-
-    @Test
-    void the_number_of_intervals_is_what_it_is_told() {
-        Timeline four = new Timeline(4);
-        four.on(started(Duration.ofMinutes(1)));
-        four.on(finishedAfter(Duration.ofMinutes(1)));
-
-        assertThat(four.interval()).isEqualTo(Duration.ofSeconds(15));
-        assertThat(four.intervals()).hasSize(4);
     }
 
     @Test

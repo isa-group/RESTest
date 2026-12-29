@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.IntStream;
 
 final class Runs {
@@ -58,20 +57,6 @@ final class Runs {
 
     static RunEvent.RunStarted started(Instant at, Duration budget) {
         return new RunEvent.RunStarted(at, "Pets", BASE, budget);
-    }
-
-    static List<RunEvent> runWithALap(Instant at,
-            Function<TestCase, Interaction> howTheSecondEnds) {
-        TestCase first = TestCase.of(OperationId.of("POST /pets"), List.of());
-        TestCase second = TestCase.of(OperationId.of("GET /pets/{petId}"), List.of());
-        return List.of(started(at),
-                new RunEvent.PhaseStarted(at, "opening lap"),
-                new RunEvent.TestCasePlanned(at, first),
-                new RunEvent.TestCasePlanned(at, second),
-                new RunEvent.InteractionCompleted(at, answering(first, 201)),
-                new RunEvent.InteractionCompleted(at, howTheSecondEnds.apply(second)),
-                new RunEvent.PhaseFinished(at.plusMillis(850), "opening lap", false),
-                new RunEvent.RunFinished(at, Duration.ofSeconds(10), engine()));
     }
 
     static JsonValue.JsonObject sendARunTo(JsonReport report) {
@@ -168,10 +153,6 @@ final class Runs {
     static Finding acceptedBroken(Interaction attempt) {
         return Finding.of(WfcFault.SCHEMA_VALIDATION_BYPASS, attempt,
                 "the API accepted a request it should have refused: left out the required body.name");
-    }
-
-    static Finding fellOverWithBody(String operation, int bytes) {
-        return fellOverSaying(operation, "x".repeat(bytes));
     }
 
     static Finding fellOverSaying(String operation, String body) {
