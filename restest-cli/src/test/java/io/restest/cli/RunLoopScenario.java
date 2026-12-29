@@ -67,6 +67,7 @@ final class RunLoopScenario {
 
     // Read by listeners on other threads while the loop runs.
     private volatile Duration deadline;
+
     private Duration returnedAt;
 
     private RunLoopScenario(WaitingClock clock, ApiModel model, HttpEngine engine,
@@ -190,15 +191,20 @@ final class RunLoopScenario {
                     RefusedOpeningLap.watching(watchTheLap, clock), obeying(scheduler));
             beforeTheLoop.accept(scheduler, watchers);
             RunLoop.Outcome outcome;
+            Throwable failed = null;
             try {
                 outcome = RunLoop.run(scheduler, address,
                         new RunLoop.Limits(workAhead, announcementsAllowed, mostRequests, stragglerTimeout,
                                 interruptGrace),
                         watchers, engine, events, clock);
                 returnedAt = passed.get();
+            } catch (RuntimeException | Error loopFailed) {
+                failed = loopFailed;
+                throw loopFailed;
             } finally {
-                // Also after a loop that fails: its late answers must arrive while the events are open.
-                afterwards(events);
+                // Also after a loop that fails: its late answers must arrive
+                // while the events are open.
+                afterwards(events, failed);
             }
             return outcome;
         }
@@ -209,12 +215,24 @@ final class RunLoopScenario {
                 String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), clock);
     }
 
-    private void afterwards(EventStream events) {
+    // An error here takes the place of the loop's own, which it carries as suppressed.
+    private void afterwards(EventStream events, Throwable loopFailed) {
         try {
             afterTheLoop.accept(events);
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
-            throw new AssertionError("interrupted after the loop", stopped);
+            AssertionError later = new AssertionError("interrupted after the loop", stopped);
+            carry(later, loopFailed);
+            throw later;
+        } catch (RuntimeException | Error later) {
+            carry(later, loopFailed);
+            throw later;
+        }
+    }
+
+    private static void carry(Throwable later, Throwable loopFailed) {
+        if (loopFailed != null) {
+            later.addSuppressed(loopFailed);
         }
     }
 }
