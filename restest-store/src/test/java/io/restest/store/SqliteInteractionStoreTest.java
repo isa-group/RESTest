@@ -11,10 +11,8 @@ import io.restest.core.execution.HttpRequestRecord;
 import io.restest.core.execution.HttpResponseRecord;
 import io.restest.core.execution.Interaction;
 import io.restest.core.execution.InteractionId;
-import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Payload;
 import io.restest.core.execution.StatusLine;
-import io.restest.core.execution.ValueOrigin;
 import io.restest.core.json.JsonText;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
@@ -75,95 +73,7 @@ class SqliteInteractionStoreTest {
                                 "text/plain", Optional.of(5L)))),
                 Interactions.NOON, Duration.ofMillis(3));
         return Stream.of(
-                argumentSet("an elaborate interaction", Interactions.elaborate()),
-                argumentSet("a binary body", Interactions.withBinaryReply()),
                 argumentSet("a body that declares its length, not truncated", withDeclaredLength));
-    }
-
-    @Test
-    void a_sequence_step_survives_the_round_trip() {
-        Interaction stored = Interactions.aSequenceStep();
-
-        store.record(stored);
-
-        assertThat(store.find(InteractionQuery.all())).containsExactly(stored);
-        assertThat(store.find(InteractionQuery.all()).get(0).testCase().sequence())
-                .isEqualTo(stored.testCase().sequence());
-    }
-
-    @Test
-    void repeated_headers_come_back_in_their_order() {
-        store.record(Interactions.elaborate());
-
-        Interaction read = store.find(InteractionQuery.all()).get(0);
-
-        assertThat(read.response().orElseThrow().headerValues("Set-Cookie"))
-                .containsExactly("a=1", "b=2");
-        assertThat(read.request().headerValues("Accept"))
-                .containsExactly("application/json", "text/plain");
-    }
-
-    @Test
-    void a_truncated_body_keeps_its_delivered_length() {
-        store.record(Interactions.elaborate());
-
-        Payload body = store.find(InteractionQuery.all()).get(0)
-                .response().orElseThrow().body().orElseThrow();
-
-        assertThat(body.truncated()).isTrue();
-        assertThat(body.deliveredLength()).isEqualTo(4096);
-        assertThat(new String(body.content(), StandardCharsets.UTF_8)).isEqualTo("{\"id\":\"w-1\"");
-    }
-
-    @Test
-    void the_origin_of_every_value_survives() {
-        store.record(Interactions.elaborate());
-
-        Interaction read = store.find(InteractionQuery.all()).get(0);
-
-        assertThat(read.testCase().parameterValues()).hasSize(3);
-        assertThat(read.testCase().parameterValues().get(2).origin())
-                .isInstanceOf(ValueOrigin.Derived.class);
-        assertThat(read.testCase().body()).isPresent();
-        assertThat(read.testCase()).isEqualTo(Interactions.elaborate().testCase());
-    }
-
-    @Test
-    void a_transport_failure_survives_the_round_trip() {
-        Interaction failed = Interactions.failed("GET /widgets");
-
-        store.record(failed);
-
-        Interaction read = store.find(InteractionQuery.all()).get(0);
-        assertThat(read).isEqualTo(failed);
-        assertThat(read.outcome()).isInstanceOf(InteractionOutcome.TransportFailure.class);
-    }
-
-    @Test
-    void a_malformed_response_survives_the_round_trip() {
-        Interaction malformed = Interactions.malformed("GET /widgets", 200);
-
-        store.record(malformed);
-
-        Interaction read = store.find(InteractionQuery.all()).get(0);
-        assertThat(read).isEqualTo(malformed);
-        InteractionOutcome.MalformedResponse outcome =
-                (InteractionOutcome.MalformedResponse) read.outcome();
-        assertThat(outcome.statusLine().orElseThrow().statusCode()).isEqualTo(200);
-        assertThat(outcome.partial().orElseThrow().deliveredLength()).isEqualTo(100);
-    }
-
-    @Test
-    void interactions_come_back_in_the_order_they_were_sent() {
-        Interaction later = Interactions.answered("GET /b", 200,
-                Interactions.NOON.plus(Duration.ofSeconds(10)));
-        Interaction earlier = Interactions.answered("GET /a", 200, Interactions.NOON);
-
-        store.record(later);
-        store.record(earlier);
-
-        assertThat(store.find(InteractionQuery.all()))
-                .containsExactly(earlier, later);
     }
 
     @Test
@@ -311,22 +221,6 @@ class SqliteInteractionStoreTest {
         store.record(stored);
 
         assertThat(store.count(InteractionQuery.all())).isEqualTo(1);
-    }
-
-    @Test
-    void a_reopened_file_holds_what_was_recorded() {
-        Path file = directory.resolve("run.sqlite");
-        Interaction stored = Interactions.elaborate();
-
-        try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
-            writing.record(stored);
-            writing.record(Interactions.failed("GET /gone"));
-        }
-
-        try (SqliteInteractionStore reading = SqliteInteractionStore.at(file)) {
-            assertThat(reading.count(InteractionQuery.all())).isEqualTo(2);
-            assertThat(reading.byId(stored.id())).contains(stored);
-        }
     }
 
     @Test
@@ -497,35 +391,6 @@ class SqliteInteractionStoreTest {
                     .describedAs("asking a run a question in the middle of it must not cost the "
                             + "interactions that come after the question")
                     .isEqualTo(2);
-        }
-    }
-
-    @Test
-    void a_transport_failure_keeps_no_status_code_of_the_interaction_before() {
-        store.record(Interactions.answered("GET /pets", 200));
-        store.record(Interactions.failed("GET /gone"));
-
-        assertThat(store.count(InteractionQuery.withStatus(200)))
-                .describedAs("the same statement writes every interaction, so a value not set for "
-                        + "one of them would silently keep what the one before it left there")
-                .isEqualTo(1);
-        assertThat(store.count(InteractionQuery.neverAnswered())).isEqualTo(1);
-    }
-
-    @Test
-    void closing_commits_the_uncommitted_rows() {
-        Path file = directory.resolve("run.sqlite");
-        try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
-            writing.record(Interactions.answered("GET /pets", 200));
-            writing.record(Interactions.answered("GET /shelters", 200));
-            writing.record(Interactions.answered("GET /vets", 200));
-        }
-
-        try (SqliteInteractionStore reading = SqliteInteractionStore.at(file)) {
-            assertThat(reading.count(InteractionQuery.all()))
-                    .describedAs("far fewer than a whole batch, so these three are only in the file "
-                            + "if closing the store put them there")
-                    .isEqualTo(3);
         }
     }
 

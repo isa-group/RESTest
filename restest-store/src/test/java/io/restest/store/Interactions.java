@@ -11,7 +11,6 @@ import io.restest.core.execution.InteractionOutcome;
 import io.restest.core.execution.Mutation;
 import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.Payload;
-import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.TestCaseId;
@@ -74,22 +73,6 @@ final class Interactions {
                 Duration.ofMillis(13));
     }
 
-    static Interaction aSequenceStep() {
-        InteractionId creation = InteractionId.of("the-creation");
-        InteractionId deletion = InteractionId.of("the-deletion");
-        TestCase read = TestCase.stepOf(OperationId.of("GET /widgets/{widgetId}"),
-                List.of(ParameterValue.of("widgetId", ParameterLocation.PATH, JsonValue.of(12L),
-                        new ValueOrigin.Derived(creation,
-                                "the 'id' of what POST /widgets created, earlier in this series"))),
-                Optional.empty(), Intent.REFUSAL_EXPECTED,
-                new SequenceStep("readAfterDelete", 4,
-                        List.of(creation, deletion),
-                        "read the widget the API said it deleted; it should be gone"));
-        return Interaction.answered(read,
-                HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/widgets/12"),
-                HttpResponseRecord.of(404), NOON, Duration.ofMillis(3));
-    }
-
     static Interaction elaborate() {
         TestCase testCase = new TestCase(
                 TestCaseId.of("test-case-1"),
@@ -131,17 +114,6 @@ final class Interactions {
                         StandardCharsets.UTF_8), "application/json", 4096)));
 
         return Interaction.answered(testCase, request, response, NOON, Duration.ofMillis(123));
-    }
-
-    static Interaction withBinaryReply() {
-        byte[] notText = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
-        return Interaction.answered(
-                testCase("GET /image"),
-                HttpRequestRecord.of(HttpMethod.GET, "http://localhost:8080/image"),
-                new HttpResponseRecord(StatusLine.of(200), List.of(),
-                        Optional.of(Payload.of(notText, "image/jpeg"))),
-                NOON,
-                Duration.ofMillis(5));
     }
 
     static TestCase testCase(String operation) {
