@@ -20,7 +20,7 @@ Jump to a check · [F100](#f100-internal-server-error) · [F121](#f121-other-ser
 
 For a completed run with replies, an **error** gives exit code `1`.
 A **warning** flags a disagreement between the API and its document.
-Warnings fail the run only with `--set checks.failOnWarnings=true`.
+Warnings fail the run only when `checks.failOnWarnings` is `true`, for example with `--set checks.failOnWarnings=true`.
 
 A check that [cannot judge a reply](report.md#notchecked) reports no fault for that reply.
 

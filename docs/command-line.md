@@ -77,15 +77,21 @@ Allow extra time for outstanding requests and report writing.
 To limit requests, set `schedule.stopAfterRequests=true` and `schedule.requestsBeforeStopping`.
 At this limit, RESTest uses the results to determine the [verdict](report.md#verdict).
 
-In the [opening lap](manual/11-glossary.md), RESTest tries each eligible operation once.
-A plan can [skip this first round](campaign-format.md#the-first-round-of-a-run).
+In the [opening lap](manual/11-glossary.md), RESTest tries each [eligible operation](report.md#before-the-first-request) once.
+A plan can [switch the opening lap off](campaign-format.md#the-first-round-of-a-run).
+
+RESTest then gives each eligible operation one [turn](report.md#before-the-first-request) per pass.
+If the plan skips the opening lap, RESTest starts with these passes.
 
 | Why RESTest stops sending early | Usual exit code |
 |---|---|
 | The API [refuses the opening lap](report.md#unauthorized) with `401` | `5` |
-| Every turn fails to produce a request in the first round outside the opening lap. Turns skipped during a pause do not count as failures | `3` if nothing answered. Earlier replies can still determine the verdict |
-| A round ends without a complete reply so far. At least `schedule.workAheadFactor` × `engine.maxConcurrency` attempts have ended without one (2 × 16 = 32 by default) | `3` if nothing answers before RESTest stops waiting |
+| RESTest fails to build a request on every turn of the first pass. A turn skipped during a pause counts as used and prevents this stop | `3` if nothing answered. Otherwise, the replies decide the verdict |
+| At the end of a pass or the opening lap, no complete reply has arrived and at least `schedule.workAheadFactor` × `engine.maxConcurrency` [attempts](report.md#before-the-first-request) have ended without one (2 × 16 = 32 by default) | `3` |
 | You [stop the run](#stopping-a-run) with Ctrl-C, `kill` or `docker stop` | `130` or `143` |
+
+RESTest still waits for outstanding requests. A late reply can change the verdict.
+If RESTest lost requests, it returns `4` instead unless you interrupted the run.
 
 ### Handing over a key or a token
 
@@ -183,7 +189,7 @@ Use the process exit code in scripts. Each row starts with the text of `restest 
 | Code | Meaning |
 |---|---|
 | `0` | The run finished and found no error in the API; any warnings, and any replies it could not check, are counted in its summary and in its report. `--help`, `version` and the print options also return `0` on success. See [unchecked replies](report.md#notchecked) and [skipped operations](report.md#skippedoperations). |
-| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. [Warnings](faults.md#errors-and-warnings) fail the run only with `--set checks.failOnWarnings=true`. |
+| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. [Warnings](faults.md#errors-and-warnings) fail the run only when `checks.failOnWarnings` is `true`, for example with `--set checks.failOnWarnings=true`. |
 | `2` | The command line was wrong, or a plan, a settings file or a key it named could not be used. Nothing was sent. |
 | `3` | Nothing was tested: the document describes no operation that can be tried, there is no address to send requests to or nowhere to write the results, or not one request was answered - none could be built, the budget ran out before the first, or nothing at the address replied. The run says which. |
 | `4` | RESTest itself went wrong - it lost requests on their way, had to keep exchanges without their details, or broke outright - so what it printed may be incomplete. The message and the stack trace are what to report. If RESTest loses requests, it returns `4` even when no request received a reply. |

@@ -243,7 +243,10 @@ The command also counts requests still outstanding when RESTest stops waiting.
 ### `unauthorized`
 
 By default, RESTest stops early when every request in the opening lap receives `401`.
-A missing status in the lap prevents this stop. So does any other status, including `403`, before RESTest decides.
+RESTest waits for every request in the lap to finish before declaring a refusal.
+If a request in the lap ends without a reply, the run continues.
+Any status other than `401`, such as `403`, also prevents this stop if it arrives before RESTest decides.
+
 Set `schedule.stopWhenTheOpeningLapIsRefused=false` to disable it.
 
 Other runs record `null`. This example shows a refused credential.
