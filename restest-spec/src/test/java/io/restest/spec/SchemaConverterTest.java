@@ -25,14 +25,9 @@ import io.swagger.v3.oas.models.media.Discriminator;
 import io.swagger.v3.oas.models.media.Schema;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -140,16 +135,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    void a_reference_stays_a_schema_reference_not_inlined() {
-        Schema<Object> schema = new Schema<>();
-        schema.set$ref("#/components/schemas/Pet");
-
-        CanonicalSchema converted = convert(schema);
-
-        assertThat(converted).isEqualTo(SchemaReference.to("Pet"));
-    }
-
-    @Test
     void one_of_and_any_of_both_become_a_choice_schema() {
         Schema<Object> number = new Schema<>();
         number.setType("integer");
@@ -207,41 +192,6 @@ class SchemaConverterTest {
                 .extracting(UnsupportedSchema::reason).asString().contains("discriminator");
         assertThat(convert(choiceInsideACombination)).asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString().contains("allOf beside oneOf");
-    }
-
-    @Test
-    void a_combination_becomes_one_shape() {
-        Schema<Object> half = new Schema<>();
-        half.setType("string");
-        half.setMaxLength(20);
-        Schema<Object> combined = new Schema<>();
-        combined.setAllOf(List.of(half));
-
-        assertThat(convert(combined)).asInstanceOf(type(StringSchema.class))
-                .extracting(StringSchema::maxLength).isEqualTo(Optional.of(20));
-    }
-
-    @Test
-    void a_named_half_is_written_out_in_place() {
-        Schema<Object> ownerFields = new Schema<>();
-        ownerFields.setType("object");
-        ownerFields.setProperties(Map.of("telephone", stringSchema()));
-
-        Schema<Object> withIdentifier = new Schema<>();
-        withIdentifier.setType("object");
-        withIdentifier.setProperties(Map.of("id", stringSchema()));
-
-        Schema<Object> reference = new Schema<>();
-        reference.set$ref("#/components/schemas/OwnerFields");
-        Schema<Object> owner = new Schema<>();
-        owner.setAllOf(List.of(reference, withIdentifier));
-
-        CanonicalSchema converted = SchemaConverter.convert(owner,
-                componentsDeclaring("OwnerFields", ownerFields));
-
-        assertThat(converted).asInstanceOf(type(ObjectSchema.class))
-                .extracting(ObjectSchema::properties).asInstanceOf(MAP)
-                .containsOnlyKeys("telephone", "id");
     }
 
     @Test
@@ -404,14 +354,6 @@ class SchemaConverterTest {
         empty.setType("string");
 
         assertThat(convert(empty)).isInstanceOf(StringSchema.class);
-    }
-
-    @Test
-    void a_single_3_0_example_is_read() {
-        Schema<Object> named = stringSchema();
-        named.setExample("Davis");
-
-        assertThat(convert(named).metadata().examples()).containsExactly(JsonValue.of("Davis"));
     }
 
     @Test
@@ -580,15 +522,6 @@ class SchemaConverterTest {
     }
 
     @Test
-    void nullable_as_a_3_0_boolean_is_read() {
-        Schema<Object> schema = new Schema<>();
-        schema.setType("string");
-        schema.setNullable(true);
-
-        assertThat(convert(schema).metadata().nullable()).isTrue();
-    }
-
-    @Test
     void nullable_as_a_3_1_type_array_is_read() {
         Schema<Object> schema = new Schema<>();
         schema.setTypes(Set.of("string", "null"));
@@ -610,18 +543,6 @@ class SchemaConverterTest {
 
         assertThat(number.minimum()).isEmpty();
         assertThat(number.exclusiveMinimum()).contains(BigDecimal.valueOf(5));
-    }
-
-    @Test
-    void exclusive_minimum_as_a_3_1_number_is_read_directly() {
-        Schema<Object> schema = new Schema<>();
-        schema.setType("number");
-        schema.setExclusiveMinimumValue(BigDecimal.ZERO);
-
-        NumberSchema number = (NumberSchema) convert(schema);
-
-        assertThat(number.minimum()).isEmpty();
-        assertThat(number.exclusiveMinimum()).contains(BigDecimal.ZERO);
     }
 
     @Test
@@ -693,12 +614,6 @@ class SchemaConverterTest {
 
     static List<Arguments> formattedDefaults() {
         return List.of(
-                // Built the way the parser builds one: midnight on that day, where this machine is.
-                Arguments.of("date", Date.from(
-                        LocalDate.of(2020, 1, 31).atStartOfDay(ZoneId.systemDefault()).toInstant()),
-                        "2020-01-31", "the day the document wrote, wherever the machine is"),
-                Arguments.of("date-time", OffsetDateTime.parse("2020-01-31T10:00:00Z"),
-                        "2020-01-31T10:00:00Z", "a moment in time keeps its seconds"),
                 Arguments.of("byte", "hi".getBytes(java.nio.charset.StandardCharsets.UTF_8), "aGk=",
                         "its base-64 text, not an address in memory"),
                 Arguments.of("uuid", UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),

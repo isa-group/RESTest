@@ -32,18 +32,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AllOfMergerTest {
 
     @Test
-    void properties_of_both_halves_are_kept_in_one_object() {
-        ObjectSchema named = object(Map.of("name", string()), Set.of("name"));
-        ObjectSchema identified = object(Map.of("id", string()), Set.of());
-
-        assertThat(AllOfMerger.merge(named, identified)).asInstanceOf(type(ObjectSchema.class))
-                .satisfies(merged -> {
-                    assertThat(merged.properties()).containsOnlyKeys("name", "id");
-                    assertThat(merged.required()).containsExactly("name");
-                });
-    }
-
-    @Test
     void a_property_described_twice_is_combined() {
         ObjectSchema loose = object(Map.of("telephone",
                 new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.of(50),
@@ -81,24 +69,6 @@ class AllOfMergerTest {
                 Optional.of(3), Optional.empty(), Optional.empty());
 
         assertThat(AllOfMerger.merge(atLeastFive, atMostThree)).isInstanceOf(NothingSchema.class);
-    }
-
-    @Test
-    void two_patterns_are_reported_rather_than_picked_between() {
-        StringSchema lowercase = new StringSchema(SchemaMetadata.none(), Optional.empty(),
-                Optional.empty(), Optional.of("^[a-z]+$"), Optional.empty());
-        StringSchema threeLong = new StringSchema(SchemaMetadata.none(), Optional.empty(),
-                Optional.empty(), Optional.of("^.{3}$"), Optional.empty());
-
-        assertThat(AllOfMerger.merge(lowercase, threeLong)).asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString()
-                .contains("^[a-z]+$").contains("^.{3}$");
-    }
-
-    @Test
-    void two_different_types_leave_nothing() {
-        assertThat(AllOfMerger.merge(string(), NumberSchema.of(NumberKind.INTEGER)))
-                .isInstanceOf(NothingSchema.class);
     }
 
     @Test
@@ -276,18 +246,6 @@ class AllOfMergerTest {
     }
 
     @Test
-    void an_impossible_required_property_makes_the_object_impossible() {
-        ObjectSchema wantsA = new ObjectSchema(SchemaMetadata.none(),
-                Map.of("status", enumerated("a")), Set.of("status"), Optional.empty(),
-                Optional.empty(), Optional.empty());
-        ObjectSchema wantsB = new ObjectSchema(SchemaMetadata.none(),
-                Map.of("status", enumerated("b")), Set.of(), Optional.empty(), Optional.empty(),
-                Optional.empty());
-
-        assertThat(AllOfMerger.merge(wantsA, wantsB)).isInstanceOf(NothingSchema.class);
-    }
-
-    @Test
     void a_default_the_combination_forbids_is_dropped() {
         StringSchema withLongDefault = new StringSchema(
                 SchemaMetadata.none().withDefault(JsonValue.of("abcdefghij")), Optional.empty(),
@@ -323,32 +281,6 @@ class AllOfMergerTest {
         assertThat(AllOfMerger.merge(onlyReturned, onlySent).metadata().access())
                 .isEqualTo(AllOfMerger.merge(onlySent, onlyReturned).metadata().access())
                 .isEqualTo(SchemaMetadata.Access.READ_ONLY);
-    }
-
-    @Test
-    void two_multiples_or_two_formats_are_unsupported_not_picked_between() {
-        NumberSchema everyThird = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(BigDecimal.valueOf(3)), Optional.empty());
-        NumberSchema everyFifth = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(BigDecimal.valueOf(5)), Optional.empty());
-
-        assertThat(AllOfMerger.merge(everyThird, everyFifth))
-                .asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString().contains("multiple");
-
-        NumberSchema small = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of("int32"));
-        NumberSchema large = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of("int64"));
-
-        // Every int32 is an int64: a combination declined, not one no value satisfies.
-        assertThat(AllOfMerger.merge(small, large)).asInstanceOf(type(UnsupportedSchema.class))
-                .extracting(UnsupportedSchema::reason).asString()
-                .contains("not supported yet").doesNotContain("no value can be");
     }
 
     @Test

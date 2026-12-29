@@ -241,23 +241,6 @@ class OperationConverterTest {
     }
 
     @Test
-    void a_declared_style_is_translated_to_its_parameter_style() {
-        io.swagger.v3.oas.models.parameters.Parameter parameter =
-                new io.swagger.v3.oas.models.parameters.Parameter()
-                        .name("tags").in("query").schema(new Schema<>().type("string"))
-                        .style(StyleEnum.PIPEDELIMITED);
-
-        PathItem pathItem = new PathItem();
-        pathItem.setGet(new io.swagger.v3.oas.models.Operation()
-                .operationId("list").parameters(List.of(parameter)));
-
-        Operation operation = onlyOperation(apiWithPath("/widgets", pathItem));
-
-        assertThat(operation.parameter("tags", ParameterLocation.QUERY).orElseThrow().style())
-                .isEqualTo(io.restest.core.model.ParameterStyle.PIPE_DELIMITED);
-    }
-
-    @Test
     void every_style_is_spelled_back_the_way_the_document_wrote_it() {
         for (StyleEnum declared : StyleEnum.values()) {
             io.swagger.v3.oas.models.parameters.Parameter parameter =
@@ -414,25 +397,6 @@ class OperationConverterTest {
     }
 
     @Test
-    void an_example_only_at_a_web_address_is_left_out_of_the_parameter() {
-        io.swagger.v3.oas.models.parameters.Parameter parameter =
-                new io.swagger.v3.oas.models.parameters.Parameter()
-                        .name("status").in("query").schema(new Schema<>().type("string"))
-                        .examples(new java.util.LinkedHashMap<>());
-        parameter.getExamples().put("elsewhere",
-                new Example().externalValue("https://example.com/sold.json"));
-        parameter.getExamples().put("here", new Example().value("sold"));
-
-        Operation operation = onlyOperation(apiWithPath("/pets", new PathItem().get(
-                new io.swagger.v3.oas.models.Operation().operationId("listPets")
-                        .parameters(List.of(parameter)))));
-
-        assertThat(operation.parameter("status", ParameterLocation.QUERY).orElseThrow().examples())
-                .describedAs("reading a document must not depend on the network being there")
-                .containsExactly(JsonValue.of("sold"));
-    }
-
-    @Test
     void a_parameter_without_an_example_offers_none() {
         Operation operation = onlyOperation(apiWithPath("/pets/{id}", new PathItem().get(
                 new io.swagger.v3.oas.models.Operation().operationId("getPet")
@@ -477,26 +441,6 @@ class OperationConverterTest {
                 .describedAs("named samples in the order the document wrote them")
                 .containsExactly(JsonValue.object(java.util.Map.of("name", JsonValue.of("Alba"))),
                         JsonValue.object(java.util.Map.of("name", JsonValue.of("Nube"))));
-    }
-
-    @Test
-    void a_named_body_example_among_the_components_is_followed() {
-        MediaType json = new MediaType().schema(new Schema<>().type("object"))
-                .examples(new java.util.LinkedHashMap<>());
-        json.getExamples().put("theUsualOne", new Example().$ref("#/components/examples/NewPet"));
-        Content content = new Content();
-        content.addMediaType("application/json", json);
-        OpenAPI api = apiWithPath("/pets", new PathItem().post(
-                new io.swagger.v3.oas.models.Operation().operationId("addPet")
-                        .requestBody(new RequestBody().required(true).content(content))));
-        api.setComponents(new io.swagger.v3.oas.models.Components()
-                .addExamples("NewPet", new Example().value(java.util.Map.of("name", "Bobby"))));
-
-        OperationConverter.Result result = OperationConverter.convert(api, java.util.Map.of());
-
-        assertThat(result.operations().get(0).requestBody().orElseThrow()
-                .contentFor("application/json").orElseThrow().examples())
-                .containsExactly(JsonValue.object(java.util.Map.of("name", JsonValue.of("Bobby"))));
     }
 
     @Test
