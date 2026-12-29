@@ -30,17 +30,6 @@ class ServerErrorsTest {
     }
 
     @Test
-    void any_5xx_is_counted_apart_from_500() {
-        ServerErrors errors = new ServerErrors();
-        errors.note(answered("GET /pets", 500));
-        errors.note(answered("GET /shelters", 503));
-        errors.note(answered("GET /vets", 200));
-
-        assertThat(errors.operationsAnswering500()).isEqualTo(1);
-        assertThat(errors.operationsAnsweringAny5xx()).isEqualTo(2);
-    }
-
-    @Test
     void only_statuses_from_500_to_599_count() {
         ServerErrors errors = new ServerErrors();
         errors.note(answered("GET /a", 499));

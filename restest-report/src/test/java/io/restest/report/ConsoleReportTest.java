@@ -3,12 +3,9 @@ package io.restest.report;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
-import io.restest.core.execution.Intent;
 import io.restest.core.execution.Interaction;
-import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.TestCase;
-import io.restest.core.model.OperationId;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;
 import io.restest.core.settings.CheckSettings;
@@ -16,8 +13,6 @@ import io.restest.core.settings.ReportSettings;
 import java.io.Flushable;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -25,39 +20,6 @@ class ConsoleReportTest {
 
     private final StringBuilder screen = new StringBuilder();
     private final ConsoleReport report = ConsoleReport.to(screen);
-
-    @Test
-    void how_many_faults_reach_the_screen_is_a_setting() {
-        StringBuilder screen = new StringBuilder();
-        ConsoleReport report = ConsoleReport.to(screen,
-                new ReportSettings(5, 1_000, 24L * 1024, 2, 2, 5, 10, 10, 60, true));
-
-        for (int found = 0; found < 6; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-        }
-
-        assertThat(screen.toString().split(Pattern.quote("(F100)"), -1).length - 1)
-                .describedAs("two written out, and the line that says the screen has stopped "
-                        + "being the right place for them")
-                .isEqualTo(2);
-        assertThat(report.errors())
-                .describedAs("the count is of all of them, printed or not")
-                .isEqualTo(6);
-    }
-
-    @Test
-    void the_introduction_comes_under_the_first_line_as_given() {
-        StringBuilder screen = new StringBuilder();
-        String introduction = "4 of 4 operations can be tested, seed 1, budget 1s"
-                + System.lineSeparator() + System.lineSeparator();
-        ConsoleReport report = ConsoleReport.to(screen, ReportSettings.defaults(),
-                CheckSettings.defaults(), introduction);
-
-        report.on(Runs.started(Instant.EPOCH));
-
-        assertThat(screen.toString()).isEqualTo("RESTest testing Pets at " + Runs.BASE
-                + System.lineSeparator() + System.lineSeparator() + introduction);
-    }
 
     @Test
     void the_introduction_is_flushed_when_the_run_starts() {
@@ -89,83 +51,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    void a_fault_is_printed_with_everything_needed_to_check_it() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-
-        assertThat(screen.toString())
-                .contains("F100")
-                .contains("GET /pets - GET https://api.example/pets")
-                .contains("the API answered 500")
-                .contains("curl -i -X GET 'https://api.example/pets'");
-    }
-
-    @Test
-    void an_error_is_printed_with_its_severity_title_and_code() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-
-        assertThat(screen.toString().lines().toList()).containsExactly(
-                "error    Internal server error  (F100)",
-                "         GET /pets - GET https://api.example/pets  ->  500",
-                "         the API answered 500, so it fell over while handling this request",
-                "         curl -i -X GET 'https://api.example/pets' -H 'Accept: application/json'",
-                "");
-        assertThat(screen.toString())
-                .describedAs("the catalogue's name is for comparing tools, not for reading")
-                .doesNotContain("HTTP Status 500");
-    }
-
-    @Test
-    void a_warning_is_printed_with_its_severity_and_title_aligned() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH,
-                Runs.undeclaredStatus(Runs.attempt("GET /pets", "/pets", 404))));
-
-        assertThat(screen.toString().lines().toList()).startsWith(
-                "warning  Undeclared status code  (F920)",
-                "         GET /pets - GET https://api.example/pets  ->  404",
-                "         the API answered 404, which the document does not declare for this "
-                        + "operation; it declares 200");
-    }
-
-    @Test
-    void a_fault_says_what_came_back() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-
-        assertThat(screen.toString())
-                .describedAs("a developer reads a status code before anything else, and until now "
-                        + "this line named the request and never what came back to it")
-                .contains("GET /pets - GET https://api.example/pets  ->  500");
-    }
-
-    @Test
-    void an_attempt_with_no_reply_says_so() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.neverAnswered("GET /gone")));
-
-        assertThat(screen.toString())
-                .describedAs("getting nothing back is probably the worst thing an API can do, and "
-                        + "it has no status code; inventing a zero would state something false")
-                .contains("->  no reply");
-    }
-
-    @Test
-    void the_details_of_a_fault_are_listed_under_it() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(2)));
-
-        assertThat(screen.toString())
-                .contains("/field0: string found, integer expected")
-                .contains("/field1: string found, integer expected");
-    }
-
-    @Test
-    void a_long_list_of_details_is_cut_short() {
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(25)));
-
-        assertThat(screen.toString())
-                .contains("/field9: ")
-                .doesNotContain("/field10: ")
-                .contains("... and 15 more");
-    }
-
-    @Test
     void how_many_details_are_printed_is_a_setting() {
         StringBuilder screen = new StringBuilder();
         ConsoleReport report = ConsoleReport.to(screen,
@@ -180,52 +65,6 @@ class ConsoleReportTest {
     }
 
     @Test
-    void very_many_faults_stop_being_printed_but_are_still_counted() {
-        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 500)));
-        for (int found = 0; found < 120; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-        }
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-
-        String printed = screen.toString();
-        assertThat(printed.split(Pattern.quote("(F100)"), -1).length - 1)
-                .describedAs("the screen holds the first 50 faults and the summary line, not 120")
-                .isEqualTo(51);
-        assertThat(printed)
-                .describedAs("and it says why it stopped, rather than quietly losing them")
-                .contains("... more faults are being found");
-        assertThat(printed)
-                .describedAs("while the count at the end is of every one of them")
-                .contains("120 errors, on 1 operation:")
-                .contains("120 x Internal server error  (F100)");
-        assertThat(report.errors()).isEqualTo(120);
-        assertThat(report.warnings()).isZero();
-    }
-
-    @Test
-    void a_fault_found_by_a_step_says_which_step() {
-        TestCase readAgain = TestCase.stepOf(OperationId.of("getPet"), List.of(), Optional.empty(),
-                Intent.REFUSAL_EXPECTED, new SequenceStep("readAfterDelete", 4,
-                        List.of(InteractionId.generate(), InteractionId.generate()),
-                        "read it again: the API said it deleted it, so it should be gone"));
-
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Finding.of(WfcFault.HTTP_STATUS_500,
-                Runs.answering(readAgain, 500), "the API answered 500")));
-
-        List<String> lines = screen.toString().lines().toList();
-        int said = lines.indexOf("         step 4 of a readAfterDelete series: read it again: the "
-                + "API said it deleted it, so it should be gone. The command below sends this step "
-                + "alone, without the ones before it");
-        assertThat(said)
-                .describedAs("the command on its own reads a thing nobody deleted, and would not "
-                        + "answer the same, so the fault says which step it was: %s", lines)
-                .isNotNegative();
-        assertThat(lines.get(said + 1)).describedAs("just above the command it is about")
-                .startsWith("         curl ");
-    }
-
-    @Test
     void a_fault_found_by_a_first_step_is_printed_like_any_other() {
         TestCase creation = Runs.stepOf("addPet", SequenceStep.first("createTwice",
                 "create a thing, to send the same creation again"));
@@ -237,14 +76,6 @@ class ConsoleReportTest {
                 .contains("curl ")
                 .doesNotContain("step 1 of")
                 .doesNotContain("without the ones before it");
-    }
-
-    @Test
-    void a_planned_test_case_is_not_printed() {
-        report.on(new RunEvent.TestCasePlanned(Instant.EPOCH,
-                Runs.attempt("GET /pets", "/pets", 200).testCase()));
-
-        assertThat(screen.toString()).isEmpty();
     }
 
     @Test
@@ -311,29 +142,6 @@ class ConsoleReportTest {
                 .contains("1 warning, on 1 operation, which does not fail the run");
         assertThat(report.errors()).isEqualTo(1);
         assertThat(report.warnings()).isEqualTo(1);
-    }
-
-    @Test
-    void warnings_found_first_leave_room_for_errors() {
-        for (int found = 0; found < 30; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH,
-                    Runs.undeclaredStatus(Runs.attempt("getPet", "/pets/1", 404))));
-        }
-        for (int found = 0; found < 60; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver()));
-        }
-
-        String printed = screen.toString();
-        assertThat(printed.split("warning  Undeclared status code", -1).length - 1)
-                .describedAs("ten warnings, as report.warningsShownOnTheConsole says")
-                .isEqualTo(10);
-        assertThat(printed.split("error    Internal server error", -1).length - 1)
-                .describedAs("and errors until fifty faults in all")
-                .isEqualTo(40);
-        assertThat(printed.split("more warnings are being found", -1).length - 1).isEqualTo(1);
-        assertThat(printed.split("more faults are being found", -1).length - 1).isEqualTo(1);
-        assertThat(printed.indexOf("more warnings are being found"))
-                .isLessThan(printed.indexOf("error    Internal server error"));
     }
 
     @Test

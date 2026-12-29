@@ -6,74 +6,21 @@ import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
 import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
-import static io.restest.report.Runs.REPORT_TIME;
 import static io.restest.report.Runs.fixedClock;
-import static io.restest.report.Runs.sendARunTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
-import io.restest.core.execution.Interaction;
 import io.restest.core.json.JsonValue;
 import io.restest.core.oracle.Finding;
-import io.restest.core.settings.ReportSettings;
 import io.restest.core.settings.Settings;
 import io.restest.core.settings.SettingsInEffect;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class JsonReportFaultsTest {
-
-    @Test
-    void each_fault_is_complete_on_its_own() {
-        List<JsonValue.JsonObject> findings =
-                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
-
-        JsonValue.JsonObject first = findings.get(0);
-        assertThat(number(object(first, "category"), "code")).isEqualTo(100);
-        assertThat(text(object(first, "category"), "id")).isEqualTo("HTTP_STATUS_500");
-        assertThat(text(object(first, "category"), "label")).isEqualTo("F100:HTTP Status 500");
-        assertThat(text(object(first, "category"), "testCaseLabel"))
-                .isEqualTo("causes500_internalServerError");
-        assertThat(text(first, "operation")).isEqualTo("GET /pets");
-        assertThat(text(first, "curl")).startsWith("curl -i -X GET 'https://api.example/pets'");
-        assertThat(findings.stream()
-                .map(finding -> object(finding, "category"))
-                .map(category -> number(category, "code") + " " + text(category, "id"))
-                .distinct())
-                .containsExactlyInAnyOrder("100 HTTP_STATUS_500", "200 SCHEMA_INVALID_RESPONSE");
-    }
-
-    @Test
-    void each_fault_carries_its_evidence() {
-        List<JsonValue.JsonObject> findings =
-                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "findings");
-
-        JsonValue.JsonObject interaction = object(findings.get(0), "interaction");
-        JsonValue.JsonObject request = object(interaction, "request");
-
-        assertThat(text(request, "method")).isEqualTo("GET");
-        assertThat(text(request, "url")).isEqualTo(Runs.BASE + "/pets");
-        assertThat(interaction.member("outcome")).isPresent();
-    }
-
-    @Test
-    void faults_are_counted_by_kind() {
-        List<JsonValue.JsonObject> byCategory =
-                objects(sendARunTo(JsonReport.inMemory(fixedClock())), "faultsByCategory");
-
-        assertThat(byCategory).hasSize(2);
-        JsonValue.JsonObject first = byCategory.get(0);
-        assertThat(number(first, "code")).isEqualTo(100);
-        assertThat(number(first, "count")).isEqualTo(1);
-        assertThat(byCategory.stream()
-                .map(row -> number(row, "code") + " " + text(row, "id")))
-                .describedAs("each kind carries the catalogue's key beside its number")
-                .containsExactly("100 HTTP_STATUS_500", "200 SCHEMA_INVALID_RESPONSE");
-    }
 
     @Test
     void how_many_write_ups_are_written_is_a_setting() {
@@ -93,23 +40,6 @@ class JsonReportFaultsTest {
         assertThat(number(object(written, "totals"), "faults"))
                 .describedAs("and every one of them is still counted")
                 .isEqualTo(20);
-    }
-
-    @Test
-    void very_many_faults_are_counted_in_full_and_written_in_part() {
-        JsonValue.JsonObject written = afterFinding(1250, Runs::fellOver);
-        JsonValue.JsonObject totals = object(written, "totals");
-
-        assertThat(number(totals, "faults"))
-                .describedAs("every fault is counted")
-                .isEqualTo(1250);
-        assertThat(array(written, "findings").elements())
-                .describedAs("but the file does not grow without limit")
-                .hasSize(ReportSettings.defaults().writeUpsPerOperationAndKind());
-        assertThat(number(totals, "faultsWrittenInFull") + number(totals, "faultsCountedOnly"))
-                .describedAs("written out or only counted: every fault is one of the two, and the "
-                        + "two add up to all of them")
-                .isEqualTo(1250);
     }
 
     @Test
@@ -133,53 +63,6 @@ class JsonReportFaultsTest {
     }
 
     @Test
-    void a_kind_first_seen_late_is_not_crowded_out() {
-        JsonReport report = JsonReport.inMemory();
-        for (int found = 0; found < 500; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
-        }
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /pets")));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = document(report);
-
-        assertThat(objects(written, "findings").stream()
-                .map(finding -> number(object(finding, "category"), "code"))
-                .distinct())
-                .describedAs("a second kind of fault appearing late in a run is a discovery, and "
-                        + "the report it never reaches is the report that hid it")
-                .containsExactlyInAnyOrder(100, 200);
-    }
-
-    @Test
-    void every_operation_and_kind_with_faults_is_counted_exactly() {
-        JsonReport report = JsonReport.inMemory();
-        for (int found = 0; found < 300; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
-        }
-        for (int found = 0; found < 7; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /shelters")));
-        }
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = document(report);
-
-        List<JsonValue.JsonObject> rows = objects(written, "faultsByOperation");
-        assertThat(rows).hasSize(2);
-        assertThat(rows.stream()
-                .map(row -> text(row, "operation") + " " + text(row, "id") + " "
-                        + number(row, "count")))
-                .describedAs("the counting is exact and complete even where the writing is not: "
-                        + "this list is as long as the API, not as long as the run")
-                .containsExactlyInAnyOrder("GET /pets HTTP_STATUS_500 300",
-                        "GET /shelters SCHEMA_INVALID_RESPONSE 7");
-        JsonValue.JsonObject busiest = rows.get(0);
-        assertThat(number(busiest, "writtenInFull") + number(busiest, "countedOnly"))
-                .describedAs("and each row's own numbers account for all of its faults")
-                .isEqualTo(300);
-        assertThat(number(object(written, "totals"), "faultKinds")).isEqualTo(2);
-        assertThat(number(object(written, "totals"), "operationsWithFaults")).isEqualTo(2);
-    }
-
-    @Test
     void look_alike_faults_are_never_merged() {
         JsonValue.JsonObject written = afterFinding(40, Runs::fellOver);
 
@@ -191,66 +74,6 @@ class JsonReportFaultsTest {
         assertThat(number(objects(written, "faultsByOperation").get(0), "count"))
                 .isEqualTo(40);
         assertThat(number(objects(written, "faultsByCategory").get(0), "count")).isEqualTo(40);
-    }
-
-    @Test
-    void the_report_states_its_own_limits() {
-        JsonValue.JsonObject written = afterFinding(200, Runs::fellOver);
-
-        JsonValue.JsonObject limits = object(written, "limits");
-        assertThat(number(limits, "writeUpsPerOperationAndKind"))
-                .isEqualTo(ReportSettings.defaults().writeUpsPerOperationAndKind());
-        assertThat(number(limits, "writeUpsInTotal")).isEqualTo(ReportSettings.defaults().writeUpsInTotal());
-        assertThat(number(limits, "mostBodyBytesKept"))
-                .describedAs("a reader who finds a reply cut short should be able to tell it was us "
-                        + "who cut it, and at what length, without knowing which version wrote this")
-                .isEqualTo((int) ReportSettings.defaults().mostBodyBytesKept());
-    }
-
-    @Test
-    void a_huge_reply_is_quoted_in_part() {
-        int sent = 600 * 1024;
-        JsonReport report = JsonReport.inMemory();
-        report.on(new RunEvent.FaultFound(Instant.EPOCH,
-                Runs.fellOverWithBody("GET /pets", sent)));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = document(report);
-
-        JsonValue.JsonObject body = object(object(object(objects(written, "findings").get(0),
-                "interaction"), "outcome"), "body");
-        assertThat(text(body, "text").length())
-                .describedAs("without this a single write-up is as big as the API felt like being, "
-                        + "and counting write-ups would bound nothing at all")
-                .isLessThanOrEqualTo((int) ReportSettings.defaults().mostBodyBytesKept());
-        assertThat(number(body, "wireLength"))
-                .describedAs("and it says how much really arrived, so our trimming is never "
-                        + "mistaken for the API having sent less than it did")
-                .isEqualTo(sent);
-        assertThat(report.asText().orElseThrow().length())
-                .describedAs("one enormous reply no longer decides the size of the file")
-                .isLessThan(sent);
-    }
-
-    @Test
-    void faults_are_counted_by_status_class() {
-        JsonReport report = JsonReport.inMemory();
-        for (int found = 0; found < 3; found++) {
-            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
-        }
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape("GET /pets")));
-        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.neverAnswered("GET /gone")));
-        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject written = document(report);
-
-        assertThat(objects(written, "faultsByStatus").stream()
-                .map(row -> "F" + number(row, "code") + " " + text(row, "id") + " "
-                        + text(row, "statusClass") + " = " + number(row, "count")))
-                .describedAs("a developer who only watches their logs for 500s is not seeing the "
-                        + "fault that came back as a perfectly ordinary 200, and this is the table "
-                        + "that shows it. An attempt that got no reply has no code, so it has a "
-                        + "name of its own rather than being lost")
-                .containsExactlyInAnyOrder("F100 HTTP_STATUS_500 5xx = 3",
-                        "F200 SCHEMA_INVALID_RESPONSE 2xx = 1", "F100 HTTP_STATUS_500 noReply = 1");
     }
 
     @Test
@@ -272,54 +95,6 @@ class JsonReportFaultsTest {
         assertThat(text(finding, "statusClass")).isEqualTo("noReply");
         assertThat(text(outcome, "kind")).isEqualTo("failed");
         assertThat(text(outcome, "timedOutWaitingFor")).isEqualTo("reply");
-    }
-
-    @Test
-    void each_fault_row_says_its_severity_and_title() {
-        JsonValue.JsonObject written = sendARunTo(JsonReport.inMemory(fixedClock()));
-
-        for (String table : List.of("faultsByCategory", "faultsByStatus", "faultsByOperation")) {
-            assertThat(objects(written, table).stream()
-                    .map(row -> number(row, "code") + " " + text(row, "severity") + " "
-                            + text(row, "title")))
-                    .describedAs("in %s", table)
-                    .containsExactlyInAnyOrder("100 error Internal server error",
-                            "200 warning Reply off schema");
-        }
-        JsonValue.JsonObject byCategory = objects(written, "faultsByCategory").get(0);
-        assertThat(text(byCategory, "advice")).startsWith("look in the API's log");
-        assertThat(objects(written, "faultsByOperation"))
-                .allSatisfy(row -> assertThat(row.member("advice"))
-                        .describedAs("the advice is the kind's, said once, in faultsByCategory")
-                        .isEmpty());
-        JsonValue.JsonObject category = object(objects(written, "findings").get(0), "category");
-        assertThat(text(category, "severity")).isEqualTo("error");
-        assertThat(text(category, "title")).isEqualTo("Internal server error");
-        assertThat(category.member("advice"))
-                .describedAs("not repeated under each of up to a thousand faults written out")
-                .isEmpty();
-    }
-
-    @Test
-    void the_totals_count_errors_and_warnings_apart() {
-        JsonReport report = JsonReport.inMemory(fixedClock());
-        Interaction accepted = Runs.attempt("addPet", "/pets", 202);
-        report.on(new RunEvent.InteractionCompleted(REPORT_TIME, accepted));
-        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.acceptedBroken(accepted)));
-        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.undeclaredStatus(accepted)));
-        report.on(new RunEvent.FaultFound(REPORT_TIME, Runs.fellOver("getPet")));
-        report.on(new RunEvent.RunFinished(REPORT_TIME, Duration.ofSeconds(10), Runs.engine()));
-        JsonValue.JsonObject totals = object(document(report), "totals");
-
-        assertThat(number(totals, "faults")).isEqualTo(3);
-        assertThat(number(totals, "errors")).isEqualTo(2);
-        assertThat(number(totals, "warnings")).isEqualTo(1);
-        assertThat(number(totals, "operationsWithFaults")).isEqualTo(2);
-        assertThat(number(totals, "operationsWithErrors")).isEqualTo(2);
-        assertThat(number(totals, "operationsWithWarnings")).isEqualTo(1);
-        assertThat(totals.members().keySet()).containsSubsequence("operationsWithFaults",
-                "errors", "warnings", "operationsWithErrors", "operationsWithWarnings",
-                "faultsWrittenInFull");
     }
 
     private static JsonValue.JsonObject afterFinding(

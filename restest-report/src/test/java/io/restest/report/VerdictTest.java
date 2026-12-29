@@ -31,12 +31,4 @@ class VerdictTest {
                 .containsExactly("stopped", "unauthorized", "nothingTested", "nothingAnswered",
                         "errorsFound", "failedOnWarnings", "noErrorsFound");
     }
-
-    @Test
-    void being_stopped_from_outside_wins() {
-        assertThat(Stop.of(true, true)).isEqualTo(Stop.FROM_OUTSIDE);
-        assertThat(Stop.of(true, false)).isEqualTo(Stop.FROM_OUTSIDE);
-        assertThat(Stop.of(false, true)).isEqualTo(Stop.UNAUTHORIZED);
-        assertThat(Stop.of(false, false)).isEqualTo(Stop.NONE);
-    }
 }

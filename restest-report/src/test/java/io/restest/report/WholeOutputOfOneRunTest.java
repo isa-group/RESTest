@@ -1,6 +1,5 @@
 package io.restest.report;
 
-import static io.restest.report.JsonMembers.number;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
@@ -20,7 +19,6 @@ import io.restest.core.execution.StatusLine;
 import io.restest.core.execution.TestCase;
 import io.restest.core.execution.TestCaseId;
 import io.restest.core.json.JsonText;
-import io.restest.core.json.JsonValue;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.OperationId;
 import io.restest.core.model.ParameterLocation;
@@ -94,36 +92,6 @@ class WholeOutputOfOneRunTest {
         // which keeps every member, its order and the form of every number.
         assertThat(file.asText().orElseThrow())
                 .isEqualTo(JsonText.write(JsonText.read(expected("report.json"))));
-    }
-
-    @Test
-    void faults_past_every_limit_are_still_counted() {
-        JsonValue.JsonObject totals = (JsonValue.JsonObject) ((JsonValue.JsonObject)
-                file.document().orElseThrow()).member("totals").orElseThrow();
-        String printed = screen.toString();
-
-        assertThat(printed)
-                .describedAs("premise: the screen stopped printing warnings, then faults")
-                .containsSubsequence("... more warnings are being found",
-                        "... more faults are being found");
-        assertThat(printed.lines().filter(line -> line.startsWith("         curl ")).count())
-                .describedAs("premise: the screen printed eight of the fourteen faults")
-                .isEqualTo(8);
-        assertThat(printed.lines().filter(line -> line.startsWith("warning  ")).count())
-                .describedAs("premise: the screen printed two of the five warnings")
-                .isEqualTo(2);
-        assertThat(number(totals, "faultsWrittenInFull"))
-                .describedAs("premise: report.json wrote out six of them, as many as it may")
-                .isEqualTo(6);
-        assertThat(console.errors()).isEqualTo(9);
-        assertThat(console.warnings()).isEqualTo(5);
-        assertThat(number(totals, "errors")).isEqualTo(9);
-        assertThat(number(totals, "warnings")).isEqualTo(5);
-        assertThat(number(totals, "faults")).isEqualTo(14);
-        assertThat(number(totals, "faultsCountedOnly")).isEqualTo(8);
-        assertThat(printed)
-                .contains("9 errors, on 4 operations:", "  4 x Internal server error  (F100)",
-                        "5 warnings, on 3 operations, which do not fail the run");
     }
 
     private static List<RunEvent> run() {

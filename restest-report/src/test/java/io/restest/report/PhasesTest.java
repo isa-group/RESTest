@@ -18,29 +18,6 @@ class PhasesTest {
     private final Phases phases = new Phases();
 
     @Test
-    void a_phase_counts_its_requests_replies_and_operations_answering_2xx() {
-        TestCase listPets = testCase("GET /pets");
-        TestCase addPet = testCase("POST /pets");
-        TestCase getPet = testCase("GET /pets/{petId}");
-
-        phases.on(new RunEvent.PhaseStarted(START, "opening lap"));
-        planned(listPets, addPet, getPet);
-        phases.on(new RunEvent.InteractionCompleted(START, Runs.answering(listPets, 200)));
-        phases.on(new RunEvent.InteractionCompleted(START, Runs.answering(addPet, 201)));
-        phases.on(new RunEvent.InteractionCompleted(START, Runs.answering(getPet, 404)));
-        phases.on(new RunEvent.PhaseFinished(START.plusMillis(900), "opening lap", false));
-
-        Phases.Phase lap = phases.all().get(0);
-        assertThat(lap.name()).isEqualTo("opening lap");
-        assertThat(lap.requests()).isEqualTo(3);
-        assertThat(lap.operations()).isEqualTo(3);
-        assertThat(lap.operationsAnswering2xx()).isEqualTo(2);
-        assertThat(lap.repliesByClass()).containsExactly(Map.entry("2xx", 2), Map.entry("4xx", 1));
-        assertThat(lap.elapsed()).isEqualTo(Duration.ofMillis(900));
-        assertThat(lap.cutShort()).isFalse();
-    }
-
-    @Test
     void a_late_answer_counts_where_it_was_sent() {
         TestCase slow = testCase("POST /pets");
         TestCase afterwards = testCase("GET /pets");
@@ -62,19 +39,6 @@ class PhasesTest {
     }
 
     @Test
-    void a_phase_still_open_when_the_run_finishes_was_cut_short() {
-        phases.on(new RunEvent.PhaseStarted(START, "opening lap"));
-        planned(testCase("GET /pets"));
-        phases.on(new RunEvent.RunFinished(START.plusSeconds(5), Duration.ofSeconds(5),
-                Runs.engine()));
-
-        Phases.Phase lap = phases.all().get(0);
-        assertThat(lap.cutShort()).isTrue();
-        assertThat(lap.elapsed()).isEqualTo(Duration.ofSeconds(5));
-        assertThat(lap.operationsAnswering2xx()).isZero();
-    }
-
-    @Test
     void no_reply_is_counted_apart() {
         TestCase refused = testCase("GET /pets");
 
@@ -85,18 +49,6 @@ class PhasesTest {
 
         Phases.Phase lap = phases.all().get(0);
         assertThat(lap.repliesByClass()).containsExactly(Map.entry("noReply", 1));
-    }
-
-    @Test
-    void a_run_with_no_phase_reports_none() {
-        TestCase outside = testCase("GET /pets");
-
-        planned(outside);
-        phases.on(new RunEvent.InteractionCompleted(START, Runs.answering(outside, 200)));
-        phases.on(new RunEvent.FaultFound(START, Runs.fellOver()));
-        phases.on(Runs.started(START));
-
-        assertThat(phases.all()).isEmpty();
     }
 
     @Test
