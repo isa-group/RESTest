@@ -245,7 +245,8 @@ The command also counts requests still outstanding when RESTest stops waiting.
 By default, RESTest stops early when every request in the opening lap receives `401`.
 RESTest waits for every request in the lap to finish before declaring a refusal.
 If a request in the lap ends without a reply, the run continues.
-Any status other than `401`, such as `403`, also prevents this stop if it arrives before RESTest decides.
+Any status other than `401`, such as `403`, also prevents this stop before RESTest decides.
+This includes replies to later requests while an opening lap request is still pending.
 
 Set `schedule.stopWhenTheOpeningLapIsRefused=false` to disable it.
 
@@ -476,8 +477,8 @@ This example shows two checks on restcountries. Each operation list shows only i
 | Key | Value | Meaning |
 |---|---|---|
 | `code` | number | Numeric fault code, such as `200` for `F200` |
-| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `SCHEMA_INVALID_RESPONSE`, or a RESTest key starting with `RESTEST_` |
-| `label` | text | Code and name, as in [`faultsByCategory[]`](#faultsbycategory) |
+| `id` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
+| `label` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `what` | text | Aspect of the reply under review |
 | `reason` | text | [Reason code](#notcheckedreason) |
 | `why` | text | Console explanation |
@@ -676,10 +677,10 @@ Use `statusClass` to find faults even on successful requests (`2xx`).
 | Key | Value | Meaning |
 |---|---|---|
 | `code` | number | Numeric fault code, such as `100` for `F100` |
-| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
-| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `id` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
+| `label` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
-| `title` | text | Console title, such as `Internal server error` |
+| `title` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `statusClass` | text | `2xx`, `5xx` and so on, or `noReply` |
 | `count` | number | How many faults |
 
@@ -691,10 +692,10 @@ Each row counts one kind of fault on one operation.
 |---|---|---|
 | `operation` | text | The operation |
 | `code` | number | Numeric fault code, such as `100` for `F100` |
-| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
-| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `id` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
+| `label` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
-| `title` | text | Console title, such as `Internal server error` |
+| `title` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `count` | number | How many faults of this kind on this operation |
 | `writtenInFull` | number | How many of them are written out under `findings` |
 | `countedOnly` | number | How many are only counted |
@@ -723,12 +724,12 @@ Use `faultsByOperation` for counts after the report stops saving examples.
 | Key | Value | Meaning |
 |---|---|---|
 | `code` | number | Numeric fault code, such as `100` for `F100` |
-| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
+| `id` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `descriptiveName` | text | Full name of the fault |
 | `testCaseLabel` | text | Suggested test name |
-| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `label` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 | `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
-| `title` | text | Console title, such as `Internal server error` |
+| `title` | text | As in [`faultsByCategory[]`](#faultsbycategory) |
 
 ### `findings[].interaction`
 

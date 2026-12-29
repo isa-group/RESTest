@@ -53,7 +53,7 @@ An explicit header goes to every operation.
 
 | Limit | Example or workaround |
 |---|---|
-| RESTest does not read IDL rules for dependencies between parameters | RESTest may send `from` without `to` even when the API requires both |
+| RESTest does not read rules for dependencies between parameters, such as IDL rules | RESTest may send `from` without `to` even when the API requires both |
 | Optional parameters can share a setting with optional bodies | With `generation.optionalParametersBySize=false`, `generation.optionalBodyChance` controls both. Keep the default size strategy to adjust bodies alone |
 | Reused values can return to their original operation | A successful login can teach RESTest an email it already used for registration. Registering it again may fail |
 
@@ -76,6 +76,8 @@ Even `checks.failOnWarnings=true` leaves unchecked replies out of the failure co
 
 ### Interpreting findings
 
+Each section below says why a finding may not mean what it seems.
+
 - [Undeclared status codes (`F920`)](faults.md#f920-undeclared-status-code)
 - [Similar media types (`F921`)](faults.md#f921-undeclared-content-type)
 - [Invalid input accepted (`F206`)](faults.md#f206-invalid-data-accepted)
@@ -97,7 +99,7 @@ JSON and HTML can still show an ordinary verdict.
 | `3` even though the API responds to other clients | RESTest could not attach a credential and recorded a transport failure |
 | Network error | The HTTP engine can classify an internal recording failure as a network error |
 | A reply counted but missing from a report | Processing failed before RESTest passed the exchange to the report |
-| A warning appears only in the totals | The [console limit](report.md#while-it-runs) applies across all kinds of warning |
+| A warning appears only in the totals | By default the console prints up to 50 findings, including at most 10 warnings ([console limit](report.md#while-it-runs)) |
 | Only one example in HTML | Open `report.json` for more examples. HTML needs JavaScript and embeds the JSON, so large reports produce large pages |
 
 ## The files a run reads

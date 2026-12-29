@@ -1,7 +1,7 @@
 # The faults RESTest reports
 
-A **fault** is a problem a check finds in an exchange. An exchange includes a request and its reply.
-A request can also time out on an open connection before the reply arrives (`F312`).
+A **fault** is a problem a check finds in an exchange. An exchange is a request and its reply,
+or a request that got no reply in time on a connection open to the API (`F312`).
 
 Jump to a check · [F100](#f100-internal-server-error) · [F121](#f121-other-server-error) · [F200](#f200-reply-off-schema) · [F205](#f205-not-implemented) · [F206](#f206-invalid-data-accepted) · [F312](#f312-no-reply-in-time) · [F920](#f920-undeclared-status-code) · [F921](#f921-undeclared-content-type)
 
@@ -98,7 +98,7 @@ Check what the API actually stored or used.
 
 - **Conversion.** A framework may convert numbers to strings, trim spaces or ignore an empty optional value.
 - **Format.** A change to `format` alone can trigger `F206`, such as sending an impossible date.
-- **Scope.** A successful read after deletion falls outside this check. A series can expect a refusal without a mutation.
+- **Scope.** `F206` needs a mutation. A read that succeeds after a deletion does not trigger it, even when the series expected a refusal.
 
 ### `F312`, no reply in time
 
@@ -209,7 +209,7 @@ error    Internal server error  (F100)
 ## How faults are counted
 
 RESTest counts each finding once. With both checks enabled, a `500` whose body violates its schema
-can trigger `F100` and `F200`. Each repeat counts again.
+can trigger `F100` and `F200`. RESTest counts the findings of a repeated request as new findings.
 
 | In [`report.json`](report.md#reportjson) | What to look for |
 |---|---|

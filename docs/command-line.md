@@ -48,7 +48,7 @@ Use the [JSON Schemas](schemas.md) to check a dictionary or plan.
 ### Base address
 
 RESTest uses one base address for the run. It ignores servers specific to a path or operation.
-With a top-level server of `https://example.org/api/v3`, these commands target different copies of the API.
+With a top-level server of `https://example.org/api/v3`, these values of `--url` give these base addresses.
 
 | `--url` | Base address |
 |---|---|
@@ -58,7 +58,7 @@ With a top-level server of `https://example.org/api/v3`, these commands target d
 
 A server entry such as `/v3` gives a path without a host. Supply the host with `--url`.
 If `--url` gives only a scheme and host, RESTest takes the path from the top-level `servers` list.
-A trailing slash alone also lets RESTest choose the path.
+A `--url` with only `/` after the host and port also takes the path from the servers.
 
 RESTest replaces server variables with their defaults. An address is *resolved* when no braces remain.
 
@@ -67,7 +67,7 @@ RESTest replaces server variables with their defaults. An address is *resolved* 
 3. Otherwise, RESTest uses the first readable directory. If none exists, it uses the root.
 
 Without a usable address, RESTest exits with `3`. Never put a password in `--url`.
-RESTest rejects a query or a username it recognises, but may print [malformed addresses](known-limitations.md#credentials).
+RESTest refuses a query or a user name there, but may print [malformed addresses](known-limitations.md#credentials).
 
 ### Time and request limits
 
@@ -78,17 +78,19 @@ To limit requests, set `schedule.stopAfterRequests=true` and `schedule.requestsB
 At this limit, RESTest uses the results to determine the [verdict](report.md#verdict).
 
 In the [opening lap](manual/11-glossary.md), RESTest tries each [eligible operation](report.md#before-the-first-request) once.
-A plan can [switch the opening lap off](campaign-format.md#the-first-round-of-a-run).
+The setting `schedule.openingLap=false` or a plan [with only fuzzing strategies](campaign-format.md#the-first-round-of-a-run) turns the opening lap off.
 
-RESTest then gives each eligible operation one [turn](report.md#before-the-first-request) per pass.
-If the plan skips the opening lap, RESTest starts with these passes.
+After the opening lap, RESTest repeats **passes**. A pass gives each eligible operation one [turn](report.md#before-the-first-request).
+Without an opening lap, the run starts with the first pass.
 
-| Why RESTest stops sending early | Usual exit code |
+| Why RESTest stops sending early | Exit code |
 |---|---|
 | The API [refuses the opening lap](report.md#unauthorized) with `401` | `5` |
-| RESTest fails to build a request on every turn of the first pass. A turn skipped during a pause counts as used and prevents this stop | `3` if nothing answered. Otherwise, the replies decide the verdict |
-| At the end of a pass or the opening lap, no complete reply has arrived and at least `schedule.workAheadFactor` × `engine.maxConcurrency` [attempts](report.md#before-the-first-request) have ended without one (2 × 16 = 32 by default) | `3` |
+| RESTest fails to build a request on every turn of the first pass. A turn skipped during a pause prevents this stop | `3` if nothing answered. Otherwise, the replies decide |
+| No complete reply has arrived and at least 32 [attempts](report.md#before-the-first-request) have ended without one (default threshold). RESTest checks this after the opening lap and after each pass | `3` |
 | You [stop the run](#stopping-a-run) with Ctrl-C, `kill` or `docker stop` | `130` or `143` |
+
+The threshold is `schedule.workAheadFactor` × `engine.maxConcurrency` (2 × 16 = 32 by default).
 
 RESTest still waits for outstanding requests. A late reply can change the verdict.
 If RESTest lost requests, it returns `4` instead unless you interrupted the run.
@@ -189,7 +191,7 @@ Use the process exit code in scripts. Each row starts with the text of `restest 
 | Code | Meaning |
 |---|---|
 | `0` | The run finished and found no error in the API; any warnings, and any replies it could not check, are counted in its summary and in its report. `--help`, `version` and the print options also return `0` on success. See [unchecked replies](report.md#notchecked) and [skipped operations](report.md#skippedoperations). |
-| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. [Warnings](faults.md#errors-and-warnings) fail the run only when `checks.failOnWarnings` is `true`, for example with `--set checks.failOnWarnings=true`. |
+| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. Set it with `--set checks.failOnWarnings=true`, a settings file or `RESTEST_CHECKS_FAIL_ON_WARNINGS`. |
 | `2` | The command line was wrong, or a plan, a settings file or a key it named could not be used. Nothing was sent. |
 | `3` | Nothing was tested: the document describes no operation that can be tried, there is no address to send requests to or nowhere to write the results, or not one request was answered - none could be built, the budget ran out before the first, or nothing at the address replied. The run says which. |
 | `4` | RESTest itself went wrong - it lost requests on their way, had to keep exchanges without their details, or broke outright - so what it printed may be incomplete. The message and the stack trace are what to report. If RESTest loses requests, it returns `4` even when no request received a reply. |
@@ -221,7 +223,7 @@ Minor releases can add to this [contract](adr/0015-command-line-contract.md).
 **Exception in 2.2.0.** RESTest began distinguishing errors from warnings.
 A run with only `F200` now returns `0`. Set `checks.failOnWarnings=true` to restore `1`.
 The new errors `F121`, `F206` and `F312` can also turn a previous `0` into `1`.
-Their switches are `checks.otherServerError`, `checks.invalidDataAccepted` and `checks.noReplyInTime`, respectively.
+Each check has a [switch](switches.md#judging-what-came-back).
 
 Console wording and Java APIs can change in any release. If you use the modules as libraries,
 pin the exact [Maven Central version](adr/0044-maven-central.md).
