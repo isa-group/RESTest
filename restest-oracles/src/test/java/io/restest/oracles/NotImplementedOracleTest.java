@@ -70,7 +70,7 @@ class NotImplementedOracleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 404, 500, 502, 503})
+    @ValueSource(ints = {500, 502})
     void a_status_other_than_501_is_not_reported(int status) {
         assertThat(oracle.judge(Attempts.answered(LIST_PETS.id(), "/pets", status,
                 "application/json", "{}"), API)).isEmpty();

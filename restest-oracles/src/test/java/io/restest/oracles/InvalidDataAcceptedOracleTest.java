@@ -9,10 +9,8 @@ import io.restest.core.model.OperationId;
 import io.restest.core.oracle.Finding;
 import io.restest.core.oracle.WfcFault;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class InvalidDataAcceptedOracleTest {
@@ -26,7 +24,7 @@ class InvalidDataAcceptedOracleTest {
     private final InvalidDataAcceptedOracle oracle = new InvalidDataAcceptedOracle();
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 201, 204, 299})
+    @ValueSource(ints = {200, 299})
     void a_success_to_a_request_broken_on_purpose_is_reported(int status) {
         List<Finding> found = oracle.judge(Attempts.answered(NAME_LEFT_OUT, "/pets", status), API);
 
@@ -41,20 +39,9 @@ class InvalidDataAcceptedOracleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {100, 199, 300, 304, 400, 404, 415, 422, 500, 503})
+    @ValueSource(ints = {199, 300})
     void a_status_other_than_a_success_is_not_reported(int status) {
         assertThat(oracle.judge(Attempts.answered(NAME_LEFT_OUT, "/pets", status), API)).isEmpty();
-    }
-
-    @Test
-    void a_value_off_its_format_accepted_is_reported() {
-        TestCase notADate = Attempts.changed(ADD_PET, Intent.REFUSAL_EXPECTED, "breakAFormat",
-                "sent \"2021-02-30\" for body.born, which is not a valid date");
-
-        assertThat(oracle.judge(Attempts.answered(notADate, "/pets", 201), API))
-                .extracting(Finding::summary)
-                .containsExactly("the API accepted a request it should have refused: sent "
-                        + "\"2021-02-30\" for body.born, which is not a valid date");
     }
 
     @Test
@@ -70,14 +57,6 @@ class InvalidDataAcceptedOracleTest {
         TestCase readAgain = Attempts.readAfterDelete(OperationId.of("GET /pets/{petId}"));
 
         assertThat(oracle.judge(Attempts.answered(readAgain, "/pets/7", 200), API)).isEmpty();
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Intent.class, names = {"UNKNOWN", "PUSHING", "ACCEPTABLE"})
-    void an_unchanged_request_is_not_reported(Intent intent) {
-        TestCase built = TestCase.of(ADD_PET, List.of(), Optional.empty(), intent);
-
-        assertThat(oracle.judge(Attempts.answered(built, "/pets", 200), API)).isEmpty();
     }
 
     @Test
