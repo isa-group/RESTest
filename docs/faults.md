@@ -1,7 +1,9 @@
 # The faults RESTest reports
 
-A **fault** means a check found a problem with an exchange. Even a request that gets no reply
-can trigger a fault. Look up the code below to see what to investigate.
+A **fault** is a problem a check finds in an exchange. An exchange includes a request and its reply.
+A request can also time out on an open connection before the reply arrives (`F312`).
+
+Jump to a check · [F100](#f100-internal-server-error) · [F121](#f121-other-server-error) · [F200](#f200-reply-off-schema) · [F205](#f205-not-implemented) · [F206](#f206-invalid-data-accepted) · [F312](#f312-no-reply-in-time) · [F920](#f920-undeclared-status-code) · [F921](#f921-undeclared-content-type)
 
 ## Errors and warnings
 
@@ -16,34 +18,39 @@ can trigger a fault. Look up the code below to see what to investigate.
 | warning | Undeclared status code | `F920` | declare the status code for the operation in the document, or stop the API answering it |
 | warning | Undeclared content type | `F921` | declare the content type for that status code in the document, or have the API send the one declared |
 
-Jump to a check · [F100](#f100-internal-server-error) · [F121](#f121-other-server-error) · [F200](#f200-reply-off-schema) · [F205](#f205-not-implemented) · [F206](#f206-invalid-data-accepted) · [F312](#f312-no-reply-in-time) · [F920](#f920-undeclared-status-code) · [F921](#f921-undeclared-content-type)
+For a completed run with replies, an **error** gives exit code `1`.
+A **warning** flags a disagreement between the API and its document.
+Warnings fail the run only with `--set checks.failOnWarnings=true`.
 
-An **error** normally fails the run. A **warning** flags a disagreement between the API and its document.
-Use `--set checks.failOnWarnings=true` to fail on either. [Unchecked replies](report.md#notchecked) never count as faults.
+A check that [cannot judge a reply](report.md#notchecked) reports no fault for that reply.
 
 ## The kinds this version reports
 
 | Code | Its name | Title | Severity | What it means |
 |---|---|---|---|---|
-| `F100` | HTTP Status 500 | Internal server error | error | Status `500` |
-| `F121` | HTTP Status 5xx Other Than 500 And 501 | Other server error | error | Status `502` to `599` |
-| `F200` | Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema | Reply off schema | warning | Response body violates its schema |
-| `F205` | Schema Violation: no-501-if-implemented | Not implemented | warning | Status `501` for a documented operation |
-| `F206` | Received Success Response When Sending Wrong Data | Invalid data accepted | error | A mutation that should fail receives `2xx` |
-| `F312` | Call Timeout | No reply in time | error | Timeout on an open connection before response headers arrive |
-| `F920` | A Status Code The Document Does Not Declare | Undeclared status code | warning | No matching status declaration |
-| `F921` | A Content Type The Document Does Not Declare | Undeclared content type | warning | Unexpected or missing response media type |
+| `F100` | HTTP Status 500 | Internal server error | error | The API replied with `500`. |
+| `F121` | HTTP Status 5xx Other Than 500 And 501 | Other server error | error | The API returned a status from `502` to `599`. |
+| `F200` | Schema Violation: Received A Response From API With A Structure/Data That Is Not Matching Its Schema | Reply off schema | warning | The reply body violates its schema. |
+| `F205` | Schema Violation: no-501-if-implemented | Not implemented | warning | The API returned `501` for a documented operation. |
+| `F206` | Received Success Response When Sending Wrong Data | Invalid data accepted | error | The API returned `2xx` for a mutation it should reject. |
+| `F312` | Call Timeout | No reply in time | error | RESTest timed out on an open connection before it received the reply headers. |
+| `F920` | A Status Code The Document Does Not Declare | Undeclared status code | warning | The document does not cover the status code. |
+| `F921` | A Content Type The Document Does Not Declare | Undeclared content type | warning | The reply has an unexpected or missing media type. |
 
 The name comes from [the catalogue](#the-catalogue) or RESTest. The title appears on screen.
-The status and body checks below use replies RESTest could read. A broken response can still
-contribute to [status counts](report.md#servererrors).
+Status and body checks require a complete reply. If only the status arrived before a failure,
+RESTest can still include it in the [status counts](report.md#replies).
 
 ### `F100`, internal server error
+
+[Switch](#switching-a-check-off) · `checks.internalServerError`
 
 RESTest reports every `500`, even for deliberately invalid input or a documented `500`.
 Check the API logs for the request. A dependency such as a database may have failed.
 
 ### `F121`, other server error
+
+[Switch](#switching-a-check-off) · `checks.otherServerError`
 
 RESTest reports `502` through `599` even when the document lists the status.
 
@@ -53,8 +60,9 @@ RESTest reports `502` through `599` even when the document lists the status.
 
 ### `F200`, reply off schema
 
+[Switch](#switching-a-check-off) · `checks.replyOffSchema`
+
 RESTest checks a nonempty JSON body against the schema for the operation, status and media type.
-It uses the OpenAPI 3 JSON representation produced by the parser, including any conversion from Swagger 2.0.
 
 - **Mismatch.** A missing required property, a wrong type or invalid JSON can trigger `F200`.
   Read the detail lines for the affected fields.
@@ -67,13 +75,17 @@ It uses the OpenAPI 3 JSON representation produced by the parser, including any 
 
 ### `F205`, not implemented
 
+[Switch](#switching-a-check-off) · `checks.notImplemented`
+
 A `501` for a documented operation triggers this warning even if the document lists `501`.
 Check whether the deployment implements the operation or uses `501` to indicate missing data.
 
 ### `F206`, invalid data accepted
 
+[Switch](#switching-a-check-off) · `checks.invalidDataAccepted`
+
 RESTest changes one part of an accepted request and marks the [mutation](switches.md#breaking-things-in-more-ways)
-as one the API should reject. A `2xx` response triggers `F206`.
+as one the API should reject. A `2xx` reply triggers `F206`.
 
 ```
 error    Invalid data accepted  (F206)
@@ -82,13 +94,15 @@ error    Invalid data accepted  (F206)
          curl -i -X POST 'http://127.0.0.1:59780/users/rbac/roles' -H 'Accept: */*' -H 'User-Agent: RESTest/2.0' -H 'Content-Type: application/json' --data-binary 'this is not JSON'
 ```
 
-Compare the change with what the API actually stored or used.
+Check what the API actually stored or used.
 
-- A framework may convert numbers to strings, trim spaces or ignore an empty optional value.
-- A change to `format` alone can count, such as an impossible date.
-- A successful read after deletion falls outside this check. It requires a mutation, even when a sequence expects a refusal.
+- **Conversion.** A framework may convert numbers to strings, trim spaces or ignore an empty optional value.
+- **Format.** A change to `format` alone can trigger `F206`, such as sending an impossible date.
+- **Scope.** A successful read after deletion falls outside this check. A series can expect a refusal without a mutation.
 
 ### `F312`, no reply in time
+
+[Switch](#switching-a-check-off) · `checks.noReplyInTime`
 
 RESTest timed out on an open connection before it received the status line and headers.
 The timeout can also occur while sending the request.
@@ -114,9 +128,11 @@ An intermediary may have dropped a reused connection before the request reached 
 
 By default, `engine.readTimeout` allows 30 seconds per read and `engine.callTimeout` allows
 one minute for the whole call. Adjust the [timeouts](settings.md#engine) for slow operations.
-Add `--max-time 35` to limit a manual `curl` attempt to 35 seconds.
+Add `--max-time 35` to give a manual `curl` call five seconds more than the default read timeout.
 
 ### `F920`, undeclared status code
+
+[Switch](#switching-a-check-off) · `checks.undeclaredStatusCode`
 
 RESTest compares a status from `100` to `499` with the declarations for that operation.
 An exact code, a range such as `4XX` or a `default` response can cover it.
@@ -130,14 +146,16 @@ warning  Undeclared status code  (F920)
 
 An expected refusal can still use an undocumented status. A `429` can trigger both a warning and a wait.
 
-- If RESTest could read only some response declarations, it records an unmatched code as `readInPart`.
-- If the operation declares no replies, it records `noReplyDeclared`.
-- Both `F920` and `F921` skip replies to request bodies sent with a media type the operation does not accept.
-- A parser can discard a malformed response before RESTest sees it. See [known limitations](known-limitations.md#what-a-run-says).
+- If RESTest could read only some response declarations, it records `readInPart` in [`notChecked`](report.md#notchecked) for an unmatched status.
+- If the operation declares no replies, RESTest records `noReplyDeclared` in [`notChecked`](report.md#notchecked).
+- Neither `F920` nor `F921` applies when the request body uses a media type the operation does not accept.
+- A parser can discard a malformed response declaration before RESTest sees it. See [known limitations](known-limitations.md#what-a-run-says).
 
 ### `F921`, undeclared content type
 
-For a declared status from `100` to `499`, RESTest checks the media type of a nonempty response.
+[Switch](#switching-a-check-off) · `checks.undeclaredContentType`
+
+For a declared status from `100` to `499`, RESTest checks the media type of a nonempty reply.
 A missing or unexpected `Content-Type` can trigger `F921`.
 
 ```
@@ -155,13 +173,13 @@ warning  Undeclared content type  (F921)
 | `*/*` | No type | Passes the type check |
 | No types listed | Body present | `noContentTypeDeclared` |
 
-If RESTest read only part of the response list, an unmatched type gives `readInPart` first.
+If RESTest read only some response declarations, an unmatched type gives `readInPart` in [`notChecked`](report.md#notchecked).
 RESTest quotes up to 100 characters of the type and replaces unsafe display characters with `?`.
 
 ## Switching a check off
 
 All eight [checks](switches.md#judging-what-came-back) run by default.
-To disable schema validation for **every operation** in a run, use this command.
+To disable schema validation for every operation in a run, use this command.
 
 ```bash
 restest run api.yaml --url http://localhost:9966 --set checks.replyOffSchema=false
@@ -183,16 +201,15 @@ error    Internal server error  (F100)
 1. Read the severity, title and code.
 2. Find the operation, method, URL and outcome.
 3. Read the explanation and any details. `report.detailsShownPerFault` defaults to 10.
-4. For a sequence, recreate earlier steps first. The command covers only the step shown.
+4. For a series, recreate earlier steps first. The command covers only the step shown.
 5. Check the `curl` command before replaying it. Replace each complete `REDACTED-AUTH` placeholder with the corresponding credential.
 
-The console shows up to 50 findings, including up to 10 warnings by default.
-[Console limits](settings.md#report) leave the totals unchanged.
+[Console limits](report.md#while-it-runs) affect how many examples you see. RESTest still counts every finding.
 
 ## How faults are counted
 
-Each finding counts once. One `500` with a body that violates its declared schema can produce
-both `F100` and `F200`. Repeating the request can produce both again.
+RESTest counts each finding once. With both checks enabled, a `500` whose body violates its schema
+can trigger `F100` and `F200`. Each repeat counts again.
 
 | In [`report.json`](report.md#reportjson) | What to look for |
 |---|---|
@@ -208,7 +225,7 @@ A completed run with replies normally returns `1` for errors and `0` otherwise.
 Warnings also trigger `1` when `checks.failOnWarnings` is on.
 
 **No replies at all** can mean `3` even with `F312` findings.
-Interruptions, internal failures and a refused opening round have their own [exit codes](command-line.md#exit-codes).
+Interruptions, internal failures and a refused opening lap have their own [exit codes](command-line.md#exit-codes).
 
 ## The catalogue
 

@@ -35,6 +35,10 @@ RESTest testing Swagger Petstore - OpenAPI 3.0 at https://petstore3.swagger.io/a
   what it sends depends on the API's own replies, so the seed alone does not repeat this run; --store keeps what it sent
 ```
 
+- An **eligible operation** is one RESTest can test and the plan allows.
+- A **turn** gives an operation a chance to send one request.
+- An **attempt** is a request RESTest tried to send, even if it never left the machine.
+
 | Look for | Meaning |
 |---|---|
 | `RESTest testing` | API title and [base address](command-line.md#base-address) |
@@ -42,7 +46,7 @@ RESTest testing Swagger Petstore - OpenAPI 3.0 at https://petstore3.swagger.io/a
 | `goes with` or `goes with none` | Where RESTest sends a credential, how it masks it or why it cannot use it |
 | `ask for an API key` | Operations that may refuse requests without [credentials](command-line.md#handing-over-a-key-or-a-token) |
 | `declares an API key it asks for on no operation` | The document defines a key without requiring it |
-| `left alone by the plan` | Operations the [campaign](campaign-format.md) excludes |
+| `left alone by the plan` | Operations the [plan](campaign-format.md) excludes |
 | `the seed alone does not repeat this run` | Earlier replies can influence later requests. See [reproducibility](switches.md#getting-the-seed-back) |
 | `setting(s)` | Check `--print-settings` for effective values and their sources |
 | `no rate is kept to` | Set `engine.limitTheRate=true` to enforce the configured rate |
@@ -53,7 +57,7 @@ RESTest also sends diagnostics to standard error. Look for lines starting with `
 ### While it runs
 
 The console shows [faults](faults.md#how-a-fault-looks-on-the-screen) as RESTest finds them.
-By default it prints up to 50 examples, including up to 10 warnings. The summary counts the rest.
+By default it prints up to 50 findings, including up to 10 warnings. [Console limits](settings.md#report) leave totals unchanged.
 
 ### The summary
 
@@ -83,8 +87,8 @@ some replies could not be checked; report.json names their operations:
 
 #### Time and stopping conditions
 
-The first line gives recorded attempts, operations, elapsed time and idle time.
-Each percentage uses **engine wall time** as its denominator. RESTest rounds each percentage separately.
+The first line gives recorded [attempts](#before-the-first-request), operations, elapsed time and idle time.
+Each percentage is a share of `wallClock`, the time the [engine](#engine) ran.
 
 | Text on the first line | Meaning |
 |---|---|
@@ -92,21 +96,21 @@ Each percentage uses **engine wall time** as its denominator. RESTest rounds eac
 | `% waiting as the API asked` | Idle time during [API pauses](#toldtowait) |
 | `% keeping to the rate it was given` | Idle time while [the rate limit](#engine) prevented the next request |
 | `cut short` | Someone [stopped the run](command-line.md#stopping-a-run) |
-| `stopped: the API answered 401 to every request of the opening lap` | RESTest [stopped after the initial refusals](#unauthorized) |
+| `stopped: the API answered 401 to every request of the opening lap` | The API [refused the opening lap](#unauthorized) |
 
-The two optional percentages appear together when both round above zero.
+RESTest shows each optional percentage only if it rounds to at least 1%.
 
 #### Requests and replies
 
 | Look for | Meaning |
 |---|---|
 | `nothing was tested` | RESTest recorded no attempts. Check standard error |
-| `opening lap` | Requests, time and successful operations in the [first round](campaign-format.md#the-first-round-of-a-run). Here `cut short` applies to that round alone |
+| `opening lap` | Requests, time and successful operations in the [opening lap](campaign-format.md#the-first-round-of-a-run). Here `cut short` applies to the lap alone |
 | `2xx`, `4xx`, `5xx`, `no reply` | Attempts by status class. `no reply` means no recorded status |
 | `pushing` | Requests with unusual values. A refusal may be expected |
 | `changed one thing` | Requests derived by changing an accepted request |
-| `steps` and `creation(s)` | [Sequence](campaign-format.md#series-of-requests-around-a-thing-the-run-created) steps by kind and failed attempts to start sequences |
-| `told to wait` | Global and per-operation waits, durations and skipped turns |
+| `steps` and `creation(s)` | [Series](campaign-format.md#series-of-requests-around-a-thing-the-run-created) steps by kind and failed attempts to start a series |
+| `told to wait` | Global and per-operation waits, durations and skipped [turns](#before-the-first-request) |
 | `operation(s) answered 500` | Distinct operations returning `500` and any `5xx`. The second count includes the first |
 
 #### Findings and gaps
@@ -141,38 +145,39 @@ RESTest writes a temporary file and renames it when complete.
 A complete file can still describe a partial run.
 
 - The table lists top-level keys in file order. Empty lists stay present. Nested optional fields can be absent.
-- Moments use UTC (`2026-10-03T09:21:07.412Z`). Durations use ISO 8601 (`PT10.4S` means 10.4 seconds).
+- `moment` values use UTC (`2026-10-03T09:21:07.412Z`).
+- `length of time` values are ISO 8601 durations (`PT10.4S` means 10.4 seconds).
 - [Limits](#limits) restrict examples and body excerpts. They do not reduce fault counts.
 
 | Key | Value | Meaning |
 |---|---|---|
-| `tool` | object | Program and version |
-| `faultCatalogue` | object | [Catalogue](faults.md#the-catalogue) and version |
+| `tool` | object | [Program and version](#tool) |
+| `faultCatalogue` | object | [Catalogue and version](#faultcatalogue) |
 | `createdAt` | moment | Report creation time |
-| `api` | object | API title and base address |
-| `run` | object | Campaign, settings file and storage option |
+| `api` | object | [API title and base address](#api) |
+| `run` | object | [Plan file, settings file and whether the run used `--store`](#run) |
 | `cutShort` | `true` or `false` | Whether an external interruption stopped testing |
-| `verdict` | text | Result of the [run](#verdict). Check the exit code separately |
-| `unauthorized` | object or `null` | Details of an initial `401` stop, otherwise `null` |
-| `toldToWait` | object or `null` | API pauses, or `null` when waiting is disabled |
-| `totals` | object | Request and fault counts, affected operations and elapsed time |
-| `operations` | list | Operation states and results |
-| `skippedOperations` | list | Operations RESTest could not test and why |
-| `documentIssues` | list | Problems reading the specification |
-| `keysNotGiven` | list | Missing API keys |
-| `notChecked` | list | Checks that could not judge replies, grouped by reason |
-| `dictionaries` | object | Accepted and rejected dictionaries |
-| `limits` | object | Limits on detailed examples and body excerpts |
-| `settings` | list | Effective settings and sources |
-| `engine` | object | Timing and concurrency |
-| `phases` | list | Opening round statistics, when present |
-| `timeline` | object | Outcome counts by time interval |
-| `replies` | object | Attempts by outcome |
-| `serverErrors` | object | Operations returning `500` or any `5xx` |
-| `faultsByCategory` | list | Faults by kind |
-| `faultsByStatus` | list | Faults by kind and status class |
-| `faultsByOperation` | list | Counts and first and last occurrences by operation and kind |
-| `findings` | list | Selected examples with exchanges and `curl` commands |
+| `verdict` | text | [Run result](#verdict). Check the exit code separately |
+| `unauthorized` | object or `null` | [Details of an initial `401` stop, otherwise `null`](#unauthorized) |
+| `toldToWait` | object or `null` | [API pauses, or `null` when waiting is disabled](#toldtowait) |
+| `totals` | object | [Request and fault counts, affected operations and elapsed time](#totals) |
+| `operations` | list | [Operation states and results](#operations) |
+| `skippedOperations` | list | [Operations RESTest could not test and why](#skippedoperations) |
+| `documentIssues` | list | [Problems reading the specification](#documentissues) |
+| `keysNotGiven` | list | [Missing API keys](#keysnotgiven) |
+| `notChecked` | list | [Checks that could not judge replies, grouped by reason](#notchecked) |
+| `dictionaries` | object | [Accepted and rejected dictionaries](#dictionaries) |
+| `limits` | object | [Limits on detailed examples and body excerpts](#limits) |
+| `settings` | list | [Effective settings and sources](#settings) |
+| `engine` | object | [Timing and concurrency](#engine) |
+| `phases` | list | [Opening lap statistics, when present](#phases) |
+| `timeline` | object | [Outcome counts by time interval](#timeline) |
+| `replies` | object | [Attempts by outcome](#replies) |
+| `serverErrors` | object | [Operations returning `500` or any `5xx`](#servererrors) |
+| `faultsByCategory` | list | [Faults by kind](#faultsbycategory) |
+| `faultsByStatus` | list | [Faults by kind and status class](#faultsbystatus) |
+| `faultsByOperation` | list | [Counts and first and last occurrences by operation and kind](#faultsbyoperation) |
+| `findings` | list | [Selected examples with exchanges and `curl` commands](#findings) |
 
 ### `tool`
 
@@ -215,30 +220,30 @@ The report omits the raw command line because it can contain credentials.
 
 ### `verdict`
 
-Read the table from top to bottom. The first matching condition determines the verdict.
-
-**Use the process exit code in automation.** The report counts recorded exchanges.
-The command also counts requests still outstanding when RESTest stops waiting.
-
-- If every request remains outstanding, the report can say `nothingTested` while the command treats the run as `nothingAnswered`.
-  Both map to `3`.
-- An internal failure can return `4` even when the file shows an ordinary verdict.
-- For an external stop, the [exit code](command-line.md#exit-codes) depends on the signal.
+The first matching row determines the verdict.
 
 | Word | Ends with | When |
 |---|---|---|
 | `stopped` | `130` or `143` | An external interruption stopped the run |
-| `unauthorized` | `5` | RESTest stopped after an opening round of `401` replies |
+| `unauthorized` | `5` | RESTest stopped after the API [refused the opening lap](#unauthorized) |
 | `nothingTested` | `3` | The report recorded no attempts |
 | `nothingAnswered` | `3` | No recorded attempt produced a complete reply |
 | `errorsFound` | `1` | At least one error |
 | `failedOnWarnings` | `1` | Warnings without errors and `checks.failOnWarnings=true` |
 | `noErrorsFound` | `0` | No errors. Warnings may still appear |
 
+**Use the process exit code in automation.** The report counts recorded exchanges.
+The command also counts requests still outstanding when RESTest stops waiting.
+
+- If every request remains outstanding, the report can say `nothingTested` while the command treats the run as `nothingAnswered`.
+  The command returns `3` because it received no complete reply.
+- An internal failure can return `4` even when the file shows an ordinary verdict.
+- For an external stop, the [exit code](command-line.md#exit-codes) depends on the signal.
+
 ### `unauthorized`
 
-By default, RESTest stops early when every request in the opening round receives `401`.
-An unanswered request or a different status, including `403`, prevents this stop.
+By default, RESTest stops early when every request in the opening lap receives `401`.
+A missing status in the lap prevents this stop. So does any other status, including `403`, before RESTest decides.
 Set `schedule.stopWhenTheOpeningLapIsRefused=false` to disable it.
 
 Other runs record `null`. This example shows a refused credential.
@@ -252,8 +257,8 @@ Other runs record `null`. This example shows a refused credential.
 | Key | Value | Meaning |
 |---|---|---|
 | `at` | moment | When RESTest decided to stop sending. Outstanding exchanges can still finish |
-| `lapRequests` | number | Number of requests in the refused round |
-| `keysHeld` | list | Credential locations for eligible operations. See [missing keys](#keysnotgiven) for credentials the run lacked |
+| `lapRequests` | number | Number of requests in the opening lap |
+| `keysHeld` | list | Credential locations for [eligible operations](#before-the-first-request). See [missing keys](#keysnotgiven) for credentials the run lacked |
 
 ### `unauthorized.keysHeld[]`
 
@@ -268,11 +273,12 @@ A `429` pauses the operation. A `503` requires a readable `Retry-After` header t
 
 1. RESTest uses `Retry-After` when possible. For a `429` without a usable value, it starts at `schedule.firstGuessedWait`.
 2. Consecutive guesses double up to `schedule.longestGuessedWait`.
-3. If another operation must wait during a pause, RESTest pauses the whole API, including queued requests.
+3. Queued requests can still reach a paused operation. If another operation must wait too,
+   RESTest pauses the whole API, including queued requests.
 4. After the wait, RESTest builds new requests. It does not retry the refused request.
 
 Wait durations end when RESTest stops sending. A queued request that never gets its turn can count as `noReply`.
-With `schedule.waitWhenToldTo=false`, the field is `null`.
+With `schedule.waitWhenToldTo=false`, RESTest skips pauses and writes `null`. Enabled [fault checks](faults.md) still apply.
 
 Here one operation waited 12 times while other operations could continue.
 
@@ -326,7 +332,7 @@ With waiting enabled but no pauses, the durations and counts are zero and `opera
 
 ### `operations[]`
 
-Check `state` for attempts and `replies` for successes.
+`state` tells you whether RESTest tested the operation. `replies.byClass` groups its attempts by status class.
 Readable operations follow document path order. Unreadable operations come last and may lack a method and path.
 
 The first two entries from a pet-clinic run follow.
@@ -362,7 +368,7 @@ Match `operation` with [`faultsByOperation`](#faultsbyoperation) to find the cor
 | `tested` | RESTest recorded at least one attempt |
 | `notReached` | Eligible but no recorded attempt. Time may have run out or request generation failed |
 | `couldNotBeTested` | Unreadable or unsupported operation. See `skippedOperations` |
-| `leftAloneByThePlan` | The campaign excluded this operation |
+| `leftAloneByThePlan` | The plan excluded this operation |
 
 ### `operations[].replies`
 
@@ -372,7 +378,7 @@ Match `operation` with [`faultsByOperation`](#faultsbyoperation) to find the cor
 
 ### `skippedOperations[]`
 
-The console shows up to five skipped operations. This list includes all skips and excludes campaign filters.
+The console shows up to five skipped operations. This list includes all skips and excludes operations the plan filters out.
 
 | Key | Value | Meaning |
 |---|---|---|
@@ -437,6 +443,8 @@ A key that no operation requests can appear on the console alone.
 
 ### `notChecked[]`
 
+The code identifies the check. RESTest uses `200` for schemas, `920` for status codes and `921` for content types.
+
 Each entry counts replies an enabled check could not judge for one reason, largest count first.
 One reply can appear under multiple checks. An empty list does not guarantee
 [complete coverage](known-limitations.md#gaps-in-checks).
@@ -464,9 +472,9 @@ This example shows two checks on restcountries. Each operation list shows only i
 
 | Key | Value | Meaning |
 |---|---|---|
-| `code` | number | Check number. `200` checks schemas, `920` status codes and `921` content types |
-| `id` | text | Fault identifier |
-| `label` | text | Fault code and name |
+| `code` | number | Numeric fault code, such as `200` for `F200` |
+| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `SCHEMA_INVALID_RESPONSE`, or a RESTest key starting with `RESTEST_` |
+| `label` | text | Code and name, as in [`faultsByCategory[]`](#faultsbycategory) |
 | `what` | text | Aspect of the reply under review |
 | `reason` | text | [Reason code](#notcheckedreason) |
 | `why` | text | Console explanation |
@@ -488,7 +496,7 @@ trigger [`F921`](faults.md#f921-undeclared-content-type) without a separate entr
 | Reason | Check | When |
 |---|---|---|
 | `noShapeDeclared` | shape | The response declaration lacks a body schema |
-| `notJson` | shape | The declared body uses a non-JSON media type |
+| `notJson` | shape | The document gives a schema for the matching type. The reply media type is neither `application/json` nor a type ending in `+json` |
 | `cutShort` | shape | The body exceeded `engine.maxRetainedResponseBytes` |
 | `notUtf8` | shape | The reply specifies a character set other than UTF-8 |
 | `shapeUnusable` | shape | RESTest could not load or apply the schema, for example because a reference failed |
@@ -520,7 +528,7 @@ Each limit has a matching [report setting](settings.md#report).
 |---|---|---|
 | `writeUpsPerOperationAndKind` | number | Maximum examples per operation and fault code (default 5) |
 | `writeUpsInTotal` | number | Maximum examples across the report (default 1,000) |
-| `mostBodyBytesKept` | number | Byte limit for each quoted request body, response body or `sentAs`. Structured values and parameters can be longer |
+| `mostBodyBytesKept` | number | Byte limit for each quoted request body, reply body or `sentAs`. Structured values and parameters can be longer |
 
 ### `settings[]`
 
@@ -536,7 +544,7 @@ Compare [settings](settings.md) between runs, including defaults.
 
 | Key | Value | Meaning |
 |---|---|---|
-| `requestsSent` | number | Completed attempts, including requests RESTest could not assemble or never sent before the deadline |
+| `requestsSent` | number | Attempts the engine finished, including requests it could not assemble and those it never sent before the deadline |
 | `wallClock` | length of time | Time the engine ran |
 | `idle` | length of time | Time with no request in flight, including [API pauses](#toldtowait) and rate limiting |
 | `idleFraction` | number | Idle time divided by `wallClock`, rounded to three decimal places |
@@ -567,7 +575,7 @@ Compare [settings](settings.md) between runs, including defaults.
 
 ### `timeline`
 
-[`report.timelineIntervals`](settings.md#report) sets a **maximum** of 60 intervals by default.
+[`report.timelineIntervals`](settings.md#report) sets a maximum of 60 intervals by default.
 RESTest divides the budget by that limit and rounds the interval length up to a whole millisecond.
 
 | Budget | Interval | Intervals for the full budget |
@@ -601,7 +609,7 @@ Here are the first three intervals from a pet-clinic run.
 | `startedAt` | moment | Start of the command, before reading the specification |
 | `budget` | length of time | Time specified by `--budget` |
 | `interval` | length of time | Rounded interval duration. The last interval can extend past the budget |
-| `intervals` | list | Intervals through the end of the run, including at least the last interval with a recorded attempt |
+| `intervals` | list | Intervals that began before the run ended, including empty ones. The list always covers the last recorded attempt |
 
 ### `timeline.intervals[]`
 
@@ -664,11 +672,11 @@ Use `statusClass` to find faults even on successful requests (`2xx`).
 
 | Key | Value | Meaning |
 |---|---|---|
-| `code` | number | Numeric fault code |
-| `id` | text | Catalogue or RESTest key |
-| `label` | text | Number and name in one |
-| `severity` | text | `error` or `warning` |
-| `title` | text | What RESTest calls the kind |
+| `code` | number | Numeric fault code, such as `100` for `F100` |
+| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
+| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
+| `title` | text | Console title, such as `Internal server error` |
 | `statusClass` | text | `2xx`, `5xx` and so on, or `noReply` |
 | `count` | number | How many faults |
 
@@ -679,11 +687,11 @@ Each row counts one kind of fault on one operation.
 | Key | Value | Meaning |
 |---|---|---|
 | `operation` | text | The operation |
-| `code` | number | Numeric fault code |
-| `id` | text | Catalogue or RESTest key |
-| `label` | text | Number and name in one |
-| `severity` | text | `error` or `warning` |
-| `title` | text | What RESTest calls the kind |
+| `code` | number | Numeric fault code, such as `100` for `F100` |
+| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
+| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
+| `title` | text | Console title, such as `Internal server error` |
 | `count` | number | How many faults of this kind on this operation |
 | `writtenInFull` | number | How many of them are written out under `findings` |
 | `countedOnly` | number | How many are only counted |
@@ -711,13 +719,13 @@ Use `faultsByOperation` for counts after the report stops saving examples.
 
 | Key | Value | Meaning |
 |---|---|---|
-| `code` | number | Numeric fault code |
-| `id` | text | Catalogue or RESTest key |
+| `code` | number | Numeric fault code, such as `100` for `F100` |
+| `id` | text | [Catalogue key](faults.md#the-catalogue), such as `HTTP_STATUS_500`, or a RESTest key starting with `RESTEST_` |
 | `descriptiveName` | text | Full name of the fault |
 | `testCaseLabel` | text | Suggested test name |
-| `label` | text | Number and name in one |
-| `severity` | text | `error` or `warning` |
-| `title` | text | What RESTest calls the kind |
+| `label` | text | Code and name, such as `F100:HTTP Status 500` |
+| `severity` | text | [`error` or `warning`](faults.md#errors-and-warnings) |
+| `title` | text | Console title, such as `Internal server error` |
 
 ### `findings[].interaction`
 
@@ -742,7 +750,7 @@ Use `id` to find the exchange in [SQLite](#runsqlite) when you run with `--store
 | `body` | object | Only when a body was sent: the body as it was chosen |
 | `intent` | text | Expected outcome or strategy. Values are `acceptable`, `refusalExpected`, `pushing` and `unknown` |
 | `mutation` | object | Change to an accepted request, for mutations only |
-| `sequence` | object | Sequence and step, for sequence requests only |
+| `sequence` | object | Series and step, only for requests in a series |
 
 ### `findings[].interaction.testCase.parameters[]`
 
@@ -868,7 +876,9 @@ It embeds the JSON, works offline and needs no other files.
 - Inspect operations, replies, faults and the timeline. Copy a `curl` command or a Markdown issue.
 - The page shows the first saved example per operation and fault code. See `findings` for additional examples.
 - Check JSON for waits, rejected dictionaries, interruption details and server error counts.
-  The page derives its exit number from [`verdict`](#verdict), so it can miss an internal failure.
+  The page derives its exit code from [`verdict`](#verdict), so it can miss an internal failure.
+- Programs can read `report.json` or parse the JSON inside `<script type="application/json" id="report">`.
+  The page escapes each `<` as `\u003c`. The rest of the layout can change in any release.
 - Use `--set report.html=false` to skip HTML. RESTest removes an earlier page in the same output directory.
 
 ## `run.sqlite`
@@ -877,8 +887,8 @@ Use `--store` to inspect recorded exchanges with a SQLite client.
 The `interaction` table includes exchanges without faults and transport failures.
 It excludes requests RESTest lost or was still waiting for when it stopped listening.
 
-Storage grows with the number and size of exchanges. The database uses the engine retention limit
-for replies, even when the report quotes a shorter excerpt.
+Storage grows with the number and size of exchanges.
+The database keeps replies up to `engine.maxRetainedResponseBytes`, even when the report quotes less.
 
 | Column | What it holds |
 |---|---|
