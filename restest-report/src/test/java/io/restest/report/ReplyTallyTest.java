@@ -3,9 +3,7 @@ package io.restest.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.SequenceStep;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ReplyTallyTest {
@@ -33,11 +31,6 @@ class ReplyTallyTest {
         assertThat(tally.requests())
                 .describedAs("still requests, counted with every other")
                 .isEqualTo(2);
-    }
-
-    private static SequenceStep later(String shape, int step) {
-        return new SequenceStep(shape, step, List.of(InteractionId.of("creation")),
-                "step " + step);
     }
 
 }

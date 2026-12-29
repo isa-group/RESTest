@@ -6,6 +6,7 @@ import io.restest.core.event.RunEvent;
 import io.restest.core.event.Unauthorized;
 import io.restest.core.event.Waited;
 import io.restest.core.exec.EngineStatistics;
+import io.restest.core.execution.InteractionId;
 import io.restest.core.execution.SequenceStep;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.OperationId;
@@ -314,6 +315,33 @@ class ConsoleSummaryTest {
     }
 
     @Test
+    void steps_of_sequences_are_counted_by_shape() {
+        InteractionId creation = InteractionId.generate();
+        TestCase refused = Runs.stepOf("addPet", SequenceStep.first("deleteTwice",
+                "create a thing to delete twice"));
+        List<TestCase> accepted = List.of(
+                Runs.stepOf("addPet", SequenceStep.first("readAfterDelete",
+                        "create a thing to read after deleting it")),
+                Runs.stepOf("deletePet", new SequenceStep("readAfterDelete", 3, List.of(creation),
+                        "delete it")),
+                Runs.stepOf("addPet", SequenceStep.first("createTwice",
+                        "create a thing, to send the same creation again")),
+                TestCase.of(OperationId.of("listPets"), List.of()));
+        for (TestCase each : accepted) {
+            report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(each, 200)));
+        }
+        report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(refused, 400)));
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofMillis(412), Runs.engine()));
+
+        assertThat(screen.toString())
+                .describedAs("a creation the API refused made nothing to ask about, so it is no "
+                        + "step of a series, and is only said to have been refused")
+                .contains("  3 of them were steps of 2 series about a thing the run created: "
+                        + "readAfterDelete 2, createTwice 1; 1 creation(s) meant to begin one "
+                        + "were not accepted");
+    }
+
+    @Test
     void no_sequence_began_when_every_creation_was_refused() {
         report.on(new RunEvent.InteractionCompleted(Instant.EPOCH, Runs.answering(Runs.stepOf("addPet",
                 SequenceStep.first("createTwice", "create a thing, to send the same creation "
@@ -342,5 +370,12 @@ class ConsoleSummaryTest {
 
     private static RunEvent.OperationSkipped skipped(String operation, String reason) {
         return new RunEvent.OperationSkipped(Instant.EPOCH, OperationId.of(operation), reason);
+    }
+
+    @Test
+    void a_duration_reads_the_way_people_say_it() {
+        assertThat(ConsoleReport.readable(Duration.ofMillis(412))).isEqualTo("412ms");
+        assertThat(ConsoleReport.readable(Duration.ofMillis(6400))).isEqualTo("6.4s");
+        assertThat(ConsoleReport.readable(Duration.ofSeconds(124))).isEqualTo("2m 4s");
     }
 }

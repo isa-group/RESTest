@@ -51,6 +51,20 @@ class ConsoleReportTest {
     }
 
     @Test
+    void how_many_details_are_printed_is_a_setting() {
+        StringBuilder screen = new StringBuilder();
+        ConsoleReport report = ConsoleReport.to(screen,
+                new ReportSettings(5, 1_000, 24L * 1024, 50, 10, 5, 2, 10, 60, true));
+
+        report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.wrongShape(25)));
+
+        assertThat(screen.toString())
+                .contains("/field1: ")
+                .doesNotContain("/field2: ")
+                .contains("... and 23 more");
+    }
+
+    @Test
     void a_fault_found_by_a_first_step_is_printed_like_any_other() {
         TestCase creation = Runs.stepOf("addPet", SequenceStep.first("createTwice",
                 "create a thing, to send the same creation again"));

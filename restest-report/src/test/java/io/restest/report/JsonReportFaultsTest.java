@@ -1,21 +1,46 @@
 package io.restest.report;
 
+import static io.restest.report.JsonMembers.array;
 import static io.restest.report.JsonMembers.document;
 import static io.restest.report.JsonMembers.number;
 import static io.restest.report.JsonMembers.object;
 import static io.restest.report.JsonMembers.objects;
 import static io.restest.report.JsonMembers.text;
+import static io.restest.report.Runs.fixedClock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.event.RunEvent;
 import io.restest.core.json.JsonValue;
 import io.restest.core.oracle.Finding;
+import io.restest.core.settings.Settings;
+import io.restest.core.settings.SettingsInEffect;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class JsonReportFaultsTest {
+
+    @Test
+    void how_many_write_ups_are_written_is_a_setting() {
+        Settings told = Settings.from(Map.of("report.writeUpsPerOperationAndKind", "2"));
+        JsonReport report = JsonReport.inMemory(fixedClock(),
+                SettingsInEffect.of(told));
+        for (int found = 0; found < 20; found++) {
+            report.on(new RunEvent.FaultFound(Instant.EPOCH, Runs.fellOver("GET /pets")));
+        }
+        report.on(new RunEvent.RunFinished(Instant.EPOCH, Duration.ofSeconds(10), Runs.engine()));
+        JsonValue.JsonObject written = document(report);
+
+        assertThat(array(written, "findings").elements())
+                .describedAs("at the usual setting this would be five")
+                .hasSize(2);
+        assertThat(number(object(written, "limits"), "writeUpsPerOperationAndKind")).isEqualTo(2);
+        assertThat(number(object(written, "totals"), "faults"))
+                .describedAs("and every one of them is still counted")
+                .isEqualTo(20);
+    }
 
     @Test
     void write_ups_are_allowed_per_operation_and_kind() {
