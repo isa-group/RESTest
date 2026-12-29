@@ -397,6 +397,25 @@ class OperationConverterTest {
     }
 
     @Test
+    void an_example_only_at_a_web_address_is_left_out_of_the_parameter() {
+        io.swagger.v3.oas.models.parameters.Parameter parameter =
+                new io.swagger.v3.oas.models.parameters.Parameter()
+                        .name("status").in("query").schema(new Schema<>().type("string"))
+                        .examples(new java.util.LinkedHashMap<>());
+        parameter.getExamples().put("elsewhere",
+                new Example().externalValue("https://example.com/sold.json"));
+        parameter.getExamples().put("here", new Example().value("sold"));
+
+        Operation operation = onlyOperation(apiWithPath("/pets", new PathItem().get(
+                new io.swagger.v3.oas.models.Operation().operationId("listPets")
+                        .parameters(List.of(parameter)))));
+
+        assertThat(operation.parameter("status", ParameterLocation.QUERY).orElseThrow().examples())
+                .describedAs("reading a document must not depend on the network being there")
+                .containsExactly(JsonValue.of("sold"));
+    }
+
+    @Test
     void a_parameter_without_an_example_offers_none() {
         Operation operation = onlyOperation(apiWithPath("/pets/{id}", new PathItem().get(
                 new io.swagger.v3.oas.models.Operation().operationId("getPet")

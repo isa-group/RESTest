@@ -32,6 +32,18 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AllOfMergerTest {
 
     @Test
+    void properties_of_both_halves_are_kept_in_one_object() {
+        ObjectSchema named = object(Map.of("name", string()), Set.of("name"));
+        ObjectSchema identified = object(Map.of("id", string()), Set.of());
+
+        assertThat(AllOfMerger.merge(named, identified)).asInstanceOf(type(ObjectSchema.class))
+                .satisfies(merged -> {
+                    assertThat(merged.properties()).containsOnlyKeys("name", "id");
+                    assertThat(merged.required()).containsExactly("name");
+                });
+    }
+
+    @Test
     void a_property_described_twice_is_combined() {
         ObjectSchema loose = object(Map.of("telephone",
                 new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.of(50),
