@@ -167,20 +167,14 @@ Use the process exit code in scripts. These descriptions match `restest help run
 
 | Code | Meaning |
 |---|---|
-| `0` | The run finished and found no error in the API; any warnings, and any replies it could not check, are counted in its summary and in its report. |
-| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. |
+| `0` | The run finished and found no error in the API; any warnings, and any replies it could not check, are counted in its summary and in its report. Help, version and print commands also return `0` on success. A run covers only enabled checks and replies they could judge. Review [unchecked replies](report.md#notchecked) and [skipped operations](report.md#skippedoperations). |
+| `1` | The run finished and found at least one error in the API, or a warning when checks.failOnWarnings asks. To fail on [warnings](faults.md#errors-and-warnings), use `--set checks.failOnWarnings=true`. |
 | `2` | The command line was wrong, or a plan, a settings file or a key it named could not be used. Nothing was sent. |
 | `3` | Nothing was tested: the document describes no operation that can be tried, there is no address to send requests to or nowhere to write the results, or not one request was answered - none could be built, the budget ran out before the first, or nothing at the address replied. The run says which. |
-| `4` | RESTest itself went wrong - it lost requests on their way, had to keep exchanges without their details, or broke outright - so what it printed may be incomplete. The message and the stack trace are what to report. |
-| `5` | The API stopped the run before its time was up: it would not let the run test it. What the run found until then was printed and written, and the verdict in report.json says why - today always unauthorized: the API answered 401 to every request of the opening lap, so the run needs a key it does not have. |
+| `4` | RESTest itself went wrong - it lost requests on their way, had to keep exchanges without their details, or broke outright - so what it printed may be incomplete. The message and the stack trace are what to report. This code takes precedence over missing replies. Include the output of `restest version` when reporting a failure. |
+| `5` | The API stopped the run before its time was up: it would not let the run test it. What the run found until then was printed and written, and the verdict in report.json says why - today always unauthorized: the API answered 401 to every request of the opening lap, so the run needs a key it does not have. Check your credentials. To continue after the initial refusals, set `schedule.stopWhenTheOpeningLapIsRefused=false`. |
 | `130` | The run was stopped with Ctrl-C. What it found until then was printed and written, and report.json says it was cut short - or the run says what it did not leave behind. |
 | `143` | The run was stopped with kill or docker stop. What it found until then was printed and written, and report.json says it was cut short - or the run says what it did not leave behind. |
-
-- **`0`** also covers successful help, version and print commands. A completed test covers only enabled checks and replies they could judge.
-  Review [unchecked replies](report.md#notchecked) and skipped operations.
-- **`1`** includes [warnings](faults.md#errors-and-warnings) only with `--set checks.failOnWarnings=true`.
-- **`4`** takes precedence over missing replies. Include `restest version` when reporting a failure.
-- **`5`** means you should check credentials. To continue after the initial refusals, set `schedule.stopWhenTheOpeningLapIsRefused=false`.
 
 ### Numbers RESTest does not choose
 
