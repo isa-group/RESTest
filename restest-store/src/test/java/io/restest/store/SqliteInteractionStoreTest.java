@@ -224,6 +224,22 @@ class SqliteInteractionStoreTest {
     }
 
     @Test
+    void a_reopened_file_holds_what_was_recorded() {
+        Path file = directory.resolve("run.sqlite");
+        Interaction stored = Interactions.elaborate();
+
+        try (SqliteInteractionStore writing = SqliteInteractionStore.at(file)) {
+            writing.record(stored);
+            writing.record(Interactions.failed("GET /gone"));
+        }
+
+        try (SqliteInteractionStore reading = SqliteInteractionStore.at(file)) {
+            assertThat(reading.count(InteractionQuery.all())).isEqualTo(2);
+            assertThat(reading.byId(stored.id())).contains(stored);
+        }
+    }
+
+    @Test
     void two_stores_do_not_share_interactions() {
         try (SqliteInteractionStore other = SqliteInteractionStore.at(directory.resolve("b.db"))) {
             store.record(Interactions.answered("GET /a", 200));
