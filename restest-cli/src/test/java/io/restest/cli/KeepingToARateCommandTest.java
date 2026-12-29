@@ -2,31 +2,24 @@ package io.restest.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
 import io.restest.core.execution.Interaction;
 import io.restest.core.json.JsonValue;
 import io.restest.core.store.InteractionQuery;
 import io.restest.core.store.InteractionStore;
 import io.restest.store.SqliteInteractionStore;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class KeepingToARateCommandTest {
 
@@ -54,31 +47,12 @@ class KeepingToARateCommandTest {
 
     private static final Duration BETWEEN = Duration.ofMillis(100);
 
-    private static WireMockServer api;
-
-    private final StringWriter screen = new StringWriter();
-    private final StringWriter problems = new StringWriter();
-
-    @TempDir
-    Path directory;
-
-    @BeforeAll
-    static void startTheApi() {
-        api = new WireMockServer(options().dynamicPort());
-        api.start();
-    }
-
-    @AfterAll
-    static void stopTheApi() {
-        if (api != null) {
-            api.stop();
-        }
-    }
+    @RegisterExtension
+    static final CommandAgainstSimulatedApi COMMAND = new CommandAgainstSimulatedApi();
 
     @BeforeEach
     void answerEverything() {
-        api.resetAll();
-        api.stubFor(any(anyUrl()).willReturn(ARun.json("[]")));
+        COMMAND.api().stubFor(any(anyUrl()).willReturn(ARun.json("[]")));
     }
 
     @Test
@@ -98,7 +72,7 @@ class KeepingToARateCommandTest {
             answer = keepingToTheRate(budget);
         }
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         assertThat(arrivals()).hasSizeBetween(3, (int) budget.dividedBy(BETWEEN) + 2);
         // Where RESTest sent them, which is where the rate is kept: at the API the first arrives
         // late, behind the connection it opens, and the next, sent a turn later, does not.
@@ -117,19 +91,19 @@ class KeepingToARateCommandTest {
                 .describedAs("nothing that waited for a turn went once the time was up")
                 .isBefore(timeIsUp.plus(BETWEEN));
         assertThat(Duration.parse(text(engine(), "idleKeepingToTheRate"))).isPositive();
-        assertThat(screen.toString()).contains("keeping to the rate it was given)");
+        assertThat(COMMAND.screen().toString()).contains("keeping to the rate it was given)");
     }
 
     @Test
     @DisplayName("with no rate named, the run goes as fast as the API answers and says nothing of a "
             + "rate")
     void no_rate_no_limit() throws IOException {
-        int answer = run(CEILING, A_FEW_HUNDRED.toArray(String[]::new));
+        int answer = COMMAND.run(SHELTER, CEILING.toMillis() + "ms", A_FEW_HUNDRED.toArray(String[]::new));
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         assertFasterThanTheRate(arrivals());
         assertThat(text(engine(), "idleKeepingToTheRate")).isEqualTo("PT0S");
-        assertThat(screen.toString()).doesNotContain("keeping to the rate")
+        assertThat(COMMAND.screen().toString()).doesNotContain("keeping to the rate")
                 .doesNotContain("engine.mostRequestsPerMinute");
     }
 
@@ -137,16 +111,16 @@ class KeepingToARateCommandTest {
     @DisplayName("a rate given over a printed file that says not to keep to one is not kept to, "
             + "even the default rate, and the run says so before it sends anything")
     void a_rate_over_a_file_with_the_switch_off_is_said() throws IOException {
-        Path printed = Files.writeString(directory.resolve("settings.yaml"),
+        Path printed = Files.writeString(COMMAND.folder().resolve("settings.yaml"),
                 "engine:\n  limitTheRate: false\n  mostRequestsPerMinute: 600\n");
 
         List<String> arguments = new ArrayList<>(List.of("--settings", printed.toString(),
                 "--set", "engine.mostRequestsPerMinute=600"));
         arguments.addAll(A_FEW_HUNDRED);
-        int answer = run(CEILING, arguments.toArray(String[]::new));
+        int answer = COMMAND.run(SHELTER, CEILING.toMillis() + "ms", arguments.toArray(String[]::new));
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
-        assertThat(screen.toString()).contains("  engine.mostRequestsPerMinute is 600, but "
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
+        assertThat(COMMAND.screen().toString()).contains("  engine.mostRequestsPerMinute is 600, but "
                 + "engine.limitTheRate is false, so no rate is kept to");
         assertFasterThanTheRate(arrivals());
     }
@@ -158,11 +132,9 @@ class KeepingToARateCommandTest {
                 .isLessThan(BETWEEN.multipliedBy(20));
     }
 
-    private int keepingToTheRate(Duration budget) throws IOException {
-        api.resetRequests();
-        screen.getBuffer().setLength(0);
-        problems.getBuffer().setLength(0);
-        return run(budget, "--set", "engine.mostRequestsPerMinute=600", "--store");
+    private static int keepingToTheRate(Duration budget) throws IOException {
+        return COMMAND.run(SHELTER, budget.toMillis() + "ms", "--set", "engine.mostRequestsPerMinute=600",
+                "--store");
     }
 
     private long turnsLeft(Duration budget) {
@@ -173,36 +145,16 @@ class KeepingToARateCommandTest {
 
     private Instant timeIsUp(Duration budget) {
         JsonValue.JsonObject timeline =
-                (JsonValue.JsonObject) ARun.report(out()).member("timeline").orElseThrow();
+                (JsonValue.JsonObject) COMMAND.report().member("timeline").orElseThrow();
         return Instant.parse(text(timeline, "startedAt")).plus(budget);
     }
 
-    private int run(Duration budget, String... more) throws IOException {
-        Path file = Files.writeString(directory.resolve("openapi.yaml"), SHELTER);
-        List<String> arguments = new ArrayList<>(List.of("run", file.toString(), "--url",
-                api.baseUrl(), "--budget", budget.toMillis() + "ms", "--seed", "1", "--out",
-                out().toString()));
-        arguments.addAll(List.of(more));
-        PrintWriter outWriter = new PrintWriter(screen);
-        PrintWriter errWriter = new PrintWriter(problems);
-        try {
-            return Restest.run(arguments.toArray(String[]::new), outWriter, errWriter, Map.of());
-        } finally {
-            outWriter.flush();
-            errWriter.flush();
-        }
+    private static JsonValue.JsonObject engine() {
+        return (JsonValue.JsonObject) COMMAND.report().member("engine").orElseThrow();
     }
 
-    private Path out() {
-        return directory.resolve("out");
-    }
-
-    private JsonValue.JsonObject engine() {
-        return (JsonValue.JsonObject) ARun.report(out()).member("engine").orElseThrow();
-    }
-
-    private List<Instant> sentAt() {
-        try (InteractionStore store = SqliteInteractionStore.at(out().resolve("run.sqlite"))) {
+    private static List<Instant> sentAt() {
+        try (InteractionStore store = SqliteInteractionStore.at(COMMAND.out().resolve("run.sqlite"))) {
             return store.find(InteractionQuery.all()).stream()
                     .filter(interaction -> interaction.statusCode().isPresent())
                     .map(Interaction::sentAt)
@@ -212,7 +164,7 @@ class KeepingToARateCommandTest {
     }
 
     private static List<Instant> arrivals() {
-        return api.getAllServeEvents().stream()
+        return COMMAND.api().getAllServeEvents().stream()
                 .map(event -> event.getRequest().getLoggedDate().toInstant())
                 .sorted()
                 .toList();
