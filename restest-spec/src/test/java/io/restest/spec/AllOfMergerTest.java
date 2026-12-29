@@ -258,6 +258,18 @@ class AllOfMergerTest {
     }
 
     @Test
+    void an_impossible_required_property_makes_the_object_impossible() {
+        ObjectSchema wantsA = new ObjectSchema(SchemaMetadata.none(),
+                Map.of("status", enumerated("a")), Set.of("status"), Optional.empty(),
+                Optional.empty(), Optional.empty());
+        ObjectSchema wantsB = new ObjectSchema(SchemaMetadata.none(),
+                Map.of("status", enumerated("b")), Set.of(), Optional.empty(), Optional.empty(),
+                Optional.empty());
+
+        assertThat(AllOfMerger.merge(wantsA, wantsB)).isInstanceOf(NothingSchema.class);
+    }
+
+    @Test
     void a_default_the_combination_forbids_is_dropped() {
         StringSchema withLongDefault = new StringSchema(
                 SchemaMetadata.none().withDefault(JsonValue.of("abcdefghij")), Optional.empty(),

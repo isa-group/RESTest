@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -192,6 +193,18 @@ class SchemaConverterTest {
                 .extracting(UnsupportedSchema::reason).asString().contains("discriminator");
         assertThat(convert(choiceInsideACombination)).asInstanceOf(type(UnsupportedSchema.class))
                 .extracting(UnsupportedSchema::reason).asString().contains("allOf beside oneOf");
+    }
+
+    @Test
+    void a_combination_becomes_one_shape() {
+        Schema<Object> half = new Schema<>();
+        half.setType("string");
+        half.setMaxLength(20);
+        Schema<Object> combined = new Schema<>();
+        combined.setAllOf(List.of(half));
+
+        assertThat(convert(combined)).asInstanceOf(type(StringSchema.class))
+                .extracting(StringSchema::maxLength).isEqualTo(Optional.of(20));
     }
 
     @Test
