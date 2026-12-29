@@ -1,203 +1,113 @@
 # Known limitations
 
-What RESTest does not do yet, or does in a way that may surprise you. Each entry says what happens
-today and, where there is something you can do about it, what that is. The list is kept to the
-current release: an entry leaves it in the release that lifts it, and that release's notes say so.
+**Check the target before you run RESTest.** A test can create, change or delete data.
+Use an API you have permission to test.
 
-## Pointed at somebody else's API
+[Server](#target-server) · [Traffic](#traffic-and-waits) · [Credentials](#credentials) ·
+[Requests](#what-a-run-sends) · [Results](#what-a-run-says) · [Input files](#the-files-a-run-reads)
 
-- **A run waits when the API asks it to, but never stops for it.** An operation answered 429, or 503
-  with `Retry-After`, is sent nothing for as long as the API asks, and the whole API when a second
-  operation is told to wait while another waits ([`toldToWait`](report.md#toldtowait)). An API that
-  asks for a wait longer than the run has left is obeyed until the run's time is up, and the run then
-  ends with the number its findings give, not with one that says the API kept it waiting. What is
-  not done yet:
-  - the `RateLimit` and `RateLimit-Policy` fields an API may send to say how much of its quota is
-    left are not read, nor the `X-RateLimit-*` headers some APIs use: only `Retry-After` is;
-  - the request the API turned away is not sent again; the operation's next turn builds a new one;
-  - the requests for an operation already on their way when it is told to wait still go out, at most
-    `schedule.workAheadFactor` × `engine.maxConcurrency` of them; a wait of the whole API holds back
-    every one of them, and those it still holds when the run stops sending are never sent, and are
-    counted with the requests that got no reply;
-  - a limit over the whole API is only known as one once a second operation is told to wait, so each
-    of the first two operations draws a refusal of its own.
+## Target server
 
-  Each 429 the document does not declare is still a warning, `F920`, and each 503 a fault, `F121`,
-  like any other reply — there are few of them once the run waits. `schedule.waitWhenToldTo=false`
-  sends to such an API as RESTest did before it waited; against an API whose limit you know,
-  `engine.mostRequestsPerMinute` ([the settings](settings.md#five-things-worth-knowing)) set below it
-  keeps the run under it rather than finding it by going over.
-- **A rate is kept to only when it is given, for the whole run, and where RESTest sends.** By
-  default nothing bounds a run but its requests in flight, sixteen at most (`engine.maxConcurrency`),
-  and against a fast API that is thousands of requests a second. `engine.mostRequestsPerMinute`
-  keeps a run to that many a minute, evenly spaced. What it does not do:
-  - it is one rate for the whole API, not one per operation;
-  - it counts the requests of the test, not the one that fetches the document when its address is
-    given rather than a file;
-  - it is kept to where RESTest sends: the network on the way may bring two requests a little closer
-    together, most of all the first, behind the connection it opens;
-  - with `engine.followRedirects` on, which it is not by default, a redirection is followed within
-    the request that drew it, without waiting for a turn of its own;
-  - the requests already built and waiting for their turn when the run's time is up are never sent,
-    and are counted with the requests that got no reply; there is hardly ever more than one;
-  - the page shows the idle share without saying how much of it the rate made; the summary and
-    `report.json` (`idleKeepingToTheRate`, under `engine`) do.
-- **A run stops for a refused key only when the API refuses the whole opening lap.** When every
-  request of the opening lap is answered and every answer is 401, the run stops sending there, says
-  which key it held, or how the document's is handed over, and ends with `5`
-  ([`unauthorized`](report.md#unauthorized)). Every other run the API refuses goes on until its
-  budget ends: one that loses its key part-way — revoked, expired, or taken away by something the
-  run sent, such as signing out or changing its own password; one with no key against an API some
-  of whose operations anybody may call; one answered 403 rather than 401; one answered with
-  redirections to a sign-in page rather than 401; one a request of whose lap got no reply at all;
-  and one with no opening lap, or whose lap never ends because its budget or
-  `schedule.requestsBeforeStopping` runs out first. A 401 the document
-  declares is not a fault, and one it leaves out is reported, `F920`, on every request; the summary
-  at the end counts the replies by status. Try a new key with a short `--budget` first.
-- **A run does not stop when the API stops answering.** The limiter falls to one request in flight
-  as unanswered requests pile up, and the run keeps trying until its budget ends. Keep `--budget` to
-  what you are prepared to spend on an API that may go down. An API that still takes connections and
-  no longer answers on them has every request from then on reported as a fault, `F312`, though the
-  run's own pace may be what brought it down; `checks.noReplyInTime=false` stops that
-  ([the faults](faults.md#f312-no-reply-in-time)).
+RESTest sends all operations to **one base address**. It ignores `servers` on individual paths
+and operations, even when they point to a different host.
 
-Every request names the tool in its `User-Agent` (`engine.userAgent`), so that an API's owner can
-tell RESTest's traffic apart and refuse it, unless the document declares that header as a parameter
-of its own. Whether you may test an API at all is not something any tool can check.
+1. Check the top-level `servers` list. RESTest uses the first usable address by default.
+2. To select a different server, pass [`--url`](command-line.md#base-address).
+   Include the path to override a declared prefix such as `/api/v3`.
+3. Check `RESTest testing <title> at <address>` on the console or `api.baseUrl` in [the report](report.md#api).
+
+If different operations need different servers, run separate [campaigns](campaign-format.md)
+with the relevant operations and address for each.
+
+## Traffic and waits
+
+RESTest limits concurrency to 16 by default. A fast API can still receive many requests per second.
+Set `engine.mostRequestsPerMinute` below the API quota and try a short `--budget` first.
+
+| Situation | What RESTest does |
+|---|---|
+| A rate limit in your settings | Spaces test requests across the whole API. Fetching the document and following redirects take no separate slots |
+| A `429`, or a `503` with a readable `Retry-After` | Pauses that operation. Another operation that asks for a wait during the pause can [pause the whole API](report.md#toldtowait) |
+| The wait exceeds the remaining budget | Waits until the budget expires. There is no separate exit code for a wait |
+| Every request in the opening round receives `401` | By default, stops with [code `5`](report.md#unauthorized) |
+| An expired key later in the run, mixed replies, `403` or a sign-in redirect | Continues testing. These cases do not trigger the opening round rule |
+| The API stops answering after an initial success | Can reduce concurrency to one and keep trying. Check [timeouts](faults.md#f312-no-reply-in-time) and the request rate |
+
+- RESTest reads `Retry-After`. It ignores `RateLimit`, `RateLimit-Policy` and `X-RateLimit-*` headers.
+- A pause leaves the original request behind. The next turn builds a new request.
+- Already queued requests can still reach a paused operation. A global pause holds queued requests back.
+  Requests still waiting for a turn at the deadline can count as unanswered.
+- Network delays can change the spacing between arrivals. Redirects require `engine.followRedirects=true`.
+- `schedule.waitWhenToldTo=false` disables pauses. It leaves the [fault checks](faults.md) active.
+- `engine.userAgent` identifies RESTest unless the document supplies its own `User-Agent` parameter.
 
 ## Credentials
 
-- **Only credentials you already hold.** An API key, or a bearer token or cookie given with the
-  place it goes, through `--auth` ([an API that asks for a key](manual/08-an-api-that-asks-for-a-key.md)).
-  RESTest does not sign in by itself, does not do OAuth2, does not refresh what expires, and holds one
-  set of credentials per run.
-- **A password in an address may be printed.** Some addresses with a user name and a password are
-  printed or written into the reports, such as `http://alice:s3cr3t@pet_store:8080` given with
-  `--url`, or one the document declares. Give them with
-  `--auth 'header:Authorization=Basic <user:password in Base64>'` instead.
+Supply an existing key, token or cookie through [`--auth` or `RESTEST_AUTH`](command-line.md#handing-over-a-key-or-a-token).
+RESTest uses one set of credentials per run. It cannot sign in, complete OAuth flows or refresh expired tokens.
+
+**Keep passwords out of URLs.** Malformed addresses and servers from the document can appear in output.
+For Basic authentication, use `--auth 'header:Authorization=Basic <base64-credentials>'`.
+An explicit header goes to every operation.
 
 ## What a run sends
 
-- **Dependencies between parameters are not read.** RESTest 1.x read them in IDL - "if `from` is
-  given, `to` must be too" - and built requests that honoured them. This version reads no IDL yet,
-  whether in the document or beside it, so a request may break such a rule and be refused for it;
-  the refusal is counted like any other.
-- **Optional parameters and optional bodies share one number.** With
-  `generation.optionalParametersBySize` off, each optional parameter is decided on a coin weighted by
-  `generation.optionalBodyChance`, the same number that decides whether a request sends a body it
-  may leave out, so changing one changes the other ([the settings](settings.md#five-things-worth-knowing)).
-  Leave `optionalParametersBySize` on, which is the default, if you want to change only bodies.
-- **A value can be offered back to the operation that first used it.** A value an accepted request
-  carried is offered to the other operations and not back to its own, but a value seen again replaces
-  what was known of it. An e-mail address goes from a registration to a login; the login is accepted;
-  the address is then remembered as the login's, and the registration is offered it again and
-  refused as already made. There is nothing to set; it costs the run some refused requests.
+| Limit | Example or workaround |
+|---|---|
+| No IDL rules for dependencies between parameters | RESTest may send `from` without `to` even when the API requires both |
+| Optional parameters can share a setting with optional bodies | With `generation.optionalParametersBySize=false`, `generation.optionalBodyChance` controls both. Keep the default size strategy to adjust bodies alone |
+| Reused values can return to their original operation | A successful login can teach RESTest an email it already used for registration. Registering it again may fail |
 
 ## What a run says
 
-- **A reply nobody could judge does not change the exit code.** A run counts the replies each check
-  could not judge, and why — a body the document gives no shape for, a shape the checker cannot use
-  — and says so in its summary and under `notChecked` in `report.json`
-  ([what a run leaves behind](report.md#notchecked)); but those are no faults, not even with
-  `checks.failOnWarnings`, so a run whose only replies were of that kind still ends with `0`.
-- **With `checks.undeclaredStatusCode` or `checks.undeclaredContentType` off, some replies go
-  unchecked without a word.** The shape of a reply whose status code or content type the document
-  does not declare is never compared with anything, since the document gives no shape for it, and is
-  not counted under `notChecked`: those replies are what `F920` and `F921` report. With their check
-  switched off, nothing says those replies were not checked.
-- **A reply with a body and no `Content-Type`, to a status code declared as `*/*`, is neither checked
-  nor counted.** `*/*` promises any type, so `F921` passes it, and with no type to look a shape up
-  by, its body is not compared with the shape. A Swagger 2.0 document that names no type is read as
-  `*/*`, so this is where it is met.
-- **A check is switched off for the whole run, never for one operation.** Turning
-  `checks.replyOffSchema` off because one operation's error replies are not the shape its document
-  gives hides every other reply off its schema too, on every operation
-  ([the faults](faults.md#switching-a-check-off)).
-- **A document that leaves out its refusals makes many warnings.** Every reply whose status code the
-  document does not declare is a warning, `F920`, and so is every reply sent as a content type it
-  does not declare, `F921`; a document that lists only what goes well can make most of a run's
-  replies warnings. They fail no run unless `checks.failOnWarnings` asks, and each line of the
-  summary says where to look, but RESTest cannot tell, reply by reply, whether the API or the
-  document is the one to change: fix the document, or switch the check off for the run
-  (`checks.undeclaredStatusCode`, `checks.undeclaredContentType`; [the
-  faults](faults.md#f920-undeclared-status-code)).
-- **Many `F206` are an API reading leniently what its document forbids.** A request RESTest broke on
-  purpose that the API accepted is an error, `F206`, however the API read it. Many frameworks read an
-  empty value or `null` in an optional place as if it had been left out, trim a space from around a
-  number, turn a number or `true` into the word the document asks for, or take a date-time without
-  its offset, and each of those is reported. Of 28 `F206` read by hand from runs of 52 APIs of the
-  Web Fuzzing Dataset, 22 were of that kind, and 3 the API taking what it should have refused. Read
-  what each one sent before changing the API, and loosen the document where the API is right; or
-  switch the check off for the run (`checks.invalidDataAccepted`;
-  [the faults](faults.md#f206-invalid-data-accepted)).
-- **The warnings written out on the screen are the first ten of any kind.** The screen writes out the
-  first 50 faults whole (`report.faultsShownOnTheConsole`), of which at most ten may be warnings
-  (`report.warningsShownOnTheConsole`), so that a 500 found after a flood of `F920` still reaches it.
-  Those ten are the first warnings found, whatever their kind: an `F200` found after ten `F920` is
-  only counted there. Read the counts under the faults, and `report.json`, which writes out the first
-  five of each kind on each operation.
-- **A type that only resembles a declared one is reported.** `application/problem+json`, where the
-  document declares `application/json`, is `F921`, though both are JSON
-  ([the faults](faults.md#f921-undeclared-content-type)).
-- **A reply the document declares in a form RESTest cannot read is reported as undeclared.** The
-  library RESTest reads documents with drops a reply written as something other than an object —
-  `"404": "not found"` — and says so before the run, without naming the operation. That operation's
-  404s are then `F920`, though the document meant to declare them. On an operation one of whose
-  replies RESTest knows it could not read, such as one given as a reference to a reply the document
-  never defines, a status code it could not find among what it read is left alone, and counted
-  under `notChecked`.
-- **A body the document describes only in words is not checked against a type.** A reply with a body
-  whose status code the document declares with no content type at all is left alone, whatever type
-  it comes as, and counted under `notChecked`. A Swagger 2.0 document that names no type at all is
-  read as promising any, `*/*`, so its replies count as checked.
-- **Not every failure of RESTest's own ends in `4`.** Exit code `4` means RESTest itself broke
-  ([the exit codes](command-line.md#exit-codes)), but three such failures still read as something the
-  API did ([ADR-0015](adr/0015-command-line-contract.md)):
-  - a key that cannot be added to a request: the request is not sent and is recorded as a failure on
-    the way to the API, so a run where every request goes that way ends with `3` and points at the
-    address, not at the key;
-  - a failure in RESTest's own code inside the engine, in the code that records what went over the
-    wire, say, which is recorded as a network failure;
-  - a failure while the run deals with an answer, such as handing it to a series, which is lost: the
-    request counts as answered and no report hears of it.
+### Gaps in checks
 
-  A run that ends with `3` although the API is reachable is worth reading as one of these.
-- **A request on a connection something in between dropped is reported as one the API sat on.** The
-  engine keeps a connection open between requests, for up to five minutes. A load balancer or a
-  firewall that drops one without a word leaves a request sent on it unanswered, and RESTest reports
-  it as `F312` once it stops waiting, although it reached nobody
-  ([the faults](faults.md#f312-no-reply-in-time)).
-- **Over HTTPS, an API that answers in HTTP/1.0 loses every other request.** An API that answers in
-  HTTP/1.0 without asking to keep the connection closes it after every reply, as Python's
-  `http.server` does unless its `protocol_version` is `HTTP/1.1`. Over plain HTTP, RESTest opens a
-  new connection for the next request. Over HTTPS, it sends the next request on the connection the
-  API has closed, and that request is counted under `no reply`, although it reached nobody. An API
-  that answers in HTTP/1.1 is not affected.
-- **With redirections followed, a request the next address sits on is reported on the operation.**
-  With `engine.followRedirects` on, which it is not by default, an operation that sends the request
-  on to another address that takes it and never answers is reported as `F312`, and the `curl`
-  printed with it shows only the first answer, the redirection. The same goes for the reply at the
-  end of the redirections, which is judged against what the document declares for the operation
-  that was asked: a login page answered with `200` as `text/html` is `F921` there.
-- **A reply that comes, but slowly, is not reported.** Only a request that got no reply before
-  RESTest stopped waiting is a fault; one answered in twenty-nine seconds, against the half a minute
-  it waits by default, is not. Nor is a reply whose status line and headers arrived and whose body
-  never finished.
-- **`report.json` does not say that a run broke**, nor does the page drawn from it. When a run ends
-  with `4`, the file reads like that of a finished run, its `verdict` says what the run amounts to
-  otherwise, and the page gives the number that verdict ends with. Read the exit code, not only the
-  file.
-- **The page shows the first request of each kind of fault on an operation**, of the up to five
-  `report.json` writes out whole; the others are in `report.json`. It needs JavaScript to draw
-  itself, and holds the whole of `report.json`, so it is about as large.
+A successful exit does not guarantee that RESTest checked every reply.
+Review [`notChecked`](report.md#notchecked) and the [enabled checks](faults.md#switching-a-check-off).
+Even `checks.failOnWarnings=true` leaves unchecked replies out of the failure count.
+
+| Situation | Effect |
+|---|---|
+| You disable a check | It stops for **all** operations |
+| A status or content type has no matching declaration | RESTest cannot select a schema. Disabling `F920` or `F921` can hide the mismatch without a `notChecked` entry |
+| The document declares `*/*` and the reply omits `Content-Type` | The type check accepts it. The schema check skips the body without recording a reason |
+| The document describes a reply only in words | With a body but no declared types, RESTest records a missed check. Swagger 2.0 without types can instead become `*/*` |
+| The parser discards a malformed declaration such as `"404": "not found"` | A `404` can trigger `F920`. If RESTest detects an unreadable response reference, it can record `readInPart` instead |
+| A reply starts with `500` but the connection breaks during the body | The status can count under `serverErrors` without an `F100` finding |
+
+### Interpreting findings
+
+- **Many warnings.** Check whether the document lists error replies. A missing `404` can trigger
+  [`F920`](faults.md#f920-undeclared-status-code) repeatedly.
+- **Similar media types.** Declaring `application/json` alone does not cover `application/problem+json`
+  for [`F921`](faults.md#f921-undeclared-content-type).
+- **Invalid input accepted.** Inspect the change behind [`F206`](faults.md#f206-invalid-data-accepted).
+  A framework may trim spaces, convert a number to text or treat `null` as absent.
+- **Slow replies.** A slow response alone does not trigger `F312`. Once headers arrive,
+  even an unfinished body falls outside that check.
+- **Reused connections.** A firewall can silently drop an idle connection and cause a timeout.
+  Over HTTPS, an HTTP/1.0 server that closes after each reply can lose every other request.
+- **Redirects.** If enabled, RESTest attributes the final reply or timeout to the original operation.
+  A login page can trigger `F921`. The printed `curl` command stops at the redirect.
+
+### Missing results
+
+**Check the [process exit code](command-line.md#exit-codes).** After an internal failure (`4`),
+JSON and HTML can still show an ordinary verdict. Some failures have other symptoms.
+
+| Symptom | Possible cause |
+|---|---|
+| `3` even though the API responds to other clients | RESTest could not attach a credential and recorded a transport failure |
+| Network error | The HTTP engine can classify an internal recording failure as a network error |
+| A reply counted but missing from a report | Processing failed before RESTest passed the exchange to the report |
+| A warning appears only in the totals | By default the console prints up to 50 findings, including the first 10 warnings across all kinds |
+| Only one example in HTML | Open `report.json` for more examples. HTML needs JavaScript and embeds the JSON, so large reports produce large pages |
 
 ## The files a run reads
 
-- **The settings file has no JSON Schema.** A dictionary and a plan have one ([the JSON
-  Schemas](schemas.md)); a file of settings is checked only by RESTest, as it starts. Start one from
-  what `restest run --print-settings` writes, which RESTest reads back as it is.
-- **A file is read up to three million characters and fifty levels deep.** A dictionary, a plan or
-  a file of settings longer or deeper than that is refused by name, before the run starts. A
-  dictionary a program writes for a large API is tens of thousands of characters and three levels
-  deep, so neither limit is one a file somebody meant reaches. A list or a map that contains itself,
-  through a YAML alias to something it is inside of, is refused the same way.
+- **Settings** have a 1,048,576-byte limit. Start with `restest run --print-settings`.
+  RESTest validates the file itself.
+- **Dictionaries and campaigns** have [JSON Schemas](schemas.md). The YAML reader allows
+  3,145,728 Unicode code points and 50 levels of nesting. It rejects recursive aliases.
+- A rejected dictionary can appear in [`dictionaries.refused`](report.md#dictionaries)
+  while testing continues. A bad plan or settings file stops the command with `2`.
