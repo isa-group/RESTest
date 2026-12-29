@@ -559,6 +559,18 @@ class SchemaConverterTest {
     }
 
     @Test
+    void exclusive_minimum_as_a_3_1_number_is_read_directly() {
+        Schema<Object> schema = new Schema<>();
+        schema.setType("number");
+        schema.setExclusiveMinimumValue(BigDecimal.ZERO);
+
+        NumberSchema number = (NumberSchema) convert(schema);
+
+        assertThat(number.minimum()).isEmpty();
+        assertThat(number.exclusiveMinimum()).contains(BigDecimal.ZERO);
+    }
+
+    @Test
     void read_only_and_write_only_become_one_access() {
         Schema<Object> readOnly = new Schema<>();
         readOnly.setType("string");
