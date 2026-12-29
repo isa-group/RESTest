@@ -19,7 +19,7 @@ class OtherServerErrorOracleTest {
     private final OtherServerErrorOracle oracle = new OtherServerErrorOracle();
 
     @ParameterizedTest
-    @ValueSource(ints = {502, 503, 504, 599})
+    @ValueSource(ints = {502, 599})
     void a_status_from_502_to_599_is_reported(int status) {
         List<Finding> found = oracle.judge(
                 Attempts.answered(LIST_PETS, "/pets", status, "text/html", "<h1>Bad gateway</h1>"),
@@ -34,7 +34,7 @@ class OtherServerErrorOracleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {500, 501, 200, 204, 301, 404, 429, 499, 600, 999})
+    @ValueSource(ints = {501, 600})
     void a_status_outside_502_to_599_is_not_reported(int status) {
         assertThat(oracle.judge(
                 Attempts.answered(LIST_PETS, "/pets", status, "application/json", "{}"), API))

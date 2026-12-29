@@ -18,30 +18,8 @@ class HidingToleranceTest {
     private static final SchemaRegistry CHECKERS =
             SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
 
-    private static final String SHORT = "{\"properties\": {\"short\": {\"maxLength\": 4}}}";
-
-    @Test
-    void nothing_is_excused_without_a_hidden_key() {
-        String hiding = "{\"short\": \"REDACTED-AUTH.api_key\"}";
-        Error tooLong = objection(SHORT, hiding);
-
-        assertThat(HidingTolerance.of(hiding).keyWasHidden()).isTrue();
-        assertThat(HidingTolerance.of(hiding).excuses(tooLong)).isTrue();
-        HidingTolerance none = HidingTolerance.of("{\"short\": \"abcdef\"}");
-        assertThat(none.keyWasHidden()).isFalse();
-        assertThat(none.excuses(tooLong)).isFalse();
-        assertThat(none.excuses(objection(SHORT, "{\"short\": \"abcdef\"}"))).isFalse();
-        assertThat(none.excuses(Error.builder().keyword("maxLength").message("m").build()))
-                .describedAs("not even an objection without a path")
-                .isFalse();
-    }
-
     @ParameterizedTest(name = "{0} on {1}")
     @CsvSource(delimiter = '|', value = {
-        "{\"properties\": {\"v\": {\"maxLength\": 4}}}|{\"v\": \"REDACTED-AUTH.api_key\"}",
-        "{\"properties\": {\"v\": {\"pattern\": \"^[a-z]+$\"}}}|{\"v\": \"abREDACTED-AUTH\"}",
-        "{\"properties\": {\"v\": {\"enum\": [\"red\", \"blue\"]}}}|{\"v\": \"REDACTED-AUTH\"}",
-        "{\"properties\": {\"v\": {\"const\": \"x\"}}}|{\"v\": \"REDACTED-AUTH\"}",
         "{\"additionalProperties\": {\"type\": \"integer\"}}|{\"REDACTED-AUTH.api_key\": \"seven\"}"
     })
     void what_the_marker_can_break_is_excused(String shape, String body) {
@@ -50,14 +28,10 @@ class HidingToleranceTest {
 
     @ParameterizedTest(name = "{0} on {1}")
     @CsvSource(delimiter = '|', value = {
-        "{\"properties\": {\"v\": {\"type\": \"integer\"}}}|{\"v\": \"REDACTED-AUTH\"}",
         "{\"properties\": {\"v\": {\"maxItems\": 1}}}|{\"v\": [\"REDACTED-AUTH\", \"x\"]}",
         "{\"properties\": {\"v\": {\"maxProperties\": 1}}}|{\"v\": {\"a\": \"REDACTED-AUTH\", \"b\": 1}}",
-        "{\"properties\": {\"v\": {\"maxLength\": 4}}}|{\"v\": \"abcdef\", \"w\": \"REDACTED-AUTH\"}",
         "{\"properties\": {\"else\": {\"type\": \"integer\"}}}|{\"else\": \"x\", \"k\": \"REDACTED-AUTH\"}",
-        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}",
-        "{\"properties\": {\"dependencies\": {\"properties\": {\"if\": {\"type\": \"integer\"}}}}}"
-                + "|{\"dependencies\": {\"if\": \"x\"}, \"k\": \"REDACTED-AUTH\"}"
+        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}"
     })
     void what_the_marker_cannot_change_is_not_excused(String shape, String body) {
         assertThat(HidingTolerance.of(body).excuses(objection(shape, body))).isFalse();

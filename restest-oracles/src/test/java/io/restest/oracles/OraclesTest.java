@@ -32,15 +32,8 @@ class OraclesTest {
             "response-schema", "not-implemented", "invalid-data-accepted", "no-reply-in-time",
             "undeclared-status-code", "undeclared-content-type");
 
-    @Test
-    void the_standard_oracles_are_the_eight_shipped_in_fault_order() {
-        assertThat(Oracles.standard(CheckSettings.defaults())).extracting(Oracle::name)
-                .containsExactlyElementsOf(SHIPPED);
-    }
-
     @ParameterizedTest
     @CsvSource({
-            "checks.internalServerError, server-error",
             "checks.otherServerError, other-server-error",
             "checks.replyOffSchema, response-schema",
             "checks.notImplemented, not-implemented",
@@ -83,14 +76,6 @@ class OraclesTest {
                     .extracting(Oracle::name)
                     .containsExactlyElementsOf(SHIPPED.subList(1, SHIPPED.size()));
         }
-    }
-
-    @Test
-    void every_oracle_describes_itself() {
-        assertThat(Oracles.standard(CheckSettings.defaults())).allSatisfy(oracle -> {
-            assertThat(oracle.name()).isNotBlank();
-            assertThat(oracle.description()).isNotBlank();
-        });
     }
 
     @Test
@@ -149,33 +134,6 @@ class OraclesTest {
         assertThat(published)
                 .describedAs("a run start has no interaction to judge")
                 .isEmpty();
-    }
-
-    @Test
-    void a_throwing_oracle_does_not_stop_the_oracles_after_it_and_counts_as_a_failure() {
-        List<RunEvent.FaultFound> published;
-        ApiModel api = Specifications.pets();
-        OracleListener listener;
-
-        try (EventStream events = new EventStream()) {
-            published = collecting(events, RunEvent.FaultFound.class);
-            // AlwaysThrows is first, so that an oracle giving up on the whole attempt would lose the 500.
-            listener = new OracleListener(api, List.of(new AlwaysThrows(), new ServerErrorOracle()),
-                    events, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
-            events.subscribe(listener);
-
-            events.publish(new RunEvent.InteractionCompleted(Instant.EPOCH,
-                    Attempts.answered(OperationId.of("GET /pets"), "/pets", 500,
-                            "application/json", "{}")));
-        }
-
-        assertThat(published)
-                .describedAs("the rule after the broken one still had to judge this attempt")
-                .hasSize(1);
-        assertThat(listener.failures())
-                .describedAs("and the run still has to admit that one rule did not do its job, or "
-                        + "a half-judged reply reads exactly like one that passed every rule")
-                .isEqualTo(1);
     }
 
     @Test

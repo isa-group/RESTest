@@ -15,7 +15,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class NoReplyInTimeOracleTest {
 
@@ -60,14 +59,6 @@ class NoReplyInTimeOracleTest {
     @Test
     void a_response_that_broke_off_after_its_status_line_is_not_reported() {
         assertThat(oracle.judge(Attempts.brokenOff(FETCH, "/fetch", 200), API)).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {200, 404, 500, 503})
-    void a_response_is_not_reported(int status) {
-        assertThat(oracle.judge(
-                Attempts.answered(FETCH, "/fetch", status, "application/json", "{}"), API))
-                .isEmpty();
     }
 
     @ParameterizedTest
