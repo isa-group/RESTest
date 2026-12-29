@@ -134,6 +134,16 @@ class ResponseSchemaOracleTest {
     }
 
     @Test
+    void a_choice_of_shapes_is_honoured() {
+        assertThat(oracle.judge(Attempts.answered(KINDS, "/kinds", 200, JSON, "\"dog\""), pets))
+                .isEmpty();
+        assertThat(oracle.judge(Attempts.answered(KINDS, "/kinds", 200, JSON, "4"), pets))
+                .isEmpty();
+        assertThat(oracle.judge(Attempts.answered(KINDS, "/kinds", 200, JSON, "true"), pets))
+                .hasSize(1);
+    }
+
+    @Test
     void the_default_response_is_used_when_no_status_matches() {
         assertThat(oracle.judge(Attempts.answered(ONE_PET, "/pets/7", 404, JSON,
                 "{\"message\": \"no such pet\"}"), pets)).isEmpty();

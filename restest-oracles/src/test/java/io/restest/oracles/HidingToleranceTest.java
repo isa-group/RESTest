@@ -31,7 +31,9 @@ class HidingToleranceTest {
         "{\"properties\": {\"v\": {\"maxItems\": 1}}}|{\"v\": [\"REDACTED-AUTH\", \"x\"]}",
         "{\"properties\": {\"v\": {\"maxProperties\": 1}}}|{\"v\": {\"a\": \"REDACTED-AUTH\", \"b\": 1}}",
         "{\"properties\": {\"else\": {\"type\": \"integer\"}}}|{\"else\": \"x\", \"k\": \"REDACTED-AUTH\"}",
-        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}"
+        "{\"patternProperties\": {\"oneOf\": {\"type\": \"integer\"}}}|{\"oneOf\": \"x\", \"k\": \"REDACTED-AUTH\"}",
+        "{\"properties\": {\"dependencies\": {\"properties\": {\"if\": {\"type\": \"integer\"}}}}}"
+                + "|{\"dependencies\": {\"if\": \"x\"}, \"k\": \"REDACTED-AUTH\"}"
     })
     void what_the_marker_cannot_change_is_not_excused(String shape, String body) {
         assertThat(HidingTolerance.of(body).excuses(objection(shape, body))).isFalse();

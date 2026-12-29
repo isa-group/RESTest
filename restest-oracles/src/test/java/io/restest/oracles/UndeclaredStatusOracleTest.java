@@ -91,7 +91,7 @@ class UndeclaredStatusOracleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {299})
+    @ValueSource(ints = {200, 299})
     void a_status_code_declared_by_its_range_is_not_reported(int status) {
         assertThat(judge(LIST_VISITS, status)).isEmpty();
     }
@@ -156,6 +156,13 @@ class UndeclaredStatusOracleTest {
     void an_operation_declaring_no_response_is_not_judged(int status) {
         assertThat(judge(HEALTH, status)).isEmpty();
         assertThat(why(HEALTH, status)).contains(WhyNotJudged.NO_REPLY_DECLARED);
+    }
+
+    @Test
+    void an_operation_read_in_part_is_not_judged_while_the_others_are() {
+        assertThat(judge(LIST_VETS, 404)).isEmpty();
+        assertThat(why(LIST_VETS, 404)).contains(WhyNotJudged.READ_IN_PART);
+        assertThat(judge(LIST_PETS, 400)).hasSize(1);
     }
 
     @Test
