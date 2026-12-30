@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -73,8 +72,7 @@ class LikeliestRequestTest {
             new Campaign.Entry.Single(new Campaign.Source.OneList(FuzzingList.NAME)));
 
     @Test
-    @DisplayName("it carries every parameter the API insists on, and nothing it merely accepts")
-    void only_what_is_required() {
+    void the_likeliest_request_carries_every_required_parameter_and_no_optional_one() {
         RandomTestCaseGenerator generator = generatorFor(SEARCH);
 
         for (int draw = 0; draw < 200; draw++) {
@@ -85,8 +83,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("it carries a body wherever the document describes one, required or not")
-    void a_described_body_is_always_sent() {
+    void the_likeliest_request_carries_every_described_body_required_or_not() {
         RandomTestCaseGenerator generator = generatorFor(ADD_PET);
         int ordinaryWithoutABody = 0;
 
@@ -102,9 +99,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("but a body a GET merely accepts is left out, and a GET that insists on one is not "
-            + "in the round at all")
-    void a_get_carries_no_body_and_one_that_insists_is_not_sent() {
+    void a_get_leaves_out_a_body_it_accepts_and_has_no_likeliest_request_if_it_insists() {
         Operation searchWithABody = Operation.of(HttpMethod.GET, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of()), false));
         Operation searchThatInsists = Operation.of(HttpMethod.GET, "/pets/query")
@@ -123,8 +118,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("a sample the document writes inside a body is what the body carries")
-    void a_sample_inside_a_body_is_sent() {
+    void an_example_inside_a_body_is_what_the_body_carries() {
         RandomTestCaseGenerator generator = generatorFor(ADD_PET);
 
         for (int draw = 0; draw < 50; draw++) {
@@ -134,8 +128,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("the document's own sample comes before a value invented to fit")
-    void the_documents_sample_beats_an_invented_value() {
+    void the_example_of_the_document_comes_before_a_random_value() {
         Operation listOwners = Operation.of(HttpMethod.GET, "/owners", List.of(
                 Parameter.of("lastName", ParameterLocation.QUERY, true, StringSchema.of())
                         .withExamples(List.of(JsonValue.of("Davis")))));
@@ -153,8 +146,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("a value the API has handed back comes before the document's own sample")
-    void a_value_the_api_returned_beats_the_documents_sample() {
+    void a_value_the_api_returned_comes_before_the_example_of_the_document() {
         // The case this ranking is for: a document whose sample identifier was never real, and an
         // API that generated the real one when it started and has just said what it is.
         Operation getCluster = Operation.of(HttpMethod.GET, "/v3/clusters/{cluster_id}",
@@ -178,8 +170,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("a closed list of accepted values is honoured before anything else")
-    void a_closed_list_comes_first() {
+    void an_enum_comes_before_anything_else() {
         StringSchema threeStatuses = new StringSchema(SchemaMetadata.none()
                 .withEnumeration(List.of(JsonValue.of("available"), JsonValue.of("pending"),
                         JsonValue.of("sold"))),
@@ -195,8 +186,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("a plan that does not ask for what the API returned never gets it here either")
-    void a_plan_without_the_memory_never_uses_it() {
+    void a_campaign_without_observed_never_uses_what_the_api_returned() {
         Operation listOwners = Operation.of(HttpMethod.GET, "/owners", List.of(
                 Parameter.of("lastName", ParameterLocation.QUERY, true, StringSchema.of())
                         .withExamples(List.of(JsonValue.of("Davis")))));
@@ -221,8 +211,7 @@ class LikeliestRequestTest {
 
     @ParameterizedTest(name = "generation.optionalParametersBySize={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("asking for it changes nothing about the ordinary requests that follow")
-    void asking_for_it_leaves_the_ordinary_requests_alone(boolean bySize) {
+    void asking_for_the_likeliest_request_changes_nothing_in_the_requests_that_follow(boolean bySize) {
         Settings settings = Settings.from(Map.of("generation.optionalParametersBySize",
                 String.valueOf(bySize)));
         RandomTestCaseGenerator asked = generatorFor(settings, SEARCH, ADD_PET);
@@ -241,33 +230,25 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("it and the check of what can be attempted ask the ordinary strategy, even after "
-            + "one that changes accepted requests")
-    void the_ordinary_strategy_after_one_that_changes_accepted_requests() {
+    void the_nominal_strategy_is_asked_even_after_a_mutating_one() {
         assertTheDefaultsAnswer(new Campaign.PlannedStrategy("mutation", 50, SAMPLES, true),
                 new Campaign.PlannedStrategy("nominal", 50, DEFAULTS));
     }
 
     @Test
-    @DisplayName("it and the check of what can be attempted ask the ordinary strategy, even after "
-            + "one that sends series")
-    void the_ordinary_strategy_after_one_that_sends_series() {
+    void the_nominal_strategy_is_asked_even_after_one_sending_sequences() {
         assertTheDefaultsAnswer(new Campaign.PlannedStrategy("sequences", 50, SAMPLES, false, true),
                 new Campaign.PlannedStrategy("nominal", 50, DEFAULTS));
     }
 
     @Test
-    @DisplayName("with no ordinary strategy, it and the check of what can be attempted ask the "
-            + "first strategy that does not push")
-    void the_first_strategy_that_does_not_push_when_none_is_ordinary() {
+    void with_no_nominal_strategy_the_first_that_does_not_push_is_asked() {
         assertTheDefaultsAnswer(new Campaign.PlannedStrategy("fuzzing", 50, AWKWARD),
                 new Campaign.PlannedStrategy("mutation", 50, DEFAULTS, true));
     }
 
     @Test
-    @DisplayName("a plan whose every way of building a request pushes at the API has no likeliest "
-            + "request to offer")
-    void a_plan_that_only_pushes_cannot_build_it() {
+    void a_campaign_that_only_pushes_has_no_likeliest_request() {
         RandomTestCaseGenerator onlyPushes = new RandomTestCaseGenerator(model(SEARCH), SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Plans.onlyPushing());
 
@@ -276,8 +257,7 @@ class LikeliestRequestTest {
     }
 
     @Test
-    @DisplayName("an operation that cannot be attempted has no likeliest request either")
-    void an_untestable_operation_has_none() {
+    void an_untestable_operation_has_no_likeliest_request() {
         Operation upload = Operation.of(HttpMethod.POST, "/pets/photo")
                 .withRequestBody(RequestBodyModel.ofShapes(true,
                         Map.of("multipart/form-data", ObjectSchema.of(Map.of()))));
