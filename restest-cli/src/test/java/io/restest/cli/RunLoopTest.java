@@ -1,6 +1,9 @@
 package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.ANNOUNCEMENTS_ALLOWED;
+import static io.restest.cli.RunLoopScenario.BUDGET;
+import static io.restest.cli.RunLoopScenario.LONGEST_WAIT_FOR_EVERY_EVENT;
+import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.seriesOnly;
@@ -10,10 +13,16 @@ import io.restest.cli.RunLoopScenario.Counting;
 import io.restest.core.event.EventStream;
 import io.restest.core.event.RunEvent;
 import io.restest.core.event.RunListener;
+import io.restest.core.execution.TestCase;
 import io.restest.core.model.ApiModel;
+import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.spec.SwaggerSpecificationParser;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -326,8 +335,112 @@ class RunLoopTest {
         assertThat(outcome.nothingCouldBeBuilt()).isTrue();
     }
 
+    @Test
+    void the_same_run_twice_sends_the_same_at_the_same_moments() {
+        List<String> once = requestsAndMoments();
+
+        assertThat(once).hasSizeGreaterThan(WORK_AHEAD * 10);
+        assertThat(requestsAndMoments()).isEqualTo(once);
+    }
+
+    @Test
+    void a_loop_that_fails_announces_nothing_afterwards() {
+        // Four requests on their way, then an engine that will take no more: the loop fails while
+        // their answers are still coming.
+        engine.takes(request -> Duration.ofMillis(600));
+        engine.refusesFrom = 5;
+        Counting heard = new Counting();
+
+        RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
+                .schedule(WITHOUT_AN_OPENING_LAP)
+                .listening(events -> events.subscribe(heard))
+                .afterTheLoop(events -> {
+                    clock.sleep(Duration.ofMillis(1200));
+                    events.awaitDelivery(LONGEST_WAIT_FOR_EVERY_EVENT);
+                });
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(scenario::run)
+                .isInstanceOf(IllegalStateException.class)
+                .hasNoSuppressedExceptions();
+
+        assertThat(engine.asked()).describedAs("the premise: four went out").isEqualTo(4);
+        assertThat(heard.completed.get())
+                .describedAs("their answers came after the loop had failed, and the run had gone "
+                        + "on to say it was over")
+                .isZero();
+    }
+
+    @Test
+    void a_wait_for_stragglers_too_long_to_count_is_still_a_wait() {
+        RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(300))
+                .schedule(WITHOUT_AN_OPENING_LAP)
+                .stragglerTimeout(Duration.ofMillis(Long.MAX_VALUE))
+                .interruptGrace(Duration.ofMillis(Long.MAX_VALUE))
+                .run();
+
+        assertThat(outcome.sent()).isPositive();
+        assertThat(outcome.stillOwed())
+                .describedAs("every answer came back, so the endless wait ended when they had")
+                .isZero();
+    }
+
+    @Test
+    void a_series_waits_for_each_answer() {
+        engine.takes(request -> Duration.ofMillis(30));
+        engine.repliesWith(testCase -> "{\"id\": 7}");
+
+        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
+
+        Collection<List<TestCase>> bySeries = engine.series();
+        assertThat(bySeries)
+                .describedAs("series went further than their creation")
+                .anySatisfy(series -> assertThat(series).hasSizeGreaterThan(2));
+        for (List<TestCase> series : bySeries) {
+            series.sort(Comparator.comparingInt(step -> step.sequence().orElseThrow().step()));
+            for (int at = 1; at < series.size(); at++) {
+                TestCase before = series.get(at - 1);
+                TestCase after = series.get(at);
+                assertThat(engine.stepsAnsweredAt.get(before))
+                        .describedAs("step %d was answered before step %d went out",
+                                before.sequence().orElseThrow().step(),
+                                after.sequence().orElseThrow().step())
+                        .isNotNull()
+                        .isLessThanOrEqualTo(engine.stepsSentAt.get(after));
+            }
+            TestCase creation = series.get(0);
+            Duration created = engine.stepsAnsweredAt.get(creation);
+            if (created != null && created.compareTo(BUDGET.minusMillis(300)) < 0) {
+                assertThat(series)
+                        .describedAs("a creation answered well before the deadline was followed "
+                                + "by the next step of its series")
+                        .hasSizeGreaterThan(1);
+            }
+        }
+    }
+
     private RunLoopScenario loop() {
         return RunLoopScenario.onAMovedClock(clock, model, engine);
+    }
+
+    // With the memory of what the API returned listening, as in a run: a request is built from what
+    // it has heard by then.
+    private List<String> requestsAndMoments() {
+        MovedClock itsOwn = new MovedClock();
+        ApiEngine api = new ApiEngine(itsOwn, itsOwn::after);
+        List<String> requests = new ArrayList<>();
+        api.takes(request -> {
+            requests.add(itsOwn.passed() + " " + request.method() + " " + request.url()
+                    + request.body().map(body -> " " + new String(body.content(),
+                            StandardCharsets.UTF_8)).orElse(""));
+            return Duration.ofMillis(1 + api.asked() % 20);
+        });
+        api.repliesWith(testCase -> testCase.operation().value().equals("listPets")
+                ? "[{\"id\": 7, \"name\": \"Rex\"}]" : "{\"id\": 7, \"name\": \"Rex\"}");
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED);
+        RunLoopScenario.onAMovedClock(itsOwn, model, api).generator(generator)
+                .listening(events -> generator.runListeners().forEach(events::subscribe))
+                .run();
+        return requests;
     }
 
     private RunListener slowListener() {

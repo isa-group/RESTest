@@ -1,11 +1,8 @@
 package io.restest.cli;
 
-import static io.restest.cli.RunLoopScenario.BUDGET;
 import static io.restest.cli.RunLoopScenario.SEED;
-import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.heldOnceFor;
-import static io.restest.cli.RunLoopScenario.seriesOnly;
 import static io.restest.cli.RunLoopScenario.withPatience;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,8 +22,6 @@ import io.restest.gen.Dictionaries;
 import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.spec.SwaggerSpecificationParser;
 import java.time.Duration;
-import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -165,40 +160,6 @@ class OpeningLapLoopTest {
                 .describedAs("the premise: the answers were in, and not heard")
                 .isEqualTo(Duration.ofMillis(1));
         assertThat(engine.firstSent.get("addPet")).isEqualTo(NOT_ONLY_WHOLE_LOOKS);
-    }
-
-    @Test
-    void a_series_waits_for_each_answer() {
-        engine.takes(request -> Duration.ofMillis(30));
-        engine.repliesWith(testCase -> "{\"id\": 7}");
-
-        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
-
-        Collection<List<TestCase>> bySeries = engine.series();
-        assertThat(bySeries)
-                .describedAs("series went further than their creation")
-                .anySatisfy(series -> assertThat(series).hasSizeGreaterThan(2));
-        for (List<TestCase> series : bySeries) {
-            series.sort(Comparator.comparingInt(step -> step.sequence().orElseThrow().step()));
-            for (int at = 1; at < series.size(); at++) {
-                TestCase before = series.get(at - 1);
-                TestCase after = series.get(at);
-                assertThat(engine.stepsAnsweredAt.get(before))
-                        .describedAs("step %d was answered before step %d went out",
-                                before.sequence().orElseThrow().step(),
-                                after.sequence().orElseThrow().step())
-                        .isNotNull()
-                        .isLessThanOrEqualTo(engine.stepsSentAt.get(after));
-            }
-            TestCase creation = series.get(0);
-            Duration created = engine.stepsAnsweredAt.get(creation);
-            if (created != null && created.compareTo(BUDGET.minusMillis(300)) < 0) {
-                assertThat(series)
-                        .describedAs("a creation answered well before the deadline was followed "
-                                + "by the next step of its series")
-                        .hasSizeGreaterThan(1);
-            }
-        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.A_LOOK;
 import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
+import static io.restest.cli.RunLoopScenario.LONGEST_WAIT_FOR_EVERY_EVENT;
 import static io.restest.cli.RunLoopScenario.STRAGGLER_TIMEOUT;
 import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
@@ -27,8 +28,6 @@ import org.junit.jupiter.api.Timeout;
 // On a thread of its own, a test fails even when a loop gone wrong never hears it is stopped.
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class StoppedLoopTest {
-
-    private static final Duration EVERY_EVENT_HEARD = Duration.ofSeconds(5);
 
     private final ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
     private final MovedClock clock = new MovedClock();
@@ -198,7 +197,7 @@ class StoppedLoopTest {
                 .listening(events -> events.subscribe(heard))
                 .afterTheLoop(events -> {
                     clock.sleep(Duration.ofMillis(1500));
-                    events.awaitDelivery(EVERY_EVENT_HEARD);
+                    events.awaitDelivery(LONGEST_WAIT_FOR_EVERY_EVENT);
                 })
                 .run();
 
@@ -207,47 +206,6 @@ class StoppedLoopTest {
                 .describedAs("what the reports and the stored run hear is what the run counted as "
                         + "answered, and the rest counts as never answered: %s", outcome)
                 .isEqualTo(outcome.answered());
-    }
-
-    @Test
-    void a_loop_that_fails_announces_nothing_afterwards() {
-        // Four requests on their way, then an engine that will take no more: the loop fails while
-        // their answers are still coming.
-        engine.takes(request -> Duration.ofMillis(600));
-        engine.refusesFrom = 5;
-        Counting heard = new Counting();
-
-        RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_AN_OPENING_LAP)
-                .listening(events -> events.subscribe(heard))
-                .afterTheLoop(events -> {
-                    clock.sleep(Duration.ofMillis(1200));
-                    events.awaitDelivery(EVERY_EVENT_HEARD);
-                });
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(scenario::run)
-                .isInstanceOf(IllegalStateException.class)
-                .hasNoSuppressedExceptions();
-
-        assertThat(engine.asked()).describedAs("the premise: four went out").isEqualTo(4);
-        assertThat(heard.completed.get())
-                .describedAs("their answers came after the loop had failed, and the run had gone "
-                        + "on to say it was over")
-                .isZero();
-    }
-
-    @Test
-    void a_wait_for_stragglers_too_long_to_count_is_still_a_wait() {
-        RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(300))
-                .schedule(WITHOUT_AN_OPENING_LAP)
-                .stragglerTimeout(Duration.ofMillis(Long.MAX_VALUE))
-                .interruptGrace(Duration.ofMillis(Long.MAX_VALUE))
-                .run();
-
-        assertThat(outcome.sent()).isPositive();
-        assertThat(outcome.stillOwed())
-                .describedAs("every answer came back, so the endless wait ended when they had")
-                .isZero();
     }
 
     private RunLoopScenario loop() {

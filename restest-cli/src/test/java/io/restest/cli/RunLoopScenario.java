@@ -42,6 +42,8 @@ final class RunLoopScenario {
 
     static final Duration INTERRUPT_GRACE = Duration.ofMillis(300);
 
+    static final Duration LONGEST_WAIT_FOR_EVERY_EVENT = Duration.ofSeconds(5);
+
     static final int ANNOUNCEMENTS_ALLOWED = ScheduleSettings.defaults().announcementsAllowedToPileUp();
 
     static final long NO_CAP = Long.MAX_VALUE;

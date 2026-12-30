@@ -1,7 +1,6 @@
 package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
-import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WITH_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
@@ -14,12 +13,9 @@ import io.restest.core.execution.Header;
 import io.restest.core.execution.InteractionId;
 import io.restest.core.model.ApiModel;
 import io.restest.core.settings.ScheduleSettings;
-import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.spec.SwaggerSpecificationParser;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -37,35 +33,6 @@ import org.junit.jupiter.api.Timeout;
 class RealTimeLoopTest {
 
     private final ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
-
-    @Test
-    void the_same_run_twice_sends_the_same_at_the_same_moments() {
-        List<String> once = requestsAndMoments();
-
-        assertThat(once).hasSizeGreaterThan(WORK_AHEAD * 10);
-        assertThat(requestsAndMoments()).isEqualTo(once);
-    }
-
-    // With the memory of what the API returned listening, as in a run: a request is built from what
-    // it has heard by then.
-    private List<String> requestsAndMoments() {
-        MovedClock itsOwn = new MovedClock();
-        ApiEngine api = new ApiEngine(itsOwn, itsOwn::after);
-        List<String> requests = new ArrayList<>();
-        api.takes(request -> {
-            requests.add(itsOwn.passed() + " " + request.method() + " " + request.url()
-                    + request.body().map(body -> " " + new String(body.content(),
-                            StandardCharsets.UTF_8)).orElse(""));
-            return Duration.ofMillis(1 + api.asked() % 20);
-        });
-        api.repliesWith(testCase -> testCase.operation().value().equals("listPets")
-                ? "[{\"id\": 7, \"name\": \"Rex\"}]" : "{\"id\": 7, \"name\": \"Rex\"}");
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED);
-        RunLoopScenario.onAMovedClock(itsOwn, model, api).generator(generator)
-                .listening(events -> generator.runListeners().forEach(events::subscribe))
-                .run();
-        return requests;
-    }
 
     @Test
     void answers_on_many_threads_are_each_counted_and_announced_once() {
