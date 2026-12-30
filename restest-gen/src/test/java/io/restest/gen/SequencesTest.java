@@ -287,7 +287,7 @@ class SequencesTest {
     @DisplayName("an answer that never came is no answer: a step the question needs ends the series")
     void nothing_came_back() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withSequences(
+                List.of(), Plans.onlySequences(), Settings.defaults().withSequences(
                         only(Sequences.Shape.READ_AFTER_DELETE)));
         Sequences series = generator.sequences().orElseThrow();
         TestCase first = firstStepOf(generator, ADD_OWNER);
@@ -393,7 +393,7 @@ class SequencesTest {
                 .withEngine(EngineSettings.defaults().withConcurrency(1, 1, 1))
                 .withSequences(only(Sequences.Shape.CREATE_TWICE));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), oneAtATime);
+                List.of(), Plans.onlySequences(), oneAtATime);
         Sequences series = generator.sequences().orElseThrow();
 
         TestCase oldest = firstStepOf(generator, ADD_OWNER);
@@ -521,7 +521,7 @@ class SequencesTest {
                 readsNothing.identifiersByResourceFirst(), false, readsNothing.pluralIdentifiers(),
                 readsNothing.namesByResource());
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withMemory(readsNothing)
+                List.of(), Plans.onlySequences(), Settings.defaults().withMemory(readsNothing)
                         .withSequences(only(Sequences.Shape.DELETE_TWICE)));
 
         List<Sent> sent = run(generator, ADD_OWNER, request -> method(request) == HttpMethod.POST
@@ -535,7 +535,7 @@ class SequencesTest {
     @DisplayName("with every series switched off, no creation starts one")
     void none_switched_on() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withSequences(
+                List.of(), Plans.onlySequences(), Settings.defaults().withSequences(
                         SequenceSettings.noneSent()));
 
         assertThat(generator.sequences()).isEmpty();
@@ -753,7 +753,7 @@ class SequencesTest {
     }
 
     private static RandomTestCaseGenerator generatorFor(ApiModel model, Sequences.Shape shape) {
-        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySeries(),
+        return new RandomTestCaseGenerator(model, SEED, List.of(), Plans.onlySequences(),
                 Settings.defaults().withSequences(only(shape)));
     }
 
@@ -810,7 +810,7 @@ class SequencesTest {
     private static List<Sent> run(ApiModel model, Sequences.Shape shape, Operation creation,
             Function<TestCase, Interaction> api) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED, List.of(),
-                onlySeries(), Settings.defaults().withSequences(only(shape)));
+                Plans.onlySequences(), Settings.defaults().withSequences(only(shape)));
         List<Sent> sent = run(generator, creation, api);
         assertThat(sent.get(0).request().sequence().orElseThrow().shape())
                 .isEqualTo(shape.named());
@@ -862,14 +862,6 @@ class SequencesTest {
 
     private static Operation addThing(ApiModel things) {
         return things.operation(OperationId.of("addThing")).orElseThrow();
-    }
-
-    private static Campaign onlySeries() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
     }
 
     private static Function<TestCase, Interaction> created(String body) {

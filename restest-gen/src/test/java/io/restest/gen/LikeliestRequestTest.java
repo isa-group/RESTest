@@ -42,12 +42,7 @@ class LikeliestRequestTest {
 
     private static final long SEED = 20260923L;
 
-    private static final Operation SEARCH = Operation.of(HttpMethod.GET, "/search", List.of(
-            Parameter.of("q", ParameterLocation.QUERY, true, StringSchema.of()),
-            Parameter.of("a", ParameterLocation.QUERY, false, StringSchema.of()),
-            Parameter.of("b", ParameterLocation.QUERY, false, StringSchema.of()),
-            Parameter.of("c", ParameterLocation.QUERY, false, StringSchema.of()),
-            Parameter.of("d", ParameterLocation.QUERY, false, StringSchema.of())));
+    private static final Operation SEARCH = Operations.searchWithFourOptionalParameters();
 
     private static final Operation ADD_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(

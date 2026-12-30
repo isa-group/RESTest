@@ -52,7 +52,7 @@ class SequencesAcrossTheCorpusTest {
             ApiModel model = document.model();
             for (Sequences.Shape shape : Sequences.Shape.values()) {
                 RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
-                        List.of(), onlySeries(), Settings.defaults().withSequences(only(shape)));
+                        List.of(), Plans.onlySequences(), Settings.defaults().withSequences(only(shape)));
                 Optional<Sequences> series = generator.sequences();
                 if (series.isEmpty()) {
                     continue;
@@ -180,13 +180,5 @@ class SequencesAcrossTheCorpusTest {
                 shape == Sequences.Shape.PUT_TWICE,
                 shape == Sequences.Shape.SAFE_GET,
                 shape == Sequences.Shape.CREATE_TWICE);
-    }
-
-    private static Campaign onlySeries() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
     }
 }

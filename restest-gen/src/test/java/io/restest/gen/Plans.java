@@ -18,6 +18,14 @@ final class Plans {
         return pushing(0);
     }
 
+    static Campaign onlySequences() {
+        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
+                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
+                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE)),
+                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
+                false, true)), WhichOperations.everything());
+    }
+
     static Campaign pushing(int share) {
         Campaign shipped;
         try {

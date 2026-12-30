@@ -27,12 +27,7 @@ class OptionalPartsRunTest {
     // The kept runs of pet-clinic reach few of the draws of optional parts: pet-clinic has one
     // optional parameter and requires every body. Here a search has four, a note's body may be
     // left out, and a series reads what it created with optional parameters.
-    private static final Operation SEARCH = Operation.of(HttpMethod.GET, "/search", List.of(
-                    Parameter.of("q", ParameterLocation.QUERY, true, StringSchema.of()),
-                    Parameter.of("a", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("b", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("c", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("d", ParameterLocation.QUERY, false, StringSchema.of())))
+    private static final Operation SEARCH = Operations.searchWithFourOptionalParameters()
             .withId(OperationId.of("search"));
 
     private static final Operation ADD_NOTE = Operation.of(HttpMethod.POST, "/notes")

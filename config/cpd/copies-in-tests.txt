@@ -4,5 +4,3 @@
 # line as the set of its files; TemporaryExceptionsTest holds the lines to the copies of today.
 io.restest.gen.DictionariesTest.java,io.restest.gen.DictionariesTest.java
 io.restest.gen.FreshWhereMadeTest.java,io.restest.gen.RandomValueProviderTest.java
-io.restest.gen.LikeliestRequestTest.java,io.restest.gen.OptionalPartsRunTest.java
-io.restest.gen.SequencesAcrossTheCorpusTest.java,io.restest.gen.SequencesTest.java
