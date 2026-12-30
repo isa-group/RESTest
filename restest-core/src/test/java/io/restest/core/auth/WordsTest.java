@@ -1,8 +1,8 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
-import static io.restest.core.auth.CredentialPlanTest.petstore;
+import static io.restest.core.auth.CredentialModels.CORE;
+import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.petstore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 

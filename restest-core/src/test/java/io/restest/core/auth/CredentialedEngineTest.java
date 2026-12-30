@@ -1,10 +1,10 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
-import static io.restest.core.auth.CredentialPlanTest.gather;
-import static io.restest.core.auth.CredentialPlanTest.get;
-import static io.restest.core.auth.CredentialPlanTest.model;
+import static io.restest.core.auth.CredentialModels.CORE;
+import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.gather;
+import static io.restest.core.auth.CredentialModels.get;
+import static io.restest.core.auth.CredentialModels.model;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.exec.EngineStatistics;
@@ -103,7 +103,7 @@ class CredentialedEngineTest {
     @Test
     @DisplayName("a field goes into a form built from its fields, and into nothing else")
     void a_field_of_a_form() {
-        ApiModel languageTool = CredentialPlanTest.languageTool();
+        ApiModel languageTool = CredentialModels.languageTool();
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(languageTool, AuthGiven.typed("query:apiKey=" + KEY, 1)).plan());
         String field = "apiKey=" + Encoding.percent(KEY);
@@ -135,7 +135,7 @@ class CredentialedEngineTest {
     @Test
     @DisplayName("an operation no key goes with is sent as it was, and what comes back is still hidden")
     void an_operation_without_a_key() {
-        ApiModel model = CredentialPlanTest.petstore();
+        ApiModel model = CredentialModels.petstore();
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(model, AuthGiven.typed(KEY, 1)).plan());
         HttpRequestRecord asked = HttpRequestRecord.of(HttpMethod.GET, "http://api/users");

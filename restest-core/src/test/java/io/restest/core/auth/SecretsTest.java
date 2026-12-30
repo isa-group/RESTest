@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
+import static io.restest.core.auth.CredentialModels.CORE;
+import static io.restest.core.auth.CredentialModels.KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.execution.BodyValue;
