@@ -108,12 +108,14 @@ class RefusedOpeningLapTest {
     }
 
     @Test
-    void a_last_200_on_another_thread_is_never_missed() throws InterruptedException {
-        // The 200 settles on a thread of its own while the deciding thread keeps asking.
+    void a_lap_is_never_seen_refused_while_its_last_200_settles_on_another_thread() throws InterruptedException {
+        // The 200 settles on a thread of its own while the deciding thread keeps asking. Were the 200
+        // counted as settled before it was counted as something else, a question asked in between
+        // would see a lap refused whole.
         for (int attempt = 0; attempt < 2_000; attempt++) {
-            RefusedOpeningLap lap = lapAnswered401ButOnce(16);
+            RefusedOpeningLap lap = lapWithOneUnsettled(16);
             CountDownLatch go = new CountDownLatch(1);
-            Thread last = settles200When(go, lap);
+            Thread last = startSettling200After(go, lap);
             go.countDown();
             Optional<Unauthorized> said = lap.refused();
             while (said.isEmpty() && last.isAlive()) {
@@ -125,7 +127,7 @@ class RefusedOpeningLapTest {
         }
     }
 
-    private static RefusedOpeningLap lapAnswered401ButOnce(int requests) {
+    private static RefusedOpeningLap lapWithOneUnsettled(int requests) {
         RefusedOpeningLap lap = RefusedOpeningLap.watching(true, CLOCK);
         sendInTheLap(lap, requests);
         lap.lapIsOver();
@@ -135,7 +137,7 @@ class RefusedOpeningLapTest {
         return lap;
     }
 
-    private static Thread settles200When(CountDownLatch go, RefusedOpeningLap lap) {
+    private static Thread startSettling200After(CountDownLatch go, RefusedOpeningLap lap) {
         return Thread.ofPlatform().start(() -> {
             try {
                 go.await();
