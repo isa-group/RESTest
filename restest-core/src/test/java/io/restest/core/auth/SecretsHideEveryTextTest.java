@@ -42,7 +42,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SecretsHideEveryTextTest {
@@ -88,8 +87,7 @@ class SecretsHideEveryTextTest {
     private final Secrets secrets = new Secrets(List.of(new Secret(KEY, MASK)));
 
     @Test
-    @DisplayName("a key planted in any text of an exchange is hidden, wherever that text is")
-    void a_key_planted_in_any_text_is_hidden() {
+    void a_key_planted_in_any_text_of_an_interaction_is_hidden() {
         for (Interaction exchange : EXCHANGES) {
             assertThat(whereTheKeyIs(exchange, "Interaction"))
                     .describedAs("an exchange holds a key before any is planted in it")
@@ -132,8 +130,7 @@ class SecretsHideEveryTextTest {
     }
 
     @Test
-    @DisplayName("the exchanges the key is planted in reach every text that is not left alone")
-    void the_exchanges_reach_every_text() {
+    void the_interactions_the_key_is_planted_in_reach_every_text_not_left_alone() {
         List<String> unreached = textsToHide().stream()
                 .filter(place -> EXCHANGES.stream()
                         .noneMatch(exchange -> place.plantedIn(exchange).isPresent()))
@@ -148,9 +145,7 @@ class SecretsHideEveryTextTest {
     }
 
     @Test
-    @DisplayName("every text left alone is still a field of its record, and a text an exchange "
-            + "holds")
-    void every_text_left_alone_is_still_one() {
+    void every_text_left_alone_is_still_a_record_field_an_interaction_holds() {
         Set<RecordField> held = textsOf(Interaction.class).stream()
                 .map(Place::field)
                 .collect(Collectors.toSet());
@@ -170,8 +165,6 @@ class SecretsHideEveryTextTest {
     }
 
     @Test
-    @DisplayName("a part the walk does not know how to look into fails it, rather than being "
-            + "passed over")
     void a_part_the_walk_cannot_look_into_fails_it() {
         assertThatThrownBy(() -> textsOf(WithAMap.class))
                 .isInstanceOf(AssertionError.class)

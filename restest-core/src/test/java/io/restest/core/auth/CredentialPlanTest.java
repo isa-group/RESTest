@@ -25,18 +25,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class CredentialPlanTest {
 
     @Nested
-    @DisplayName("reading what was handed over")
     class Reading {
 
         @Test
-        @DisplayName("a key on its own answers the document's one scheme, even one ending in =")
         void a_key_on_its_own_answers_the_only_scheme() {
             CredentialPlan.Found found = gather(petstore(), AuthGiven.typed(KEY, 1));
 
@@ -47,8 +44,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a key for a scheme names it before an =, and the text in its place names it too")
-        void a_key_for_a_scheme_names_it() {
+        void a_key_for_a_scheme_names_it_before_an_equals_sign_and_in_its_mask() {
             CredentialPlan.Found found = gather(twoSchemes(), AuthGiven.typed("other=" + KEY, 1));
 
             assertThat(found.refusals()).isEmpty();
@@ -58,8 +54,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a scheme named with a space, or in other capitals, is still the scheme meant")
-        void names_are_read_the_way_people_write_them() {
+        void a_scheme_named_with_a_space_or_other_capitals_is_still_found() {
             ApiModel dhl = model(Map.of("API Key",
                             new SecurityScheme.ApiKey(ParameterLocation.HEADER, "DHL-API-Key")),
                     Optional.of(requiring("API Key")), get("track", "/track"));
@@ -74,8 +69,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("of two scheme names a text begins with, the longer is the one it names")
-        void the_longest_name_wins() {
+        void of_two_scheme_names_a_key_begins_with_the_longer_is_taken() {
             ApiModel model = model(Map.of(
                             "key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Short"),
                             "key=inner", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Long")),
@@ -89,8 +83,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a key given with its place goes there, whatever capitals the place is written in")
-        void a_key_with_its_place_goes_there() {
+        void a_key_with_its_place_goes_there_whatever_the_capitals_of_the_place() {
             ApiModel nothingDeclared = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
 
             assertThat(credentials(gather(nothingDeclared,
@@ -108,8 +101,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("one typed for the place a key in the environment goes wins over it, silently")
-        void the_command_line_wins_over_the_environment() {
+        void a_typed_key_wins_silently_over_the_environment_for_one_place() {
             CredentialPlan.Found found = gather(petstore(),
                     AuthGiven.fromTheEnvironment("from-the-environment"),
                     AuthGiven.typed("api_key=" + KEY, 1));
@@ -121,8 +113,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a key too short, left in the environment and replaced by one typed, is never mentioned")
-        void a_replaced_key_is_never_objected_to() {
+        void a_short_environment_key_replaced_by_a_typed_one_is_never_mentioned() {
             for (String typed : List.of("api_key=" + KEY, "header:api_key=" + KEY)) {
                 CredentialPlan.Found found = gather(petstore(),
                         AuthGiven.fromTheEnvironment("abc"), AuthGiven.typed(typed, 1));
@@ -139,7 +130,6 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a line break at the end of the variable, as a file read into it leaves, is not part of the key")
         void a_line_break_ending_the_variable_is_left_off() {
             for (String end : List.of("\n", "\r\n", "\n\n")) {
                 CredentialPlan.Found found = gather(petstore(),
@@ -155,8 +145,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("two keys whose names come out the same in the text put in their place are told apart")
-        void no_two_keys_share_the_text_in_their_place() {
+        void two_keys_whose_names_give_one_mask_get_two_masks() {
             ApiModel model = model(orderedSchemes(
                             "API Key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-One"),
                             "API_Key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Two")),
@@ -174,8 +163,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a key in the environment that cannot be used is left out with a warning, not refused")
-        void a_key_in_the_environment_only_warns() {
+        void an_unusable_key_in_the_environment_is_left_out_with_a_warning() {
             ApiModel nothingDeclared = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
 
             CredentialPlan.Found found = gather(nothingDeclared,
@@ -191,11 +179,9 @@ class CredentialPlanTest {
     }
 
     @Nested
-    @DisplayName("refusing what cannot be used")
     class Refusing {
 
         @Test
-        @DisplayName("every refusal says why without repeating the key")
         void no_refusal_repeats_the_key() {
             Map<String, CredentialPlan.Found> refused = refusedKeys();
 
@@ -385,8 +371,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("a key with two things wrong is told the first, in one order")
-        void of_two_objections_the_first_is_said() {
+        void a_key_with_two_faults_is_refused_for_the_first_in_one_order() {
             ApiModel pet = petstore();
             ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
 
@@ -407,8 +392,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        @DisplayName("two keys typed for one header, in two capitalisations, are one too many")
-        void one_header_in_two_capitalisations_is_one_place() {
+        void two_keys_for_one_header_in_two_capitalisations_are_refused() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER),
                     Optional.of(requiring("api_key")), get("listPets", "/pets"));
 
@@ -500,8 +484,7 @@ class CredentialPlanTest {
     }
 
     @Test
-    @DisplayName("nothing handed over, and nothing asked for, is no plan at all")
-    void nothing_is_no_plan() {
+    void nothing_given_and_nothing_asked_for_is_an_empty_plan() {
         CredentialPlan.Found found = gather(model(Map.of(), Optional.empty(),
                 get("listPets", "/pets")));
 

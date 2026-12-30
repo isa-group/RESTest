@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.auth.KeyFinder.Stretch;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -16,12 +15,10 @@ class KeyFinderTest {
     private final KeyFinder one = new KeyFinder(List.of(new Secret(KEY, MASK)));
 
     @Nested
-    @DisplayName("nothing to find")
     class Nothing {
 
         @Test
-        @DisplayName("a finder handed no key is empty and finds nothing")
-        void no_key() {
+        void a_finder_of_no_key_is_empty_and_finds_nothing() {
             KeyFinder none = new KeyFinder(List.of());
 
             assertThat(none.isEmpty()).isTrue();
@@ -30,8 +27,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("an empty text, a short one and one without a key hold no stretch")
-        void no_stretch() {
+        void an_empty_short_or_keyless_text_has_no_stretch() {
             assertThat(one.in("", true)).isEmpty();
             assertThat(one.in("abc", true)).isEmpty();
             assertThat(one.in("nothing of the sort in here", true)).isEmpty();
@@ -41,12 +37,10 @@ class KeyFinderTest {
     }
 
     @Nested
-    @DisplayName("whole keys")
     class WholeKeys {
 
         @Test
-        @DisplayName("a key found twice is two stretches, each with its mask")
-        void every_appearance() {
+        void a_key_found_twice_is_two_stretches_each_with_its_mask() {
             String text = "k=" + KEY + "&again=" + KEY;
 
             assertThat(one.in(text, false)).containsExactly(new Stretch(2, 14, MASK),
@@ -54,8 +48,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("of two keys, one the beginning of the other, each is found as itself, in order and apart")
-        void a_key_that_begins_another() {
+        void two_keys_one_beginning_the_other_are_found_as_themselves_in_order_and_apart() {
             KeyFinder two = new KeyFinder(List.of(new Secret("abcd1234", "REDACTED-AUTH.short"),
                     new Secret("abcd1234xyz", "REDACTED-AUTH.long")));
 
@@ -67,8 +60,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("keys shorter than a piece are found whole, the longer where both are")
-        void short_keys() {
+        void keys_shorter_than_a_piece_are_found_whole_the_longer_where_both_are() {
             KeyFinder two = new KeyFinder(List.of(new Secret("ab12", "REDACTED-AUTH.short"),
                     new Secret("ab12cd", "REDACTED-AUTH.long")));
 
@@ -79,8 +71,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("two keys that overlap are one stretch, under the mask of the first")
-        void overlapping_keys() {
+        void two_overlapping_keys_are_one_stretch_under_the_mask_of_the_first() {
             KeyFinder two = new KeyFinder(List.of(new Secret("abcdef", "REDACTED-AUTH.one"),
                     new Secret("defghi", "REDACTED-AUTH.two")));
 
@@ -89,8 +80,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("a key is found however it was written, each way under the key's own mask")
-        void every_spelling() {
+        void a_key_written_percent_form_style_json_or_html_is_found_under_its_mask() {
             String awkward = "a\"b\\c<d&e'f g/h+i";
             KeyFinder finder = new KeyFinder(List.of(new Secret(awkward, MASK)));
 
@@ -102,8 +92,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("a key at the very end of a long text is found")
-        void at_the_end_of_a_long_text() {
+        void a_key_at_the_end_of_a_long_text_is_found() {
             String text = "x".repeat(10_000) + KEY;
 
             assertThat(one.in(text, false)).containsExactly(new Stretch(10_000, 10_012, MASK));
@@ -111,12 +100,10 @@ class KeyFinderTest {
     }
 
     @Nested
-    @DisplayName("pieces of a key")
     class Pieces {
 
         @Test
-        @DisplayName("a key broken in two pieces of eight or more is two stretches")
-        void a_key_broken_in_two() {
+        void a_key_broken_in_two_pieces_of_eight_or_more_is_two_stretches() {
             String key = "0123456789abcdefghijklmn";
             KeyFinder finder = new KeyFinder(List.of(new Secret(key, MASK)));
             String text = "?key=" + key.substring(0, 12) + "\n  > " + key.substring(12) + " |";
@@ -128,34 +115,29 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("a piece of seven is not taken for a key")
-        void seven_are_not_enough() {
+        void a_piece_of_seven_characters_is_not_taken_for_a_key() {
             assertThat(one.in("only " + KEY.substring(3, 10) + " of it", false)).isEmpty();
         }
 
         @Test
-        @DisplayName("a text exactly as long as a piece is searched")
-        void a_text_one_piece_long() {
+        void a_piece_as_long_as_the_whole_text_is_found() {
             assertThat(one.in(KEY.substring(0, 8), false)).containsExactly(new Stretch(0, 8, MASK));
             assertThat(new KeyFinder(List.of(new Secret("abcd1234", MASK))).in("abcd1234", false))
                     .containsExactly(new Stretch(0, 8, MASK));
         }
 
         @Test
-        @DisplayName("a piece at the start of a text and one that runs to its end are found")
-        void pieces_at_either_end() {
+        void a_piece_at_the_start_and_one_at_the_end_of_a_text_are_found() {
             assertThat(one.in(KEY.substring(2) + " then " + KEY.substring(0, 9), false))
                     .containsExactly(new Stretch(0, 10, MASK), new Stretch(16, 25, MASK));
         }
     }
 
     @Nested
-    @DisplayName("a text that may end halfway through a key")
     class Halfway {
 
         @Test
-        @DisplayName("the beginning of a key at the end is found only when the text may end halfway")
-        void only_when_it_may_end_halfway() {
+        void the_beginning_of_a_key_at_the_end_is_found_only_when_the_text_may_end_halfway() {
             String text = "reply ends " + KEY.substring(0, 4);
 
             assertThat(one.in(text, true)).containsExactly(new Stretch(11, 15, MASK));
@@ -163,14 +145,12 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("three characters left of a key are not taken for it")
-        void three_are_not_enough() {
+        void three_characters_of_a_key_at_the_end_are_not_taken_for_it() {
             assertThat(one.in("reply ends " + KEY.substring(0, 3), true)).isEmpty();
         }
 
         @Test
-        @DisplayName("after a whole key, what is left of the next is a stretch of its own")
-        void after_a_whole_key() {
+        void after_a_whole_key_the_beginning_of_the_next_is_a_stretch_of_its_own() {
             assertThat(one.in(KEY + KEY.substring(0, 5), true))
                     .containsExactly(new Stretch(0, 12, MASK), new Stretch(12, 17, MASK));
             assertThat(one.in(KEY + "xx" + KEY.substring(0, 3), true))
@@ -178,8 +158,7 @@ class KeyFinderTest {
         }
 
         @Test
-        @DisplayName("of the keys a text ends with the beginning of, the longest beginning is taken")
-        void the_longest_beginning() {
+        void the_longest_beginning_of_a_key_a_text_ends_with_is_taken() {
             KeyFinder three = new KeyFinder(List.of(
                     new Secret("abcdeXXXXXXXXXXXXXXX", "REDACTED-AUTH.five"),
                     new Secret("12abcdeYYY", "REDACTED-AUTH.seven"),

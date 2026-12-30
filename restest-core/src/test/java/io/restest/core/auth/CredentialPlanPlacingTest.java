@@ -45,7 +45,7 @@ class CredentialPlanPlacingTest {
     class PlacingEachKey {
 
         @Test
-        void the_pet_shop() {
+        void in_petstore_the_key_goes_where_asked_and_fills_the_header_delete_pet_declares() {
             CredentialPlan.Found found = gather(petstore(), AuthGiven.typed(KEY, 1));
             CredentialPlan plan = found.plan();
 
@@ -65,7 +65,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void the_first_way_made_of_keys_given_is_taken() {
+        void the_first_alternative_made_of_keys_given_is_taken() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER,
                             "oauth", new SecurityScheme.Other("oauth2")),
                     Optional.empty(),
@@ -84,7 +84,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void only_the_first_of_two_such_ways_is_taken() {
+        void of_two_alternatives_made_of_keys_given_only_the_first_is_taken() {
             ApiModel model = model(orderedSchemes("key", IN_THE_HEADER,
                             "other", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "token")),
                     Optional.of(new SecurityRequirement(List.of(Set.of("other"), Set.of("key")))),
@@ -98,7 +98,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void the_document_wide_requirement_is_inherited() {
+        void the_document_requirement_applies_unless_an_operation_says_otherwise() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER),
                     Optional.of(requiring("api_key")),
                     get("inherits", "/a"),
@@ -110,7 +110,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_key_asked_for_nowhere_goes_everywhere() {
+        void a_key_asked_for_nowhere_goes_with_every_operation_but_those_asking_for_nothing() {
             ApiModel bigOven = model(Map.of("api_key",
                             new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-BigOven-API-Key")),
                     Optional.empty(),
@@ -123,7 +123,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void language_tool() {
+        void in_language_tool_a_key_with_its_place_fills_the_query_and_form_inputs_of_its_name() {
             ApiModel model = languageTool();
 
             CredentialPlan plan = gather(model, AuthGiven.typed("query:apiKey=" + KEY, 1)).plan();
@@ -141,7 +141,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void keys_go_in_the_order_they_are_decided() {
+        void the_keys_of_one_operation_go_in_one_order_whatever_order_they_are_typed_in() {
             Map<String, SecurityScheme> schemes = orderedSchemes(
                     "neverAsked", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Spare"),
                     "asked", IN_THE_HEADER);
@@ -202,7 +202,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void only_the_input_of_its_name_is_filled() {
+        void a_key_fills_only_the_input_of_its_name_in_its_part() {
             for (ParameterLocation location : List.of(ParameterLocation.HEADER,
                     ParameterLocation.QUERY, ParameterLocation.COOKIE)) {
                 ApiModel model = model(Map.of(), Optional.empty(), get("listPets", "/pets",
@@ -223,7 +223,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_place_that_is_a_schemes_place_is_that_scheme() {
+        void a_key_given_with_the_place_of_a_scheme_counts_as_that_scheme() {
             CredentialPlan plan = gather(petstore(),
                     AuthGiven.typed("header:API_KEY=" + KEY, 1)).plan();
 
@@ -234,7 +234,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_key_that_goes_nowhere_says_why() {
+        void a_key_that_goes_with_no_operation_says_why() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER,
                             "oauth", new SecurityScheme.Other("oauth2")),
                     Optional.of(new SecurityRequirement(List.of(Set.of("api_key", "oauth")))),
@@ -251,7 +251,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void the_reasons_a_key_goes_nowhere_keep_their_words() {
+        void the_reasons_a_key_goes_with_no_operation_keep_their_words() {
             ApiModel keyAndOauth = model(Map.of("api_key", IN_THE_HEADER,
                             "oauth", new SecurityScheme.Other("oauth2")),
                     Optional.of(new SecurityRequirement(List.of(Set.of("api_key", "oauth")))),
@@ -279,7 +279,7 @@ class CredentialPlanPlacingTest {
     class WhatIsMissing {
 
         @Test
-        void the_operations_asking_are_named() {
+        void only_the_operations_asking_for_a_key_nobody_gave_are_named() {
             CredentialPlan plan = gather(petstore()).plan();
 
             assertThat(plan.isEmpty()).isTrue();
@@ -293,7 +293,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void only_keys_that_would_help_are_missing() {
+        void an_operation_anybody_may_call_or_asking_for_more_than_keys_is_not_counted() {
             ApiModel model = model(Map.of("api_key", IN_THE_HEADER,
                             "oauth", new SecurityScheme.Other("oauth2")),
                     Optional.empty(),
@@ -309,7 +309,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_key_asked_for_nowhere_is_missing_everywhere() {
+        void a_key_asked_for_nowhere_is_missing_from_every_operation_until_given() {
             ApiModel two = model(orderedSchemes(
                             "first", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "api_key"),
                             "second", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Key")),
@@ -333,7 +333,7 @@ class CredentialPlanPlacingTest {
     class TheModelToFillIn {
 
         @Test
-        void with_no_key_it_is_the_same_model() {
+        void with_no_key_the_model_to_fill_in_is_the_same_model() {
             ApiModel model = languageTool();
 
             assertThat(gather(model).plan().modelToFillIn(model)).isSameAs(model);
@@ -344,7 +344,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_filled_input_is_left_out() {
+        void an_input_the_key_fills_is_left_out_and_other_operations_stay_the_same() {
             ApiModel model = petstore();
             ApiModel trimmed = gather(model, AuthGiven.typed(KEY, 1)).plan().modelToFillIn(model);
 
@@ -356,7 +356,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void a_forms_field_is_left_out_everywhere() {
+        void a_form_field_is_left_out_of_its_schema_examples_and_limits() {
             ApiModel model = languageTool();
             ApiModel trimmed = gather(model, AuthGiven.typed("query:apiKey=" + KEY, 1)).plan()
                     .modelToFillIn(model);
@@ -380,7 +380,7 @@ class CredentialPlanPlacingTest {
         }
 
         @Test
-        void named_and_chosen_shapes_lose_the_field() {
+        void a_form_with_a_named_or_choice_schema_loses_the_field_in_every_schema() {
             ObjectSchema named = ObjectSchema.of(fields("apiKey", "word"), Set.of("apiKey"));
             ObjectSchema other = ObjectSchema.of(fields("apiKey", "text"), Set.of());
             ApiModel model = model(Map.of(), Optional.empty(),
@@ -408,7 +408,7 @@ class CredentialPlanPlacingTest {
     class ShapesThatLeadBack {
 
         @Test
-        void each_named_shape_is_copied_once() {
+        void each_named_schema_is_copied_once_not_once_for_every_way_round() {
             // Every shape a choice among the others and the form itself: followed afresh each time,
             // every way round would multiply the work by four, over and over. Three shapes rather
             // than four already take seconds that way.
