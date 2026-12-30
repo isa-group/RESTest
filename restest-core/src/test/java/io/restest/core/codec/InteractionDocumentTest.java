@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -39,8 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class InteractionDocumentTest {
 
     @Test
-    @DisplayName("an ordinary attempt survives being written down and read back")
-    void an_answered_attempt_survives_the_round_trip() {
+    void an_answered_interaction_survives_the_round_trip() {
         Interaction original = answered();
 
         assertThat(InteractionDocument.toInteraction(InteractionDocument.of(original)))
@@ -48,8 +46,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply that was nonsense survives too, with whatever was salvaged")
-    void a_malformed_reply_survives_the_round_trip() {
+    void a_malformed_response_survives_the_round_trip() {
         Interaction original = new Interaction(InteractionId.generate(), testCase(), request(),
                 new InteractionOutcome.MalformedResponse("the reply stopped after 9 bytes",
                         Optional.of(new StatusLine(200, Optional.of("OK"), Optional.of("HTTP/1.1"))),
@@ -63,7 +60,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a request nothing ever answered survives too, with the reason")
     void a_transport_failure_survives_the_round_trip() {
         Interaction original = Interaction.transportFailure(testCase(), request(),
                 "the connection was refused", Instant.EPOCH, Duration.ofMillis(7));
@@ -80,8 +76,7 @@ class InteractionDocumentTest {
 
     @ParameterizedTest
     @CsvSource({"CONNECTION, connection", "REPLY, reply"})
-    @DisplayName("a request time ran out on survives, with what was being waited for")
-    void a_timeout_survives_the_round_trip(InteractionOutcome.TransportFailure.Wait wait,
+    void a_timeout_survives_the_round_trip_with_its_wait(InteractionOutcome.TransportFailure.Wait wait,
             String written) {
         Interaction original = Interaction.transportFailure(testCase(), request(),
                 "SocketTimeoutException: timeout", Optional.of(wait), Instant.EPOCH,
@@ -95,7 +90,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a wait this version does not know is refused rather than guessed at")
     void an_unknown_wait_is_refused() {
         String written = JsonText.write(InteractionDocument.of(Interaction.transportFailure(
                 testCase(), request(), "timeout",
@@ -113,8 +107,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("where each value came from survives, whichever of the three it was")
-    void every_kind_of_provenance_survives() {
+    void every_kind_of_value_origin_survives() {
         InteractionId earlier = InteractionId.generate();
         TestCase testCase = TestCase.of(OperationId.of("POST /pets"), List.of(
                 ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
@@ -135,7 +128,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("which of the document's statements a value came from survives")
     void which_statement_a_value_came_from_survives() {
         TestCase testCase = TestCase.of(OperationId.of("GET /owners/{ownerId}"), List.of(
                 ParameterValue.of("ownerId", ParameterLocation.PATH, JsonValue.of(1),
@@ -157,7 +149,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a run recorded before RESTest kept those apart still reads")
     void a_declared_value_without_a_statement_still_reads() {
         TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(
                 ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
@@ -180,8 +171,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("what a test case expected, and the one thing changed to make it, survive")
-    void the_intent_and_the_change_survive() {
+    void the_intent_and_the_mutation_survive() {
         Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
                 ParameterLocation.QUERY, "limit", "left out the required query parameter 'limit'");
         TestCase changed = TestCase.changed(OperationId.of("GET /pets"), List.of(),
@@ -197,8 +187,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("where a step stood in its series, and the exchanges it followed, survive")
-    void a_step_of_a_series_survives() {
+    void a_sequence_step_and_the_interactions_it_follows_survive() {
         InteractionId creation = InteractionId.generate();
         InteractionId deletion = InteractionId.generate();
         SequenceStep step = new SequenceStep("readAfterDelete", 4, List.of(creation, deletion),
@@ -218,8 +207,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("every intent is written in a word of its own and read back as itself")
-    void every_intent_survives() {
+    void every_intent_without_a_mutation_survives_and_pushing_is_written_as_the_files_word() {
         for (Intent intent : List.of(Intent.ACCEPTABLE, Intent.UNKNOWN, Intent.PUSHING)) {
             TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(),
                     Optional.empty(), intent);
@@ -239,7 +227,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a run recorded before test cases said what they expected still reads")
     void a_test_case_without_an_intent_still_reads() {
         String written = JsonText.write(InteractionDocument.of(answered()))
                 .replace(",\"intent\":\"unknown\"", "");
@@ -257,7 +244,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("an intent nobody recognises is refused, not guessed at")
     void an_unrecognised_intent_is_refused() {
         String written = JsonText.write(InteractionDocument.of(answered()))
                 .replace("\"intent\":\"unknown\"", "\"intent\":\"hopeful\"");
@@ -268,7 +254,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a value stated in a way nobody recognises is refused, not guessed at")
     void an_unrecognised_statement_is_refused() {
         TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(
                 ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
@@ -284,7 +269,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a request body and where it came from survive")
     void a_request_body_survives() {
         TestCase testCase = TestCase.of(OperationId.of("POST /pets"), List.of(),
                 new BodyValue("application/json",
@@ -299,8 +283,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body sent as exact text keeps that text, down to a body of no bytes at all")
-    void a_body_sent_as_exact_text_survives() {
+    void a_body_sent_as_exact_text_survives_even_when_empty() {
         BodyValue made = new BodyValue("application/json",
                 JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
                 new ValueOrigin.Generated("random"));
@@ -318,9 +301,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body sent under another media type keeps both, and the report keeps only as "
-            + "much of the text as of any body, saying how long it was")
-    void a_relabelled_body_survives_and_is_trimmed_like_a_body() {
+    void a_body_sent_as_another_media_type_survives_and_is_trimmed_like_any_other() {
         BodyValue sent = new BodyValue("application/json",
                 JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
                 new ValueOrigin.Generated("random")).withTextSent("text/plain", "[".repeat(40));
@@ -341,8 +322,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body sent as its value written out stores no text of its own, as every body "
-            + "stored before could not")
     void a_body_sent_as_its_value_stores_no_text() {
         TestCase testCase = TestCase.of(OperationId.of("POST /pets"), List.of(),
                 new BodyValue("application/json", JsonValue.object(Map.of()),
@@ -358,7 +337,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body that reads as text is written as that text, so a person can read it")
     void a_text_body_is_written_as_text() {
         JsonValue.JsonObject written = (JsonValue.JsonObject) InteractionDocument.of(answered());
         JsonValue.JsonObject body = member(member(written, "outcome"), "body");
@@ -368,7 +346,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body that is not text is written as letters and digits, so nothing is lost")
     void a_binary_body_is_written_as_base64() {
         byte[] notText = {(byte) 0xFF, (byte) 0xFE, 0x00, 0x01};
         Interaction original = Interaction.answered(testCase(), request(),
@@ -385,8 +362,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a reply too large to keep whole says how large it really was")
-    void a_truncated_body_remembers_its_real_length() {
+    void a_truncated_body_keeps_its_delivered_length() {
         Interaction original = Interaction.answered(testCase(), request(),
                 new HttpResponseRecord(StatusLine.of(200), List.of(),
                         Optional.of(Payload.partial("abc".getBytes(StandardCharsets.UTF_8),
@@ -401,8 +377,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("asked for only the start of a body, it keeps that and says how long the whole was")
-    void a_body_can_be_written_down_in_part() {
+    void a_body_over_most_body_bytes_keeps_its_start_and_its_delivered_length() {
         String reply = "x".repeat(5000);
         Interaction original = Interaction.answered(testCase(), request(),
                 new HttpResponseRecord(StatusLine.of(200), List.of(),
@@ -423,8 +398,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body kept in part is cut between characters, not through one")
-    void a_trimmed_body_is_still_readable_text() {
+    void a_trimmed_body_is_cut_between_characters_not_through_one() {
         // Three bytes per character, so a limit of ten falls in the middle of the fourth one.
         String reply = "€".repeat(100);
         Interaction original = Interaction.answered(testCase(), request(),
@@ -442,9 +416,8 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("a body shorter than the limit is kept whole, and does not claim to be cut short")
-    void a_small_body_is_untouched_by_a_limit() {
-        // The same attempt throughout: each call to answered() mints a fresh identifier.
+    void a_body_under_most_body_bytes_is_kept_whole_and_not_truncated() {
+        // The same interaction throughout: each call to answered() mints a fresh identifier.
         Interaction original = answered();
 
         Interaction read = InteractionDocument.toInteraction(
@@ -455,8 +428,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("times are written the way the rest of the world writes them")
-    void times_are_written_in_the_usual_notation() {
+    void sent_at_and_elapsed_are_written_in_iso_8601() {
         JsonValue.JsonObject written = (JsonValue.JsonObject) InteractionDocument.of(answered());
 
         assertThat(written.member("sentAt")).contains(JsonValue.of("2026-09-13T10:00:00Z"));
@@ -464,7 +436,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("text that is not an attempt at all is refused, saying so")
     void text_that_is_not_an_interaction_is_refused() {
         assertThatExceptionOfType(JsonException.class)
                 .isThrownBy(() ->
@@ -472,8 +443,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("an attempt missing something it needs is refused, naming what is missing")
-    void a_document_missing_a_part_is_refused() {
+    void a_document_missing_a_part_is_refused_naming_it() {
         JsonValue.JsonObject complete = (JsonValue.JsonObject) InteractionDocument.of(answered());
         Map<String, JsonValue> without = new LinkedHashMap<>(complete.members());
         without.remove("request");
@@ -484,7 +454,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    @DisplayName("an outcome of a kind nobody recognises is refused")
     void an_unknown_outcome_is_refused() {
         JsonValue.JsonObject complete = (JsonValue.JsonObject) InteractionDocument.of(answered());
         Map<String, JsonValue> broken = new LinkedHashMap<>(complete.members());

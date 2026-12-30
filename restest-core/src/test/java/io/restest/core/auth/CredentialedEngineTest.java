@@ -1,10 +1,10 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
-import static io.restest.core.auth.CredentialPlanTest.gather;
-import static io.restest.core.auth.CredentialPlanTest.get;
-import static io.restest.core.auth.CredentialPlanTest.model;
+import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
+import static io.restest.core.auth.CredentialModels.gather;
+import static io.restest.core.auth.CredentialModels.get;
+import static io.restest.core.auth.CredentialModels.model;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.exec.EngineStatistics;
@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CredentialedEngineTest {
@@ -38,8 +37,7 @@ class CredentialedEngineTest {
     private final Recording api = new Recording();
 
     @Test
-    @DisplayName("a key for a header replaces a header of its name whatever the capitals, and is hidden in what comes back")
-    void a_header() {
+    void a_header_key_replaces_a_header_of_its_name_whatever_its_capitals_and_is_hidden() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
 
@@ -52,12 +50,11 @@ class CredentialedEngineTest {
                 .containsExactly(Header.of("Accept", "*/*"), Header.of("X-API-Key", KEY));
         assertThat(interaction.request().headers())
                 .contains(Header.of("X-API-Key", "REDACTED-AUTH.header.X-API-Key"));
-        assertThat(SecretsTest.writtenOut(interaction)).doesNotContain(CORE);
+        assertThat(SecretsTest.writtenOut(interaction)).doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test
-    @DisplayName("a key for the query is added as an address writes it, before any fragment, in place of one of its name")
-    void the_query() {
+    void a_query_key_is_percent_encoded_before_the_fragment_in_place_of_one_of_its_name() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("query:api key=" + KEY, 1)).plan());
 
@@ -73,8 +70,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("a key for a cookie goes into the one Cookie header as it was given, in place of one of its name")
-    void a_cookie() {
+    void a_cookie_key_goes_as_given_into_the_one_cookie_header_in_place_of_its_name() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("cookie:sid=" + KEY, 1)).plan());
 
@@ -89,7 +85,6 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("every other cookie is kept exactly as it was written, spaces and odd pieces included")
     void every_other_cookie_is_kept_as_written() {
         List<Header> written = Placing.withCookie(List.of(Header.of("Accept", "*/*"),
                 Header.of("cookie", "theme=dark;lang = es ;sid=old;")), "sid", KEY);
@@ -101,9 +96,8 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("a field goes into a form built from its fields, and into nothing else")
-    void a_field_of_a_form() {
-        ApiModel languageTool = CredentialPlanTest.languageTool();
+    void a_key_field_goes_only_into_a_form_body_built_from_its_fields() {
+        ApiModel languageTool = CredentialModels.languageTool();
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(languageTool, AuthGiven.typed("query:apiKey=" + KEY, 1)).plan());
         String field = "apiKey=" + Encoding.percent(KEY);
@@ -133,9 +127,8 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("an operation no key goes with is sent as it was, and what comes back is still hidden")
-    void an_operation_without_a_key() {
-        ApiModel model = CredentialPlanTest.petstore();
+    void an_operation_without_a_key_is_sent_as_it_was_and_its_response_hidden() {
+        ApiModel model = CredentialModels.petstore();
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(model, AuthGiven.typed(KEY, 1)).plan());
         HttpRequestRecord asked = HttpRequestRecord.of(HttpMethod.GET, "http://api/users");
@@ -149,8 +142,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("sending waits for the same answer sending in the background gives, and the rest is the engine's")
-    void the_rest_is_the_engines() throws Exception {
+    void send_async_adds_the_key_and_statistics_and_close_are_the_inner_engines() throws Exception {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
 
@@ -193,8 +185,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("nothing handed back by the engine behind is passed on as nothing, not as a failure of the hiding")
-    void nothing_is_passed_on_as_nothing() throws Exception {
+    void a_null_from_the_inner_engine_is_passed_on_as_null() throws Exception {
         HttpEngine handsBackNothing = new Recording() {
             @Override
             public CompletableFuture<Interaction> sendAsync(TestCase testCase,
@@ -211,8 +202,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("a text the run writes itself has the key hidden in it, as every exchange has")
-    void a_text_the_run_writes_has_the_key_hidden() {
+    void with_the_keys_hidden_hides_the_key_in_a_text_the_run_writes() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
 
@@ -221,8 +211,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("a hold the API asked for reaches the engine behind the door")
-    void a_hold_is_passed_on() {
+    void hold_for_reaches_the_inner_engine() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
 
@@ -232,8 +221,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("dropping what is held back reaches the engine behind the door")
-    void dropping_what_is_held_is_passed_on() {
+    void drop_what_is_held_reaches_the_inner_engine() {
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());
 
@@ -243,8 +231,7 @@ class CredentialedEngineTest {
     }
 
     @Test
-    @DisplayName("how long a request would wait for its turn is the engine behind the door's answer")
-    void the_wait_for_a_turn_is_passed_on() {
+    void until_its_turn_comes_from_the_inner_engine() {
         api.untilItsTurn = Duration.ofMillis(700);
         CredentialedEngine engine = new CredentialedEngine(api,
                 gather(listPets(), AuthGiven.typed("header:X-API-Key=" + KEY, 1)).plan());

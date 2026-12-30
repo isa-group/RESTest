@@ -5,28 +5,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ChoiceSchemaTest {
 
     @Test
-    @DisplayName("a choice between no shapes at all describes nothing, and is refused")
-    void a_choice_between_nothing_is_refused() {
+    void a_choice_schema_without_alternatives_is_refused() {
         assertThatThrownBy(() -> ChoiceSchema.of(List.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("at least one shape");
     }
 
     @Test
-    @DisplayName("a choice between one shape is allowed: a document may write one, and does")
-    void a_choice_between_one_shape_is_allowed() {
+    void a_choice_schema_with_one_alternative_is_allowed() {
         assertThat(ChoiceSchema.of(List.of(StringSchema.of())).alternatives()).hasSize(1);
     }
 
     @Test
-    @DisplayName("the shapes on offer cannot be changed after the fact, by anybody")
-    void the_shapes_are_copied_and_unmodifiable() {
+    void the_alternatives_are_copied_and_unmodifiable() {
         List<CanonicalSchema> given = new ArrayList<>(List.of(StringSchema.of()));
         ChoiceSchema choice = ChoiceSchema.of(given);
 
@@ -38,8 +34,7 @@ class ChoiceSchemaTest {
     }
 
     @Test
-    @DisplayName("the facts stated about the value regardless of its shape are kept")
-    void the_metadata_is_kept() {
+    void a_choice_schema_keeps_the_description_in_its_metadata() {
         ChoiceSchema choice = new ChoiceSchema(
                 SchemaMetadata.none().withDescription("either a number or a name"),
                 List.of(StringSchema.of()));

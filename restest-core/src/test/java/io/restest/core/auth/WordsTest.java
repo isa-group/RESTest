@@ -1,20 +1,18 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
-import static io.restest.core.auth.CredentialPlanTest.petstore;
+import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
+import static io.restest.core.auth.CredentialModels.petstore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class WordsTest {
 
     @Test
-    @DisplayName("a key handed over is named by where it came from, and never shown")
-    void a_key_is_named_by_where_it_came_from() {
+    void a_key_given_is_named_by_where_it_came_from_and_never_printed() {
         assertThat(AuthGiven.typed(KEY, 1).named()).isEqualTo("the key given with --auth");
         assertThat(AuthGiven.typed(KEY, 2).named()).isEqualTo("the key given with the second --auth");
         assertThat(AuthGiven.typed(KEY, 5).named()).isEqualTo("the key given with the fifth --auth");
@@ -28,17 +26,16 @@ class WordsTest {
         assertThat(AuthGiven.fromTheEnvironment(KEY).named()).isEqualTo("the key in RESTEST_AUTH");
         assertThat(AuthGiven.fromTheEnvironment(KEY).source())
                 .isEqualTo(AuthGiven.Source.ENVIRONMENT);
-        assertThat(AuthGiven.typed(KEY, 3).toString()).doesNotContain(CORE);
+        assertThat(AuthGiven.typed(KEY, 3).toString()).doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test
-    @DisplayName("a secret printed shows what stands in its place, and two of the same are equal")
-    void a_secret_is_never_printed() {
+    void a_secret_prints_as_its_mask_and_is_equal_by_value_and_mask() {
         Secret secret = new Secret(KEY, "REDACTED-AUTH");
 
         assertThat(secret.toString()).isEqualTo("REDACTED-AUTH");
         assertThat(new Credential(new Place(Place.Where.HEADER, "api_key"), secret).toString())
-                .doesNotContain(CORE);
+                .doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(secret).isEqualTo(new Secret(KEY, "REDACTED-AUTH"))
                 .hasSameHashCodeAs(new Secret(KEY, "REDACTED-AUTH"))
                 .isNotEqualTo(new Secret(KEY, "REDACTED-AUTH.other"))
@@ -48,17 +45,15 @@ class WordsTest {
     }
 
     @Test
-    @DisplayName("a key as read shows where it goes when it is printed, and never the key")
-    void a_key_as_read_is_never_printed() throws KeyReading.Refused {
+    void a_read_key_prints_where_it_goes_and_never_the_key() throws KeyReading.Refused {
         KeyReading.Key key = KeyReading.read(AuthGiven.typed("api_key=" + KEY, 1), petstore());
 
         assertThat(key.secret().value()).isEqualTo(KEY);
-        assertThat(key.toString()).contains("api_key").doesNotContain(CORE);
+        assertThat(key.toString()).contains("api_key").doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test
-    @DisplayName("a header is the same header whatever its capitals, and nothing else is")
-    void places_are_the_same_as_a_request_sees_them() {
+    void a_header_place_is_the_same_whatever_its_capitals_and_no_other_place_is() {
         Place header = new Place(Place.Where.HEADER, "X-API-Key");
 
         assertThat(header.sameAs(new Place(Place.Where.HEADER, "x-api-key"))).isTrue();
@@ -73,8 +68,7 @@ class WordsTest {
     }
 
     @Test
-    @DisplayName("a key is written the ways addresses, forms, JSON and web pages write it")
-    void the_ways_of_writing_a_key() {
+    void encoding_writes_a_key_the_ways_addresses_forms_json_and_html_write_it() {
         assertThat(Encoding.percent("a b/+~é")).isEqualTo("a%20b%2F%2B~%C3%A9");
         assertThat(Encoding.percentInLowerCase("a b/+")).isEqualTo("a%20b%2f%2b");
         assertThat(Encoding.formStyle("a b*~.")).isEqualTo("a+b*%7E.");

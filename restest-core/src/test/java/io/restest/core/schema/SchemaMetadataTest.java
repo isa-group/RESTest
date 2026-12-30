@@ -7,14 +7,12 @@ import io.restest.core.json.JsonValue;
 import io.restest.core.schema.SchemaMetadata.Access;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SchemaMetadataTest {
 
     @Test
-    @DisplayName("nothing stated means nullable false, no enumeration, no default, read and write")
-    void the_empty_metadata_states_nothing() {
+    void none_is_read_write_and_states_no_other_fact() {
         SchemaMetadata none = SchemaMetadata.none();
 
         assertThat(none.description()).isEmpty();
@@ -27,8 +25,7 @@ class SchemaMetadataTest {
     }
 
     @Test
-    @DisplayName("read-only and write-only are one choice, so they cannot both be true")
-    void access_is_a_single_choice() {
+    void with_access_write_only_replaces_read_only() {
         SchemaMetadata readOnly = SchemaMetadata.none().withAccess(Access.READ_ONLY);
 
         assertThat(readOnly.access()).isEqualTo(Access.READ_ONLY);
@@ -36,8 +33,7 @@ class SchemaMetadataTest {
     }
 
     @Test
-    @DisplayName("each fact can be added without disturbing the others")
-    void facts_are_added_one_at_a_time() {
+    void each_with_method_keeps_the_values_set_before() {
         SchemaMetadata metadata = SchemaMetadata.none()
                 .withDescription("the pet's status")
                 .withNullable(true)
@@ -53,16 +49,14 @@ class SchemaMetadataTest {
     }
 
     @Test
-    @DisplayName("a shape states no sample values until it is given some")
-    void samples_start_empty() {
+    void examples_are_empty_until_with_examples_gives_some() {
         assertThat(SchemaMetadata.none().examples()).isEmpty();
         assertThat(SchemaMetadata.none().withExamples(List.of(JsonValue.of("Davis"))).examples())
                 .containsExactly(JsonValue.of("Davis"));
     }
 
     @Test
-    @DisplayName("changing the list the sample values came from does not change the metadata")
-    void samples_are_copied() {
+    void the_examples_are_copied_and_unmodifiable() {
         List<JsonValue> values = new ArrayList<>(List.of(JsonValue.of("Davis")));
 
         SchemaMetadata metadata = SchemaMetadata.none().withExamples(values);
@@ -74,8 +68,7 @@ class SchemaMetadataTest {
     }
 
     @Test
-    @DisplayName("changing the list an enumeration was built from does not change the metadata")
-    void an_enumeration_is_copied() {
+    void the_enumeration_is_copied_and_unmodifiable() {
         List<JsonValue> values = new ArrayList<>(List.of(JsonValue.of("sold")));
 
         SchemaMetadata metadata = SchemaMetadata.none().withEnumeration(values);

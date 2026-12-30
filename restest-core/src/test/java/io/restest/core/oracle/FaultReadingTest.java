@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class FaultReadingTest {
@@ -22,9 +21,7 @@ class FaultReadingTest {
     private static final Pattern A_SETTING = Pattern.compile("\\b([a-z]+)\\.([a-z][A-Za-z]+)\\b");
 
     @Test
-    @DisplayName("the API failing at its job is an error: falling over, never answering, accepting "
-            + "what its document forbids")
-    void the_errors() {
+    void status_5xx_validation_bypass_and_call_timeout_are_errors() {
         assertThat(Stream.of(WfcFault.HTTP_STATUS_500, WfcFault.HTTP_OTHER_STATUS_5XX,
                         WfcFault.SCHEMA_VALIDATION_BYPASS, WfcFault.SECURITY_CALL_TIMEOUT)
                 .map(FaultReading::of))
@@ -32,8 +29,7 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("the API answering something its document does not describe is a warning")
-    void the_warnings() {
+    void schema_and_undeclared_status_or_content_type_faults_are_warnings() {
         assertThat(Stream.of(WfcFault.SCHEMA_INVALID_RESPONSE,
                         WfcFault.SCHEMA_STATUS_NO_501_IF_IMPLEMENTED,
                         RestestFault.UNDECLARED_STATUS_CODE, RestestFault.UNDECLARED_CONTENT_TYPE)
@@ -42,9 +38,7 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("each kind has a title of RESTest's own, never the catalogue's name, and no two "
-            + "kinds share one")
-    void each_title_is_restests_own() {
+    void each_reported_kind_has_a_unique_title_not_its_descriptive_name() {
         assertThat(REPORTED).allSatisfy(kind ->
                 assertThat(FaultReading.of(kind).title()).isNotEqualTo(kind.descriptiveName()));
         assertThat(REPORTED.stream().map(kind -> FaultReading.of(kind).title()))
@@ -56,8 +50,7 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("each kind says what to look at, in a line that starts as a sentence's middle")
-    void each_kind_has_advice() {
+    void each_reported_kind_has_advice_in_lower_case_without_a_full_stop() {
         assertThat(REPORTED).allSatisfy(kind -> assertThat(FaultReading.of(kind).advice())
                 .hasValueSatisfying(advice -> {
                     assertThat(advice).isNotBlank();
@@ -67,8 +60,6 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("a setting an advice names is one the tool has, so nobody is sent to a setting "
-            + "that was renamed")
     void every_setting_named_in_an_advice_exists() {
         List<String> named = REPORTED.stream()
                 .flatMap(kind -> FaultReading.of(kind).advice().stream())
@@ -83,8 +74,6 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("a kind RESTest has no words for is an error, under its own name, with nothing to "
-            + "advise")
     void an_unknown_kind_is_an_error_under_its_own_name() {
         FaultCategory somebodyElses = new FaultCategory() {
             @Override
@@ -109,8 +98,6 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("a kind RESTest does not know that has no name is called by its number, so that a "
-            + "report can still say it")
     void an_unknown_kind_with_no_name_is_called_by_its_number() {
         for (String name : new String[] {"", "  ", null}) {
             FaultCategory nameless = new FaultCategory() {
@@ -136,22 +123,19 @@ class FaultReadingTest {
     }
 
     @Test
-    @DisplayName("a kind of the catalogue no rule reports is read as one RESTest does not know")
-    void a_kind_no_rule_reports_is_not_known() {
+    void a_wfc_fault_no_rule_reports_reads_as_an_unknown_kind() {
         assertThat(FaultReading.of(WfcFault.HTTP_NONWORKING_DELETE))
                 .isEqualTo(new FaultReading(Severity.ERROR,
                         WfcFault.HTTP_NONWORKING_DELETE.descriptiveName(), Optional.empty()));
     }
 
     @Test
-    @DisplayName("a reading needs a title")
-    void a_reading_needs_a_title() {
+    void a_reading_with_a_blank_title_is_refused() {
         assertThatThrownBy(() -> new FaultReading(Severity.ERROR, " ", Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("each severity is written as one plain word")
     void each_severity_has_a_word() {
         assertThat(Severity.ERROR.word()).isEqualTo("error");
         assertThat(Severity.WARNING.word()).isEqualTo("warning");

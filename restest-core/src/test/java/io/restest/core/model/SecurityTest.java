@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -22,12 +21,10 @@ class SecurityTest {
             new SecurityRequirement(List.of(Set.of("api_key")));
 
     @Nested
-    @DisplayName("a scheme")
     class Schemes {
 
         @Test
-        @DisplayName("a key travels in a header, the query or a cookie, and nowhere else")
-        void a_key_travels_where_a_key_can() {
+        void an_api_key_travels_only_in_a_header_the_query_or_a_cookie() {
             assertThat(new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-API-Key").described())
                     .isEqualTo("an API key in the header X-API-Key");
             assertThat(new SecurityScheme.ApiKey(ParameterLocation.QUERY, "api_key").described())
@@ -47,7 +44,6 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("an HTTP scheme is named the way HTTP names it, whatever the document's case")
         void an_http_scheme_is_named_in_lower_case() {
             SecurityScheme.Http bearer = new SecurityScheme.Http(" Bearer ", Optional.of("JWT"));
 
@@ -59,8 +55,7 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("the kinds RESTest does not send are kept by name, and a broken one says why")
-        void other_kinds_are_kept() {
+        void an_other_scheme_names_its_type_and_an_unreadable_one_says_why() {
             assertThat(new SecurityScheme.Other("oauth2").described())
                     .isEqualTo("a scheme of type oauth2");
             assertThat(new SecurityScheme.Unreadable("it names no header").described())
@@ -73,12 +68,10 @@ class SecurityTest {
     }
 
     @Nested
-    @DisplayName("a requirement")
     class Requirements {
 
         @Test
-        @DisplayName("security: [] asks for nothing, and one empty alternative lets anybody in")
-        void asking_for_nothing_and_letting_anybody_in_differ() {
+        void none_asks_for_nothing_but_one_empty_alternative_does_not() {
             SecurityRequirement nothing = SecurityRequirement.none();
             SecurityRequirement anybody = new SecurityRequirement(List.of(Set.of()));
 
@@ -89,8 +82,7 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("alternatives keep the order the document lists them in, and so do the schemes")
-        void the_order_of_the_document_is_kept() {
+        void alternatives_and_schemes_named_keep_their_order() {
             Set<String> both = new LinkedHashSet<>(List.of("zeta", "alpha"));
             SecurityRequirement requirement = new SecurityRequirement(
                     List.of(both, Set.of("alpha"), Set.of("middle")));
@@ -100,8 +92,7 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("changing what it was built from afterwards changes nothing")
-        void it_copies_what_it_is_given() {
+        void a_requirement_copies_what_it_is_given() {
             Set<String> alternative = new LinkedHashSet<>(List.of("api_key"));
             List<Set<String>> alternatives = new ArrayList<>(List.of(alternative));
             SecurityRequirement requirement = new SecurityRequirement(alternatives);
@@ -113,8 +104,7 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("a missing scheme name is refused rather than carried")
-        void a_null_name_is_refused() {
+        void a_requirement_refuses_a_null_scheme_name_or_null_alternatives() {
             Set<String> withANull = new LinkedHashSet<>();
             withANull.add(null);
 
@@ -125,7 +115,6 @@ class SecurityTest {
     }
 
     @Nested
-    @DisplayName("the API and its operations")
     class Inheritance {
 
         private final Operation says = Operation.of(HttpMethod.GET, "/inventory")
@@ -133,8 +122,7 @@ class SecurityTest {
         private final Operation silent = Operation.of(HttpMethod.GET, "/pets");
 
         @Test
-        @DisplayName("an operation's own requirement wins, and the API's applies where it says nothing")
-        void the_operation_wins_over_the_api() {
+        void security_for_takes_the_operation_requirement_before_the_api_one() {
             ApiModel api = ApiModel.of("Petstore", "1.0", List.of(says, silent))
                     .withSecurity(Map.of("api_key",
                             new SecurityScheme.ApiKey(ParameterLocation.HEADER, "api_key")),
@@ -145,8 +133,7 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("where neither says anything there is nothing to prove, and that is not security: []")
-        void nothing_said_anywhere_is_not_nothing_asked() {
+        void security_for_is_empty_when_neither_declares_any_unlike_none() {
             ApiModel api = ApiModel.of("Petstore", "1.0", List.of(says, silent));
 
             assertThat(api.securityFor(silent)).isEmpty();
@@ -155,7 +142,6 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("what a document says about security survives the model and its operations being rebuilt")
         void security_survives_every_builder() {
             Map<String, SecurityScheme> schemes = new LinkedHashMap<>();
             schemes.put("api_key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "api_key"));
@@ -180,8 +166,6 @@ class SecurityTest {
         }
 
         @Test
-        @DisplayName("a model built without security, and an operation from Operation.of, say "
-                + "nothing about it")
         void a_model_and_an_operation_built_without_security_say_nothing() {
             ApiModel api = new ApiModel("Petstore", "1.0", List.of(), List.of(silent), Map.of(),
                     List.of(), Optional.empty());

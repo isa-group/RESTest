@@ -7,7 +7,6 @@ import io.restest.core.json.YamlText;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -25,8 +24,7 @@ class SettingsInEffectTest {
             SettingKey.named("engine.readTimeout").orElseThrow();
 
     @Test
-    @DisplayName("a setting nobody named came from the code itself")
-    void unnamed_settings_came_from_the_code() {
+    void every_row_of_the_defaults_has_source_default() {
         SettingsInEffect nothing = SettingsInEffect.of(Settings.defaults());
 
         assertThat(nothing.sourceOf(MAX_CONCURRENCY)).isEqualTo(SettingSource.DEFAULT);
@@ -35,8 +33,7 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("a setting somebody named says where it was named")
-    void a_named_setting_says_where_from() {
+    void a_named_setting_has_its_source_and_its_neighbours_default() {
         SettingsInEffect configured = new SettingsInEffect(
                 Settings.from(Map.of("engine.maxConcurrency", "8")),
                 Map.of("engine.maxConcurrency", SettingSource.COMMAND_LINE));
@@ -48,9 +45,7 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("a value said to have been worked out is printed as that, so a results directory "
-            + "does not claim a derived value is what the tool does by default")
-    void a_worked_out_value_is_printed_as_one() {
+    void engine_initial_concurrency_worked_out_is_printed_as_worked_out() {
         SettingKey start = SettingKey.named("engine.initialConcurrency").orElseThrow();
         SettingsInEffect careful = new SettingsInEffect(
                 Settings.from(Map.of("engine.maxConcurrency", "1")),
@@ -64,9 +59,7 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("and what a caller did not name is what the tool does by default, which is what "
-            + "this says and nothing more")
-    void what_nobody_named_is_a_default() {
+    void of_marks_engine_initial_concurrency_default_even_when_it_is_derived() {
         SettingKey start = SettingKey.named("engine.initialConcurrency").orElseThrow();
 
         assertThat(SettingsInEffect.of(Settings.defaults()).sourceOf(start))
@@ -81,8 +74,6 @@ class SettingsInEffectTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("every setting gets a row, whether or not anybody changed it, so two runs can be "
-            + "compared line by line")
     void every_setting_gets_a_row(SettingKey key) {
         assertThat(SettingsInEffect.of(Settings.defaults()).rows())
                 .anySatisfy(row -> assertThat(row.key()).isEqualTo(key));
@@ -90,8 +81,7 @@ class SettingsInEffectTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("whatever a setting accepts, it can write back out and read again as itself")
-    void whatever_is_accepted_survives_being_written_down(SettingKey key) {
+    void every_value_a_setting_accepts_is_read_back_as_itself(SettingKey key) {
         for (String awkward : AWKWARD) {
             Settings accepted;
             try {
@@ -118,7 +108,6 @@ class SettingsInEffectTest {
             " leading and trailing ", "#hash", "- dash", "yes:", "");
 
     @Test
-    @DisplayName("the rows come out in the order settings are printed")
     void rows_are_in_printing_order() {
         assertThat(SettingsInEffect.of(Settings.defaults()).rows())
                 .extracting(SettingsInEffect.Row::key)
@@ -126,9 +115,7 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("what is printed is grouped, says what each setting does, and notes where its "
-            + "value came from")
-    void what_is_printed() {
+    void as_a_file_groups_settings_with_meaning_source_and_ways_to_change_them() {
         Map<String, SettingSource> from = new LinkedHashMap<>();
         from.put("engine.maxConcurrency", SettingSource.ENVIRONMENT);
         String printed = new SettingsInEffect(
@@ -150,9 +137,7 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("a length of time and a piece of text are quoted, so reading the file back gives "
-            + "the same value rather than a number or a word")
-    void values_that_need_quoting_are_quoted() {
+    void as_a_file_quotes_lengths_of_time_and_text_but_not_numbers_or_booleans() {
         String printed = SettingsInEffect.of(Settings.defaults()).asAFile();
 
         assertThat(printed)
@@ -172,9 +157,7 @@ class SettingsInEffectTest {
             "an invisible \u0001 character",
             "trailing space ",
     })
-    @DisplayName("a value with something awkward in it comes back out of the printed file exactly "
-            + "as it went in, which is what makes printing it safe")
-    void awkward_text_survives_the_round_trip(String awkward) {
+    void engine_user_agent_with_awkward_text_reads_back_exactly(String awkward) {
         Settings odd = Settings.from(Map.of("engine.userAgent", awkward));
 
         assertThat(readBack(SettingsInEffect.of(odd)).get("engine.userAgent"))
@@ -192,9 +175,7 @@ class SettingsInEffectTest {
             "engine.readTimeout, 3600s",
             "engine.maxRetainedResponseBytes, 9223372036854775807",
     })
-    @DisplayName("a value that is written to a particular number of places keeps them: how many "
-            + "places a number has is itself what one of these settings decides")
-    void the_exact_number_survives_the_round_trip(String key, String typed) {
+    void a_number_reads_back_with_the_places_it_was_written_to(String key, String typed) {
         Settings asked = Settings.from(Map.of(key, typed));
 
         assertThat(Settings.from(Map.of(key, readBack(SettingsInEffect.of(asked)).get(key))))
@@ -208,9 +189,7 @@ class SettingsInEffectTest {
             "one of the two YAML reserves \uFFFE",
             "an emoji \uD83D\uDE00, which is a pair and is fine",
     })
-    @DisplayName("a letter YAML will not carry as itself is written as an escape, so the printed "
-            + "file is one the tool can still read")
-    void letters_yaml_will_not_carry(String awkward) {
+    void engine_user_agent_with_a_letter_yaml_will_not_carry_reads_back_exactly(String awkward) {
         Settings odd = Settings.from(Map.of("engine.userAgent", awkward));
 
         assertThat(readBack(SettingsInEffect.of(odd)).get("engine.userAgent"))
@@ -219,8 +198,7 @@ class SettingsInEffectTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("every setting comes back out of the printed file with the value it went in with")
-    void every_value_survives_the_round_trip(SettingKey key) {
+    void every_default_reads_back_from_the_printed_file(SettingKey key) {
         SettingsInEffect printed = SettingsInEffect.of(Settings.defaults());
         if (Settings.followsOthers(key)) {
             assertThat(printed.asAFile())
@@ -236,8 +214,6 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("callTimeout and initialConcurrency are the only settings a printed file writes "
-            + "as comments, so that what they follow can be changed in the file")
     void only_call_timeout_and_initial_concurrency_are_written_as_comments() {
         String printed = SettingsInEffect.of(Settings.defaults()).asAFile();
 
@@ -248,8 +224,6 @@ class SettingsInEffectTest {
     }
 
     @Test
-    @DisplayName("a setting that follows others is written as itself once somebody gives it, or "
-            + "once its value is one the others would not give it")
     void a_following_setting_is_written_out_when_it_no_longer_follows() {
         SettingsInEffect given = new SettingsInEffect(
                 Settings.from(Map.of("engine.callTimeout", "1m")),

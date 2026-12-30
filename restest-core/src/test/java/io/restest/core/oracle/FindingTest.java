@@ -17,14 +17,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class FindingTest {
 
     @Test
-    @DisplayName("a finding knows its operation and its attempt without repeating either")
-    void a_finding_answers_for_its_own_evidence() {
+    void a_finding_takes_its_operation_and_interaction_id_from_the_interaction() {
         Interaction interaction = interaction();
 
         Finding finding = Finding.of(WfcFault.HTTP_STATUS_500, interaction,
@@ -38,7 +36,6 @@ class FindingTest {
     }
 
     @Test
-    @DisplayName("the particular disagreements can be listed, and cannot be changed afterwards")
     void details_are_carried_and_copied() {
         List<String> details = new ArrayList<>(List.of("/id: string found, integer expected"));
 
@@ -50,8 +47,7 @@ class FindingTest {
     }
 
     @Test
-    @DisplayName("a finding can be told apart from others of its kind by one word")
-    void a_context_tells_two_findings_of_one_kind_apart() {
+    void a_finding_carries_the_context_it_is_given() {
         Finding finding = Finding.of(WfcFault.HTTP_STATUS_500, interaction(), "it fell over")
                 .withContext("on delete");
 
@@ -59,7 +55,6 @@ class FindingTest {
     }
 
     @Test
-    @DisplayName("a finding that does not say what is wrong is refused, not reported")
     void a_blank_summary_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Finding.of(WfcFault.HTTP_STATUS_500, interaction(), "  "))
@@ -67,7 +62,6 @@ class FindingTest {
     }
 
     @Test
-    @DisplayName("a context that says nothing is refused, because it looks like it says something")
     void a_blank_context_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Finding

@@ -6,13 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SequenceStepTest {
 
     @Test
-    @DisplayName("the first step of a series is the creation, and follows nothing")
     void the_first_step_follows_nothing() {
         SequenceStep first = SequenceStep.first("readAfterDelete", "create the thing to delete");
 
@@ -25,7 +23,6 @@ class SequenceStepTest {
     }
 
     @Test
-    @DisplayName("a later step names the exchanges it was built from, in the order they happened")
     void a_later_step_names_what_it_follows() {
         InteractionId creation = InteractionId.generate();
         InteractionId deletion = InteractionId.generate();
@@ -41,8 +38,7 @@ class SequenceStepTest {
     }
 
     @Test
-    @DisplayName("what a step follows cannot be changed afterwards")
-    void what_a_step_follows_is_copied() {
+    void what_a_step_follows_is_copied_and_unmodifiable() {
         List<InteractionId> follows = new ArrayList<>(List.of(InteractionId.generate()));
         SequenceStep again = new SequenceStep("createTwice", 2, follows, "the same creation again");
 
@@ -54,8 +50,7 @@ class SequenceStepTest {
     }
 
     @Test
-    @DisplayName("a step names its kind of series and says what it does, and counts from one")
-    void a_step_is_described_completely() {
+    void a_blank_shape_or_description_or_a_step_below_one_is_refused() {
         InteractionId creation = InteractionId.generate();
 
         assertThatIllegalArgumentException()

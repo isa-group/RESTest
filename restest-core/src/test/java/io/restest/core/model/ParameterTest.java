@@ -8,13 +8,11 @@ import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.StringSchema;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ParameterTest {
 
     @Test
-    @DisplayName("a path parameter is required even when the document forgot to say so")
     void a_path_parameter_is_always_required() {
         Parameter declaredOptional = Parameter.of("petId", ParameterLocation.PATH, false,
                 NumberSchema.of(NumberKind.INTEGER));
@@ -23,8 +21,7 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a query parameter is optional unless the document says otherwise")
-    void other_locations_are_taken_at_their_word() {
+    void a_query_parameter_is_required_only_when_declared_so() {
         assertThat(Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of())
                 .required()).isFalse();
         assertThat(Parameter.of("limit", ParameterLocation.QUERY, true, StringSchema.of())
@@ -32,8 +29,7 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a parameter that names no style gets the one the format defines for its location")
-    void style_defaults_follow_the_format() {
+    void the_default_style_depends_on_the_location() {
         assertThat(Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of()).style())
                 .isEqualTo(ParameterStyle.SIMPLE);
         assertThat(Parameter.of("tags", ParameterLocation.QUERY, false, StringSchema.of()).style())
@@ -45,8 +41,7 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("only the form style expands a composite value by default")
-    void explode_defaults_follow_the_format() {
+    void only_the_form_style_explodes_by_default() {
         assertThat(Parameter.of("tags", ParameterLocation.QUERY, false, StringSchema.of())
                 .explode()).isTrue();
         assertThat(Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())
@@ -54,8 +49,7 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a style the document chose is kept, not overwritten by the default")
-    void a_declared_style_survives() {
+    void a_declared_style_and_explode_are_kept() {
         Parameter deepObject = new Parameter("filter", ParameterLocation.QUERY, false,
                 ObjectSchema.of(Map.of("status", StringSchema.of())),
                 ParameterStyle.DEEP_OBJECT, true, java.util.Optional.empty(),
@@ -68,8 +62,7 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a parameter carries the sample values the document wrote for it, unchanged")
-    void a_parameter_carries_its_own_samples() {
+    void with_examples_copies_the_examples_given() {
         java.util.List<io.restest.core.json.JsonValue> samples = new java.util.ArrayList<>(
                 java.util.List.of(io.restest.core.json.JsonValue.of("cluster-1")));
         Parameter cluster = Parameter.of("cluster_id", ParameterLocation.PATH, true,
@@ -83,15 +76,13 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a parameter without a name is refused")
-    void a_parameter_has_a_name() {
+    void a_parameter_with_a_blank_name_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(
                 () -> Parameter.of("  ", ParameterLocation.QUERY, false, StringSchema.of()));
     }
 
     @Test
-    @DisplayName("a parameter declared with a media type instead of a style keeps it")
-    void a_content_serialised_parameter_is_representable() {
+    void a_content_serialised_parameter_keeps_its_media_type_lowered() {
         Parameter filter = Parameter.ofContent("filter", ParameterLocation.QUERY, false,
                 ObjectSchema.of(Map.of("status", StringSchema.of())),
                 "APPLICATION/JSON; charset=utf-8");
@@ -103,14 +94,12 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a parameter declared with a style is not content-serialised")
-    void a_styled_parameter_carries_no_media_type() {
+    void a_styled_parameter_is_not_content_serialised() {
         assertThat(Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of())
                 .isContentSerialised()).isFalse();
     }
 
     @Test
-    @DisplayName("nothing is a parameter in the body, whatever a caller passes")
     void a_parameter_is_never_in_the_body() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Parameter.of("pet", ParameterLocation.BODY, true,
@@ -119,14 +108,12 @@ class ParameterTest {
     }
 
     @Test
-    @DisplayName("a body has a media type rather than a parameter style")
     void the_body_has_no_style() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ParameterStyle.defaultFor(ParameterLocation.BODY));
     }
 
     @Test
-    @DisplayName("every style and every location is spelled the way OpenAPI 3 writes it")
     void styles_and_locations_are_spelled_the_way_a_document_writes_them() {
         assertThat(java.util.Arrays.stream(ParameterStyle.values()).map(ParameterStyle::written))
                 .containsExactly("matrix", "label", "form", "simple", "spaceDelimited",

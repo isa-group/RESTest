@@ -9,7 +9,6 @@ import io.restest.core.schema.StringSchema;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,24 +16,21 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ResponseModelTest {
 
     @Test
-    @DisplayName("a range written in lower case is the same range")
-    void a_status_key_is_normalised() {
+    void a_status_written_in_any_case_is_normalised() {
         assertThat(ResponseModel.empty("2xx").status()).isEqualTo("2XX");
         assertThat(ResponseModel.empty("Default").status()).isEqualTo("default");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"600", "20X", "99", "2xxx", "anything", " "})
-    @DisplayName("a status key OpenAPI does not allow is refused, saying what is allowed")
-    void an_impossible_status_key_is_refused(String status) {
+    void a_status_openapi_does_not_allow_is_refused(String status) {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ResponseModel.empty(status))
                 .withMessageContaining("200");
     }
 
     @Test
-    @DisplayName("which declared media type covers a reply is answered, not only what shape it has")
-    void the_declared_media_type_that_applies_is_named() {
+    void the_declared_content_type_covering_a_media_type_is_found() {
         ResponseModel response = new ResponseModel("200",
                 Map.of("application/json", StringSchema.of(), "text/*", StringSchema.of()),
                 Map.of(), Optional.empty());
@@ -46,7 +42,6 @@ class ResponseModelTest {
     }
 
     @Test
-    @DisplayName("a declared header is found however either side capitalises it")
     void a_header_is_found_case_insensitively() {
         ResponseModel response = new ResponseModel("200", Map.of(),
                 Map.of("X-Rate-Limit", HeaderModel.of(NumberSchema.of(NumberKind.INTEGER), true)),
@@ -58,7 +53,6 @@ class ResponseModelTest {
     }
 
     @Test
-    @DisplayName("a header keeps the document's own casing, so a report reads as the document does")
     void a_header_name_is_kept_as_written() {
         ResponseModel response = new ResponseModel("200", Map.of(),
                 Map.of("X-Rate-Limit", HeaderModel.of(StringSchema.of(), false)), Optional.empty());
@@ -67,8 +61,7 @@ class ResponseModelTest {
     }
 
     @Test
-    @DisplayName("two header names differing only in case are one header, and are refused")
-    void a_header_declared_twice_is_refused() {
+    void two_headers_differing_only_in_case_are_refused() {
         Map<String, HeaderModel> headers = new LinkedHashMap<>();
         headers.put("X-Rate-Limit", HeaderModel.of(StringSchema.of(), true));
         headers.put("x-rate-limit", HeaderModel.of(StringSchema.of(), false));
@@ -79,8 +72,7 @@ class ResponseModelTest {
     }
 
     @Test
-    @DisplayName("whether a header is promised is kept, because that is what 'missing' means")
-    void a_header_knows_whether_it_is_promised() {
+    void a_header_model_keeps_whether_it_is_required() {
         HeaderModel promised = HeaderModel.of(StringSchema.of(), true);
         HeaderModel optional = HeaderModel.of(StringSchema.of(), false);
 

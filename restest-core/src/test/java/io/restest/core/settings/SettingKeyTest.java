@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Locale;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -17,8 +16,7 @@ class SettingKeyTest {
     }
 
     @Test
-    @DisplayName("there are settings, in groups, and every group has some")
-    void there_are_settings() {
+    void every_group_has_a_setting() {
         assertThat(SettingKey.all()).isNotEmpty();
         assertThat(SettingKey.groups()).isNotEmpty();
         assertThat(SettingKey.all()).extracting(SettingKey::group)
@@ -26,7 +24,6 @@ class SettingKeyTest {
     }
 
     @Test
-    @DisplayName("every setting belongs to one of the groups that are printed, so none is hidden")
     void every_setting_is_in_a_printed_group() {
         assertThat(SettingKey.all()).allSatisfy(key ->
                 assertThat(SettingKey.groups())
@@ -37,15 +34,13 @@ class SettingKeyTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("every setting can be looked up by the name a person types")
-    void every_setting_is_found_by_name(SettingKey key) {
+    void every_setting_is_found_by_its_full_name(SettingKey key) {
         assertThat(SettingKey.named(key.fullName())).contains(key);
     }
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("every setting says what it does, in words rather than in a name repeated")
-    void every_setting_explains_itself(SettingKey key) {
+    void every_setting_has_a_meaning_of_more_than_three_words(SettingKey key) {
         assertThat(key.meaning()).isNotBlank();
         assertThat(key.meaning().split(" ").length)
                 .describedAs("%s explains itself in one line, not in one word", key.fullName())
@@ -60,9 +55,7 @@ class SettingKeyTest {
             "report.writeUpsInTotal, RESTEST_REPORT_WRITE_UPS_IN_TOTAL",
             "document.mostBytesRead, RESTEST_DOCUMENT_MOST_BYTES_READ",
     })
-    @DisplayName("the same words name a setting in the environment, in the spelling environments "
-            + "use")
-    void the_environment_spelling(String fullName, String expected) {
+    void the_environment_name_is_restest_then_the_full_name_in_upper_snake_case(String fullName, String expected) {
         assertThat(SettingKey.named(fullName)).get()
                 .extracting(SettingKey::environmentName)
                 .isEqualTo(expected);
@@ -70,8 +63,6 @@ class SettingKeyTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("no two settings share an environment name, which would make one of them "
-            + "unreachable from a container")
     void environment_names_are_distinct(SettingKey key) {
         assertThat(SettingKey.all().stream()
                 .filter(other -> other.environmentName().equals(key.environmentName()))
@@ -83,8 +74,7 @@ class SettingKeyTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("an environment name is built out of capitals and underscores and nothing else")
-    void environment_names_are_shouted(SettingKey key) {
+    void every_environment_name_is_the_prefix_then_capitals_digits_or_underscores(SettingKey key) {
         assertThat(key.environmentName())
                 .startsWith(SettingKey.ENVIRONMENT_PREFIX)
                 .isEqualTo(key.environmentName().toUpperCase(Locale.ROOT))
@@ -92,8 +82,7 @@ class SettingKeyTest {
     }
 
     @Test
-    @DisplayName("a misspelt name is answered with the one it most looks like")
-    void a_misspelling_is_answered_with_the_nearest() {
+    void nearest_to_a_misspelt_name_is_the_setting_it_most_looks_like() {
         assertThat(SettingKey.nearestTo("engine.maxConcurrancy")).get()
                 .extracting(SettingKey::fullName).isEqualTo("engine.maxConcurrency");
         assertThat(SettingKey.nearestTo("engine.maxconcurrency")).get()
@@ -103,9 +92,7 @@ class SettingKeyTest {
     }
 
     @Test
-    @DisplayName("nothing is offered when nothing is close, because a wrong suggestion is worse "
-            + "than none")
-    void nothing_is_offered_when_nothing_is_close() {
+    void nearest_to_a_name_close_to_no_setting_is_empty() {
         assertThat(SettingKey.nearestTo("engine.threads")).isEmpty();
         assertThat(SettingKey.nearestTo("")).isEmpty();
         assertThat(SettingKey.nearestTo(null)).isEmpty();
@@ -114,13 +101,11 @@ class SettingKeyTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    @DisplayName("every real name is its own nearest match, so a correct name is never corrected")
-    void a_real_name_is_its_own_nearest(SettingKey key) {
+    void nearest_to_the_full_name_of_a_setting_is_that_setting(SettingKey key) {
         assertThat(SettingKey.nearestTo(key.fullName())).contains(key);
     }
 
     @Test
-    @DisplayName("a name nobody has is not a setting")
     void an_unknown_name_is_not_a_setting() {
         assertThat(SettingKey.named("engine.somethingElse")).isEmpty();
         assertThat(SettingKey.named("")).isEmpty();

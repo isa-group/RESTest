@@ -6,21 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class YamlTextTest {
 
     @Nested
-    @DisplayName("what it reads")
     class WhatItReads {
 
         @Test
-        @DisplayName("the six kinds of value JSON has, and nothing else")
-        void the_six_kinds() {
+        void the_six_kinds_of_json_value_are_read() {
             JsonValue read = YamlText.read("""
                     text: a word
                     number: 1.5
@@ -43,22 +41,19 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a file written as JSON reads the same way, since JSON is YAML")
-        void json_is_yaml() {
+        void a_file_written_as_json_reads_the_same() {
             assertThat(YamlText.read("{\"a\": [1, \"two\"]}", "a file"))
                     .isEqualTo(YamlText.read("a:\n  - 1\n  - two\n", "a file"));
         }
 
         @Test
-        @DisplayName("an empty file holds nothing rather than failing")
-        void an_empty_file() {
+        void an_empty_file_reads_as_null() {
             assertThat(YamlText.read("", "a file")).isEqualTo(JsonValue.NULL);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"NO", "no", "off", "y", "ON", "yes", "n"})
-        @DisplayName("a word YAML's older rules would turn into true or false stays a word")
-        void words_that_are_not_yes_or_no(String word) {
+        void yes_no_on_and_off_words_stay_text(String word) {
             JsonValue read = YamlText.read("country: " + word, "a file");
 
             assertThat(((JsonValue.JsonObject) read).members().get("country"))
@@ -68,7 +63,6 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a number is kept exactly as it was written, however long")
         void numbers_are_kept_exactly() {
             JsonValue read = YamlText.read("big: 123456789012345678901234567890.5", "a file");
 
@@ -80,20 +74,21 @@ class YamlTextTest {
     }
 
     @Nested
-    @DisplayName("what it refuses")
     class WhatItRefuses {
 
-        @Test
-        @DisplayName("a heading written twice, rather than quietly using the second one")
-        void a_key_written_twice() {
-            assertThatThrownBy(() -> YamlText.read("a: 1\na: 2\n", "my file"))
+        @ParameterizedTest
+        @CsvSource({"'a: 1\na: 2\n', my file",
+                "'when: !!timestamp 2026-09-22', not something that can be sent",
+                "'odd: !!float .inf', not a number a request could carry"})
+        void a_repeated_key_a_timestamp_or_an_infinite_number_is_refused(String text,
+                String inTheRefusal) {
+            assertThatThrownBy(() -> YamlText.read(text, "my file"))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("my file");
+                    .hasMessageContaining(inTheRefusal);
         }
 
         @Test
-        @DisplayName("text that is not YAML at all, naming where it came from")
-        void text_that_is_not_yaml() {
+        void text_that_is_not_yaml_is_refused_naming_the_file() {
             assertThatThrownBy(() -> YamlText.read("a: [1, 2\n", "my file"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("my file")
@@ -101,17 +96,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a kind of value YAML has and a request could not carry")
-        void a_kind_no_request_could_carry() {
-            assertThatThrownBy(() -> YamlText.read("when: !!timestamp 2026-09-22", "my file"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("not something that can be sent");
-        }
-
-        @Test
-        @DisplayName("a list or a map that contains itself, through an alias, rather than walking "
-                + "it for ever")
-        void a_value_that_contains_itself() {
+        void a_value_that_contains_itself_is_refused() {
             assertThatThrownBy(() -> YamlText.read("a: &x [1, *x]\n", "my file"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("my file")
@@ -122,8 +107,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("an alias used twice is not a value that contains itself")
-        void an_alias_used_twice_is_fine() {
+        void an_alias_used_twice_is_read_as_two_copies() {
             JsonValue read = YamlText.read("a: &x [1, 2]\nb: [*x, *x]\n", "my file");
 
             assertThat(((JsonValue.JsonObject) read).members().get("b"))
@@ -133,8 +117,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a file longer than is read, in RESTest's words rather than the reader's")
-        void a_file_too_long() {
+        void a_file_longer_than_most_characters_is_refused() {
             String tooLong = "a: " + "x".repeat(YamlText.MOST_CHARACTERS);
 
             assertThatThrownBy(() -> YamlText.read(tooLong, "my file"))
@@ -144,8 +127,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a value deeper inside others than is read")
-        void a_value_too_deep() {
+        void a_value_deeper_than_deepest_is_refused() {
             int deeper = YamlText.DEEPEST + 1;
             String tooDeep = "a: " + "[".repeat(deeper) + "]".repeat(deeper);
 
@@ -155,25 +137,13 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a date written plainly is a piece of text, since nothing here reads a kind "
-                + "into a word that does not say what it is")
         void a_plain_date_is_text() {
             assertThat(((JsonValue.JsonObject) YamlText.read("when: 2026-09-22", "my file"))
                     .members().get("when")).isEqualTo(JsonValue.of("2026-09-22"));
         }
 
         @Test
-        @DisplayName("a number the file tagged as one and that is not a number a request could "
-                + "carry")
-        void a_number_that_is_not_one() {
-            assertThatThrownBy(() -> YamlText.read("odd: !!float .inf", "my file"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("not a number a request could carry");
-        }
-
-        @Test
-        @DisplayName("nothing in the file is treated as an instruction to build anything")
-        void nothing_is_an_instruction() {
+        void a_tag_naming_a_java_class_is_refused() {
             assertThatThrownBy(() -> YamlText.read(
                     "held: !!java.io.File [/etc/passwd]", "my file"))
                     .isInstanceOf(JsonException.class);
@@ -181,12 +151,10 @@ class YamlTextTest {
     }
 
     @Nested
-    @DisplayName("asking what a value is")
     class AskingWhatAValueIs {
 
         @Test
-        @DisplayName("an object, a list, a piece of text and a whole number, when it is one")
-        void when_it_is_what_was_asked_for() {
+        void as_object_list_text_and_whole_number_answer_a_value_of_their_kind() {
             JsonValue.JsonObject thing = YamlText.asObject(
                     YamlText.read("a: 1", "f"), "the file", "f");
             assertThat(thing.members()).containsKey("a");
@@ -198,8 +166,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("and a refusal naming what was there instead, when it is not")
-        void when_it_is_something_else() {
+        void as_object_list_text_and_whole_number_refuse_another_kind() {
             assertThatThrownBy(() -> YamlText.asObject(JsonValue.of("word"), "the plan", "f"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("the plan is not an object");
@@ -215,8 +182,7 @@ class YamlTextTest {
         }
 
         @Test
-        @DisplayName("a number with a fraction is not a whole number, rather than being rounded")
-        void a_fraction_is_not_a_whole_number() {
+        void as_whole_number_refuses_a_fraction() {
             assertThatThrownBy(() -> YamlText.asWholeNumber(
                     JsonValue.of(new BigDecimal("1.9")), "version", "f"))
                     .describedAs("a file declaring version 1.9 is not a version 1 file")
@@ -226,8 +192,7 @@ class YamlTextTest {
     }
 
     @Test
-    @DisplayName("what it is handed has to be there at all")
-    void nothing_is_not_a_file() {
+    void read_refuses_a_null_text_or_described_as() {
         assertThatThrownBy(() -> YamlText.read(null, "a file"))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> YamlText.read("a: 1", null))

@@ -7,14 +7,12 @@ import io.restest.core.model.HttpMethod;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class HttpRequestRecordTest {
 
     @Test
-    @DisplayName("a request with no headers and no body is buildable directly")
-    void a_bare_request_is_buildable() {
+    void of_builds_a_request_with_no_headers_and_no_body() {
         HttpRequestRecord request = HttpRequestRecord.of(HttpMethod.GET,
                 "https://api.example.com/pets/42");
 
@@ -24,7 +22,6 @@ class HttpRequestRecordTest {
     }
 
     @Test
-    @DisplayName("repeated headers are kept, in the order they were sent")
     void repeated_headers_are_kept_in_order() {
         HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
                 "https://api.example.com/pets", List.of(
@@ -35,7 +32,6 @@ class HttpRequestRecordTest {
     }
 
     @Test
-    @DisplayName("a header is found however either side capitalises its name")
     void headers_are_found_case_insensitively() {
         HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
                 "https://api.example.com/pets",
@@ -46,7 +42,6 @@ class HttpRequestRecordTest {
     }
 
     @Test
-    @DisplayName("toString shows header names and a body summary, never a header's value")
     void to_string_does_not_leak_header_values() {
         HttpRequestRecord request = new HttpRequestRecord(HttpMethod.POST,
                 "https://api.example.com/pets",
@@ -58,8 +53,7 @@ class HttpRequestRecordTest {
     }
 
     @Test
-    @DisplayName("toString reports no body when the request carried none")
-    void to_string_reports_no_body() {
+    void to_string_says_body_none_when_the_request_has_no_body() {
         HttpRequestRecord request = HttpRequestRecord.of(HttpMethod.GET,
                 "https://api.example.com/pets");
 
@@ -68,14 +62,12 @@ class HttpRequestRecordTest {
     }
 
     @Test
-    @DisplayName("a request must have a URL")
-    void a_request_has_a_url() {
+    void a_blank_url_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> HttpRequestRecord.of(HttpMethod.GET, " "));
     }
 
     @Test
-    @DisplayName("changing the list a request was built from does not change the request")
     void headers_are_copied() {
         List<Header> headers = new ArrayList<>(List.of(Header.of("X-Trace", "a")));
 

@@ -10,7 +10,6 @@ import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.StringSchema;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ValueRequestTest {
@@ -18,8 +17,7 @@ class ValueRequestTest {
     private static final OperationId OPERATION = OperationId.of("GET /owners/{ownerId}");
 
     @Test
-    @DisplayName("a parameter the document offers no sample for carries none")
-    void a_question_without_samples() {
+    void a_value_request_without_examples_has_none() {
         ValueRequest request =
                 ValueRequest.of(OPERATION, "ownerId", ParameterLocation.PATH, StringSchema.of());
 
@@ -27,8 +25,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("looking up a shape the document named keeps the parameter's own sample values")
-    void samples_follow_the_same_value_into_a_named_shape() {
+    void about_another_schema_of_the_value_keeps_the_examples() {
         ValueRequest request = ValueRequest.of(OPERATION, "owner", ParameterLocation.QUERY,
                 StringSchema.of(), List.of(JsonValue.of("Davis")));
 
@@ -38,8 +35,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("stepping into one piece of a shape leaves the whole value's sample behind")
-    void samples_do_not_follow_into_a_property() {
+    void about_a_property_drops_the_examples() {
         ValueRequest request = ValueRequest.of(OPERATION, "owner", ParameterLocation.QUERY,
                 ObjectSchema.of(Map.of("firstName", StringSchema.of())),
                 List.of(JsonValue.of("Davis")));
@@ -50,9 +46,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("a parameter is in the one place it is, so its name and the way down to it are "
-            + "the same thing")
-    void a_parameter_is_its_own_path() {
+    void the_path_of_a_parameter_is_its_name() {
         ValueRequest request =
                 ValueRequest.of(OPERATION, "ownerId", ParameterLocation.PATH, StringSchema.of());
 
@@ -60,9 +54,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("stepping into a piece of a value keeps the name of that piece and remembers the "
-            + "way down to it")
-    void stepping_in_remembers_the_way_down() {
+    void about_a_property_takes_its_name_and_extends_the_path() {
         ValueRequest body = ValueRequest.of(OPERATION, "body", ParameterLocation.BODY,
                 ObjectSchema.of(Map.of()));
 
@@ -79,9 +71,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("an element of a list is a piece of the list rather than a piece of the value the "
-            + "list belongs to, and its path says so")
-    void an_element_of_a_list_says_it_is_one() {
+    void about_a_piece_of_puts_every_element_in_the_path() {
         ValueRequest body = ValueRequest.of(OPERATION, "body", ParameterLocation.BODY,
                 ObjectSchema.of(Map.of()));
 
@@ -96,8 +86,7 @@ class ValueRequestTest {
     }
 
     @Test
-    @DisplayName("a value is always asked for by the name of a parameter")
-    void a_question_needs_a_name() {
+    void a_value_request_with_a_blank_name_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() ->
                 ValueRequest.of(OPERATION, " ", ParameterLocation.QUERY, StringSchema.of()));
     }
