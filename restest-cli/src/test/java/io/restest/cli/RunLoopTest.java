@@ -91,7 +91,7 @@ class RunLoopTest {
     }
 
     @ParameterizedTest
-    @MethodSource("workAheadAndTimeTaken")
+    @MethodSource("workAheadAndDelay")
     void the_engine_has_as_many_requests_at_once_as_the_work_ahead(int workAhead, Duration each) {
         engine.takes(request -> each);
 
@@ -103,7 +103,7 @@ class RunLoopTest {
                 .isEqualTo(workAhead);
     }
 
-    static Stream<Arguments> workAheadAndTimeTaken() {
+    static Stream<Arguments> workAheadAndDelay() {
         return Stream.of(Arguments.of(WORK_AHEAD, Duration.ofMillis(5)),
                 Arguments.of(1, Duration.ofMillis(2)));
     }

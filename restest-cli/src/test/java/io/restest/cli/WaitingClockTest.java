@@ -78,7 +78,7 @@ class WaitingClockTest {
     void a_wait_for_the_reports_ends_when_the_listeners_have_heard_or_at_its_limit() {
         CountDownLatch busy = new CountDownLatch(1);
         try (EventStream events = new EventStream()) {
-            announceToABusyListener(busy, events);
+            announceToBusyListener(busy, events);
             long began = System.nanoTime();
 
             assertThat(clock.awaitDelivery(events, SHORT)).isFalse();
@@ -104,7 +104,7 @@ class WaitingClockTest {
 
         CountDownLatch busy = new CountDownLatch(1);
         try (EventStream events = new EventStream()) {
-            announceToABusyListener(busy, events);
+            announceToBusyListener(busy, events);
             later(waiting::interrupt);
             assertThat(clock.awaitDelivery(events, LONG)).isFalse();
             assertThat(Thread.interrupted()).describedAs("it stays interrupted").isTrue();
@@ -117,7 +117,7 @@ class WaitingClockTest {
         another.schedule(what, SHORT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    private static void announceToABusyListener(CountDownLatch free, EventStream events) {
+    private static void announceToBusyListener(CountDownLatch free, EventStream events) {
         events.subscribe(event -> {
             try {
                 free.await();

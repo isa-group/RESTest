@@ -40,15 +40,15 @@ class RealTimeLoopTest {
 
     @Test
     void the_same_run_twice_sends_the_same_at_the_same_moments() {
-        List<String> once = requestsAndMomentsOfARun();
+        List<String> once = requestsAndMoments();
 
         assertThat(once).hasSizeGreaterThan(WORK_AHEAD * 10);
-        assertThat(requestsAndMomentsOfARun()).isEqualTo(once);
+        assertThat(requestsAndMoments()).isEqualTo(once);
     }
 
     // With the memory of what the API returned listening, as in a run: a request is built from what
     // it has heard by then.
-    private List<String> requestsAndMomentsOfARun() {
+    private List<String> requestsAndMoments() {
         MovedClock itsOwn = new MovedClock();
         ApiEngine api = new ApiEngine(itsOwn, itsOwn::after);
         List<String> requests = new ArrayList<>();

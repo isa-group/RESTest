@@ -65,7 +65,7 @@ class ARunHasOneClockTest {
     void a_run_begins_ends_and_runs_its_opening_lap_by_its_clock() {
         Instant before = Instant.now();
 
-        Duration budget = runWithRoomToSend("pet-shelter.yaml");
+        Duration budget = runUntilItSends("pet-shelter.yaml");
 
         JsonValue.JsonObject report = ARun.report(out);
         assertThat(Instant.parse(text(object(report, "timeline"), "startedAt")))
@@ -113,7 +113,7 @@ class ARunHasOneClockTest {
         api.stubFor(any(anyUrl()).atPriority(1)
                 .willReturn(ARun.json(429, "{}").withHeader("Retry-After", "3600")));
 
-        runWithRoomToSend("a-single-operation.yaml");
+        runUntilItSends("a-single-operation.yaml");
 
         assertThat(rows(object(ARun.report(out), "toldToWait"), "operations")).singleElement()
                 .satisfies(told -> assertThat(((JsonValue.JsonNumber) told.member("turnsSkipped")
@@ -124,7 +124,7 @@ class ARunHasOneClockTest {
 
     // Starting up uses the budget too, and a busy Windows runner once took 4.5 s. A run that sent
     // nothing because its time was up by then is made again with twice the budget.
-    private Duration runWithRoomToSend(String document) {
+    private Duration runUntilItSends(String document) {
         warmUp(document);
         Duration budget = BUDGET;
         int tries = 1;
