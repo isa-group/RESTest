@@ -56,7 +56,7 @@ class RealTimeLoopTest {
     }
 
     @Test
-    void a_stop_while_answers_arrive_loses_none() {
+    void a_stop_while_answers_arrive_counts_as_answered_what_was_announced() {
         long owed = 0;
         for (int i = 0; i < 20; i++) {
             try (InRealTime real = new InRealTime(WaitingClock.system())) {

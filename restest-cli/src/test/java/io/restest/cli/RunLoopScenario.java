@@ -142,11 +142,11 @@ final class RunLoopScenario {
     }
 
     // Reading around a pet: create it, read it, read the list it belongs to, read it again.
-    static RandomTestCaseGenerator seriesOnly(ApiModel model) {
-        Campaign onlySeries = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
+    static RandomTestCaseGenerator sequencesOnly(ApiModel model) {
+        Campaign onlySequences = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
                 List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
                         Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
-        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySeries,
+        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySequences,
                 Settings.defaults().withSequences(
                         new SequenceSettings(false, false, false, false, true, false)));
     }

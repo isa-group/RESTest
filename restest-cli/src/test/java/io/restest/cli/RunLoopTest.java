@@ -6,7 +6,7 @@ import static io.restest.cli.RunLoopScenario.LONGEST_WAIT_FOR_EVERY_EVENT;
 import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
-import static io.restest.cli.RunLoopScenario.seriesOnly;
+import static io.restest.cli.RunLoopScenario.sequencesOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.cli.RunLoopScenario.Counting;
@@ -43,7 +43,7 @@ class RunLoopTest {
     private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
     @Test
-    void the_operations_are_sent_over_and_over_until_the_time_is_up() {
+    void the_operations_are_sent_over_and_over_and_every_answer_arrives() {
         RunLoop.Outcome outcome = loop().run();
 
         assertThat(outcome.passes())
@@ -279,24 +279,24 @@ class RunLoopTest {
     }
 
     @Test
-    void a_lost_step_of_a_series_is_heard_and_its_series_goes_on() {
+    void a_lost_step_of_a_sequence_is_heard_and_its_sequence_goes_on() {
         // A series whose list read was lost goes on to its last read only once the loss is heard.
         engine.repliesWith(testCase -> "{\"id\": 7}");
         engine.loses = testCase -> testCase.sequence().isPresent()
                 && testCase.operation().value().equals("listPets");
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).generator(sequencesOnly(model)).run();
 
         assertThat(outcome.lost()).describedAs("list reads were sent and lost: %s", outcome)
                 .isPositive();
-        assertThat(engine.series())
+        assertThat(engine.sequences())
                 .describedAs("a series whose list read was lost still sent the read after it")
-                .anySatisfy(series -> {
-                    int lostAt = series.stream()
+                .anySatisfy(sequence -> {
+                    int lostAt = sequence.stream()
                             .filter(step -> step.operation().value().equals("listPets"))
                             .mapToInt(step -> step.sequence().orElseThrow().step())
                             .min().orElse(Integer.MAX_VALUE);
-                    assertThat(series).anySatisfy(step -> assertThat(
+                    assertThat(sequence).anySatisfy(step -> assertThat(
                             step.sequence().orElseThrow().step()).isGreaterThan(lostAt));
                 });
     }
@@ -385,21 +385,21 @@ class RunLoopTest {
     }
 
     @Test
-    void a_series_waits_for_each_answer() {
+    void a_sequence_waits_for_each_answer() {
         engine.takes(request -> Duration.ofMillis(30));
         engine.repliesWith(testCase -> "{\"id\": 7}");
 
-        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
+        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(sequencesOnly(model)).run();
 
-        Collection<List<TestCase>> bySeries = engine.series();
-        assertThat(bySeries)
+        Collection<List<TestCase>> bySequence = engine.sequences();
+        assertThat(bySequence)
                 .describedAs("series went further than their creation")
-                .anySatisfy(series -> assertThat(series).hasSizeGreaterThan(2));
-        for (List<TestCase> series : bySeries) {
-            series.sort(Comparator.comparingInt(step -> step.sequence().orElseThrow().step()));
-            for (int at = 1; at < series.size(); at++) {
-                TestCase before = series.get(at - 1);
-                TestCase after = series.get(at);
+                .anySatisfy(sequence -> assertThat(sequence).hasSizeGreaterThan(2));
+        for (List<TestCase> sequence : bySequence) {
+            sequence.sort(Comparator.comparingInt(step -> step.sequence().orElseThrow().step()));
+            for (int at = 1; at < sequence.size(); at++) {
+                TestCase before = sequence.get(at - 1);
+                TestCase after = sequence.get(at);
                 assertThat(engine.stepsAnsweredAt.get(before))
                         .describedAs("step %d was answered before step %d went out",
                                 before.sequence().orElseThrow().step(),
@@ -407,10 +407,10 @@ class RunLoopTest {
                         .isNotNull()
                         .isLessThanOrEqualTo(engine.stepsSentAt.get(after));
             }
-            TestCase creation = series.get(0);
+            TestCase creation = sequence.get(0);
             Duration created = engine.stepsAnsweredAt.get(creation);
             if (created != null && created.compareTo(BUDGET.minusMillis(300)) < 0) {
-                assertThat(series)
+                assertThat(sequence)
                         .describedAs("a creation answered well before the deadline was followed "
                                 + "by the next step of its series")
                         .hasSizeGreaterThan(1);

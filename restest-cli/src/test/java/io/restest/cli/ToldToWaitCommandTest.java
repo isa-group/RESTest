@@ -152,7 +152,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    void a_run_that_waits_when_told_to_says_its_seed_alone_does_not_repeat_it() throws IOException {
+    void the_seed_line_says_what_is_sent_depends_on_the_replies_only_while_waiting_is_on() throws IOException {
         Path plan = Files.writeString(COMMAND.folder().resolve("plan.yaml"), WITHOUT_THE_MEMORY);
         List<String> rest = new ArrayList<>(List.of("--campaign", plan.toString()));
         rest.addAll(EVERYTHING_ELSE_OFF);

@@ -6,7 +6,7 @@ import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.answered;
-import static io.restest.cli.RunLoopScenario.seriesOnly;
+import static io.restest.cli.RunLoopScenario.sequencesOnly;
 import static io.restest.cli.RunLoopScenario.stoppedAfter;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -265,7 +265,7 @@ class WaitingLoopTest {
     }
 
     @Test
-    void a_broken_hold_loses_nothing() {
+    void a_broken_hold_gives_every_slot_back_and_loses_no_answer() {
         engine.whenHeld = () -> {
             throw new IllegalStateException("the engine broke while asked to hold");
         };
@@ -285,7 +285,7 @@ class WaitingLoopTest {
     }
 
     @Test
-    void with_wait_when_told_to_off_nothing_waits() {
+    void switched_off_nothing_the_api_says_makes_anything_wait() {
         askForQuiet("3600", "getPet", "listShelters");
 
         RunLoop.Outcome outcome = loop().waitWhenToldTo(false).schedule(WITHOUT_AN_OPENING_LAP).run();
@@ -345,28 +345,28 @@ class WaitingLoopTest {
     }
 
     @Test
-    void a_series_goes_on_past_a_step_told_to_wait() {
+    void a_sequence_goes_on_past_a_step_told_to_wait() {
         engine.repliesWith(testCase -> "{\"id\": 7}");
         askForQuiet("3600", "listPets");
 
         // The list is told to wait the first time it is asked for, and every series after that
         // goes on without it.
-        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
+        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(sequencesOnly(model)).run();
 
-        List<List<Integer>> stepsBySeries = engine.series().stream()
-                .map(series -> series.stream().map(step -> step.sequence().orElseThrow().step())
+        List<List<Integer>> stepsBySequence = engine.sequences().stream()
+                .map(sequence -> sequence.stream().map(step -> step.sequence().orElseThrow().step())
                         .toList())
                 .toList();
-        assertThat(stepsBySeries)
+        assertThat(stepsBySequence)
                 .describedAs("a series read its pet again with the list it belongs to left out: %s",
-                        stepsBySeries)
+                        stepsBySequence)
                 .anySatisfy(steps -> assertThat(steps).contains(4).doesNotContain(3));
     }
 
     @Test
-    void a_series_goes_on_past_a_step_not_put_on_the_wire() {
+    void a_sequence_goes_on_past_a_step_not_put_on_the_wire() {
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model))
+                .schedule(WITHOUT_AN_OPENING_LAP).generator(sequencesOnly(model))
                 .address("https://api.example?key=abc")
                 // The first two steps are answered here: no request can be built on this address.
                 .beforeTheLoop((scheduler, watchers) -> {

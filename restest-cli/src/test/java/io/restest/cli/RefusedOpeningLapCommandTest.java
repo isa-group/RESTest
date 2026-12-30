@@ -276,7 +276,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    void a_lap_request_never_answered_keeps_the_run_going_to_an_error() throws IOException {
+    void a_lap_request_never_answered_keeps_the_run_going_and_ends_with_1() throws IOException {
         COMMAND.api().stubFor(any(urlPathMatching("/pets/.*")).atPriority(1)
                 .willReturn(aResponse().withStatus(200).withFixedDelay(1_500)));
 

@@ -132,7 +132,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    void a_stated_wait_is_obeyed_and_leaves_the_guess() {
+    void a_stated_wait_is_obeyed_and_the_guess_stays_where_it_was() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START, "Retry-After", "10"));
         assertThat(waits.soonestEnd()).contains(START.plusSeconds(10));
@@ -310,7 +310,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    void the_soonest_end_is_of_the_first_wait_to_end_the_whole_apis_included() {
+    void the_soonest_end_is_the_earliest_end_of_any_wait_the_whole_apis_included() {
         ToldToWait waits = watching(SETTINGS);
         assertThat(waits.soonestEnd()).isEmpty();
         waits.settled(CREATE, reply(429, START, "Retry-After", "20"));

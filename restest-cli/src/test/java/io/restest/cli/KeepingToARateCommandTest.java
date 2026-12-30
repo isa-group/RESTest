@@ -87,7 +87,7 @@ class KeepingToARateCommandTest {
     }
 
     @Test
-    void with_no_rate_named_the_run_goes_as_fast_as_the_api_answers() throws IOException {
+    void with_no_rate_named_the_run_is_held_to_none() throws IOException {
         int answer = COMMAND.run(SHELTER, CEILING.toMillis() + "ms", A_FEW_HUNDRED.toArray(String[]::new));
 
         assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();

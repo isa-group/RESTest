@@ -144,14 +144,14 @@ final class ApiEngine implements HttpEngine {
         return everySend.stream().filter(send -> send.getKey().equals(operation)).count();
     }
 
-    Collection<List<TestCase>> series() {
-        Map<InteractionId, List<TestCase>> bySeries = new HashMap<>();
-        stepsSentAt.keySet().forEach(step -> bySeries.computeIfAbsent(
+    Collection<List<TestCase>> sequences() {
+        Map<InteractionId, List<TestCase>> bySequence = new HashMap<>();
+        stepsSentAt.keySet().forEach(step -> bySequence.computeIfAbsent(
                 step.sequence().orElseThrow().step() == 1
                         ? exchangeOfStep.get(step)
                         : step.sequence().orElseThrow().follows().get(0),
                 ignored -> new ArrayList<>()).add(step));
-        return bySeries.values();
+        return bySequence.values();
     }
 
     @Override
