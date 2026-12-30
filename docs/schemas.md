@@ -3,8 +3,11 @@
 Use a draft-07 validator to check a [dictionary](dictionary-format.md) or [plan](campaign-format.md) before running RESTest.
 The schemas describe allowed fields, types and values. RESTest checks files itself even without a schema.
 
-[Settings](settings.md) have no schema. RESTest accepts numbers as numbers or text and durations such as `2m` or `PT2M`.
-It also checks settings against one another, such as each wait against `callTimeout`.
+[Settings](settings.md) have no schema. RESTest checks both how you write a value and how it relates to other settings.
+
+- You can write a numeric setting as a number or as text.
+- You can write the same duration as `2m` or `PT2M`.
+- RESTest checks that each connection, read or write timeout fits within `callTimeout`.
 
 Run `restest run --settings settings.yaml --print-settings` to check the file.
 RESTest exits with `0` on success or `2` on error.

@@ -102,8 +102,12 @@ In the clinic plan, dictionaries have weight 50. If only samples and invention a
 - For named lists, use `weighted: {random: 30, example: 10, dictionary: {clinic: 40, bodies: 20}}`.
 - RESTest asks in a fixed order regardless of key order.
   It tries `example`, `random`, `observed`, `dictionaries`, `default`, `enum`, then individual dictionaries by name.
-- When `random` builds a body, it asks the other sources for property values.
-  In a group of `random` and `default`, only `default` can supply those values.
+
+For each nested value, `random` first asks the other sources in the strategy.
+It invents a value only if none answers.
+
+- In a group of `random` and `default`, RESTest uses any sendable default for that part regardless of the weights.
+- If several other sources in the group answer, RESTest still chooses among them by weight.
 
 ## Changing one thing in a request that worked
 
@@ -174,4 +178,4 @@ See [what the schema checks](schemas.md#what-a-schema-cannot-say) before running
 
 [Compare shares](switches.md#how-much-of-the-run-each-strategy-gets) or
 [remove fuzzing draws](switches.md#values-nobody-sensible-would-send).
-Mutations can still send individual values from the same list.
+Mutations can still send individual values from the `fuzzing` list.

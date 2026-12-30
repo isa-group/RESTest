@@ -146,7 +146,7 @@ Implied formats include dates, email addresses, test card numbers, country codes
 | `usualLongestString` | `64` | the longest word invented when the description does not demand more |
 | `longestString` | `10000` | beyond this, a demanded length is declined rather than built |
 | `lowestNumber` | `0` | where an invented number starts, when the description states no bottom, unless its top is lower |
-| `roomAboveIt` | `1000` | how far above the greater of lowestNumber and the stated minimum to go when the description states no maximum, or below a maximum under lowestNumber when it states no minimum |
+| `roomAboveIt` | `1000` | with no maximum, the distance above the greater of lowestNumber and the stated minimum, or with no minimum and a maximum below lowestNumber, the distance below that maximum |
 | `decimalPlaces` | `2` | decimal places for a number allowed to have them |
 | `usualMostItems` | `4` | the most items put in a list when the description does not demand more |
 | `mostItems` | `100` | beyond this, a demanded number of items is declined rather than built |
@@ -202,7 +202,7 @@ Shorter numbers can fit. For this repeating pattern, use the following threshold
 | `wrongContentType` | `true` | send the accepted body under a media type the description does not offer |
 | `beyondItsWidth` | `true` | send a number past what its declared format holds, such as 2147483648 for int32 |
 | `acceptedKept` | `16` | how many of each operation's accepted requests are kept to be changed, newest first |
-| `oversizedLength` | `10000` | characters in an oversized string and digits in a body number meant to exceed its format; wrong-type strings for numeric or boolean parameters must be shorter |
+| `oversizedLength` | `10000` | characters in an oversized string and digits in a body number meant to exceed its format (wrong-type strings for numeric or boolean parameters must have fewer than oversizedLength characters) |
 | `oversizedItems` | `1000` | how many items an oversized list has |
 
 ### `sequences.*`
@@ -363,7 +363,7 @@ generation:
   longestString: 10000        # default
   # where an invented number starts, when the description states no bottom, unless its top is lower
   lowestNumber: 0             # default
-  # how far above the greater of lowestNumber and the stated minimum to go when the description states no maximum, or below a maximum under lowestNumber when it states no minimum
+  # with no maximum, the distance above the greater of lowestNumber and the stated minimum, or with no minimum and a maximum below lowestNumber, the distance below that maximum
   roomAboveIt: 1000           # default
   # decimal places for a number allowed to have them
   decimalPlaces: 2            # default
@@ -437,7 +437,7 @@ mutation:
   beyondItsWidth: true        # default
   # how many of each operation's accepted requests are kept to be changed, newest first
   acceptedKept: 16            # default
-  # characters in an oversized string and digits in a body number meant to exceed its format; wrong-type strings for numeric or boolean parameters must be shorter
+  # characters in an oversized string and digits in a body number meant to exceed its format (wrong-type strings for numeric or boolean parameters must have fewer than oversizedLength characters)
   oversizedLength: 10000      # default
   # how many items an oversized list has
   oversizedItems: 1000        # default

@@ -194,9 +194,9 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "where an invented number starts, when the description states no bottom, "
                             + "unless its top is lower"),
             key("generation", "roomAboveIt", SettingKind.NUMBER,
-                    "how far above the greater of lowestNumber and the stated minimum to go when the "
-                            + "description states no maximum, or below a maximum under lowestNumber when it "
-                            + "states no minimum"),
+                    "with no maximum, the distance above the greater of lowestNumber and the stated "
+                            + "minimum, or with no minimum and a maximum below lowestNumber, the distance below "
+                            + "that maximum"),
             key("generation", "decimalPlaces", SettingKind.WHOLE_NUMBER,
                     "decimal places for a number allowed to have them"),
             key("generation", "usualMostItems", SettingKind.WHOLE_NUMBER,
@@ -285,7 +285,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "how many of each operation's accepted requests are kept to be changed, newest first"),
             key("mutation", "oversizedLength", SettingKind.WHOLE_NUMBER,
                     "characters in an oversized string and digits in a body number meant to exceed "
-                            + "its format; wrong-type strings for numeric or boolean parameters must be shorter"),
+                            + "its format (wrong-type strings for numeric or boolean parameters must have fewer "
+                            + "than oversizedLength characters)"),
             key("mutation", "oversizedItems", SettingKind.WHOLE_NUMBER,
                     "how many items an oversized list has"),
 
