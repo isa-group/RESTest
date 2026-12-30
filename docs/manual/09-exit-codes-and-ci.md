@@ -124,14 +124,15 @@ When updating an action, check the tag against the commit and update the version
   ```
 
   This example disables all four error checks. The warnings alone give exit code `1`.
+  These counts come from one 30-second run and vary from run to run.
 
   ```
-  2843 warnings, on 37 operations, which fail the run, as checks.failOnWarnings asks:
-    2077 x Undeclared status code  (F920)
+  604 warnings, on 35 operations, which fail the run, as checks.failOnWarnings asks:
+    440 x Undeclared status code  (F920)
           declare the status code for the operation in the document, or stop the API answering it
-    749 x Undeclared content type  (F921)
+    157 x Undeclared content type  (F921)
           declare the content type for that status code in the document, or have the API send the one declared
-    17 x Reply off schema  (F200)
+    7 x Reply off schema  (F200)
           the API and its document disagree about the reply's body: compare the places listed with the document, and fix whichever is wrong
   ```
 

@@ -18,12 +18,13 @@ If the document gives no usable server address, supply one with [`--url`](../com
 ## What it finds
 
 Start with the severity of a [fault](../faults.md).
-Each code identifies a kind of fault. RESTest uses [catalogue codes](../faults.md#the-catalogue) such as `F100` and adds `F920` and `F921`.
 
 - An **error** indicates a failure while handling a request.
   Look for server errors (`F100`, `F121`), invalid input accepted (`F206`) or a timeout on an open connection (`F312`).
 - A **warning** indicates a mismatch between the API and its document.
   Check the body shape (`F200`), an unimplemented operation (`F205`), the status code (`F920`) or the content type (`F921`).
+
+Each fault has a code that identifies its kind, such as `F100` in the [catalogue](../faults.md#the-catalogue).
 
 A run that finishes with at least one error exits with `1`.
 Warnings alone give `0` by default or `1` with `--set checks.failOnWarnings=true`.

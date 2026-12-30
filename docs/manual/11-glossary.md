@@ -26,7 +26,7 @@ Each [check](../faults.md#switching-a-check-off) has its own switch.
 
 **Clinic.** Spring PetClinic REST, the veterinary [practice API](03-a-first-run.md#a-practice-api) in the examples.
 
-**Cut short.** Check where `cutShort` appears in the report.
+**Cut short.** The report uses `cutShort` in three ways, depending on where it appears.
 
 - [Run](../report.md#reportjson) — An external interruption such as Ctrl-C stopped testing.
 - [Opening lap](../report.md#phases) — The phase ended before RESTest finished its planned requests.
@@ -111,7 +111,7 @@ It excludes lost requests and requests still pending at shutdown.
 The [four kinds](../campaign-format.md#strategies) are `nominal`, `mutation`, `sequences` and `fuzzing`.
 
 **Switch.** A setting with the value `true` or `false`.
-For example, `checks.failOnWarnings` controls whether warnings fail a completed run.
+For example, `checks.failOnWarnings` controls whether warnings alone make the run exit with `1`.
 
 **Title.** The name RESTest prints before a fault code, such as `Internal server error` for `F100`.
 
@@ -126,6 +126,8 @@ Either may need correction. See [errors and warnings](../faults.md#errors-and-wa
 
 **[Weight](../campaign-format.md#choosing-instead-of-ordering).** The number a plan assigns to a source in a `weighted` group.
 RESTest draws among the sources that answer, in proportion to their weights.
-In the built-in plan, dictionaries have weight 40 out of 100 when all five sources answer.
+
+The built-in plan gives dictionaries a weight of 40 out of 100.
+When all five sources answer, dictionaries have a 40% chance on each draw.
 
 [Back to the manual](README.md)

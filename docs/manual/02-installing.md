@@ -57,10 +57,10 @@ Open a new terminal after installation.
 | fish on macOS and Linux | `~/.config/fish/conf.d/jbang.fish` |
 | Windows | Your user account settings for `Path` |
 
-- Without Java, jbang also sets `JAVA_HOME` to the JDK 17 it downloads for itself by default.
+- Without Java, jbang also sets `JAVA_HOME` to the JDK 17 it downloads for itself.
   The [release archive](#with-java) requires Java 21 or later.
 - To undo the changes, remove the lines jbang added and its `jbang.fish` file.
-  On Windows, remove the added `Path` entry and restore the previous `JAVA_HOME` setting.
+  On Windows, remove the `Path` entries jbang added. Remove `JAVA_HOME` if jbang set it.
 
 Check the installation.
 
