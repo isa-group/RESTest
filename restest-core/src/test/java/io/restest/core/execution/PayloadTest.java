@@ -104,6 +104,13 @@ class PayloadTest {
     }
 
     @Test
+    void to_string_does_not_dump_the_bytes() {
+        Payload payload = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
+
+        assertThat(payload).hasToString("Payload[3 bytes, application/json]");
+    }
+
+    @Test
     void a_null_or_blank_media_type_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new Payload(new byte[0], null, Optional.empty()));

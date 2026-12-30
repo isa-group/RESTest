@@ -12,6 +12,16 @@ import org.junit.jupiter.api.Test;
 class HttpRequestRecordTest {
 
     @Test
+    void repeated_headers_are_kept_in_order() {
+        HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
+                "https://api.example.com/pets", List.of(
+                        Header.of("X-Trace", "a"),
+                        Header.of("X-Trace", "b")), Optional.empty());
+
+        assertThat(request.headerValues("X-Trace")).containsExactly("a", "b");
+    }
+
+    @Test
     void headers_are_found_case_insensitively() {
         HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
                 "https://api.example.com/pets",

@@ -38,6 +38,14 @@ class SettingsTest {
             assertThat(Settings.from(Map.of())).isEqualTo(Settings.defaults());
         }
 
+        @ParameterizedTest
+        @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
+        void every_setting_has_a_default(SettingKey key) {
+            assertThat(Settings.defaults().written(key))
+                    .describedAs("%s has no value to print", key.fullName())
+                    .isNotBlank();
+        }
+
         @Test
         void generation_defaults_set_the_chances_of_optional_parts_and_fresh_where_made() {
             GenerationSettings generation = Settings.defaults().generation();

@@ -1,11 +1,21 @@
 package io.restest.core.execution;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class StatusLineTest {
+
+    @Test
+    void of_builds_a_status_line_with_only_the_status_code() {
+        StatusLine statusLine = StatusLine.of(404);
+
+        assertThat(statusLine.statusCode()).isEqualTo(404);
+        assertThat(statusLine.reasonPhrase()).isEmpty();
+        assertThat(statusLine.protocolVersion()).isEmpty();
+    }
 
     @Test
     void a_null_reason_phrase_or_protocol_version_is_refused() {

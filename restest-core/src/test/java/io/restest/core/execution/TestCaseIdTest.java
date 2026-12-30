@@ -8,6 +8,11 @@ import org.junit.jupiter.api.Test;
 class TestCaseIdTest {
 
     @Test
+    void two_generated_identifiers_differ() {
+        assertThat(TestCaseId.generate()).isNotEqualTo(TestCaseId.generate());
+    }
+
+    @Test
     void an_identifier_prints_as_its_value() {
         assertThat(TestCaseId.of("tc-1")).hasToString("tc-1");
     }
