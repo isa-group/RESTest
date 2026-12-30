@@ -1,7 +1,7 @@
 package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.ANNOUNCEMENTS_ALLOWED;
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.seriesOnly;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,9 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.DisplayName;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 // On a thread of its own, a test fails even when a loop gone wrong never hears it is stopped.
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
@@ -31,8 +34,7 @@ class RunLoopTest {
     private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
     @Test
-    @DisplayName("the operations are tested over and over until the time runs out")
-    void the_whole_budget_is_spent() {
+    void the_operations_are_sent_over_and_over_until_the_time_is_up() {
         RunLoop.Outcome outcome = loop().run();
 
         assertThat(outcome.passes())
@@ -50,9 +52,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("told its size, a run stops once it has sent that many requests, having waited "
-            + "for their answers")
-    void a_run_of_a_known_size_stops_after_that_many_requests() {
+    void a_run_of_a_known_size_stops_after_that_many_requests_and_their_answers() {
         engine.takes(request -> Duration.ofMillis(1));
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30)).mostRequests(12);
@@ -75,18 +75,12 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("one slow operation does not stop the rest of the API being tested")
     void a_slow_operation_does_not_hold_up_the_run() {
-        // One request takes far longer than the budget; everything after it is quick. A loop that
-        // insisted on answers in the order it sent them would fill its slots, reach the head of the
-        // queue, and sit there for the rest of the run - having sent exactly as many requests as it
-        // had slots. Worse, it would report almost no wasted time while doing it, because there
-        // would always be that one request in flight.
+        // The first request outlasts the budget and holds its slot for the whole run.
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
 
-        // Without the first round, whose stages wait for their answers on purpose and have a limit
-        // of their own, checked further down. This is about every round after it.
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).run();
+        // Without the opening lap, whose stages wait for their answers on purpose.
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(outcome.sent())
                 .describedAs("one stuck request costs one slot, not the run: %s", outcome)
@@ -96,26 +90,29 @@ class RunLoopTest {
                 .isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("the engine is never asked for more at once than the loop was allowed")
-    void the_work_ahead_is_bounded() {
-        engine.takes(request -> Duration.ofMillis(5));
+    @ParameterizedTest
+    @MethodSource("workAheadAndTimeTaken")
+    void the_engine_has_as_many_requests_at_once_as_the_work_ahead(int workAhead, Duration each) {
+        engine.takes(request -> each);
 
-        loop().run();
+        loop().workAhead(workAhead).run();
 
         assertThat(engine.mostAtOnce.get())
-                .describedAs("with every request taking its time, the bound is what stops the "
-                        + "loop running away")
-                .isEqualTo(WORK_AHEAD);
+                .describedAs("with every request taking %s, the bound is what stops the loop "
+                        + "running away", each)
+                .isEqualTo(workAhead);
+    }
+
+    static Stream<Arguments> workAheadAndTimeTaken() {
+        return Stream.of(Arguments.of(WORK_AHEAD, Duration.ofMillis(5)),
+                Arguments.of(1, Duration.ofMillis(2)));
     }
 
     @Test
-    @DisplayName("the loop slows down when the reports cannot keep up, rather than piling work up")
-    void announcements_do_not_pile_up_without_limit() {
+    void the_loop_slows_down_when_the_reports_cannot_keep_up() {
         engine.takes(request -> Duration.ofMillis(1));
 
-        // A listener slow enough that, unchecked, the loop would leave it tens of thousands of
-        // events behind within the budget.
+        // Unchecked, the loop would leave this listener tens of thousands of events behind.
         Undelivered watched = new Undelivered();
         loop().listening(events -> {
             events.subscribe(slowListener());
@@ -130,8 +127,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("every request that was sent is announced, and nothing else is")
-    void everything_sent_is_announced() {
+    void every_request_sent_is_announced_and_nothing_else() {
         Counting heard = new Counting();
 
         RunLoop.Outcome outcome = loop().listening(events -> events.subscribe(heard)).run();
@@ -141,8 +137,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("each request and each answer is announced with the moment it was sent or came")
-    void each_announcement_says_when_it_was_made() {
+    void each_request_and_answer_is_announced_with_its_moment() {
         engine.takes(request -> Duration.ofMillis(30));
         Instant began = clock.instant();
         List<Duration> planned = new CopyOnWriteArrayList<>();
@@ -165,15 +160,12 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a request whose turn came before the time was up, and which waited for the reports "
-            + "until after it, is not sent")
-    void a_request_that_waited_past_the_deadline_is_not_sent() {
-        // The reports fall behind with the first announcement and catch up only once the time is
-        // up, so the loop, allowed one announcement waiting, is pausing for them - a request's
-        // turn decided - when the deadline passes.
+    void a_request_that_waited_for_the_reports_past_the_deadline_is_not_sent() {
+        // The reports fall behind with the first announcement and catch up only after the deadline,
+        // so the loop, allowed one announcement waiting, pauses for them as the deadline passes.
         AtomicReference<Duration> caughtUp = new AtomicReference<>();
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(1)).announcementsAllowed(1)
-                .schedule(WITHOUT_A_FIRST_ROUND);
+                .schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.listening(events -> events.subscribe(event -> {
             clock.holdListenerFor(scenario.deadline().plusMillis(200).minus(clock.passed()));
             caughtUp.compareAndSet(null, clock.passed());
@@ -193,22 +185,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("how far ahead of the API the loop may work is a number it is told, so a run set "
-            + "to one request at a time has one request at a time")
-    void how_far_ahead_to_work_is_a_setting() {
-        engine.takes(request -> Duration.ofMillis(2));
-
-        loop().workAhead(1).run();
-
-        assertThat(engine.mostAtOnce.get())
-                .describedAs("at the usual setting this run has several in flight at once")
-                .isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("and how many announcements may wait for the reports is another, so a run told to "
-            + "let fewer pile up lets fewer pile up")
-    void how_many_announcements_may_wait_is_a_setting() {
+    void a_run_allowed_fewer_announcements_waiting_has_fewer_waiting() {
         engine.takes(request -> Duration.ofMillis(1));
 
         Undelivered watched = new Undelivered();
@@ -226,7 +203,6 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a run against an address where nothing is listening gives up rather than spinning")
     void an_address_with_nothing_behind_it_stops_the_run_early() {
         engine.answers = false;
 
@@ -245,7 +221,6 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a request RESTest loses is counted apart with what went wrong, and the run goes on")
     void a_lost_request_is_counted_apart_and_the_run_goes_on() {
         engine.loses = testCase -> testCase.operation().value().equals("listPets");
 
@@ -266,8 +241,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a request the engine hands nothing back for is lost too, with nothing to show")
-    void a_request_handed_back_as_nothing_is_lost() {
+    void a_request_handed_back_as_nothing_is_lost_with_no_failure() {
         engine.loses = testCase -> testCase.operation().value().equals("listPets");
         engine.losesWithoutSaying = true;
 
@@ -278,7 +252,6 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a run that loses every request stops as early as one whose address answers nothing")
     void losing_every_request_stops_the_run_early() {
         engine.loses = testCase -> true;
 
@@ -297,17 +270,13 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a step of a series RESTest loses is heard as a step nothing came back to, so its series goes on")
     void a_lost_step_of_a_series_is_heard_and_its_series_goes_on() {
-        // Reading around a pet: create it, read it, read the list, read it again. Reading the list
-        // only adds an observation, so a series whose list read came back with nothing goes on to
-        // the read after it - which it can only do if the lost step was heard. Unheard, the series
-        // would wait for an answer that never comes, and its last read would never go out.
+        // A series whose list read was lost goes on to its last read only once the loss is heard.
         engine.repliesWith(testCase -> "{\"id\": 7}");
         engine.loses = testCase -> testCase.sequence().isPresent()
                 && testCase.operation().value().equals("listPets");
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).generator(seriesOnly(model)).run();
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
 
         assertThat(outcome.lost()).describedAs("list reads were sent and lost: %s", outcome)
                 .isPositive();
@@ -324,12 +293,10 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("a document nothing can be sent for stops after one pass instead of spinning")
     void a_document_that_yields_no_request_stops_after_one_pass() {
-        // A base address carrying a query string is one no request can be built on, so every
-        // operation fails to assemble - the shape of a run that could never send anything at all.
+        // No request can be built on a base address that carries a query.
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .address("https://api.example?key=abc").schedule(WITHOUT_A_FIRST_ROUND);
+                .address("https://api.example?key=abc").schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.sent()).isZero();
@@ -345,8 +312,7 @@ class RunLoopTest {
     }
 
     @Test
-    @DisplayName("and one that begins with a first round stops after that round and one more")
-    void a_document_that_yields_no_request_stops_after_one_ordinary_pass_too() {
+    void a_document_that_yields_no_request_stops_after_the_opening_lap_and_one_pass() {
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(30))
                 .address("https://api.example?key=abc").run();
 

@@ -2,7 +2,7 @@ package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.BUDGET;
 import static io.restest.cli.RunLoopScenario.SEED;
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.heldOnceFor;
 import static io.restest.cli.RunLoopScenario.seriesOnly;
@@ -46,7 +46,7 @@ class OpeningLapLoopTest {
     private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
     @Test
-    void the_first_round_sends_every_operation_once_in_stages() {
+    void the_opening_lap_sends_every_operation_once_in_stages() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         loop().listening(events -> events.subscribe(event -> {
@@ -67,7 +67,7 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void each_stage_of_the_first_round_waits_for_the_one_before() {
+    void each_stage_of_the_opening_lap_waits_for_the_one_before() {
         engine.takes(request -> request.method() == io.restest.core.model.HttpMethod.POST
                 ? Duration.ofMillis(300) : Duration.ofMillis(1));
 
@@ -84,7 +84,7 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void a_stage_of_the_first_round_waits_for_its_own_answers_only() {
+    void a_stage_of_the_opening_lap_waits_for_its_own_answers_only() {
         // The list of shelters is answered after its stage has given up on it, so the answer to the
         // list of pets, the other request of that stage, is left over.
         engine.takes(request -> request.url().endsWith("/shelters") ? Duration.ofSeconds(3)
@@ -103,16 +103,12 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void each_stage_is_built_from_what_the_stage_before_brought_back() {
-        // The list of pets names pet seven, and reading one pet is two stages later. A listener
-        // that is slow to hear the first list is subscribed ahead of the memory, so that answer is
-        // in long before the memory has heard it: waiting for the answers alone would build that
-        // read from nothing, and only waiting for them to be heard gets pet seven into it.
+    void each_stage_is_built_once_the_memory_heard_the_stage_before() {
+        // The list of pets names pet seven, read two stages later. A listener slow to hear the list
+        // is subscribed ahead of the memory, so the answer is in long before the memory hears it.
         engine.repliesWith(testCase -> testCase.operation().value().equals("listPets")
                 ? "[{\"id\": 7, \"name\": \"Rex\", \"petId\": 7}]" : "[]");
-        // With a creation's body never filled afresh. The name in it is the sign that the list was
-        // heard, and a body filled afresh would invent the name instead of taking the one the list
-        // brought back, whatever the memory had heard by then.
+        // A creation's body is never filled afresh, so its name can only come from the list.
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Campaigns.carried(),
                 Settings.from(Map.of("generation.freshWhereMade", "false")));
@@ -124,9 +120,7 @@ class OpeningLapLoopTest {
             events.subscribe(plannedInto(planned));
         }).run();
 
-        // The stage straight after the list: the creation's body fills its name from the name
-        // the list brought back, which is kafka's shape - the list in one stage, the creations in
-        // the next - and holds the wait after the very first stage to account.
+        // The creation is in the stage straight after the list, as in kafka.
         JsonValue createdWith = planned.stream()
                 .filter(testCase -> testCase.operation().value().equals("addPet"))
                 .findFirst()
@@ -150,7 +144,7 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void a_stage_of_the_first_round_does_not_follow_the_hour() {
+    void a_stage_of_the_opening_lap_does_not_follow_the_hour() {
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
         clock.after(Duration.ofMillis(100), () -> clock.moveTheHourBy(Duration.ofHours(-1)));
 
@@ -161,7 +155,7 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void a_stage_of_the_first_round_waits_for_the_reports_no_longer_than_it_may() {
+    void a_stage_of_the_opening_lap_waits_for_the_reports_no_longer_than_its_patience() {
         loop().budget(Duration.ofSeconds(30)).mostRequests(model.operations().size())
                 .schedule(withPatience(NOT_ONLY_WHOLE_LOOKS))
                 .listening(events -> events.subscribe(heldOnceFor(clock, Duration.ofSeconds(10))))
@@ -178,9 +172,7 @@ class OpeningLapLoopTest {
         engine.takes(request -> Duration.ofMillis(30));
         engine.repliesWith(testCase -> "{\"id\": 7}");
 
-        // Reading around a pet: create it, read it, read the list, read it again - four steps,
-        // each of which has to wait for the one before.
-        loop().schedule(WITHOUT_A_FIRST_ROUND).generator(seriesOnly(model)).run();
+        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
 
         Collection<List<TestCase>> bySeries = engine.series();
         assertThat(bySeries)
@@ -191,7 +183,7 @@ class OpeningLapLoopTest {
             for (int at = 1; at < series.size(); at++) {
                 TestCase before = series.get(at - 1);
                 TestCase after = series.get(at);
-                assertThat(engine.answeredAt.get(before))
+                assertThat(engine.stepsAnsweredAt.get(before))
                         .describedAs("step %d was answered before step %d went out",
                                 before.sequence().orElseThrow().step(),
                                 after.sequence().orElseThrow().step())
@@ -199,7 +191,7 @@ class OpeningLapLoopTest {
                         .isLessThanOrEqualTo(engine.stepsSentAt.get(after));
             }
             TestCase creation = series.get(0);
-            Duration created = engine.answeredAt.get(creation);
+            Duration created = engine.stepsAnsweredAt.get(creation);
             if (created != null && created.compareTo(BUDGET.minusMillis(300)) < 0) {
                 assertThat(series)
                         .describedAs("a creation answered well before the deadline was followed "
@@ -210,8 +202,8 @@ class OpeningLapLoopTest {
     }
 
     @Test
-    void a_request_never_answered_holds_the_first_round_up_for_one_wait_at_most() {
-        // The first request of the round - the list of pets - never comes back within the run.
+    void a_request_never_answered_holds_the_opening_lap_up_for_one_wait_at_most() {
+        // The first request of the lap, the list of pets, never comes back within the run.
         engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
         ScheduleSettings patientForAFifth = withPatience(Duration.ofMillis(200));
 

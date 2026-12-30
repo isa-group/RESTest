@@ -1,6 +1,6 @@
 package io.restest.cli;
 
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.stoppedAfter;
 import static io.restest.cli.RunLoopScenario.withPatience;
@@ -48,7 +48,7 @@ class RefusedLapLoopTest {
     }
 
     @Test
-    void one_operation_answered_otherwise_keeps_the_run_going() {
+    void one_operation_of_the_lap_answered_otherwise_keeps_the_run_going() {
         engine.answersWith(testCase -> Optional.of(
                 testCase.operation().value().equals("listShelters") ? 200 : 401));
 
@@ -61,8 +61,7 @@ class RefusedLapLoopTest {
     @Test
     void a_slow_answer_to_the_lap_is_heard_before_the_run_decides() {
         // Everything is refused at once except the list of shelters, which anybody may read and
-        // which takes longer than the lap waits for it. Decided when the lap ended, the run would
-        // have stopped without hearing the one operation that would have let it in.
+        // which takes longer than the lap waits for it.
         engine.answersWith(testCase -> Optional.of(
                 testCase.operation().value().equals("listShelters") ? 200 : 401));
         engine.takes(request -> request.url().endsWith("/shelters")
@@ -94,10 +93,10 @@ class RefusedLapLoopTest {
     }
 
     @Test
-    void a_run_with_no_lap_over_is_never_stopped_this_way() {
+    void a_run_is_never_refused_without_a_lap_over_or_with_the_switch_off() {
         engine.answersWith(testCase -> Optional.of(401));
 
-        RunLoop.Outcome noLap = loop().schedule(WITHOUT_A_FIRST_ROUND).run();
+        RunLoop.Outcome noLap = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
         assertThat(noLap.refusedLap()).describedAs("without a lap: %s", noLap).isEmpty();
         assertThat(noLap.passes()).isGreaterThan(1);
 
@@ -124,10 +123,9 @@ class RefusedLapLoopTest {
     }
 
     @Test
-    void a_lap_that_settles_after_the_time_is_up_did_not_stop_the_run() {
-        // Every answer is 401, but the list of shelters takes longer than the whole run: the lap is
-        // over, still waiting for it, when the time runs out, and it settles only while the run
-        // waits for its answers. The run spent its budget; the API did not stop it.
+    void a_lap_that_settles_after_the_time_is_up_is_not_refused() {
+        // The list of shelters outlasts the run, so the lap settles only while the run waits for
+        // its answers after the deadline.
         engine.answersWith(testCase -> Optional.of(401));
         engine.takes(request -> request.url().endsWith("/shelters")
                 ? Duration.ofMillis(1500) : Duration.ofMillis(1));
@@ -144,9 +142,8 @@ class RefusedLapLoopTest {
 
     @Test
     void a_slow_401_to_the_lap_stops_the_run_when_it_arrives() {
-        // The list of shelters takes longer than the lap waits for it, so the lap is over before it
-        // is answered and the run goes on sending; when the 401 comes, the next request is where
-        // the run stops.
+        // The list of shelters outlasts the lap's patience, so the run goes on sending until its
+        // 401 comes.
         Duration sheltersTake = Duration.ofSeconds(2);
         engine.answersWith(testCase -> Optional.of(401));
         engine.takes(request -> request.url().endsWith("/shelters")
@@ -211,9 +208,8 @@ class RefusedLapLoopTest {
 
     @Test
     void a_refused_run_stopped_from_outside_while_it_waits_says_both() {
-        // The lap is over before the list of shelters answers; everything sent after it takes
-        // seconds, so the run is waiting for those when the 401 arrives and it stops, and it is
-        // still waiting for them when it is stopped from outside.
+        // The lap is over before the list of shelters answers, and what is sent after it takes
+        // four seconds, so those are still owed when the 401 comes and when the stop does.
         engine.answersWith(testCase -> Optional.of(401));
         engine.takes(request -> request.url().endsWith("/shelters") && engine.asked() <= 4
                 ? Duration.ofMillis(800)

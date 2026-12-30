@@ -3,7 +3,7 @@ package io.restest.cli;
 import static io.restest.cli.RunLoopScenario.A_LOOK;
 import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
 import static io.restest.cli.RunLoopScenario.STRAGGLER_TIMEOUT;
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.heldOnceFor;
 import static io.restest.cli.RunLoopScenario.stoppedAfter;
@@ -39,7 +39,7 @@ class StoppedLoopTest {
         Duration stopped = Duration.ofMillis(400);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stoppedAfter(clock, stopped));
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stoppedAfter(clock, stopped));
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.cutShort()).describedAs("%s", outcome).isTrue();
@@ -58,14 +58,13 @@ class StoppedLoopTest {
 
     @Test
     void a_stop_waits_for_the_answers_owed_for_its_grace_only() {
-        // After the first few, every request takes longer than the whole run: the slots fill with
-        // them and stay full, which is what a run stopped with requests in flight looks like.
+        // After the first twenty, every request outlasts the run, so the slots fill and stay full.
         engine.takes(request -> engine.asked() <= 20 ? Duration.ofMillis(1)
                 : Duration.ofSeconds(30));
         Duration stopped = Duration.ofMillis(600);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stoppedAfter(clock, stopped));
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stoppedAfter(clock, stopped));
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.cutShort()).isTrue();
@@ -85,9 +84,9 @@ class StoppedLoopTest {
         AtomicLong behindAtTheStop = new AtomicLong();
         AtomicInteger askedAtTheStop = new AtomicInteger();
         AtomicReference<Duration> stopped = new AtomicReference<>();
-        // A grace as long as the wait for late answers, for a slot never given back to show.
+        // A grace as long as the wait for stragglers, for a slot never given back to show.
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).announcementsAllowed(1)
+                .schedule(WITHOUT_AN_OPENING_LAP).announcementsAllowed(1)
                 .interruptGrace(STRAGGLER_TIMEOUT).stop(stop);
         // Holds the first announcement until the loop has long been waiting for the reports,
         // then stops the run.
@@ -116,7 +115,7 @@ class StoppedLoopTest {
         Duration stopped = Duration.ofMillis(400);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30)).announcementsAllowed(1)
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stoppedAfter(clock, stopped))
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stoppedAfter(clock, stopped))
                 .listening(events -> events.subscribe(heldOnceFor(clock, Duration.ofSeconds(10))));
         RunLoop.Outcome outcome = scenario.run();
 
@@ -126,7 +125,7 @@ class StoppedLoopTest {
     }
 
     @Test
-    void a_stop_ends_the_wait_for_what_a_stage_brought_back() {
+    void a_stop_ends_the_wait_of_a_stage_for_the_reports() {
         Duration stopped = Duration.ofMillis(400);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
@@ -147,7 +146,7 @@ class StoppedLoopTest {
         Duration stopped = Duration.ofMillis(1200);
 
         RunLoopScenario scenario = loop().budget(Duration.ofMillis(500))
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stoppedAfter(clock, stopped));
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stoppedAfter(clock, stopped));
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(scenario.returnedAt())
@@ -161,7 +160,7 @@ class StoppedLoopTest {
     }
 
     @Test
-    void a_stop_during_the_first_round_cuts_it_short() {
+    void a_stop_during_the_opening_lap_cuts_it_short() {
         // Every answer is slower than the round is willing to wait, so the round sits in a wait.
         engine.takes(request -> Duration.ofSeconds(20));
         ScheduleSettings patient = withPatience(Duration.ofSeconds(10));
@@ -195,7 +194,7 @@ class StoppedLoopTest {
         Counting heard = new Counting();
 
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stop)
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stop)
                 .listening(events -> events.subscribe(heard))
                 .afterTheLoop(events -> {
                     clock.sleep(Duration.ofMillis(1500));
@@ -219,7 +218,7 @@ class StoppedLoopTest {
         Counting heard = new Counting();
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND)
+                .schedule(WITHOUT_AN_OPENING_LAP)
                 .listening(events -> events.subscribe(heard))
                 .afterTheLoop(events -> {
                     clock.sleep(Duration.ofMillis(1200));
@@ -238,9 +237,9 @@ class StoppedLoopTest {
     }
 
     @Test
-    void a_wait_too_long_to_count_is_still_a_wait() {
+    void a_wait_for_stragglers_too_long_to_count_is_still_a_wait() {
         RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(300))
-                .schedule(WITHOUT_A_FIRST_ROUND)
+                .schedule(WITHOUT_AN_OPENING_LAP)
                 .stragglerTimeout(Duration.ofMillis(Long.MAX_VALUE))
                 .interruptGrace(Duration.ofMillis(Long.MAX_VALUE))
                 .run();

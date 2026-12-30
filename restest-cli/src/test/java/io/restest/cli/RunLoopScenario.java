@@ -51,13 +51,13 @@ final class RunLoopScenario {
     // RunLoop.LOOK_AGAIN_AFTER: the longest the loop goes without looking for a stop.
     static final Duration A_LOOK = Duration.ofMillis(50);
 
-    static final ScheduleSettings WITH_A_FIRST_ROUND = ScheduleSettings.defaults();
+    static final ScheduleSettings WITH_AN_OPENING_LAP = ScheduleSettings.defaults();
 
-    static final ScheduleSettings WITHOUT_A_FIRST_ROUND = new ScheduleSettings(
-            WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
-            WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), false,
-            WITH_A_FIRST_ROUND.openingLapPatience(), false, 1_000,
-            WITH_A_FIRST_ROUND.interruptWritingGrace(), WITH_A_FIRST_ROUND.interruptLookingGrace(),
+    static final ScheduleSettings WITHOUT_AN_OPENING_LAP = new ScheduleSettings(
+            WITH_AN_OPENING_LAP.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+            WITH_AN_OPENING_LAP.stragglerGrace(), WITH_AN_OPENING_LAP.interruptGrace(), false,
+            WITH_AN_OPENING_LAP.openingLapPatience(), false, 1_000,
+            WITH_AN_OPENING_LAP.interruptWritingGrace(), WITH_AN_OPENING_LAP.interruptLookingGrace(),
             true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
 
     @FunctionalInterface
@@ -132,10 +132,10 @@ final class RunLoopScenario {
     }
 
     static ScheduleSettings withPatience(Duration patience) {
-        return new ScheduleSettings(WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
-                WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), true,
-                patience, false, 1_000, WITH_A_FIRST_ROUND.interruptWritingGrace(),
-                WITH_A_FIRST_ROUND.interruptLookingGrace(), true, true,
+        return new ScheduleSettings(WITH_AN_OPENING_LAP.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+                WITH_AN_OPENING_LAP.stragglerGrace(), WITH_AN_OPENING_LAP.interruptGrace(), true,
+                patience, false, 1_000, WITH_AN_OPENING_LAP.interruptWritingGrace(),
+                WITH_AN_OPENING_LAP.interruptLookingGrace(), true, true,
                 Duration.ofSeconds(1), Duration.ofSeconds(60));
     }
 
@@ -185,7 +185,6 @@ final class RunLoopScenario {
         return this;
     }
 
-    // The scheduler's settings only: the loop's limits are the setters below, as RunLoop.Limits.
     RunLoopScenario schedule(ScheduleSettings settings) {
         this.schedule = settings;
         return this;
@@ -288,8 +287,7 @@ final class RunLoopScenario {
                 failed = loopFailed;
                 throw loopFailed;
             } finally {
-                // Also after a loop that fails: its late answers must arrive
-                // while the events are open.
+                // Also after a loop that fails, while the events are open for its late answers.
                 afterwards(events, failed);
             }
             return outcome;
@@ -301,7 +299,6 @@ final class RunLoopScenario {
                 String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), clock);
     }
 
-    // An error here takes the place of the loop's own, which it carries as suppressed.
     private void afterwards(EventStream events, Throwable loopFailed) {
         try {
             afterTheLoop.accept(events);

@@ -46,12 +46,10 @@ final class ApiEngine implements HttpEngine {
     final Map<String, Duration> firstSent = new ConcurrentHashMap<>();
     final Map<String, Duration> firstAnswered = new ConcurrentHashMap<>();
 
-    // Of the steps of a series: when each was sent and answered, and the exchange it became.
     final Map<TestCase, Duration> stepsSentAt = new ConcurrentHashMap<>();
-    final Map<TestCase, Duration> answeredAt = new ConcurrentHashMap<>();
-    private final Map<TestCase, InteractionId> exchangeOf = new ConcurrentHashMap<>();
+    final Map<TestCase, Duration> stepsAnsweredAt = new ConcurrentHashMap<>();
+    private final Map<TestCase, InteractionId> exchangeOfStep = new ConcurrentHashMap<>();
 
-    // Each with its operation, in order.
     final java.util.Queue<Map.Entry<String, Duration>> everySend =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
     final java.util.Queue<Map.Entry<String, Duration>> everyAnswer =
@@ -59,18 +57,15 @@ final class ApiEngine implements HttpEngine {
 
     final AtomicReference<Duration> lastSent = new AtomicReference<>(Duration.ZERO);
 
-    // When the latest request ended, whatever came back.
     volatile Duration lastEnded = Duration.ZERO;
 
     final List<Duration> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    // How long after the latest hold the first request after it was sent.
-    final AtomicReference<Duration> firstQuiet = new AtomicReference<>();
+    final AtomicReference<Duration> firstSendAfterHold = new AtomicReference<>();
     private volatile Duration latestHold;
 
     final AtomicInteger dropped = new AtomicInteger();
 
-    // The loop has what is held dropped as soon as it stops sending.
     final AtomicReference<Duration> stoppedSendingAt = new AtomicReference<>();
 
     volatile Runnable whenHeld = () -> { };
@@ -95,7 +90,6 @@ final class ApiEngine implements HttpEngine {
 
     volatile boolean idleGrows = false;
 
-    // Each answer goes through "later", which runs it that long afterwards.
     ApiEngine(WaitingClock clock, BiConsumer<Duration, Runnable> later) {
         this.clock = clock;
         this.later = later;
@@ -150,13 +144,11 @@ final class ApiEngine implements HttpEngine {
         return everySend.stream().filter(send -> send.getKey().equals(operation)).count();
     }
 
-    // The steps sent, each series by its creation's exchange, which every later step names
-    // first.
     Collection<List<TestCase>> series() {
         Map<InteractionId, List<TestCase>> bySeries = new HashMap<>();
         stepsSentAt.keySet().forEach(step -> bySeries.computeIfAbsent(
                 step.sequence().orElseThrow().step() == 1
-                        ? exchangeOf.get(step)
+                        ? exchangeOfStep.get(step)
                         : step.sequence().orElseThrow().follows().get(0),
                 ignored -> new ArrayList<>()).add(step));
         return bySeries.values();
@@ -178,7 +170,7 @@ final class ApiEngine implements HttpEngine {
         firstSent.putIfAbsent(operation, asked);
         Duration heldAt = latestHold;
         if (heldAt != null) {
-            firstQuiet.compareAndSet(null, asked.minus(heldAt));
+            firstSendAfterHold.compareAndSet(null, asked.minus(heldAt));
         }
         if (testCase.sequence().isPresent()) {
             stepsSentAt.put(testCase, asked);
@@ -203,8 +195,8 @@ final class ApiEngine implements HttpEngine {
             everyAnswer.add(Map.entry(operation, ended));
             Interaction replied = reply(testCase, request, sentAt);
             if (testCase.sequence().isPresent()) {
-                answeredAt.put(testCase, ended);
-                exchangeOf.put(testCase, replied.id());
+                stepsAnsweredAt.put(testCase, ended);
+                exchangeOfStep.put(testCase, replied.id());
             }
             answer.complete(replied);
         });

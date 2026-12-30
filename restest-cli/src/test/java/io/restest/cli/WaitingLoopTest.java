@@ -3,7 +3,7 @@ package io.restest.cli;
 import static io.restest.cli.RunLoopScenario.A_LOOK;
 import static io.restest.cli.RunLoopScenario.BUDGET;
 import static io.restest.cli.RunLoopScenario.SEED;
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.answered;
 import static io.restest.cli.RunLoopScenario.seriesOnly;
@@ -43,10 +43,10 @@ class WaitingLoopTest {
     private final ApiEngine engine = new ApiEngine(clock, clock::after);
 
     @Test
-    void an_operation_told_to_wait_is_skipped() {
+    void an_operation_told_to_wait_is_skipped_while_the_others_go_on() {
         askForQuiet("3600", "getPet");
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).run();
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(engine.askedFor("getPet"))
                 .describedAs("asked until the first answer said to wait, and never again")
@@ -72,10 +72,10 @@ class WaitingLoopTest {
         askForQuiet("1", "getPet", "listShelters");
 
         RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(2500))
-                .schedule(WITHOUT_A_FIRST_ROUND).run();
+                .schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(engine.holds).describedAs("the engine holds what it already has").isNotEmpty();
-        assertThat(engine.firstQuiet.get())
+        assertThat(engine.firstSendAfterHold.get())
                 .describedAs("nothing was sent while the whole API waited: %s", outcome)
                 .isEqualTo(Duration.ofSeconds(1));
         Waited.WholeApi whole = outcome.waited().orElseThrow().wholeApi();
@@ -87,7 +87,7 @@ class WaitingLoopTest {
     void the_whole_apis_wait_ends_with_the_run() {
         askForQuiet("3600", "listPets", "addPet", "getPet", "listShelters");
 
-        RunLoopScenario scenario = loop().schedule(WITHOUT_A_FIRST_ROUND);
+        RunLoopScenario scenario = loop().schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(scenario.returnedAt())
@@ -111,7 +111,7 @@ class WaitingLoopTest {
         Duration stopped = Duration.ofMillis(500);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).stop(stoppedAfter(clock, stopped));
+                .schedule(WITHOUT_AN_OPENING_LAP).stop(stoppedAfter(clock, stopped));
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.cutShort()).isTrue();
@@ -122,7 +122,7 @@ class WaitingLoopTest {
     }
 
     @Test
-    void a_round_with_nothing_to_send_is_sat_out() {
+    void a_round_with_nothing_to_send_is_sat_out_until_the_soonest_wait_ends() {
         model = new SwaggerSpecificationParser().parse("a-single-operation.yaml");
         engine.answersWith(testCase -> Optional.of(429));
 
@@ -145,7 +145,7 @@ class WaitingLoopTest {
                 .filter(id -> id.value().equals("getPet")).findFirst().orElseThrow(), List.of());
 
         // No request can be built on an address that carries a query.
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND)
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP)
                 .address("https://api.example?key=abc")
                 .beforeTheLoop((scheduler, watchers) -> watchers.waits().settled(read.operation(),
                         answered(read, HttpRequestRecord.of(HttpMethod.GET, "https://api.example/pets/7"),
@@ -187,7 +187,7 @@ class WaitingLoopTest {
                                 new Campaign.Source.OneList("identifiers"))))),
                         WhichOperations.everything()));
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).generator(generator)
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).generator(generator)
                 .workAhead(1).run();
 
         assertThat(outcome.notGenerated()).describedAs("the premise: %s", outcome).isEqualTo(1);
@@ -202,7 +202,7 @@ class WaitingLoopTest {
         engine.idleGrows = true;
         askForQuiet("1", "getPet", "listShelters");
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).run();
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
         Waited waited = outcome.waited().orElseThrow();
         assertThat(waited.wholeApi().times())
@@ -218,7 +218,7 @@ class WaitingLoopTest {
         engine.idleGrows = true;
         askForQuiet("1", "listPets");
 
-        RunLoop.Outcome outcome = loop().schedule(WITHOUT_A_FIRST_ROUND).run();
+        RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
         Waited waited = outcome.waited().orElseThrow();
         assertThat(waited.wholeApi().times())
@@ -230,7 +230,6 @@ class WaitingLoopTest {
 
     @Test
     void the_request_a_quiet_held_up_goes_next() {
-        // A second operation told to wait while the first still waits makes the whole API wait.
         // Each answers 429 once, so that neither is still waiting when the quiet ends.
         Predicate<TestCase> refused = testCase -> {
             String operation = testCase.operation().value();
@@ -242,7 +241,7 @@ class WaitingLoopTest {
                 ? List.of(Header.of("Retry-After", "1")) : List.of());
 
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(30)).workAhead(1).mostRequests(6)
-                .schedule(WITHOUT_A_FIRST_ROUND).run();
+                .schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(outcome.waited().orElseThrow().wholeApi().times())
                 .describedAs("the premise: the whole API waited once: %s", outcome)
@@ -273,7 +272,7 @@ class WaitingLoopTest {
         askForQuiet("1", "getPet", "listShelters");
 
         RunLoopScenario scenario = loop().budget(Duration.ofMillis(2500))
-                .schedule(WITHOUT_A_FIRST_ROUND);
+                .schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(engine.holds).isNotEmpty();
@@ -286,10 +285,10 @@ class WaitingLoopTest {
     }
 
     @Test
-    void switched_off_nothing_waits() {
+    void with_wait_when_told_to_off_nothing_waits() {
         askForQuiet("3600", "getPet", "listShelters");
 
-        RunLoop.Outcome outcome = loop().waitWhenToldTo(false).schedule(WITHOUT_A_FIRST_ROUND).run();
+        RunLoop.Outcome outcome = loop().waitWhenToldTo(false).schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(outcome.waited()).isEmpty();
         assertThat(engine.holds).isEmpty();
@@ -298,12 +297,12 @@ class WaitingLoopTest {
     }
 
     @Test
-    void a_request_is_built_when_its_turn_comes() {
+    void with_a_rate_a_request_is_built_when_its_turn_comes() {
         Duration between = Duration.ofMillis(200);
         engine.keepsTo(between);
         engine.idleGrows = true;
 
-        RunLoopScenario scenario = loop().schedule(WITHOUT_A_FIRST_ROUND);
+        RunLoopScenario scenario = loop().schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.sent()).describedAs("%s", outcome)
@@ -325,7 +324,7 @@ class WaitingLoopTest {
     void the_request_the_rate_held_up_goes_next() {
         engine.keepsTo(Duration.ofMillis(50));
 
-        loop().budget(Duration.ofSeconds(30)).mostRequests(5).schedule(WITHOUT_A_FIRST_ROUND).run();
+        loop().budget(Duration.ofSeconds(30)).mostRequests(5).schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(engine.everySend).extracting(Map.Entry::getKey)
                 .containsExactly("listPets", "addPet", "getPet", "listShelters", "listPets");
@@ -336,7 +335,7 @@ class WaitingLoopTest {
         engine.keepsTo(Duration.ofSeconds(30));
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(1))
-                .schedule(WITHOUT_A_FIRST_ROUND);
+                .schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.sent())
@@ -346,13 +345,13 @@ class WaitingLoopTest {
     }
 
     @Test
-    void a_series_goes_on_past_a_step_left_alone() {
+    void a_series_goes_on_past_a_step_told_to_wait() {
         engine.repliesWith(testCase -> "{\"id\": 7}");
         askForQuiet("3600", "listPets");
 
-        // Create a pet, read it, read the list it belongs to, read it again. The list is told to
-        // wait the first time it is asked for, and every series after that has to go on without it.
-        loop().schedule(WITHOUT_A_FIRST_ROUND).generator(seriesOnly(model)).run();
+        // The list is told to wait the first time it is asked for, and every series after that
+        // goes on without it.
+        loop().schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model)).run();
 
         List<List<Integer>> stepsBySeries = engine.series().stream()
                 .map(series -> series.stream().map(step -> step.sequence().orElseThrow().step())
@@ -366,12 +365,10 @@ class WaitingLoopTest {
 
     @Test
     void a_series_goes_on_past_a_step_not_put_on_the_wire() {
-        // Create a pet, read it, read the list it belongs to, read it again.
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).generator(seriesOnly(model))
+                .schedule(WITHOUT_AN_OPENING_LAP).generator(seriesOnly(model))
                 .address("https://api.example?key=abc")
-                // The first two steps are answered here, since the loop is given an address that
-                // carries a query, and no request can be built on one.
+                // The first two steps are answered here: no request can be built on this address.
                 .beforeTheLoop((scheduler, watchers) -> {
                     int stepsAnswered = 0;
                     while (stepsAnswered < 2) {

@@ -2,8 +2,8 @@ package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
 import static io.restest.cli.RunLoopScenario.SEED;
-import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
-import static io.restest.cli.RunLoopScenario.WITH_A_FIRST_ROUND;
+import static io.restest.cli.RunLoopScenario.WITHOUT_AN_OPENING_LAP;
+import static io.restest.cli.RunLoopScenario.WITH_AN_OPENING_LAP;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -74,7 +74,7 @@ class RealTimeLoopTest {
             real.api.takes(request -> Duration.ofMillis(1 + real.api.asked() % 20));
 
             RunLoop.Outcome outcome = real.run(Duration.ofSeconds(1), WORK_AHEAD,
-                    WITH_A_FIRST_ROUND, INTERRUPT_GRACE, event -> {
+                    WITH_AN_OPENING_LAP, INTERRUPT_GRACE, event -> {
                         if (event instanceof RunEvent.InteractionCompleted completed) {
                             announced.add(completed.interaction().id());
                         }
@@ -99,7 +99,7 @@ class RealTimeLoopTest {
 
                 // A grace shorter than any answer takes: some arrive as the loop stops listening.
                 RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), WORK_AHEAD,
-                        WITHOUT_A_FIRST_ROUND, Duration.ofMillis(3), heard);
+                        WITHOUT_AN_OPENING_LAP, Duration.ofMillis(3), heard);
 
                 assertThat(outcome.cutShort()).isTrue();
                 assertThat(outcome.sent()).describedAs("%s", outcome).isEqualTo(real.api.asked());
@@ -115,7 +115,7 @@ class RealTimeLoopTest {
 
     @Test
     void a_wait_is_known_before_its_answer_makes_room() {
-        for (ScheduleSettings schedule : List.of(WITH_A_FIRST_ROUND, WITHOUT_A_FIRST_ROUND)) {
+        for (ScheduleSettings schedule : List.of(WITH_AN_OPENING_LAP, WITHOUT_AN_OPENING_LAP)) {
             // Long enough for the loop to send another request, were there room for it already.
             Duration slow = Duration.ofMillis(50);
             try (InRealTime real = new InRealTime(slowForOtherThreads(slow, () -> { }))) {
@@ -147,7 +147,7 @@ class RealTimeLoopTest {
             Counting heard = new Counting();
 
             RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), WORK_AHEAD,
-                    WITHOUT_A_FIRST_ROUND, Duration.ZERO, heard);
+                    WITHOUT_AN_OPENING_LAP, Duration.ZERO, heard);
 
             assertThat(outcome.answered()).describedAs("%s", outcome).isPositive()
                     .isEqualTo(heard.completed.get());
@@ -212,6 +212,7 @@ class RealTimeLoopTest {
                     .listening(events -> events.subscribe(listener))
                     .afterTheLoop(events -> {
                         long announced = events.published();
+                        // Polls until every answer handed to the threads has run.
                         while (pending.get() > 0) {
                             Thread.sleep(1);
                         }
