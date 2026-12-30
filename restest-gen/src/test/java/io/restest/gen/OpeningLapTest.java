@@ -54,7 +54,7 @@ class OpeningLapTest {
     }
 
     @Test
-    void every_operation_is_in_exactly_one_stage_and_every_method_has_one() {
+    void every_method_has_a_stage() {
         for (HttpMethod method : HttpMethod.values()) {
             Operation operation = Operation.of(method, "/things");
             assertThat(OpeningLap.stages(List.of(operation)))

@@ -274,14 +274,14 @@ class SequencesTest {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
                 List.of(), Plans.onlySequences(), Settings.defaults().withSequences(
                         only(Sequences.Shape.READ_AFTER_DELETE)));
-        Sequences series = generator.sequences().orElseThrow();
+        Sequences sequences = generator.sequences().orElseThrow();
         TestCase first = firstStepOf(generator, ADD_OWNER);
 
-        Optional<Sequences.Next> read = series.heard(first,
+        Optional<Sequences.Next> read = sequences.heard(first,
                 Optional.of(reply(first, 201, "{\"id\":895}")));
-        TestCase built = series.build(read.orElseThrow()).orElseThrow();
+        TestCase built = sequences.build(read.orElseThrow()).orElseThrow();
 
-        assertThat(series.heard(built, Optional.empty())).isEmpty();
+        assertThat(sequences.heard(built, Optional.empty())).isEmpty();
     }
 
     @Test
@@ -370,16 +370,16 @@ class SequencesTest {
                 .withSequences(only(Sequences.Shape.CREATE_TWICE));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
                 List.of(), Plans.onlySequences(), oneAtATime);
-        Sequences series = generator.sequences().orElseThrow();
+        Sequences sequences = generator.sequences().orElseThrow();
 
         TestCase oldest = firstStepOf(generator, ADD_OWNER);
         TestCase second = firstStepOf(generator, ADD_OWNER);
         TestCase third = firstStepOf(generator, ADD_OWNER);
 
-        assertThat(series.stepsPlanned(oldest)).isZero();
-        assertThat(series.stepsPlanned(second)).isEqualTo(2);
-        assertThat(series.stepsPlanned(third)).isEqualTo(2);
-        assertThat(series.heard(oldest, Optional.of(reply(oldest, 201, "{\"id\":895}"))))
+        assertThat(sequences.stepsPlanned(oldest)).isZero();
+        assertThat(sequences.stepsPlanned(second)).isEqualTo(2);
+        assertThat(sequences.stepsPlanned(third)).isEqualTo(2);
+        assertThat(sequences.heard(oldest, Optional.of(reply(oldest, 201, "{\"id\":895}"))))
                 .isEmpty();
     }
 
@@ -625,18 +625,18 @@ class SequencesTest {
         assertThat(StepsOfASequence.writesUnder(creations.of(ADD_OWNER).orElseThrow()))
                 .hasSizeGreaterThan(1);
         CountingDraws shapes = new CountingDraws(SEED);
-        Sequences series = new Sequences(PET_CLINIC, creations,
+        Sequences sequences = new Sequences(PET_CLINIC, creations,
                 only(Sequences.Shape.WRITE_UNDER_DELETED), 8, 16,
                 new Sequences.Draws(shapes, new SplittableRandom(SEED)),
                 (operation, values, optional) -> Optional.of(TestCase.of(operation.id(),
                         List.of())));
         ValueProvider nothing = request -> Optional.empty();
 
-        assertThat(series.begin(addPet, nothing, nothing)).isPresent();
+        assertThat(sequences.begin(addPet, nothing, nothing)).isPresent();
         assertThat(shapes.draws)
                 .describedAs("one kind switched on, one write under a pet: nothing to choose")
                 .isZero();
-        assertThat(series.begin(ADD_OWNER, nothing, nothing)).isPresent();
+        assertThat(sequences.begin(ADD_OWNER, nothing, nothing)).isPresent();
         assertThat(shapes.draws)
                 .describedAs("one kind switched on, several writes under an owner")
                 .isEqualTo(1);
@@ -679,19 +679,19 @@ class SequencesTest {
 
     private static List<Step> drive(RandomTestCaseGenerator generator, Operation creation,
             Function<TestCase, Optional<Interaction>> api) {
-        Sequences series = generator.sequences().orElseThrow();
+        Sequences sequences = generator.sequences().orElseThrow();
         List<Step> steps = new ArrayList<>();
         TestCase step = firstStepOf(generator, creation);
         while (true) {
-            int planned = series.stepsPlanned(step);
+            int planned = sequences.stepsPlanned(step);
             Optional<Interaction> answer = api.apply(step);
             steps.add(new Step(step, planned, answer));
-            Optional<Sequences.Next> next = series.heard(step, answer);
+            Optional<Sequences.Next> next = sequences.heard(step, answer);
             Optional<TestCase> built = Optional.empty();
             while (next.isPresent() && built.isEmpty()) {
-                built = series.build(next.get());
+                built = sequences.build(next.get());
                 if (built.isEmpty()) {
-                    next = series.notBuilt(next.get());
+                    next = sequences.notBuilt(next.get());
                 }
             }
             if (built.isEmpty()) {

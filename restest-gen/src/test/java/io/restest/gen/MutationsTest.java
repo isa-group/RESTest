@@ -15,10 +15,10 @@ import static io.restest.gen.MutationFixtures.READ;
 import static io.restest.gen.MutationFixtures.READING;
 import static io.restest.gen.MutationFixtures.REX;
 import static io.restest.gen.MutationFixtures.accepted;
-import static io.restest.gen.MutationFixtures.at;
+import static io.restest.gen.MutationFixtures.atChangedFromAdded;
 import static io.restest.gen.MutationFixtures.bodied;
-import static io.restest.gen.MutationFixtures.changes;
-import static io.restest.gen.MutationFixtures.changesIn;
+import static io.restest.gen.MutationFixtures.changesInThePetsModel;
+import static io.restest.gen.MutationFixtures.changesInItsOwnModel;
 import static io.restest.gen.MutationFixtures.draw;
 import static io.restest.gen.MutationFixtures.members;
 import static io.restest.gen.MutationFixtures.number;
@@ -79,7 +79,7 @@ class MutationsTest {
 
         @Test
         void drop_required_leaves_out_a_required_query_header_or_cookie_parameter_only() {
-            List<TestCase> changed = changes("dropRequired", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("dropRequired", FIND_PETS, FOUND);
 
             assertThat(changed).allSatisfy(each -> {
                 Mutation mutation = each.mutation().orElseThrow();
@@ -98,7 +98,7 @@ class MutationsTest {
 
         @Test
         void drop_required_leaves_out_a_required_property_at_any_depth_but_a_read_only_one() {
-            List<TestCase> changed = changes("dropRequired", ADD_PET, ADDED);
+            List<TestCase> changed = changesInThePetsModel("dropRequired", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("body.name", "body.owner", "body.owner.email")
@@ -126,7 +126,7 @@ class MutationsTest {
 
         @Test
         void wrong_location_moves_a_required_parameter_where_nothing_of_its_name_is_declared() {
-            List<TestCase> changed = changes("wrongLocation", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("wrongLocation", FIND_PETS, FOUND);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
                 Mutation mutation = each.mutation().orElseThrow();
@@ -158,7 +158,7 @@ class MutationsTest {
 
         @Test
         void wrong_type_sends_a_word_for_a_whole_number_and_nothing_for_a_string() {
-            List<TestCase> changed = changes("wrongType", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("wrongType", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("ownerId", "limit");
@@ -220,11 +220,11 @@ class MutationsTest {
 
         @Test
         void wrong_type_inside_a_body_sends_any_kind_the_shape_refuses_but_null() {
-            List<TestCase> changed = changes("wrongType", ADD_PET, ADDED);
+            List<TestCase> changed = changesInThePetsModel("wrongType", ADD_PET, ADDED);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
                 String path = each.mutation().orElseThrow().path();
-                JsonValue sent = at(each, path);
+                JsonValue sent = atChangedFromAdded(each, path);
                 assertThat(isOfTheKind(sent, declaredInAPet(path)))
                         .describedAs("%s at %s", sent, path).isFalse();
                 assertThat(sent).isNotInstanceOf(JsonValue.JsonNull.class);
@@ -251,7 +251,7 @@ class MutationsTest {
                 new Mutations(api, Settings.from(onlyTheSwitch("wrongType")).mutation(),
                         GenerationSettings.defaults(), new SplittableRandom(seed),
                                 AWKWARD).changeOneThingIn(addCount, accepted)
-                        .ifPresent(each -> sent.add(at(each, "body.n")));
+                        .ifPresent(each -> sent.add(atChangedFromAdded(each, "body.n")));
             }
 
             assertThat(sent).isNotEmpty().allSatisfy(each -> assertThat(
@@ -382,7 +382,7 @@ class MutationsTest {
 
         @Test
         void outside_a_bound_sends_one_below_the_minimum_and_one_above_the_maximum() {
-            List<TestCase> changed = changes("outsideABound", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("outsideABound", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("limit");
@@ -394,13 +394,13 @@ class MutationsTest {
 
         @Test
         void outside_a_bound_sends_one_character_or_item_past_a_length_or_count() {
-            List<TestCase> changed = changes("outsideABound", ADD_PET, ADDED);
+            List<TestCase> changed = changesInThePetsModel("outsideABound", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("body.name", "body.age", "body.tags");
             assertThat(changed).allSatisfy(each -> {
                 String path = each.mutation().orElseThrow().path();
-                JsonValue sent = at(each, path);
+                JsonValue sent = atChangedFromAdded(each, path);
                 switch (path) {
                     case "body.name" -> assertThat(((JsonValue.JsonString) sent).value())
                             .isIn("", "Rexxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
@@ -411,9 +411,71 @@ class MutationsTest {
                                     JsonValue.of("b"));
                 }
             });
-            assertThat(changed).extracting(each -> at(each, "body.name"))
+            assertThat(changed).extracting(each -> atChangedFromAdded(each, "body.name"))
                     .describedAs("thirty-one characters, one more than thirty")
                     .contains(JsonValue.of("Rex" + "x".repeat(28)));
+        }
+
+        @Test
+        void an_exclusive_bound_is_sent_as_the_bound_itself() {
+            Operation page = Operation.of(HttpMethod.GET, "/page", List.of(Parameter.of("n",
+                    ParameterLocation.QUERY, true, new NumberSchema(SchemaMetadata.none(),
+                            NumberKind.NUMBER, Optional.empty(), Optional.of(BigDecimal.ZERO),
+                            Optional.empty(), Optional.of(BigDecimal.TEN), Optional.empty(),
+                            Optional.empty())))).withId(OperationId.of("page"));
+
+            assertThat(changesInItsOwnModel(page, accepted(page, value("n", ParameterLocation.QUERY,
+                    JsonValue.of(5))), "outsideABound"))
+                    .extracting(each -> each.parameterValue("n", ParameterLocation.QUERY)
+                            .orElseThrow().value())
+                    .containsOnly(JsonValue.of(BigDecimal.ZERO), JsonValue.of(BigDecimal.TEN))
+                    .contains(JsonValue.of(BigDecimal.ZERO), JsonValue.of(BigDecimal.TEN));
+        }
+
+        @Test
+        void a_maximum_length_beyond_what_is_ever_built_is_not_stepped_past() {
+            Operation note = Operation.of(HttpMethod.GET, "/note", List.of(Parameter.of("text",
+                    ParameterLocation.QUERY, true, new StringSchema(SchemaMetadata.none(),
+                            Optional.empty(), Optional.of(Integer.MAX_VALUE), Optional.empty(),
+                            Optional.empty())))).withId(OperationId.of("note"));
+
+            assertThat(changesInItsOwnModel(note, accepted(note, value("text", ParameterLocation.QUERY,
+                    JsonValue.of("hi"))), "outsideABound")).isEmpty();
+        }
+
+        @Test
+        void a_string_is_lengthened_by_whole_characters_even_those_written_as_two() {
+            Operation note = Operation.of(HttpMethod.GET, "/note", List.of(Parameter.of("text",
+                    ParameterLocation.QUERY, true, new StringSchema(SchemaMetadata.none(),
+                            Optional.empty(), Optional.of(3), Optional.empty(),
+                            Optional.empty())))).withId(OperationId.of("note"));
+
+            assertThat(changesInItsOwnModel(note, accepted(note, value("text", ParameterLocation.QUERY,
+                    JsonValue.of("a\uD83D\uDE42"))), "outsideABound"))
+                    .extracting(each -> ((JsonValue.JsonString) each.parameterValue("text",
+                            ParameterLocation.QUERY).orElseThrow().value()).value())
+                    .containsOnly("a\uD83D\uDE42\uD83D\uDE42\uD83D\uDE42");
+        }
+
+        @Test
+        void an_array_outside_the_body_is_never_shortened_to_nothing() {
+            Operation byIds = Operation.of(HttpMethod.GET, "/pets", List.of(Parameter.of("ids",
+                    ParameterLocation.QUERY, true, new ArraySchema(SchemaMetadata.none(),
+                            StringSchema.of(), Optional.of(1), Optional.empty(), false))))
+                    .withId(OperationId.of("byIds"));
+            Operation byPairs = Operation.of(HttpMethod.GET, "/pairs", List.of(Parameter.of("ids",
+                    ParameterLocation.QUERY, true, new ArraySchema(SchemaMetadata.none(),
+                            StringSchema.of(), Optional.of(2), Optional.empty(), false))))
+                    .withId(OperationId.of("byPairs"));
+
+            assertThat(changesInItsOwnModel(byIds, accepted(byIds, value("ids", ParameterLocation.QUERY,
+                    JsonValue.array(JsonValue.of("1"), JsonValue.of("2")))), "outsideABound"))
+                    .isEmpty();
+            assertThat(changesInItsOwnModel(byPairs, accepted(byPairs, value("ids", ParameterLocation.QUERY,
+                    JsonValue.array(JsonValue.of("1"), JsonValue.of("2")))), "outsideABound"))
+                    .extracting(each -> each.parameterValue("ids", ParameterLocation.QUERY)
+                            .orElseThrow().value())
+                    .containsOnly(JsonValue.array(JsonValue.of("1")));
         }
     }
 
@@ -422,7 +484,7 @@ class MutationsTest {
 
         @Test
         void break_an_enumeration_sends_a_value_of_the_same_kind_not_in_the_enum() {
-            List<TestCase> changed = changes("breakAnEnumeration", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("breakAnEnumeration", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.parameterValue("status",
                             ParameterLocation.QUERY).orElseThrow().value())
@@ -432,7 +494,7 @@ class MutationsTest {
 
         @Test
         void break_a_pattern_sends_a_value_the_pattern_refuses_close_to_the_accepted_one() {
-            List<TestCase> changed = changes("breakAPattern", FIND_PETS, FOUND);
+            List<TestCase> changed = changesInThePetsModel("breakAPattern", FIND_PETS, FOUND);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
                 String sent = ((JsonValue.JsonString) each.parameterValue("code",
@@ -455,7 +517,7 @@ class MutationsTest {
                                             Optional.empty(), Optional.empty(), Optional.empty()))))
                     .withId(OperationId.of("findMoods"));
 
-            List<TestCase> changed = changesIn(find, accepted(find,
+            List<TestCase> changed = changesInItsOwnModel(find, accepted(find,
                     value("mood", ParameterLocation.QUERY, JsonValue.of(word))),
                     "breakAnEnumeration");
 
@@ -467,6 +529,21 @@ class MutationsTest {
                     .anySatisfy(description -> assertThat(description)
                             .contains("\"" + "X".repeat(38) + "😀..."));
         }
+
+        @Test
+        void a_pattern_the_platform_cannot_read_breaks_nothing_and_forbids_nothing() {
+            Operation search = Operation.of(HttpMethod.GET, "/search", List.of(Parameter.of("q",
+                    ParameterLocation.QUERY, true, new StringSchema(SchemaMetadata.none(),
+                            Optional.empty(), Optional.empty(), Optional.of("(unclosed"),
+                            Optional.empty())))).withId(OperationId.of("search"));
+            AcceptedRequests.Accepted accepted = accepted(search,
+                    value("q", ParameterLocation.QUERY, JsonValue.of("rex")));
+
+            assertThat(changesInItsOwnModel(search, accepted, "breakAPattern")).isEmpty();
+            assertThat(changesInItsOwnModel(search, accepted, "sendEmpty"))
+                    .describedAs("a rule nobody can read is not a rule against the empty word")
+                    .isEmpty();
+        }
     }
 
     @Nested
@@ -474,24 +551,24 @@ class MutationsTest {
 
         @Test
         void send_null_only_inside_a_body_where_the_shape_refuses_null() {
-            List<TestCase> changed = changes("sendNull", ADD_PET, ADDED);
+            List<TestCase> changed = changesInThePetsModel("sendNull", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .contains("body.name", "body.tag", "body.owner.email")
                     .doesNotContain("body.nickname", "body.id");
-            assertThat(changes("sendNull", FIND_PETS, FOUND))
+            assertThat(changesInThePetsModel("sendNull", FIND_PETS, FOUND))
                     .describedAs("outside a body, nothing can say null")
                     .isEmpty();
         }
 
         @Test
         void send_empty_where_the_document_forbids_empty_never_in_the_path() {
-            assertThat(changes("sendEmpty", FIND_PETS, FOUND))
+            assertThat(changesInThePetsModel("sendEmpty", FIND_PETS, FOUND))
                     .extracting(each -> each.mutation().orElseThrow().path())
                     .describedAs("an empty word is not a number, not on status's list, and not "
                             + "something code's pattern accepts")
                     .containsOnly("limit", "status", "code");
-            List<TestCase> inTheBody = changes("sendEmpty", ADD_PET, ADDED);
+            List<TestCase> inTheBody = changesInThePetsModel("sendEmpty", ADD_PET, ADDED);
             assertThat(inTheBody).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("body.name", "body.owner", "body.owner.email");
             assertThat(inTheBody).allSatisfy(each -> assertThat(each.intent())
@@ -505,13 +582,13 @@ class MutationsTest {
 
         @Test
         void oversize_beyond_a_stated_maximum_expects_a_refusal() {
-            List<TestCase> changed = changes("oversize", ADD_PET, ADDED);
+            List<TestCase> changed = changesInThePetsModel("oversize", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
                     .containsOnly("body.name", "body.tags");
             assertThat(changed).allSatisfy(each -> {
                 assertThat(each.intent()).isEqualTo(Intent.REFUSAL_EXPECTED);
-                JsonValue sent = at(each, each.mutation().orElseThrow().path());
+                JsonValue sent = atChangedFromAdded(each, each.mutation().orElseThrow().path());
                 if (sent instanceof JsonValue.JsonString word) {
                     assertThat(word.value()).hasSize(10_000).startsWith("Rex");
                 } else {
@@ -536,7 +613,7 @@ class MutationsTest {
 
             assertThat(names).describedAs("the name, whose most is thirty").isNotEmpty()
                     .allSatisfy(changed -> {
-                        assertThat(((JsonValue.JsonString) at(changed, "body.name")).value())
+                        assertThat(((JsonValue.JsonString) atChangedFromAdded(changed, "body.name")).value())
                                 .hasSize(40);
                         assertThat(changed.mutation().orElseThrow().description())
                                 .contains("40 characters");
@@ -578,7 +655,7 @@ class MutationsTest {
 
         @Test
         void break_a_format_sends_a_near_miss_of_the_format_in_a_parameter_or_a_body() {
-            List<TestCase> changed = changesIn(book, booked, "breakAFormat");
+            List<TestCase> changed = changesInItsOwnModel(book, booked, "breakAFormat");
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
                 Mutation mutation = each.mutation().orElseThrow();
@@ -590,7 +667,7 @@ class MutationsTest {
             for (TestCase each : changed) {
                 Mutation mutation = each.mutation().orElseThrow();
                 JsonValue value = mutation.location() == ParameterLocation.BODY
-                        ? at(each, mutation.path())
+                        ? atChangedFromAdded(each, mutation.path())
                         : each.parameterValue(mutation.path(), mutation.location()).orElseThrow()
                                 .value();
                 sent.computeIfAbsent(mutation.path(), path -> new ArrayList<>())
@@ -648,7 +725,7 @@ class MutationsTest {
 
         @Test
         void beyond_its_width_sends_past_what_the_format_of_a_number_holds() {
-            List<TestCase> changed = changes("beyondItsWidth", ADD_READING, READ);
+            List<TestCase> changed = changesInThePetsModel("beyondItsWidth", ADD_READING, READ);
 
             assertThat(changed).allSatisfy(each -> assertThat(each.intent())
                     .isEqualTo(Intent.REFUSAL_EXPECTED));
@@ -696,7 +773,7 @@ class MutationsTest {
                     READ.testCase().body().orElseThrow()), InteractionId.generate());
 
             for (Mutations.Operator operator : Mutations.Operator.values()) {
-                assertThat(changesIn(upload, sent, operator.written()))
+                assertThat(changesInItsOwnModel(upload, sent, operator.written()))
                         .extracting(each -> each.mutation().orElseThrow().location())
                         .describedAs(operator.written())
                         .doesNotContain(ParameterLocation.HEADER);
@@ -712,7 +789,7 @@ class MutationsTest {
                     .withRequestBody(RequestBodyModel.json(unsigned, true))
                     .withId(OperationId.of("addCount"));
 
-            assertThat(changesIn(addCount, bodied(addCount, JsonValue.of(12)), "beyondItsWidth"))
+            assertThat(changesInItsOwnModel(addCount, bodied(addCount, JsonValue.of(12)), "beyondItsWidth"))
                     .isNotEmpty()
                     .extracting(each -> ((JsonValue.JsonNumber) each.body().orElseThrow().value())
                             .value())
@@ -729,7 +806,7 @@ class MutationsTest {
                             true))
                     .withId(OperationId.of("addCount"));
 
-            assertThat(changesIn(addCount, bodied(addCount, JsonValue.of(12)), "beyondItsWidth"))
+            assertThat(changesInItsOwnModel(addCount, bodied(addCount, JsonValue.of(12)), "beyondItsWidth"))
                     .isNotEmpty()
                     .allSatisfy(each -> {
                         assertThat(each.mutation().orElseThrow().path()).isEqualTo("body");

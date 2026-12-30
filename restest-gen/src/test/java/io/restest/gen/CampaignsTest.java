@@ -116,7 +116,7 @@ class CampaignsTest {
     }
 
     @Test
-    void a_run_given_no_campaign_follows_the_shipped_one_and_is_told_nothing() {
+    void a_run_given_no_campaign_gets_the_four_shipped_strategies_and_no_problem() {
         Campaigns.Found found = Campaigns.gather(Optional.empty(), PETS, Set.of("fuzzing"));
 
         assertThat(found.problems())

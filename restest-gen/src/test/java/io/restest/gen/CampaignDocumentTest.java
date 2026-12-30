@@ -327,20 +327,20 @@ class CampaignDocumentTest {
         }
 
         @ParameterizedTest
-        @MethodSource("campaignsRefusedForAFaultWithItsWayOut")
-        void a_strategy_with_no_kind_or_a_misspelt_member_is_refused_with_the_fault_and_the_way_out(
-                String campaign, String fault, String wayOut) {
+        @MethodSource("faultyCampaignsWithWaysToMend")
+        void a_faulty_campaign_is_refused_with_its_fault_and_the_way_to_mend_it(
+                String campaign, String fault, String wayToMend) {
             assertThatThrownBy(() -> CampaignDocument.read(campaign, "ours.yaml"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining(fault)
-                    .hasMessageContaining(wayOut);
+                    .hasMessageContaining(wayToMend);
         }
 
         @ParameterizedTest
         @CsvSource({"'- source: random\n  dictionary: ours', named 2 ways at once",
                 "'- weighted: {dictionary: {}, random: 50, example: 50}', and this one names none",
                 "'- weighted: {random: 50, random: 50}', could not be read"})
-        void a_source_named_twice_a_group_naming_no_dictionary_or_a_repeated_key_is_refused(
+        void a_faulty_source_is_refused_with_the_words_naming_its_fault(
                 String sources, String inTheRefusal) {
             assertThatThrownBy(() -> read(sources))
                     .isInstanceOf(JsonException.class)
@@ -352,24 +352,24 @@ class CampaignDocumentTest {
                 + "      weight: 50', is a map from each source to its weight, "
                 + "'weighted: {example: 50, random: 50}'",
                 "'- weighted: {example: 50, random: 40}', add up to 100, these add up to 90"})
-        void a_group_written_as_a_list_or_with_weights_not_adding_up_is_refused_with_how_to_mend_it(
-                String sources, String fault, String mend) {
+        void a_faulty_weighted_group_is_refused_with_its_fault_and_the_way_to_mend_it(
+                String sources, String fault, String wayToMend) {
             assertThatThrownBy(() -> read(sources))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining(fault)
-                    .hasMessageContaining(mend);
+                    .hasMessageContaining(wayToMend);
         }
 
         @ParameterizedTest
-        @MethodSource("campaignsRefusedForAFault")
-        void shares_not_adding_up_an_unknown_method_or_text_that_is_not_yaml_is_refused(String campaign,
+        @MethodSource("faultyCampaigns")
+        void a_faulty_campaign_is_refused_with_the_words_naming_its_fault(String campaign,
                 String inTheRefusal) {
             assertThatThrownBy(() -> CampaignDocument.read(campaign, "ours.yaml"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining(inTheRefusal);
         }
 
-        private static Stream<Arguments> campaignsRefusedForAFaultWithItsWayOut() {
+        private static Stream<Arguments> faultyCampaignsWithWaysToMend() {
             return Stream.of(
                     Arguments.of("""
                             version: 2
@@ -391,7 +391,7 @@ class CampaignDocumentTest {
                             """, "does not recognise (source)", "usually a misspelling"));
         }
 
-        private static Stream<Arguments> campaignsRefusedForAFault() {
+        private static Stream<Arguments> faultyCampaigns() {
             return Stream.of(
                     Arguments.of("""
                             version: 2

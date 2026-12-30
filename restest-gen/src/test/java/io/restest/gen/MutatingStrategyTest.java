@@ -54,7 +54,7 @@ class MutatingStrategyTest {
             WhichOperations.everything());
 
     @Test
-    void with_nothing_accepted_requests_are_built_from_the_sources_of_the_strategy() {
+    void with_nothing_accepted_no_request_is_a_mutation_and_the_memory_of_accepted_requests_listens() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, Settings.defaults());
 
@@ -69,7 +69,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    void once_a_request_is_accepted_the_next_ones_change_one_thing_in_it_and_say_so() {
+    void once_a_request_is_accepted_each_next_one_is_a_mutation_of_it_expecting_a_refusal() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, Settings.defaults());
         Interaction accepted = accepted(generator.generate(LIST_PETS).orElseThrow());
@@ -119,7 +119,7 @@ class MutatingStrategyTest {
     void with_its_switches_off_the_shipped_campaign_sends_what_it_sent_before_mutations() throws IOException {
         Campaign shipped = Campaigns.shipped();
         // The plan before the mutating strategy: nominal with every share not pushing, and fuzzing.
-        // The sequences a creation may start are off, so that only the changes are compared.
+        // The series a creation may start are off, so that only the changes are compared.
         Campaign before = Plans.pushing(strategy(shipped, "fuzzing").share());
         Settings noSequences = Settings.defaults().withSequences(SequenceSettings.noneSent());
         Settings off = noSequences.withMutation(noSequences.mutation().withNothingChanged());
@@ -141,7 +141,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    void a_request_pushing_at_the_api_has_the_intent_pushing_and_a_nominal_one_unknown() throws IOException {
+    void every_request_of_the_shipped_campaign_has_the_intent_unknown_or_pushing_and_both_occur() throws IOException {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Campaigns.shipped(),
                 Settings.defaults());

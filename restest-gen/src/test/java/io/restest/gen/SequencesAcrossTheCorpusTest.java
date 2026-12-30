@@ -52,21 +52,23 @@ class SequencesAcrossTheCorpusTest {
                 Set<OperationId> testable = generator.testableOperations().stream()
                         .map(Operation::id).collect(Collectors.toSet());
                 Creations creations = Creations.among(generator.testableOperations());
+                Optional<Sequences> sequences = generator.sequences();
                 for (Operation operation : generator.testableOperations()) {
-                    Optional<Walk> walk = walkFrom(document, shape, generator, creations,
-                            operation);
-                    if (walk.isEmpty()) {
+                    Optional<SequenceRun> started = sequenceStartedFrom(document, shape, generator,
+                            sequences, creations, operation);
+                    if (started.isEmpty()) {
                         continue;
                     }
-                    assertThat(walk.get().sent()).describedAs(walk.get().described())
+                    SequenceRun run = started.get();
+                    assertThat(run.sent()).describedAs(run.label())
                             .allSatisfy(request -> {
                                 assertThat(testable).contains(request.operation());
                                 assertThat(request.sequence().orElseThrow().shape())
                                         .isEqualTo(shape.named());
                             });
-                    walk.get().stoppedShort().ifPresent(stoppedShort::add);
+                    run.shortfall().ifPresent(stoppedShort::add);
                     walked++;
-                    steps += walk.get().sent().size();
+                    steps += run.sent().size();
                 }
             }
         }
@@ -81,40 +83,41 @@ class SequencesAcrossTheCorpusTest {
                 .isEmpty();
     }
 
-    private static Optional<Walk> walkFrom(TheCorpus.Document document, Sequences.Shape shape,
-            RandomTestCaseGenerator generator, Creations creations, Operation operation) {
-        Optional<Sequences> series = generator.sequences();
-        if (series.isEmpty() || !series.get().startsOn(operation)) {
+    private static Optional<SequenceRun> sequenceStartedFrom(TheCorpus.Document document,
+            Sequences.Shape shape, RandomTestCaseGenerator generator,
+            Optional<Sequences> sequences, Creations creations, Operation operation) {
+        if (sequences.isEmpty() || !sequences.get().startsOn(operation)) {
             return Optional.empty();
         }
         Optional<TestCase> first = generator.generate(operation);
         if (first.isEmpty()) {
             return Optional.empty();
         }
-        String described = document.api() + " " + shape.named() + " from " + operation.id();
-        int planned = series.get().stepsPlanned(first.get());
-        List<TestCase> sent = walk(series.get(), first.get(),
+        String label = document.api() + " " + shape.named() + " from " + operation.id();
+        int planned = sequences.get().stepsPlanned(first.get());
+        List<TestCase> sent = answerEveryStep(sequences.get(), first.get(),
                 aReplyNaming(document.model(), creations.of(operation).orElseThrow(), first.get()));
         int last = sent.get(sent.size() - 1).sequence().orElseThrow().step();
-        Optional<String> stoppedShort = last == planned
+        Optional<String> shortfall = last == planned
                 ? Optional.empty()
-                : Optional.of(described + ": step " + last + " of " + planned);
-        return Optional.of(new Walk(described, sent, stoppedShort));
+                : Optional.of(label + ": step " + last + " of " + planned);
+        return Optional.of(new SequenceRun(label, sent, shortfall));
     }
 
-    private static List<TestCase> walk(Sequences series, TestCase first, String createdReply) {
+    private static List<TestCase> answerEveryStep(Sequences sequences, TestCase first,
+            String createdReply) {
         List<TestCase> sent = new ArrayList<>();
         TestCase step = first;
         while (true) {
             sent.add(step);
             Interaction answer = answered(step, step == first ? 201 : 200,
                     step == first ? createdReply : "{}");
-            Optional<Sequences.Next> next = series.heard(step, Optional.of(answer));
+            Optional<Sequences.Next> next = sequences.heard(step, Optional.of(answer));
             Optional<TestCase> built = Optional.empty();
             while (next.isPresent() && built.isEmpty()) {
-                built = series.build(next.get());
+                built = sequences.build(next.get());
                 if (built.isEmpty()) {
-                    next = series.notBuilt(next.get());
+                    next = sequences.notBuilt(next.get());
                 }
             }
             if (built.isEmpty()) {
@@ -184,6 +187,6 @@ class SequencesAcrossTheCorpusTest {
                 shape == Sequences.Shape.CREATE_TWICE);
     }
 
-    private record Walk(String described, List<TestCase> sent, Optional<String> stoppedShort) {
+    private record SequenceRun(String label, List<TestCase> sent, Optional<String> shortfall) {
     }
 }

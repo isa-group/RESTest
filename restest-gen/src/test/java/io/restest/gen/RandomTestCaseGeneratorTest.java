@@ -1,7 +1,7 @@
 package io.restest.gen;
 
-import static io.restest.gen.Operations.CREATE_PET;
-import static io.restest.gen.Operations.LIST_PETS;
+import static io.restest.gen.GeneratorOperations.CREATE_PET_NAMED;
+import static io.restest.gen.GeneratorOperations.LIST_PETS_BY_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -78,20 +78,20 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void required_parameters_are_always_filled_in() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS);
 
-        TestCase testCase = generator.generate(LIST_PETS).orElseThrow();
+        TestCase testCase = generator.generate(LIST_PETS_BY_STATUS).orElseThrow();
 
         assertThat(testCase.parameterValue("status", ParameterLocation.QUERY)).isPresent();
-        assertThat(testCase.operation()).isEqualTo(LIST_PETS.id());
+        assertThat(testCase.operation()).isEqualTo(LIST_PETS_BY_STATUS.id());
     }
 
     @Test
     void an_optional_parameter_is_sometimes_sent_and_sometimes_not() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS);
 
         List<Boolean> sent = IntStream.range(0, 40)
-                .mapToObj(i -> generator.generate(LIST_PETS).orElseThrow())
+                .mapToObj(i -> generator.generate(LIST_PETS_BY_STATUS).orElseThrow())
                 .map(testCase -> testCase.parameterValue("limit", ParameterLocation.QUERY)
                         .isPresent())
                 .toList();
@@ -105,7 +105,7 @@ class RandomTestCaseGeneratorTest {
     void the_request_with_only_required_parameters_is_drawn_often_however_many_optional_ones() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(TWO_REQUIRED_EIGHT_OPTIONAL), 20260923L, List.of(),
-                planOf(step(Campaign.Builtin.RANDOM)));
+                campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         List<TestCase> draws = IntStream.range(0, 4000)
                 .mapToObj(i -> generator.generate(TWO_REQUIRED_EIGHT_OPTIONAL).orElseThrow())
@@ -132,7 +132,7 @@ class RandomTestCaseGeneratorTest {
     @Test
     void the_optional_parameters_declared_first_are_not_favoured() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)));
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         List<TestCase> draws = IntStream.range(0, 4000)
                 .mapToObj(i -> generator.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow())
@@ -157,7 +157,7 @@ class RandomTestCaseGeneratorTest {
     void with_no_continue_chance_only_required_parameters_are_sent() {
         Settings none = Settings.from(Map.of("generation.optionalParameterContinueChance", "0"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), none);
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), none);
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> generator.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow()))
@@ -173,9 +173,9 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalParameterContinueChance", "0",
                 "generation.optionalParametersBySize", "false"));
         RandomTestCaseGenerator coins = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260926L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), off);
+                20260926L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), off);
         RandomTestCaseGenerator bySize = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260926L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), Settings.from(sure));
+                20260926L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), Settings.from(sure));
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> coins.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow()))
@@ -195,7 +195,7 @@ class RandomTestCaseGeneratorTest {
                 "memory.identifiersByResourceFirst", "false"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(FOUR_OPTIONAL_PARAMETERS), 20260926L, List.of(),
-                planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)), off);
+                campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)), off);
 
         ObservedValues memory = (ObservedValues) generator.runListeners().get(0);
 
@@ -207,7 +207,7 @@ class RandomTestCaseGeneratorTest {
     void with_full_continue_chance_an_optional_parameter_nothing_can_fill_is_still_left_out() {
         Settings all = Settings.from(Map.of("generation.optionalParameterContinueChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(MIXED_FILLABILITY),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), all);
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), all);
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> generator.generate(MIXED_FILLABILITY).orElseThrow()))
@@ -226,7 +226,7 @@ class RandomTestCaseGeneratorTest {
     @Test
     void how_many_optional_parameters_are_sent_follows_the_intended_distribution() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)));
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         long[] howManyIncluded = new long[FOUR_OPTIONAL_NAMES.size() + 1];
         for (int draw = 0; draw < 8000; draw++) {
@@ -254,7 +254,7 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalBodyChance", "0",
                 "generation.optionalParameterContinueChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(search), 20260923L,
-                List.of(), planOf(step(Campaign.Builtin.RANDOM)), neverBodyAlwaysParameters);
+                List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), neverBodyAlwaysParameters);
 
         assertThat(IntStream.range(0, 50).mapToObj(i -> generator.generate(search).orElseThrow()))
                 .describedAs("the body's own chance is at 0 and the parameter count's is at 1 - if "
@@ -272,7 +272,7 @@ class RandomTestCaseGeneratorTest {
 
         // Ordinary requests alone: the label each value carries is checked, not its strategy.
         TestCase testCase = new RandomTestCaseGenerator(model(withDeclaredValues), 20260912L,
-                List.of(), planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.RANDOM)))
+                List.of(), campaignOf(builtin(Campaign.Builtin.ENUM), builtin(Campaign.Builtin.RANDOM)))
                 .generate(withDeclaredValues).orElseThrow();
 
         assertThat(testCase.parameterValue("status", ParameterLocation.QUERY).orElseThrow()
@@ -323,10 +323,10 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void an_operation_needing_a_body_is_given_one_in_its_media_type() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, CREATE_PET);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, CREATE_PET_NAMED);
 
         assertThat(generator.untestableOperations()).isEmpty();
-        TestCase testCase = generator.generate(CREATE_PET).orElseThrow();
+        TestCase testCase = generator.generate(CREATE_PET_NAMED).orElseThrow();
         assertThat(testCase.body()).isPresent();
         assertThat(testCase.body().orElseThrow().mediaType()).isEqualTo("application/json");
         assertThat(testCase.body().orElseThrow().value())
@@ -370,9 +370,9 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void a_body_that_cannot_be_written_is_reported_by_its_media_type() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, UPLOAD_PHOTO);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, UPLOAD_PHOTO);
 
-        assertThat(generator.testableOperations()).containsExactly(LIST_PETS);
+        assertThat(generator.testableOperations()).containsExactly(LIST_PETS_BY_STATUS);
         assertThat(generator.untestableOperations())
                 .containsOnlyKeys(UPLOAD_PHOTO.id())
                 .extractingByKey(UPLOAD_PHOTO.id(), org.assertj.core.api.InstanceOfAssertFactories
@@ -401,9 +401,9 @@ class RandomTestCaseGeneratorTest {
                         ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
         Operation probe = Operation.of(HttpMethod.HEAD, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(StringSchema.of(), true));
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, search, probe);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, search, probe);
 
-        assertThat(generator.testableOperations()).containsExactly(LIST_PETS);
+        assertThat(generator.testableOperations()).containsExactly(LIST_PETS_BY_STATUS);
         assertThat(generator.untestableOperations())
                 .containsOnlyKeys(search.id(), probe.id())
                 .containsEntry(search.id(),
@@ -421,8 +421,8 @@ class RandomTestCaseGeneratorTest {
         Operation search = Operation.of(HttpMethod.GET, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(
                         ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
-        RandomTestCaseGenerator alone = generatorFor(LIST_PETS);
-        RandomTestCaseGenerator beside = generatorFor(search, LIST_PETS);
+        RandomTestCaseGenerator alone = generatorFor(LIST_PETS_BY_STATUS);
+        RandomTestCaseGenerator beside = generatorFor(search, LIST_PETS_BY_STATUS);
 
         List<String> fromAlone = IntStream.range(0, 20)
                 .mapToObj(draw -> describe(alone.generate().orElseThrow()))
@@ -451,7 +451,7 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalBodyChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(search, probe, create), 20260923L, List.of(),
-                planOf(step(Campaign.Builtin.RANDOM)), everyBodyThatMayBeLeftOut);
+                campaignOf(builtin(Campaign.Builtin.RANDOM)), everyBodyThatMayBeLeftOut);
 
         assertThat(generator.testableOperations())
                 .describedAs("a request without that body is one the document allows")
@@ -611,16 +611,16 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void two_generators_in_one_jvm_do_not_disturb_each_other() {
-        RandomTestCaseGenerator one = new RandomTestCaseGenerator(model(LIST_PETS), 99L);
-        RandomTestCaseGenerator two = new RandomTestCaseGenerator(model(LIST_PETS), 99L);
+        RandomTestCaseGenerator one = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 99L);
+        RandomTestCaseGenerator two = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 99L);
 
-        one.generate(LIST_PETS);
-        one.generate(LIST_PETS);
-        String fromOne = statusIn(one.generate(LIST_PETS).orElseThrow());
+        one.generate(LIST_PETS_BY_STATUS);
+        one.generate(LIST_PETS_BY_STATUS);
+        String fromOne = statusIn(one.generate(LIST_PETS_BY_STATUS).orElseThrow());
 
-        two.generate(LIST_PETS);
-        two.generate(LIST_PETS);
-        String fromTwo = statusIn(two.generate(LIST_PETS).orElseThrow());
+        two.generate(LIST_PETS_BY_STATUS);
+        two.generate(LIST_PETS_BY_STATUS);
+        String fromTwo = statusIn(two.generate(LIST_PETS_BY_STATUS).orElseThrow());
 
         assertThat(fromOne).isEqualTo(fromTwo);
         assertThat(one.seed()).isEqualTo(99L);
@@ -651,7 +651,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     private List<String> run(long seed) {
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(LIST_PETS), seed);
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), seed);
         return IntStream.range(0, 10)
                 .mapToObj(i -> generator.generate().orElseThrow())
                 .map(RandomTestCaseGeneratorTest::describe)
@@ -702,13 +702,13 @@ class RandomTestCaseGeneratorTest {
         }
     }
 
-    private static Campaign planOf(Campaign.Entry... sources) {
+    private static Campaign campaignOf(Campaign.Entry... sources) {
         return new Campaign(
                 List.of(new Campaign.PlannedStrategy("nominal", 100, List.of(sources))),
                 WhichOperations.everything());
     }
 
-    private static Campaign.Entry step(Campaign.Builtin source) {
+    private static Campaign.Entry builtin(Campaign.Builtin source) {
         return new Campaign.Entry.Single(new Campaign.Source.Builtin(source));
     }
 
@@ -783,7 +783,7 @@ class RandomTestCaseGeneratorTest {
         ApiModel roundAndRound = ApiModel.of("Test API", "1.0", List.of(addThing))
                 .withSchemas(Map.of("A", SchemaReference.to("B"), "B", SchemaReference.to("A")));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(roundAndRound, 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
+                List.of(), campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)));
         generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(

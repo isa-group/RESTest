@@ -65,17 +65,17 @@ final class TheCorpus {
         }
     }
 
-    private static Path fileIn(String corpus, String folder, String api) {
+    private static Path fileIn(String corpusName, String folder, String api) {
         Path apiFolder = specifications().resolve(folder).resolve(api);
         List<Path> files = Stream.of("openapi.yaml", "openapi.yml", "openapi.json")
                 .map(apiFolder::resolve)
                 .filter(Files::isRegularFile)
                 .toList();
         if (files.isEmpty()) {
-            throw new IllegalArgumentException("the " + corpus + " corpus has no " + api);
+            throw new IllegalArgumentException("the " + corpusName + " corpus has no " + api);
         }
         if (files.size() > 1) {
-            throw new IllegalArgumentException("the " + corpus + " corpus has more than one document for "
+            throw new IllegalArgumentException("the " + corpusName + " corpus has more than one document for "
                     + api + ": " + files);
         }
         return files.get(0);

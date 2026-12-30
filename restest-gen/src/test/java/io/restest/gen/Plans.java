@@ -26,6 +26,12 @@ final class Plans {
                 false, true)), WhichOperations.everything());
     }
 
+    static Campaign onlySequencesOfRandomValues() {
+        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
+                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
+                false, true)), WhichOperations.everything());
+    }
+
     static Campaign pushing(int share) {
         Campaign shipped;
         try {

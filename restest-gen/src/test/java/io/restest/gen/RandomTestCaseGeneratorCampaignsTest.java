@@ -1,7 +1,7 @@
 package io.restest.gen;
 
-import static io.restest.gen.Operations.CREATE_PET;
-import static io.restest.gen.Operations.LIST_PETS;
+import static io.restest.gen.GeneratorOperations.CREATE_PET_NAMED;
+import static io.restest.gen.GeneratorOperations.LIST_PETS_BY_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.execution.ParameterValue;
@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-class RandomTestCaseGeneratorStrategiesTest {
+class RandomTestCaseGeneratorCampaignsTest {
 
     @Test
     void some_requests_push_at_the_api() {
@@ -150,11 +150,11 @@ class RandomTestCaseGeneratorStrategiesTest {
         Dictionary forThisParameter = ours("GET /pets", "name", "for this parameter");
 
         assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(forThisParameter),
-                planOf(theList("ours"), step(Campaign.Builtin.EXAMPLE))), search))
+                campaignOf(theList("ours"), builtin(Campaign.Builtin.EXAMPLE))), search))
                 .describedAs("named before the document, a list is asked before it")
                 .isEqualTo("for this parameter");
         assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(forThisParameter),
-                planOf(step(Campaign.Builtin.EXAMPLE), theList("ours"))), search))
+                campaignOf(builtin(Campaign.Builtin.EXAMPLE), theList("ours"))), search))
                 .describedAs("named after it, the document's own sample is asked first, and wins")
                 .isEqualTo("from the document");
     }
@@ -169,7 +169,7 @@ class RandomTestCaseGeneratorStrategiesTest {
                 Parameter.of("name", ParameterLocation.QUERY, true, sampled)));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 ApiModel.of("Pets", "1.0", List.of(search)), 4242L, List.of(),
-                planOf(new Campaign.Entry.Group(List.of(
+                campaignOf(new Campaign.Entry.Group(List.of(
                         new Campaign.Share(
                                 new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE), 50),
                         new Campaign.Share(
@@ -238,7 +238,7 @@ class RandomTestCaseGeneratorStrategiesTest {
     }
 
     @Test
-    void a_dictionary_entry_for_the_whole_body_is_sent_whole_with_no_entry_for_its_properties_put_in() {
+    void a_dictionary_entry_for_the_whole_body_wins_over_entries_for_its_properties() {
         Operation addOwner = Operation.of(HttpMethod.POST, "/owners")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
                         "city", StringSchema.of()), Set.of("city")), true));
@@ -390,13 +390,13 @@ class RandomTestCaseGeneratorStrategiesTest {
     }
 
     @Test
-    void a_campaign_keeps_the_run_to_its_operations_and_reports_them_apart_from_the_untestable() {
+    void a_campaign_keeps_the_run_to_its_operations_and_reports_the_rest_apart_from_the_untestable() {
         Operation listing = Operation.of(HttpMethod.GET, "/pets");
         Operation adding = Operation.of(HttpMethod.POST, "/pets");
         ApiModel pets = ApiModel.of("Pets", "1.0", List.of(listing, adding));
         Campaign safeOnly = new Campaign(
                 List.of(new Campaign.PlannedStrategy("nominal", 100,
-                        List.of(step(Campaign.Builtin.RANDOM)))),
+                        List.of(builtin(Campaign.Builtin.RANDOM)))),
                 WhichOperations.of(java.util.Set.of(HttpMethod.GET), List.of()));
 
         RandomTestCaseGenerator generator =
@@ -412,7 +412,7 @@ class RandomTestCaseGeneratorStrategiesTest {
     }
 
     @Test
-    void the_fuzzing_strategy_is_dropped_with_no_fuzzing_dictionary_and_one_missing_a_dictionary_is_kept() {
+    void only_the_strategy_that_pushes_is_dropped_without_a_fuzzing_dictionary() {
         io.restest.core.schema.CanonicalSchema onlyThese = new StringSchema(
                 SchemaMetadata.none().withEnumeration(List.of(
                         JsonValue.of("available"), JsonValue.of("sold"))),
@@ -423,9 +423,9 @@ class RandomTestCaseGeneratorStrategiesTest {
         // A plan of the shape anybody writes for a list of their own, beside one that pushes.
         Campaign plan = new Campaign(List.of(
                 new Campaign.PlannedStrategy("nominal", 50,
-                        List.of(theList("my-good-values"), step(Campaign.Builtin.ENUM))),
+                        List.of(theList("my-good-values"), builtin(Campaign.Builtin.ENUM))),
                 new Campaign.PlannedStrategy("pushing", 50,
-                        List.of(theList("fuzzing"), step(Campaign.Builtin.RANDOM)))),
+                        List.of(theList("fuzzing"), builtin(Campaign.Builtin.RANDOM)))),
                 WhichOperations.everything());
 
         RandomTestCaseGenerator withAListToPushWith = new RandomTestCaseGenerator(pets, 1L,
@@ -474,7 +474,7 @@ class RandomTestCaseGeneratorStrategiesTest {
                 List.of(Operation.of(HttpMethod.GET, "/pets")));
         Campaign everythingPushes = new Campaign(
                 List.of(new Campaign.PlannedStrategy("pushing", 100,
-                        List.of(theList("fuzzing"), step(Campaign.Builtin.RANDOM)))),
+                        List.of(theList("fuzzing"), builtin(Campaign.Builtin.RANDOM)))),
                 WhichOperations.everything());
 
         org.assertj.core.api.Assertions
@@ -499,18 +499,18 @@ class RandomTestCaseGeneratorStrategiesTest {
     }
 
     private static Campaign chaining() {
-        return planOf(step(Campaign.Builtin.ENUM), everyListGiven(),
-                step(Campaign.Builtin.EXAMPLE), step(Campaign.Builtin.DEFAULT),
-                step(Campaign.Builtin.RANDOM));
+        return campaignOf(builtin(Campaign.Builtin.ENUM), everyListGiven(),
+                builtin(Campaign.Builtin.EXAMPLE), builtin(Campaign.Builtin.DEFAULT),
+                builtin(Campaign.Builtin.RANDOM));
     }
 
-    private static Campaign planOf(Campaign.Entry... sources) {
+    private static Campaign campaignOf(Campaign.Entry... sources) {
         return new Campaign(
                 List.of(new Campaign.PlannedStrategy("nominal", 100, List.of(sources))),
                 WhichOperations.everything());
     }
 
-    private static Campaign.Entry step(Campaign.Builtin source) {
+    private static Campaign.Entry builtin(Campaign.Builtin source) {
         return new Campaign.Entry.Single(new Campaign.Source.Builtin(source));
     }
 
@@ -578,10 +578,10 @@ class RandomTestCaseGeneratorStrategiesTest {
 
     @Test
     void a_body_pushes_at_the_api_as_often_as_any_other_value() {
-        RandomTestCaseGenerator generator = generatorFor(CREATE_PET);
+        RandomTestCaseGenerator generator = generatorFor(CREATE_PET_NAMED);
 
         List<Boolean> anObjectWithAName = IntStream.range(0, 60)
-                .mapToObj(draw -> generator.generate(CREATE_PET).orElseThrow().body().orElseThrow()
+                .mapToObj(draw -> generator.generate(CREATE_PET_NAMED).orElseThrow().body().orElseThrow()
                         .value())
                 .map(body -> body instanceof JsonValue.JsonObject object
                         && object.members().containsKey("name"))
@@ -597,10 +597,10 @@ class RandomTestCaseGeneratorStrategiesTest {
 
     @Test
     void a_run_listens_to_its_responses_only_when_the_campaign_asks() {
-        RandomTestCaseGenerator asksForIt = new RandomTestCaseGenerator(model(LIST_PETS), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
-        RandomTestCaseGenerator doesNot = new RandomTestCaseGenerator(model(LIST_PETS), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.RANDOM)));
+        RandomTestCaseGenerator asksForIt = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 20260922L,
+                List.of(), campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)));
+        RandomTestCaseGenerator doesNot = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 20260922L,
+                List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         assertThat(asksForIt.runListeners()).isNotEmpty();
         assertThat(doesNot.runListeners())
@@ -617,7 +617,7 @@ class RandomTestCaseGeneratorStrategiesTest {
                 .withResponses(List.of(io.restest.core.model.ResponseModel.json("200",
                         ObjectSchema.of(Map.of("petId", StringSchema.of())))));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(getPet), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
+                List.of(), campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)));
 
         generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
@@ -663,8 +663,8 @@ class RandomTestCaseGeneratorStrategiesTest {
         // Arranged as the shipped plan: the closed list is asked first. Without it only this memory
         // could replace a value inside a remembered thing, and it holds that very value.
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(api, 20260922L, List.of(),
-                planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.OBSERVED),
-                        step(Campaign.Builtin.RANDOM)));
+                campaignOf(builtin(Campaign.Builtin.ENUM), builtin(Campaign.Builtin.OBSERVED),
+                        builtin(Campaign.Builtin.RANDOM)));
         generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(

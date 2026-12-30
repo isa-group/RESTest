@@ -77,19 +77,19 @@ class RunOrderTest {
         // The opening lap draws on numbers of its own, so the ordinary requests after it are those
         // a run without it sends: nothing here is remembered that could make them differ.
         List<String> lines = new ArrayList<>();
-        int inTheRound = 0;
+        int inTheOpeningLap = 0;
         while (lines.size() < REQUESTS) {
             if (scheduler.next() instanceof Scheduler.Instruction.Send send) {
                 String line = written(scheduler.testCaseFor(send));
                 if (send.inTheOpeningLap()) {
-                    inTheRound++;
+                    inTheOpeningLap++;
                 } else {
                     lines.add(line);
                 }
             }
         }
 
-        assertThat(inTheRound).isEqualTo(model.operations().size());
+        assertThat(inTheOpeningLap).isEqualTo(model.operations().size());
         assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 

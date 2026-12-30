@@ -46,16 +46,16 @@ final class MutationFixtures {
 
     static final List<JsonValue> AWKWARD = carried();
 
-    static final NumberSchema LIMIT = new NumberSchema(SchemaMetadata.none(),
+    private static final NumberSchema LIMIT = new NumberSchema(SchemaMetadata.none(),
             NumberKind.INTEGER, Optional.of(BigDecimal.ONE), Optional.empty(),
             Optional.of(BigDecimal.valueOf(100)), Optional.empty(), Optional.empty(),
             Optional.empty());
 
-    static final StringSchema STATUS = new StringSchema(SchemaMetadata.none()
+    private static final StringSchema STATUS = new StringSchema(SchemaMetadata.none()
             .withEnumeration(List.of(JsonValue.of("available"), JsonValue.of("sold"))),
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
-    static final StringSchema CODE = new StringSchema(SchemaMetadata.none(),
+    private static final StringSchema CODE = new StringSchema(SchemaMetadata.none(),
             Optional.empty(), Optional.empty(), Optional.of("^[a-z]+$"), Optional.empty());
 
     static final Operation FIND_PETS = Operation.of(HttpMethod.GET, "/owners/{ownerId}/pets",
@@ -187,7 +187,7 @@ final class MutationFixtures {
                 InteractionId.generate());
     }
 
-    static List<TestCase> changesIn(Operation operation,
+    static List<TestCase> changesInItsOwnModel(Operation operation,
             AcceptedRequests.Accepted accepted, String operator) {
         ApiModel api = ApiModel.of("One", "1.0", List.of(operation));
         List<TestCase> changed = new ArrayList<>();
@@ -199,7 +199,7 @@ final class MutationFixtures {
         return changed;
     }
 
-    static List<TestCase> changes(String operator, Operation operation,
+    static List<TestCase> changesInThePetsModel(String operator, Operation operation,
             AcceptedRequests.Accepted accepted) {
         List<TestCase> changed = draw(Settings.from(onlyTheSwitch(operator)).mutation(), operation,
                 accepted);
@@ -226,7 +226,7 @@ final class MutationFixtures {
         return given;
     }
 
-    static JsonValue at(TestCase testCase, String path) {
+    static JsonValue atChangedFromAdded(TestCase testCase, String path) {
         JsonValue here = testCase.body().orElseThrow().value();
         for (String segment : path.substring("body.".length()).split("\\.")) {
             boolean element = segment.endsWith("[]");
@@ -234,11 +234,11 @@ final class MutationFixtures {
             here = ((JsonValue.JsonObject) here).members().get(name);
             if (element) {
                 JsonValue.JsonArray list = (JsonValue.JsonArray) here;
-                JsonValue.JsonArray accepted = (JsonValue.JsonArray) ((JsonValue.JsonObject)
+                JsonValue.JsonArray acceptedList = (JsonValue.JsonArray) ((JsonValue.JsonObject)
                         ADDED.testCase().body().orElseThrow().value()).members().get(name);
                 JsonValue changedOrFirst = list.elements().get(0);
                 for (int at = 0; at < list.elements().size(); at++) {
-                    if (!list.elements().get(at).equals(accepted.elements().get(at))) {
+                    if (!list.elements().get(at).equals(acceptedList.elements().get(at))) {
                         changedOrFirst = list.elements().get(at);
                     }
                 }
@@ -248,7 +248,7 @@ final class MutationFixtures {
         return here;
     }
 
-    static List<JsonValue> carried() {
+    private static List<JsonValue> carried() {
         try {
             return Mutations.awkwardValuesIn(List.of(Dictionaries.shipped()));
         } catch (java.io.IOException cannotRead) {

@@ -41,7 +41,7 @@ class LikeliestRequestTest {
 
     private static final long SEED = 20260923L;
 
-    private static final Operation SEARCH = Operations.searchWithFourOptionalParameters();
+    private static final Operation SEARCH = GeneratorOperations.SEARCH_WITH_ONE_REQUIRED_AND_FOUR_OPTIONAL;
 
     private static final Operation ADD_PET = Operation.of(HttpMethod.POST, "/pets")
             .withRequestBody(RequestBodyModel.json(

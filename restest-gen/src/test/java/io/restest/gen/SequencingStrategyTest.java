@@ -86,7 +86,7 @@ class SequencingStrategyTest {
     @Test
     void a_creation_drawn_for_the_strategy_is_the_first_step_of_a_sequence() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
-                onlySequencesOfRandomValues(), Settings.defaults());
+                Plans.onlySequencesOfRandomValues(), Settings.defaults());
 
         SequenceStep first = generator.generate(ADD_THING).orElseThrow().sequence().orElseThrow();
         assertThat(first.step()).isEqualTo(1);
@@ -104,7 +104,7 @@ class SequencingStrategyTest {
     @Test
     void the_shape_a_creation_starts_is_drawn_among_those_it_can_start() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
-                onlySequencesOfRandomValues(), Settings.defaults());
+                Plans.onlySequencesOfRandomValues(), Settings.defaults());
         List<String> shapes = new ArrayList<>();
 
         for (int draw = 0; draw < 200; draw++) {
@@ -137,7 +137,7 @@ class SequencingStrategyTest {
     }
 
     @Test
-    void a_campaign_sending_no_sequences_has_none_and_says_the_seed_repeats_it() {
+    void a_campaign_sending_no_sequences_has_none_and_does_not_depend_on_responses() {
         Campaign plain = new Campaign(List.of(new Campaign.PlannedStrategy("nominal", 100,
                 List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
                         Campaign.Builtin.RANDOM))))), WhichOperations.everything());
@@ -149,10 +149,10 @@ class SequencingStrategyTest {
     }
 
     @Test
-    void an_api_with_no_creation_has_no_sequences_and_says_the_seed_repeats_it() {
+    void an_api_with_no_creation_has_no_sequences_and_does_not_depend_on_responses() {
         ApiModel readsOnly = ApiModel.of("Things", "1.0", List.of(LIST_THINGS, GET_THING));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(readsOnly, SEED,
-                List.of(), onlySequencesOfRandomValues(), Settings.defaults());
+                List.of(), Plans.onlySequencesOfRandomValues(), Settings.defaults());
 
         assertThat(generator.sequences()).isEmpty();
         assertThat(generator.dependsOnResponses())
@@ -175,12 +175,6 @@ class SequencingStrategyTest {
                     : way);
         }
         return new Campaign(ways, shipped.operations());
-    }
-
-    private static Campaign onlySequencesOfRandomValues() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
     }
 
     private static List<TestCase> sent(RandomTestCaseGenerator generator) {

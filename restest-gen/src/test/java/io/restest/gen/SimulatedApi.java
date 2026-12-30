@@ -59,14 +59,14 @@ final class SimulatedApi {
     }
 
     private HttpResponseRecord response(Operation operation, TestCase request) {
-        // A request that is badly formed is refused with 400 before anything is looked up; 404
-        // only follows. A pinned status depends on this order.
-        return addressOf(operation.path(), request)
-                .map(address -> response(operation, request, address))
+        return addressIfEveryGapHoldsAWholeNumber(operation.path(), request)
+                .map(address -> respondAt(operation, request, address))
                 .orElseGet(() -> status(400));
     }
 
-    private HttpResponseRecord response(Operation operation, TestCase request, Address address) {
+    private HttpResponseRecord respondAt(Operation operation, TestCase request, Address address) {
+        // After the 400 for a gap with no whole number, the 400 for a missing body comes before
+        // the 404 for a thing not stored: a pinned status depends on this order.
         boolean oneThing = address.endsOn().isPresent();
         Thing thing = address.endsOn().orElse(null);
         HttpMethod method = operation.method();
@@ -94,7 +94,8 @@ final class SimulatedApi {
         return status(success(operation));
     }
 
-    private static Optional<Address> addressOf(String template, TestCase request) {
+    private static Optional<Address> addressIfEveryGapHoldsAWholeNumber(String template,
+            TestCase request) {
         String[] segments = template.substring(1).split("/", -1);
         StringBuilder path = new StringBuilder();
         List<Thing> named = new ArrayList<>();

@@ -57,12 +57,12 @@ class SchedulerTest {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
         assertThat(instructions(scheduler, 11)).containsExactly(
-                "send listPets (first round)", "wait 2s",
-                "send addPet (first round)", "wait 2s",
-                "send getPet (first round)", "wait 2s",
-                "end of the first round",
+                "send listPets (opening lap)", "wait 2s",
+                "send addPet (opening lap)", "wait 2s",
+                "send getPet (opening lap)", "wait 2s",
+                "end of the opening lap",
                 "send getPet", "send addPet", "send listPets",
-                "end of a round");
+                "end of a pass");
         assertThat(announced).containsExactly("began opening lap", "finished opening lap");
     }
 
@@ -79,7 +79,7 @@ class SchedulerTest {
     void a_wait_ends_at_the_deadline_at_the_latest() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMillis(500));
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets (first round)",
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets (opening lap)",
                 "wait 0.5s");
     }
 
@@ -90,9 +90,9 @@ class SchedulerTest {
                 Duration.ofSeconds(1), true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
         Scheduler scheduler = scheduler(PETS, impatient, Duration.ofMinutes(1));
 
-        assertThat(instructions(scheduler, 5)).containsExactly("send listPets (first round)",
-                "send addPet (first round)", "send getPet (first round)",
-                "end of the first round", "send getPet");
+        assertThat(instructions(scheduler, 5)).containsExactly("send listPets (opening lap)",
+                "send addPet (opening lap)", "send getPet (opening lap)",
+                "end of the opening lap", "send getPet");
     }
 
     @Test
@@ -100,7 +100,7 @@ class SchedulerTest {
         Scheduler scheduler = scheduler(PETS, withoutAnOpeningLap(), Duration.ofMinutes(1));
 
         assertThat(instructions(scheduler, 5)).containsExactly("send getPet", "send addPet",
-                "send listPets", "end of a round", "send getPet");
+                "send listPets", "end of a pass", "send getPet");
         assertThat(announced).isEmpty();
     }
 
@@ -119,7 +119,7 @@ class SchedulerTest {
     void the_time_running_out_cuts_the_opening_lap_short_and_says_so_once() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofSeconds(1));
 
-        assertThat(instructions(scheduler, 1)).containsExactly("send listPets (first round)");
+        assertThat(instructions(scheduler, 1)).containsExactly("send listPets (opening lap)");
         now = START.plusSeconds(1);
 
         assertThat(instructions(scheduler, 3))
@@ -158,7 +158,7 @@ class SchedulerTest {
 
         now = START.plusSeconds(5);
 
-        assertThat(instructions(scheduler, 2)).containsExactly("end of a round", "time is up");
+        assertThat(instructions(scheduler, 2)).containsExactly("end of a pass", "time is up");
     }
 
     @Test
@@ -248,7 +248,7 @@ class SchedulerTest {
         assertThat(read.operation()).isEqualTo(GET);
         assertThat(scheduler.testCaseFor(read)).isEmpty();
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a pass");
     }
 
     @Test
@@ -263,7 +263,7 @@ class SchedulerTest {
 
         scheduler.notSent(again);
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a pass");
     }
 
     @Test
@@ -291,12 +291,10 @@ class SchedulerTest {
                 true));
     }
 
-    private Scheduler schedulerOfSequences(Duration budget, SequenceSettings series) {
-        Campaign onlySequences = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
-                List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
-                        Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
+    private Scheduler schedulerOfSequences(Duration budget, SequenceSettings sequenceSettings) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PETS, 20260923L,
-                List.of(), onlySequences, Settings.defaults().withSequences(series));
+                List.of(), Plans.onlySequencesOfRandomValues(),
+                Settings.defaults().withSequences(sequenceSettings));
         return new Scheduler(generator, withoutAnOpeningLap(), START.plus(budget), clock,
                 this::heard);
     }
@@ -333,11 +331,11 @@ class SchedulerTest {
         for (int instruction = 0; instruction < howMany; instruction++) {
             said.add(switch (scheduler.next()) {
                 case Scheduler.Instruction.Send send -> "send " + send.operation().id().value()
-                        + (send.inTheOpeningLap() ? " (first round)" : "");
+                        + (send.inTheOpeningLap() ? " (opening lap)" : "");
                 case Scheduler.Instruction.WaitForTheAnswers wait ->
                         "wait " + wait.atMost().toMillis() / 1000.0 + "s";
                 case Scheduler.Instruction.EndOfAPass end ->
-                        end.ofTheOpeningLap() ? "end of the first round" : "end of a round";
+                        end.ofTheOpeningLap() ? "end of the opening lap" : "end of a pass";
                 case Scheduler.Instruction.TimeIsUp ignored -> "time is up";
             });
         }

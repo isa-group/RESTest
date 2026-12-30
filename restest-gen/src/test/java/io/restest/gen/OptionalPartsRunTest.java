@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 class OptionalPartsRunTest {
 
     // The pinned runs of pet-clinic reach few draws of optional parts. Here a search has four,
-    // a note's body may be left out, and a sequence reads what it created with optional ones.
-    private static final Operation SEARCH = Operations.searchWithFourOptionalParameters()
+    // a note's body may be left out, and a series reads what it created with optional ones.
+    private static final Operation SEARCH = GeneratorOperations.SEARCH_WITH_ONE_REQUIRED_AND_FOUR_OPTIONAL
             .withId(OperationId.of("search"));
 
     private static final Operation ADD_NOTE = Operation.of(HttpMethod.POST, "/notes")
@@ -55,7 +55,7 @@ class OptionalPartsRunTest {
     private static final List<Campaign.Entry> INVENTED = List.of(
             new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM)));
 
-    // Half the turns go to sequences, so that a short run has several.
+    // Half the turns go to the strategy that sends series, so that a short run has several.
     private static final Campaign PLAN = new Campaign(List.of(
             new Campaign.PlannedStrategy("nominal", 50, INVENTED),
             new Campaign.PlannedStrategy("sequences", 50, INVENTED, false, true)),
@@ -75,7 +75,7 @@ class OptionalPartsRunTest {
     }
 
     private static void assertSameAsKept(String file, boolean bySize) throws IOException {
-        // With createTwice off, safeGet is the only sequence addThing starts; its third step draws
+        // With createTwice off, safeGet is the only series addThing starts; its third step draws
         // its own optional parameters.
         Settings settings = Settings.from(Map.of(
                 "generation.optionalParametersBySize", String.valueOf(bySize),
@@ -103,7 +103,7 @@ class OptionalPartsRunTest {
                         && someButNotAllOptional(request, GET_THING));
     }
 
-    // Built the ordinary way: after the opening lap, and in no sequence.
+    // Built the ordinary way: after the opening lap, and in no series.
     private static List<TestCase> ordinary(SeededRunsTest.Run run) {
         return run.sent.subList(API.operations().size(), run.sent.size()).stream()
                 .filter(request -> request.sequence().isEmpty())

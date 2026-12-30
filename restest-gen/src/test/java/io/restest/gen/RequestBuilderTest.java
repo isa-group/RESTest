@@ -363,7 +363,7 @@ class RequestBuilderTest {
     }
 
     @Test
-    void a_body_with_its_sent_as_text_is_sent_exactly_so_with_its_media_type() {
+    void a_body_given_text_to_send_is_sent_as_exactly_that_text_under_its_media_type() {
         Operation operation = Operation.of(HttpMethod.POST, "/features")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of()), true));
         BodyValue made = new BodyValue("application/json",
