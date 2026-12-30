@@ -1,76 +1,56 @@
 # Exit codes and continuous integration
 
-Every run ends with a number, its **exit code**, which is what a script or a build server acts on.
-This chapter says what the numbers mean in practice and shows RESTest in a build. Every number, with
-the details, is in [the exit codes](../command-line.md#exit-codes).
-
-## The numbers
-
-| Code | In short |
-|---|---|
-| `0` | The run finished and found no error, in what it could check |
-| `1` | The run finished and found at least one error — or a warning, when asked |
-| `2` | The command was wrong, or a plan, a settings file or a key it named could not be used. Nothing was sent |
-| `3` | Nothing was tested: the document could not be read or has no operation that can be tried, there is no address to send to — or `--url` gave one RESTest refuses — or nowhere to write the results, nothing answered, or the budget ran out first |
-| `4` | RESTest itself went wrong, so what it printed may be incomplete |
-| `5` | The API stopped the run before its time was up: today, by answering 401 to every request of the opening lap, so the run holds no key the API will take |
-| `130` | The run was stopped with Ctrl-C |
-| `143` | The run was stopped with `kill` or `docker stop` |
-
-Two things are worth seeing in that table. An error is `1` rather than `0`, so that a build goes red
-when the API is broken. And a run stopped from outside never ends with `0` or `1`, so that a run cut
-short never passes for one that finished. Nor does a run the API stopped: a build handed a key that
-has expired goes red with `5` in the time it takes to send every operation once, rather than
-spending its budget on refusals and passing with `0`. `report.json` says why in `verdict`,
-`unauthorized` today, and which key the run held.
-
-Two things are not in it. **A warning does not make `1` unless asked.** An error is the API failing
-at its job — falling over, never answering, accepting what its document forbids — and a warning the
-API answering something its document does not describe, a status code it leaves out, say, where the
-document may be the one out of date ([errors and warnings](../faults.md#errors-and-warnings)). A run
-that found only warnings ends with `0`, and its summary says how many there were and that they did
-not fail it. And **a `0` covers what the run could check.** A reply whose body the document gives no
-shape for has nothing to be compared with, so nothing can be found wrong with it, and that is no
-fault and never fails a run. The summary says how many replies could not be checked and why, and
-`notChecked` in `report.json` says which operations they came from
-([what a run leaves behind](../report.md#notchecked)).
-
-After a run, the shell keeps the number in `$?`:
+Use the process exit code to decide whether a build passes.
+Read it immediately after the command, before another command changes `$?`.
 
 ```bash
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s
 echo $?
 ```
 
+## The numbers
+
+| Code | What to do |
+|---|---|
+| `0` | The run passed. Check which operations and replies RESTest could test |
+| `1` | Inspect the [errors or warnings](01-what-restest-is-for.md#what-it-finds) that failed the run |
+| `2` | Fix the command, plan, settings or credential before retrying |
+| `3` | Nothing was tested. Check the [possible causes](../command-line.md#exit-codes) |
+| `4` | Investigate a RESTest failure. Results may be incomplete |
+| `5` | Check credentials after an [API refusal](10-troubleshooting.md#the-api-stopped-the-run-exit-code-5) |
+| `130` | Someone pressed Ctrl-C. Check for partial results |
+| `143` | A termination signal interrupted the run, for example from `kill` or `docker stop` |
+
+- **Check the exit code even if a report exists.** An internal failure can leave an ordinary [verdict](../report.md#verdict).
+- For `0`, inspect [`notChecked`](../report.md#notchecked) and [operation states](../report.md#operationsstate).
+  A missing schema can prevent a body check without failing the build.
+- If RESTest never started, check the [launcher messages](../command-line.md#numbers-restest-does-not-choose) first.
+
 ## In a script
 
-A script that tells the three outcomes apart — no error, errors found, and RESTest not able to test
-at all — and says which:
+Wait for the [clinic readiness check](03-a-first-run.md#a-practice-api) before running RESTest.
+If the clinic cannot serve its document yet, RESTest can exit with `3`.
+
+Capture the code even in a shell that stops on failure.
 
 ```bash
-restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s
-code=$?
+code=0
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s || code=$?
 case $code in
-  0) echo "RESTest found no error" ;;
-  1) echo "RESTest found errors: see restest-out/report.html"; exit 1 ;;
-  *) echo "RESTest could not test the API (exit code $code)"; exit 2 ;;
+  0) echo "RESTest passed" ;;
+  1) echo "Check the findings in restest-out/report.html" ;;
+  *) echo "Check the run (exit code $code)" ;;
 esac
+exit "$code"
 ```
 
-The difference between `1` and the rest matters most when a build fails. `1` is a finding about the
-API, and the report says what. Anything else is a finding about the run: the API was not up yet, the
-address was wrong, a file was misspelt. [Chapter 10](10-troubleshooting.md) goes through them.
-
-One thing to watch for in a script that starts the API and RESTest together: RESTest starts
-quickly, and an API that is still starting answers nothing — not even its own document, when it
-serves one — which is `3`. Wait until the API answers
-before running RESTest, as the example below does.
+This script preserves the distinction between an API finding, an interruption and a failed test setup.
+Use [chapter 10](10-troubleshooting.md) to investigate unexpected codes.
 
 ## In GitHub Actions
 
-A workflow that starts the API as a service container, fetches RESTest's archive, waits for the API,
-tests it for two minutes and keeps the report whatever happens. The clinic stands in for your API here;
-replace the image, the address and the document with your own.
+Start a fresh clinic for each job and keep the reports even when the test step fails.
+Replace the image, readiness URL and document address to test your own API.
 
 ```yaml
 name: API tests
@@ -115,32 +95,26 @@ jobs:
             restest-out/report.html
 ```
 
-Each action is pinned to a commit rather than to a version tag, which whoever owns an action can
-move to other code at any time; the comment says which version the commit is, and Dependabot, if you
-turn it on for GitHub Actions in your repository, keeps both up to date.
+1. The service container gives the job its own data. RESTest can change or delete that data.
+2. The job installs Java 21 and downloads the RESTest archive.
+3. The readiness loop tries the pet types endpoint up to 60 times.
+4. The test step gives RESTest two minutes. A nonzero exit code fails the step.
+5. The upload step uses `if: always()` to collect any reports even after a failure.
+   Download `restest-report` from the workflow run. Open the HTML page or read the JSON in a script.
 
-The step that tests the API fails the job when RESTest ends with anything but `0`, which is usually
-what a build wants. `if: always()` keeps the report even then, and it is the report that says what
-went wrong: download it from the run's page on GitHub and open `report.html` in a browser, or hand
-`report.json` to a program. A release before 2.3.0 writes no page, and the artifact then holds the
-JSON alone.
+The workflow pins each action to a commit. Tags can move.
+When updating an action, check the tag against the commit and update the version comment too.
 
-Some things to decide for your own build:
+## Choosing what fails a build
 
-- **The budget.** A longer run finds more, but more slowly the longer it goes; a few minutes is a
-  reasonable start.
-- **What the API starts with.** A run creates and deletes, so start the API afresh for each build,
-  as a service container does, rather than pointing RESTest at one shared by other builds.
-- **Whether warnings should fail the build.** By default only errors do. A team that owns its
-  document and wants the build to go red the moment the API and the document disagree makes
-  warnings fail it too:
+- **Fail on warnings too.** Add `--set checks.failOnWarnings=true` to the test step.
 
   ```bash
   restest-2.5.0/bin/restest run http://localhost:9966/petclinic/v3/api-docs --budget 2m --set checks.failOnWarnings=true
   ```
 
-  The summary then says so under the warnings it found, and the run ends with `1`. From a run of the
-  clinic with its errors switched off, so that only warnings are left:
+  Here is the warning section from a clinic run with the four error checks off.
+  With this setting, the warnings alone give exit code `1`.
 
   ```
   2843 warnings, on 37 operations, which fail the run, as checks.failOnWarnings asks:
@@ -151,12 +125,14 @@ Some things to decide for your own build:
     17 x Reply off schema  (F200)
           the API and its document disagree about the reply's body: compare the places listed with the document, and fix whichever is wrong
   ```
-- **Whether errors should fail the build.** An API with known errors fails every build until they
-  are fixed. Until then, the step can let them through and fail on everything else — the API not
-  answering, a misspelt file — by treating `1` as a pass:
+
+- **Allow findings temporarily.** If the build must accept `1`, test for that code explicitly.
 
   ```bash
   restest-2.5.0/bin/restest run http://localhost:9966/petclinic/v3/api-docs --budget 2m || [ $? -eq 1 ]
   ```
 
-The [next chapter](10-troubleshooting.md) is about runs that do not do what you expected.
+  This also accepts new errors and any warnings that would fail the run.
+  Other nonzero codes still fail the step.
+
+[Next — Troubleshooting](10-troubleshooting.md)
