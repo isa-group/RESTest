@@ -5,8 +5,4 @@
 <!-- The findings of checkstyle-tests.xml in the tests of this module on 26 December 2026, one line
      each, which only shrink (C15). TemporaryExceptionsTest holds each line to a finding of today. -->
 <suppressions>
-  <suppress-xpath files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]store[/\\]InteractionQueryTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='InteractionQueryTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='impossible_questions_are_refused']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>
-  <suppress-xpath files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]store[/\\]InteractionQueryTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='InteractionQueryTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='queries_combine_without_changing_each_other']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>
-  <suppress-xpath files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]store[/\\]InteractionQueryTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='InteractionQueryTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='the_empty_query_asks_for_everything']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>
-  <suppress-xpath files="[/\\]restest-core[/\\]src[/\\]test[/\\]java[/\\]io[/\\]restest[/\\]core[/\\]store[/\\]InteractionQueryTest\.java$" id="displayName" query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='InteractionQueryTest']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='the_factories_build_the_questions_they_name']]/MODIFIERS/ANNOTATION[./IDENT[@text='DisplayName']]"/>
 </suppressions>

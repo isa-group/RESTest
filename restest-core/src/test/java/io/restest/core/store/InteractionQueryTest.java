@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import io.restest.core.model.OperationId;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class InteractionQueryTest {
 
     @Test
-    @DisplayName("a query with nothing in it asks for everything")
-    void the_empty_query_asks_for_everything() {
+    void all_is_unfiltered_with_no_operation_or_limit() {
         InteractionQuery all = InteractionQuery.all();
 
         assertThat(all.isUnfiltered()).isTrue();
@@ -20,8 +18,7 @@ class InteractionQueryTest {
     }
 
     @Test
-    @DisplayName("the named questions are the ones people actually ask")
-    void the_factories_build_the_questions_they_name() {
+    void each_factory_sets_the_filter_its_name_says() {
         assertThat(InteractionQuery.serverErrors().statusClass()).contains(5);
         assertThat(InteractionQuery.withStatus(404).statusCode()).contains(404);
         assertThat(InteractionQuery.neverAnswered().outcome())
@@ -31,7 +28,6 @@ class InteractionQueryTest {
     }
 
     @Test
-    @DisplayName("parts of a question combine, and adding one leaves the original alone")
     void queries_combine_without_changing_each_other() {
         InteractionQuery errors = InteractionQuery.serverErrors();
         InteractionQuery errorsFromOne = errors.andOperation(OperationId.of("GET /pets"))
@@ -47,8 +43,7 @@ class InteractionQueryTest {
     }
 
     @Test
-    @DisplayName("a question nothing could answer is refused where it is written, not later")
-    void impossible_questions_are_refused() {
+    void an_impossible_status_status_class_or_limit_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> InteractionQuery.withStatus(99))
                 .withMessageContaining("between 100 and 599");
