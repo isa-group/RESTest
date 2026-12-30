@@ -150,8 +150,7 @@ class SecretsHideEveryTextTest {
                 .map(Place::field)
                 .collect(Collectors.toSet());
 
-        // Asked of the record too, since the walk never reaches the field the names of JSON
-        // members are left alone under, and would find them under any name.
+        // Asked of the record too: the walk never reaches the field of the names of JSON members.
         assertThat(LEFT_ALONE.stream()
                 .filter(leftAlone -> !leftAlone.field().exists()
                         || !held.contains(leftAlone.field()))
@@ -174,8 +173,6 @@ class SecretsHideEveryTextTest {
 
     private record WithAMap(Map<String, String> byName) {
     }
-
-    // --- finding every text --------------------------------------------------------------------
 
     private static List<Place> textsToHide() {
         Set<RecordField> leftAlone = LEFT_ALONE.stream().map(LeftAlone::field)
@@ -328,8 +325,6 @@ class SecretsHideEveryTextTest {
         }
     }
 
-    // --- planting the key and looking for it ----------------------------------------------------
-
     private static Optional<Object> plantedIn(Object value, List<Step> steps, Object planted) {
         if (steps.isEmpty()) {
             return Optional.of(planted);
@@ -427,8 +422,6 @@ class SecretsHideEveryTextTest {
     private static String nameOf(Class<?> type) {
         return type.getCanonicalName().substring(type.getPackageName().length() + 1);
     }
-
-    // --- the exchanges ---------------------------------------------------------------------------
 
     private static List<Interaction> exchanges() {
         InteractionId earlier = InteractionId.of("c0ffee00-the-exchange-before");

@@ -65,21 +65,13 @@ class WfcFaultTest {
 
     @Test
     void the_catalogue_version_is_the_published_one() {
-        // Read from the file the catalogue's authors state it in, not written out here. Asserting a
-        // number against the constant that holds it proves only that somebody typed it twice, and
-        // the version is the one fact every published count of ours depends on.
         assertThat(WfcFault.CATALOGUE_VERSION).isEqualTo(publishedFaultsVersion());
         assertThat(WfcFault.CATALOGUE_NAME).isEqualTo("Web Fuzzing Commons");
     }
 
     @Test
     void each_published_entry_has_exactly_the_expected_fields() {
-        // Two of these are deliberately not copied into the enum, and 'id' is the name of each
-        // entry. 'fullDescription' is a paragraph for a person to read and belongs in the catalogue
-        // rather than in our source; 'group' is the catalogue's own filing, which our code ranges
-        // already carry. A field appearing or
-        // disappearing changes what "copied faithfully" means, so it is checked rather than
-        // assumed.
+        // 'fullDescription' and 'group' are not copied into the enum.
         assertThat(published()).allSatisfy(entry ->
                 assertThat(entry.members().keySet()).containsExactlyInAnyOrder(
                         "code", "id", "descriptiveName", "testCaseLabel", "label",

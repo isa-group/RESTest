@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class YamlTextTest {
@@ -75,11 +76,15 @@ class YamlTextTest {
     @Nested
     class WhatItRefuses {
 
-        @Test
-        void a_key_written_twice() {
-            assertThatThrownBy(() -> YamlText.read("a: 1\na: 2\n", "my file"))
+        @ParameterizedTest
+        @CsvSource({"'a: 1\na: 2\n', my file",
+                "'when: !!timestamp 2026-09-22', not something that can be sent",
+                "'odd: !!float .inf', not a number a request could carry"})
+        void a_repeated_key_a_timestamp_or_an_infinite_number_is_refused_with_its_words(String text,
+                String words) {
+            assertThatThrownBy(() -> YamlText.read(text, "my file"))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("my file");
+                    .hasMessageContaining(words);
         }
 
         @Test
@@ -88,13 +93,6 @@ class YamlTextTest {
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("my file")
                     .hasMessageContaining("could not be read");
-        }
-
-        @Test
-        void a_kind_no_request_could_carry() {
-            assertThatThrownBy(() -> YamlText.read("when: !!timestamp 2026-09-22", "my file"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("not something that can be sent");
         }
 
         @Test
@@ -142,13 +140,6 @@ class YamlTextTest {
         void a_plain_date_is_text() {
             assertThat(((JsonValue.JsonObject) YamlText.read("when: 2026-09-22", "my file"))
                     .members().get("when")).isEqualTo(JsonValue.of("2026-09-22"));
-        }
-
-        @Test
-        void a_number_that_is_not_one() {
-            assertThatThrownBy(() -> YamlText.read("odd: !!float .inf", "my file"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("not a number a request could carry");
         }
 
         @Test

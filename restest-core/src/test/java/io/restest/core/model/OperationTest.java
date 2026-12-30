@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class OperationTest {
 
@@ -26,28 +28,18 @@ class OperationTest {
     @Nested
     class Responses {
 
-        // Declared least specific first, on purpose. Sorted the other way round, a naive
-        // "first response that covers this code" implementation would pass every test below while
-        // being wrong, which is the whole thing these tests exist to catch.
+        // Declared least specific first, so that taking the first response covering a code fails.
         private final Operation operation = GET_PET.withResponses(List.of(
                 ResponseModel.empty("default"),
                 ResponseModel.empty("4XX"),
                 ResponseModel.empty("404"),
                 ResponseModel.json("200", ObjectSchema.of(Map.of("name", StringSchema.of())))));
 
-        @Test
-        void the_most_specific_declaration_wins() {
-            assertThat(operation.responseFor(404).orElseThrow().status()).isEqualTo("404");
-        }
-
-        @Test
-        void a_range_beats_the_default() {
-            assertThat(operation.responseFor(418).orElseThrow().status()).isEqualTo("4XX");
-        }
-
-        @Test
-        void the_default_is_the_last_resort() {
-            assertThat(operation.responseFor(503).orElseThrow().status()).isEqualTo("default");
+        @ParameterizedTest
+        @CsvSource({"404, 404", "418, 4XX", "503, default"})
+        void response_for_takes_the_exact_status_then_the_range_then_the_default(int code,
+                String declared) {
+            assertThat(operation.responseFor(code).orElseThrow().status()).isEqualTo(declared);
         }
 
         @Test
@@ -109,11 +101,13 @@ class OperationTest {
         assertThat(GET_PET.path()).isEqualTo("/pets/{petId}");
     }
 
-    @Test
-    void an_unfillable_template_is_refused() {
+    @ParameterizedTest
+    @CsvSource({"/pets/{petId}, petId", "pets, /"})
+    void a_path_with_an_unfillable_placeholder_or_no_leading_slash_is_refused_naming_it(
+            String path, String named) {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> Operation.of(HttpMethod.GET, "/pets/{petId}"))
-                .withMessageContaining("petId");
+                .isThrownBy(() -> Operation.of(HttpMethod.GET, path))
+                .withMessageContaining(named);
     }
 
     @Test
@@ -162,13 +156,6 @@ class OperationTest {
                 .isTrue();
         assertThat(operation.parameter("id", ParameterLocation.QUERY).orElseThrow().required())
                 .isFalse();
-    }
-
-    @Test
-    void a_path_starts_with_a_slash() {
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> Operation.of(HttpMethod.GET, "pets"))
-                .withMessageContaining("/");
     }
 
     @Test

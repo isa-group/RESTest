@@ -138,8 +138,7 @@ class SettingsTest {
     @Nested
     class ValuesGiven {
 
-        // Setting given -> the one setting worked out from it. Others, such as connectTimeout and
-        // maxConcurrency, also move a setting, but not with the values otherThan gives them.
+        // Setting given -> the setting worked out from it, with the values otherThan gives.
         private static final Map<String, String> WORKED_OUT_FROM = Map.of(
                 "engine.readTimeout", "engine.callTimeout",
                 "engine.mostRequestsPerMinute", "engine.limitTheRate");
@@ -509,13 +508,10 @@ class SettingsTest {
                     .hasMessageStartingWith("report: ")
                     .hasMessageContaining("cannot be negative");
 
-            // Not a limit on what is quoted, so not one that zero turns off: a run always has some
-            // time, and cutting it into no stretches at all shows nothing.
             assertThatThrownBy(() -> Settings.from(Map.of("report.timelineIntervals", "0")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageStartingWith("report: ")
                     .hasMessageContaining("at least 1");
-            // A few zeros too many would fill the report, and the memory, with empty slices.
             assertThatThrownBy(() -> Settings.from(Map.of("report.timelineIntervals", "10001")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageStartingWith("report: ")
@@ -630,8 +626,7 @@ class SettingsTest {
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
         void every_default_written_out_reads_back_as_itself(SettingKey key) {
             String written = Settings.defaults().written(key);
-            // Naming a rate is how a rate is promised, so it limits the rate even at the value it
-            // already had; the switch, named beside it, is how that is undone.
+            // Naming the rate limits it even at its old value; naming the switch beside it undoes that.
             Settings expected = key.fullName().equals("engine.mostRequestsPerMinute")
                     ? Settings.defaults().withEngine(Settings.defaults().engine()
                             .withMostRequestsPerMinute(Integer.parseInt(written)))

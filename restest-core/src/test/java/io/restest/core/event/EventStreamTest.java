@@ -124,8 +124,7 @@ class EventStreamTest {
             });
             events.subscribe(event -> heard.add(name(event)));
 
-            // Everything is queued before any of it is delivered, so the fault the first attempt
-            // produces has the second attempt and the end of the run already waiting behind it.
+            // All three are queued before the first is delivered, so they wait behind its fault.
             events.publish(completed());
             events.publish(planned());
             events.publish(finished());
@@ -174,8 +173,7 @@ class EventStreamTest {
         EventStream events = new EventStream();
         events.subscribe(event -> heard.add(name(event)));
 
-        // Several threads announce while another ends the run. Every announcement that was accepted
-        // - that is, every one that did not come back saying the run was over - must arrive.
+        // Several threads publish while another closes the stream.
         CountDownLatch go = new CountDownLatch(1);
         AtomicLong accepted = new AtomicLong();
         List<Thread> publishers = IntStream.range(0, 8)
@@ -262,8 +260,7 @@ class EventStreamTest {
             events.publish(completed());
 
             assertThat(events.awaitDelivery(Duration.ofSeconds(10))).isTrue();
-            // Read before the stream is closed, which would otherwise have waited for all three
-            // by itself and proved nothing.
+            // Read before close, which would itself wait for all three.
             assertThat(heard).containsExactly("RunStarted", "TestCasePlanned",
                     "InteractionCompleted");
         }
@@ -274,9 +271,8 @@ class EventStreamTest {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
-            // The case a count of what is still waiting gets wrong: while the reply is being
-            // delivered, the rule announces a fault, and for a moment the numbers can come out
-            // even with the fault not yet heard by anybody.
+            // While the interaction is delivered, the listener publishes a fault: for a moment a
+            // count of what still waits comes out even with the fault not yet delivered.
             events.subscribe(event -> {
                 if (event instanceof RunEvent.InteractionCompleted) {
                     sleep(Duration.ofMillis(30));

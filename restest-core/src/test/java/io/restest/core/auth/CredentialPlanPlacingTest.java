@@ -409,9 +409,7 @@ class CredentialPlanPlacingTest {
 
         @Test
         void each_named_schema_is_copied_once_not_once_for_every_way_round() {
-            // Every shape a choice among the others and the form itself: followed afresh each time,
-            // every way round would multiply the work by four, over and over. Three shapes rather
-            // than four already take seconds that way.
+            // Each schema is a choice of all the others: walked afresh, three already take seconds.
             ObjectSchema theFields = ObjectSchema.of(fields("apiKey", "word"), Set.of("apiKey"));
             Map<String, CanonicalSchema> shapes = new LinkedHashMap<>();
             shapes.put("Form", ChoiceSchema.of(List.of(SchemaReference.to("A"),

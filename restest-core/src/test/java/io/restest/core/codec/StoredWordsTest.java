@@ -99,7 +99,6 @@ class StoredWordsTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("tables")
     void every_choice_has_its_stored_word_and_no_stored_word_outlives_its_choice(Pinned<?> table) {
-        // Both said at once: a rename is one choice gone and another without a word.
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(table.withoutAWord())
                     .describedAs("a choice added with no word pinned here: add the word stored "
@@ -118,8 +117,7 @@ class StoredWordsTest {
     @MethodSource("locations")
     void a_location_is_stored_as_its_word_for_a_parameter_and_a_mutation(String name, String word) {
         ParameterLocation location = LOCATIONS.choice(name);
-        // A parameter value never stands for the body, whose value is kept apart, and its
-        // constructor refuses to: only a change made to the body writes that word.
+        // A parameter value never stands for the body: only a change made to the body writes that word.
         if (location != ParameterLocation.BODY) {
             JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
                     List.of(ParameterValue.of("petId", location, JsonValue.of(7),

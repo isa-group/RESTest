@@ -62,11 +62,9 @@ class InteractionTest {
                 "connection refused", Instant.now(), Duration.ZERO);
 
         assertThat(answered.statusCode()).contains(503);
-        // The one worth spelling out. A status line arrives first and is complete long before the
-        // body it precedes, so an API that answered 500 and then dropped the connection did answer
-        // 500. Anything counting how an API behaved wants that included; whoever judges the body
-        // against its declared shape does not, and asks a different question.
-        assertThat(cutShort.statusCode()).contains(500);
+        assertThat(cutShort.statusCode())
+                .describedAs("a status line read whole before the body broke off")
+                .contains(500);
         assertThat(unreadable.statusCode()).isEmpty();
         assertThat(nothing.statusCode()).isEmpty();
     }
@@ -88,7 +86,6 @@ class InteractionTest {
                 "connection refused", Instant.now(), Duration.ZERO);
 
         assertThat(answered.responseHeaderValues("retry-after")).containsExactly("30", "60");
-        // A reply cut short still said how long to wait: the headers came before the body.
         assertThat(cutShort.responseHeaderValues("Retry-After")).containsExactly("5");
         assertThat(nothing.responseHeaderValues("Retry-After")).isEmpty();
     }
@@ -112,12 +109,8 @@ class InteractionTest {
 
     @Test
     void a_malformed_response_keeps_its_partial_payload_and_content_length_header() {
-        // Only 3 bytes actually arrived over the wire before the connection broke - nothing was
-        // dropped by our own storage, so the partial payload carries no wireLength of its own, and
-        // deliveredLength() falls back to the retained size. The gap between what the API promised
-        // and what it delivered is visible by comparing deliveredLength() against the Content-Length
-        // header - never size(), which is only safe to use directly here because nothing was
-        // further truncated; see the next test for the case where that matters.
+        // Only 3 bytes arrived before the connection broke, and the store dropped none: no
+        // wireLength, so deliveredLength() is the size, against a Content-Length of 10.
         Payload partial = Payload.of(new byte[] {1, 2, 3}, Payload.UNKNOWN_MEDIA_TYPE);
 
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
