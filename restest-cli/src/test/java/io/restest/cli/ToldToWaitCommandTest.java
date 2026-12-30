@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -75,6 +76,13 @@ class ToldToWaitCommandTest {
 
     @RegisterExtension
     static final CommandAgainstSimulatedApi COMMAND = new CommandAgainstSimulatedApi();
+
+    // On a slow machine the first run against a new stand-in API can spend its whole budget
+    // starting up, so whichever test came first failed; one run with no time to send pays for it.
+    @BeforeAll
+    static void warmUp() throws IOException {
+        COMMAND.warmUp(SHELTER);
+    }
 
     @BeforeEach
     void answerEverything() {
