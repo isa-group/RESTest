@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CouldNotJudgeTest {
@@ -24,15 +23,13 @@ class CouldNotJudgeTest {
             WfcFault.SCHEMA_INVALID_RESPONSE, "the shape", WhyNotJudged.NO_SHAPE_DECLARED);
 
     @Test
-    @DisplayName("a check that could not judge a reply says what it would have looked at")
-    void what_it_would_have_looked_at_is_required() {
+    void could_not_judge_refuses_a_blank_what() {
         assertThatIllegalArgumentException().isThrownBy(() -> new CouldNotJudge(
                 WfcFault.SCHEMA_INVALID_RESPONSE, " ", WhyNotJudged.NO_SHAPE_DECLARED));
     }
 
     @Test
-    @DisplayName("every reason has a word of its own for the report and a phrase for the screen")
-    void every_reason_has_its_own_word_and_phrase() {
+    void every_why_not_judged_has_its_own_word_and_in_words() {
         assertThat(WhyNotJudged.values()).allSatisfy(why -> {
             assertThat(why.word()).matches("[a-z][A-Za-z0-9]*");
             assertThat(why.inWords()).isNotBlank();
@@ -45,9 +42,7 @@ class CouldNotJudgeTest {
     }
 
     @Test
-    @DisplayName("a reply not judged is announced with every check that could not judge it, kept "
-            + "as it was announced")
-    void the_announcement_keeps_what_it_was_given() {
+    void reply_not_judged_copies_the_checks_it_is_given() {
         List<CouldNotJudge> checks = new ArrayList<>(List.of(NO_SHAPE));
 
         RunEvent.ReplyNotJudged announced = new RunEvent.ReplyNotJudged(Instant.EPOCH,
@@ -58,8 +53,7 @@ class CouldNotJudgeTest {
     }
 
     @Test
-    @DisplayName("a reply every check could judge is not announced as one that could not be")
-    void an_announcement_names_at_least_one_check() {
+    void reply_not_judged_refuses_an_empty_list_of_checks() {
         assertThatIllegalArgumentException().isThrownBy(() -> new RunEvent.ReplyNotJudged(
                 Instant.EPOCH, interaction(), List.of()));
     }

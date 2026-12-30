@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // Where the two pinned files come from: WebFuzzing/Commons, tag v0.11.0, commit
@@ -25,8 +24,7 @@ import org.junit.jupiter.api.Test;
 class WfcFaultTest {
 
     @Test
-    @DisplayName("every fault RESTest names matches the published catalogue, entry for entry")
-    void the_catalogue_is_copied_faithfully() {
+    void every_wfc_fault_matches_its_published_entry() {
         List<JsonValue.JsonObject> published = published();
 
         assertThat(WfcFault.values())
@@ -47,9 +45,7 @@ class WfcFaultTest {
     }
 
     @Test
-    @DisplayName("every number in the catalogue finds the kind it names, and an unknown number finds "
-            + "nothing")
-    void a_fault_is_found_by_its_number() {
+    void by_code_finds_every_published_fault_and_not_an_unknown_code() {
         for (JsonValue.JsonObject entry : published()) {
             int code = number(entry, "code");
             assertThat(WfcFault.byCode(code).map(FaultCategory::id))
@@ -60,8 +56,7 @@ class WfcFaultTest {
     }
 
     @Test
-    @DisplayName("the two faults this release reports are named as the catalogue names them")
-    void the_two_implemented_faults_are_named_as_the_catalogue_names_them() {
+    void http_status_500_and_schema_invalid_response_carry_the_catalogue_names() {
         assertThat(WfcFault.HTTP_STATUS_500.label()).isEqualTo("F100:HTTP Status 500");
         assertThat(WfcFault.SCHEMA_INVALID_RESPONSE.code()).isEqualTo(200);
         assertThat(WfcFault.SCHEMA_INVALID_RESPONSE.testCaseLabel())
@@ -69,8 +64,7 @@ class WfcFaultTest {
     }
 
     @Test
-    @DisplayName("the catalogue's version travels with the copy, so a report can say which it used")
-    void the_catalogue_version_is_recorded() {
+    void the_catalogue_version_is_the_published_one() {
         // Read from the file the catalogue's authors state it in, not written out here. Asserting a
         // number against the constant that holds it proves only that somebody typed it twice, and
         // the version is the one fact every published count of ours depends on.
@@ -79,8 +73,7 @@ class WfcFaultTest {
     }
 
     @Test
-    @DisplayName("the catalogue publishes exactly the fields RESTest expects it to")
-    void the_catalogue_has_the_shape_this_test_assumes() {
+    void each_published_entry_has_exactly_the_expected_fields() {
         // Two of these are deliberately not copied into the enum, and 'id' is the name of each
         // entry. 'fullDescription' is a paragraph for a person to read and belongs in the catalogue
         // rather than in our source; 'group' is the catalogue's own filing, which our code ranges

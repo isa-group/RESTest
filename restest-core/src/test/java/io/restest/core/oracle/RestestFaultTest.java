@@ -3,29 +3,25 @@ package io.restest.core.oracle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RestestFaultTest {
 
     @Test
-    @DisplayName("every kind of RESTest's own is numbered in the 900s the catalogue leaves to tools")
-    void every_kind_is_in_the_range_left_to_tools() {
+    void every_restest_fault_code_is_in_the_900s() {
         assertThat(RestestFault.values())
                 .allSatisfy(kind -> assertThat(kind.code()).isBetween(900, 999));
     }
 
     @Test
-    @DisplayName("no kind of RESTest's own shares a number with a kind of the catalogue")
-    void no_number_is_the_catalogues() {
+    void no_restest_fault_code_repeats_or_is_a_wfc_fault_code() {
         assertThat(RestestFault.values()).extracting(FaultCategory::code)
                 .doesNotHaveDuplicates()
                 .noneMatch(code -> WfcFault.byCode(code).isPresent());
     }
 
     @Test
-    @DisplayName("each kind's key says it is RESTest's, and in words")
-    void each_key_is_restests_and_in_words() {
+    void each_restest_fault_id_is_restest_then_its_name_and_no_wfc_fault_id() {
         assertThat(RestestFault.UNDECLARED_STATUS_CODE.id())
                 .isEqualTo("RESTEST_UNDECLARED_STATUS_CODE");
         assertThat(RestestFault.UNDECLARED_CONTENT_TYPE.id())
@@ -36,8 +32,7 @@ class RestestFaultTest {
     }
 
     @Test
-    @DisplayName("each kind is written in one piece as every kind is: F, its number, its name")
-    void each_kind_is_labelled_like_the_catalogues() {
+    void label_and_test_case_label_follow_the_wfc_form() {
         assertThat(RestestFault.UNDECLARED_STATUS_CODE.label())
                 .isEqualTo("F920:A Status Code The Document Does Not Declare");
         assertThat(RestestFault.UNDECLARED_CONTENT_TYPE.label())
