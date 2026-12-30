@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RunOrderTest {
@@ -31,10 +30,9 @@ class RunOrderTest {
     private static final String PINNED = "run-order-pet-clinic.txt";
 
     @Test
-    @DisplayName("going round the operations produces the requests it always produced")
     void going_round_the_operations_sends_what_it_always_sent() throws IOException {
         ApiModel model = TheCorpus.priority("pet-clinic");
-        RandomTestCaseGenerator generator = withoutSeries(model);
+        RandomTestCaseGenerator generator = withoutSequences(model);
         List<Operation> operations = generator.testableOperations();
 
         List<String> lines = new ArrayList<>();
@@ -47,16 +45,15 @@ class RunOrderTest {
     }
 
     @Test
-    @DisplayName("the scheduler, with the first round switched off, sends what the loop always sent")
-    void the_scheduler_without_a_first_round_sends_what_was_always_sent() throws IOException {
+    void the_scheduler_without_an_opening_lap_sends_what_was_always_sent() throws IOException {
         ApiModel model = TheCorpus.priority("pet-clinic");
-        RandomTestCaseGenerator generator = withoutSeries(model);
-        ScheduleSettings noFirstRound = new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
+        RandomTestCaseGenerator generator = withoutSequences(model);
+        ScheduleSettings noOpeningLap = new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), false, Duration.ofSeconds(2), false, 1_000,
                 Duration.ofSeconds(5), Duration.ofSeconds(1), true, true, Duration.ofSeconds(1),
                 Duration.ofSeconds(60));
         Instant now = Instant.parse("2026-09-23T10:00:00Z");
-        Scheduler scheduler = new Scheduler(generator, noFirstRound, now.plusSeconds(60),
+        Scheduler scheduler = new Scheduler(generator, noOpeningLap, now.plusSeconds(60),
                 InstantSource.fixed(now), announced -> { });
 
         List<String> lines = new ArrayList<>();
@@ -70,10 +67,9 @@ class RunOrderTest {
     }
 
     @Test
-    @DisplayName("and with the first round on, what follows the round is still what was always sent")
-    void what_follows_the_first_round_is_what_was_always_sent() throws IOException {
+    void what_follows_the_opening_lap_is_what_was_always_sent() throws IOException {
         ApiModel model = TheCorpus.priority("pet-clinic");
-        RandomTestCaseGenerator generator = withoutSeries(model);
+        RandomTestCaseGenerator generator = withoutSequences(model);
         Instant now = Instant.parse("2026-09-23T10:00:00Z");
         Scheduler scheduler = new Scheduler(generator, ScheduleSettings.defaults(),
                 now.plusSeconds(60), InstantSource.fixed(now), announced -> { });
@@ -98,7 +94,7 @@ class RunOrderTest {
         assertThat(String.join("\n", lines) + "\n").isEqualTo(PinnedRuns.expected(PINNED, lines));
     }
 
-    private static RandomTestCaseGenerator withoutSeries(ApiModel model) {
+    private static RandomTestCaseGenerator withoutSequences(ApiModel model) {
         return new RandomTestCaseGenerator(model, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()),
                 Campaigns.carried(),

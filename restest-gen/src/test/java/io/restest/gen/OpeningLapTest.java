@@ -8,7 +8,6 @@ import io.restest.core.model.Parameter;
 import io.restest.core.model.ParameterLocation;
 import io.restest.core.schema.StringSchema;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -33,9 +32,7 @@ class OpeningLapTest {
     private static final Operation LIST_OWNERS = Operation.of(HttpMethod.GET, "/owners");
 
     @Test
-    @DisplayName("the round goes lists, creations, single things, changes, deletions, and within a "
-            + "stage keeps the order the document declares")
-    void the_stages_come_in_their_order() {
+    void the_stages_come_in_their_order_each_in_document_order() {
         // Declared in an order that is none of the stages', to show the stages decide it.
         List<Operation> declared = List.of(DELETE_PET, PATCH_PET, GET_PET, ADD_VISIT, LIST_PETS,
                 REPLACE_PET, ADD_PET, OPTIONS_PET, HEAD_PETS, LIST_OWNERS);
@@ -49,7 +46,6 @@ class OpeningLapTest {
     }
 
     @Test
-    @DisplayName("a stage with nothing in it is left out rather than waited on for nothing")
     void empty_stages_are_left_out() {
         assertThat(OpeningLap.stages(List.of(GET_PET, LIST_PETS)))
                 .containsExactly(List.of(LIST_PETS), List.of(GET_PET));
@@ -58,8 +54,7 @@ class OpeningLapTest {
     }
 
     @Test
-    @DisplayName("every operation is in exactly one stage, and every method has a stage")
-    void every_method_has_a_stage() {
+    void every_operation_is_in_exactly_one_stage_and_every_method_has_one() {
         for (HttpMethod method : HttpMethod.values()) {
             Operation operation = Operation.of(method, "/things");
             assertThat(OpeningLap.stages(List.of(operation)))
@@ -80,8 +75,7 @@ class OpeningLapTest {
             "notebook-manager, 1 1 1 1 1",
             "pet-clinic,       7 8 7 7 6",
     })
-    @DisplayName("the five APIs the tool is measured on divide into the stages they were counted in")
-    void the_priority_corpus_divides_as_counted(String api, String sizes) {
+    void the_priority_corpus_divides_into_the_stages_counted(String api, String sizes) {
         List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority(api).operations());
 
         assertThat(stages.stream().map(stage -> String.valueOf(stage.size())).toList())
@@ -89,8 +83,6 @@ class OpeningLapTest {
     }
 
     @Test
-    @DisplayName("kafka's list of clusters goes alone and first, and everything that needs a "
-            + "cluster's identifier waits for it")
     void kafka_asks_for_its_clusters_before_anything_needing_one() {
         List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority("kafka-rest-proxy").operations());
 
@@ -101,8 +93,7 @@ class OpeningLapTest {
     }
 
     @Test
-    @DisplayName("pet-clinic creates an owner before it asks for one, and deletes last")
-    void pet_clinic_creates_before_it_reads_one_thing() {
+    void pet_clinic_creates_an_owner_before_reading_one_and_deletes_last() {
         List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority("pet-clinic").operations());
 
         assertThat(stageOf(stages, "addOwner")).isLessThan(stageOf(stages, "getOwner"));

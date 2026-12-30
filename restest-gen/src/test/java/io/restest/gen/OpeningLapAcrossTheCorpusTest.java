@@ -8,15 +8,12 @@ import io.restest.core.model.Operation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class OpeningLapAcrossTheCorpusTest {
 
     @Test
-    @DisplayName("in every document, the request each operation is most likely to accept can be "
-            + "built and put together into something that could be sent")
-    void every_likeliest_request_can_be_sent() {
+    void every_likeliest_request_in_the_corpus_can_be_built_and_assembled() {
         List<String> couldNotBeBuilt = new ArrayList<>();
         List<String> couldNotBeSent = new ArrayList<>();
         for (TheCorpus.Document document : TheCorpus.documents()) {
@@ -42,7 +39,6 @@ class OpeningLapAcrossTheCorpusTest {
     }
 
     @Test
-    @DisplayName("and it carries every parameter the API requires and none it does not")
     void the_likeliest_request_carries_exactly_what_is_required() {
         for (TheCorpus.Document document : TheCorpus.documents()) {
             ApiModel model = document.model();
