@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,12 +25,10 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("what a run does when nobody has said otherwise")
     class Defaults {
 
         @Test
-        @DisplayName("there is a usable answer for every group without anybody configuring one")
-        void every_group_has_defaults() {
+        void defaults_hold_engine_schedule_generation_memory_document_checks_report() {
             Settings settings = Settings.defaults();
 
             assertThat(settings.engine()).isNotNull();
@@ -44,31 +41,25 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("every check is made unless somebody switches it off, and only errors fail "
-                + "the run")
-        void every_check_is_on_by_default() {
+        void defaults_turn_every_check_on_and_fail_on_warnings_off() {
             assertThat(Settings.defaults().checks())
                     .isEqualTo(new CheckSettings(true, true, true, true, true, true, true, true,
                             false));
         }
 
         @Test
-        @DisplayName("ten of the faults on the screen may be warnings, and the rest are kept for "
-                + "errors")
-        void ten_warnings_on_the_screen() {
+        void defaults_show_50_faults_and_10_warnings_on_the_console() {
             assertThat(Settings.defaults().report().faultsShownOnTheConsole()).isEqualTo(50);
             assertThat(Settings.defaults().report().warningsShownOnTheConsole()).isEqualTo(10);
         }
 
         @Test
-        @DisplayName("naming nothing is the same as naming nothing in particular")
         void naming_nothing_gives_the_defaults() {
             assertThat(Settings.from(Map.of())).isEqualTo(Settings.defaults());
         }
 
         @ParameterizedTest
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        @DisplayName("every setting has a value, and it is the one the code decided")
         void every_setting_has_a_default(SettingKey key) {
             assertThat(Settings.defaults().written(key))
                     .describedAs("%s has no value to print", key.fullName())
@@ -76,9 +67,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("an optional property goes in eight times in ten and an optional body nine, "
-                + "and a body that makes something is filled afresh three times in ten")
-        void what_a_body_carries_by_default() {
+        void generation_defaults_set_the_chances_of_optional_parts_and_fresh_where_made() {
             GenerationSettings generation = Settings.defaults().generation();
 
             assertThat(generation.optionalPropertyChance()).isEqualTo(0.8);
@@ -89,13 +78,10 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("what the settings say together")
     class Together {
 
         @Test
-        @DisplayName("the wait for stragglers outlasts the engine's own timeout for one request, "
-                + "so a reply the engine would still turn into an answer is not left behind")
-        void the_wait_for_stragglers_outlasts_the_call_timeout() {
+        void straggler_timeout_is_call_timeout_plus_straggler_grace() {
             assertThat(Settings.defaults().stragglerTimeout())
                     .describedAs("a minute for the engine, plus the grace")
                     .isEqualTo(Duration.ofSeconds(70));
@@ -109,12 +95,10 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("the list of settings and the settings themselves agree")
     class NothingIsUnreachable {
 
         @Test
-        @DisplayName("every value inside every group has a name somebody can type")
-        void every_value_has_a_key() {
+        void every_value_of_a_group_is_a_setting() {
             Map<String, List<String>> missing = new LinkedHashMap<>();
             groups().forEach((group, held) -> {
                 for (RecordComponent value : held.getRecordComponents()) {
@@ -132,8 +116,7 @@ class SettingsTest {
 
         @ParameterizedTest
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        @DisplayName("and every name somebody can type is a value inside a group")
-        void every_key_is_a_value(SettingKey key) {
+        void every_setting_is_a_value_of_a_group(SettingKey key) {
             Class<?> held = groups().get(key.group());
             assertThat(held)
                     .describedAs("%s names a group that does not exist", key.fullName())
@@ -153,7 +136,6 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("values somebody named")
     class ValuesGiven {
 
         // Setting given -> the one setting worked out from it. Others, such as connectTimeout and
@@ -163,8 +145,7 @@ class SettingsTest {
                 "engine.mostRequestsPerMinute", "engine.limitTheRate");
 
         @Test
-        @DisplayName("a value given is the value used, and everything else is left alone")
-        void one_value_changes_one_thing() {
+        void engine_max_concurrency_given_is_used_and_min_concurrency_and_report_kept() {
             Settings changed = Settings.from(Map.of("engine.maxConcurrency", "32"));
 
             assertThat(changed.engine().maxConcurrency()).isEqualTo(32);
@@ -175,8 +156,6 @@ class SettingsTest {
 
         @ParameterizedTest
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        @DisplayName("a value given to a setting is the one it has and the one written back, and "
-                + "no other setting changes, except the one worked out from it")
         void a_value_given_changes_no_other_setting_except_the_one_worked_out_from_it(
                 SettingKey key) throws ReflectiveOperationException {
             Map<String, Object> expected = valuesByName(Settings.defaults());
@@ -204,9 +183,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a length of time is read in the spelling people write, and a yes-or-no in "
-                + "either case")
-        void kinds_are_read_as_they_are_written() {
+        void from_reads_lengths_of_time_true_in_capitals_text_and_numbers() {
             Settings changed = Settings.from(Map.of(
                     "engine.readTimeout", "2m",
                     "schedule.stragglerGrace", "500ms",
@@ -226,9 +203,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a whole request is given twice the longest wait inside it unless somebody "
-                + "says otherwise, so raising the read timeout for a slow API works as typed")
-        void the_whole_request_follows_the_waits_inside_it() {
+        void call_timeout_is_twice_the_longest_other_timeout_by_default() {
             assertThat(Settings.from(Map.of()).engine().callTimeout())
                     .isEqualTo(Settings.defaults().engine().callTimeout())
                     .isEqualTo(Duration.ofSeconds(60));
@@ -241,9 +216,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("and a shorter whole request is one line too: the waits nobody named shrink to "
-                + "fit inside it")
-        void a_short_whole_request_is_one_line() {
+        void a_short_call_timeout_shrinks_the_other_timeouts_to_fit() {
             EngineSettings quick = Settings.from(Map.of("engine.callTimeout", "5s")).engine();
 
             assertThat(quick.callTimeout()).isEqualTo(Duration.ofSeconds(5));
@@ -257,18 +230,14 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a whole request of no time at all is refused in its own name, not in the name "
-                + "of a wait nobody typed")
-        void a_whole_request_of_no_time_names_itself() {
+        void a_call_timeout_of_zero_is_refused_naming_call_timeout() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.callTimeout", "0s")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("callTimeout must be greater than zero");
         }
 
         @Test
-        @DisplayName("a wait the HTTP engine cannot count to is refused, and twice a long wait stops "
-                + "at the longest the engine can wait")
-        void waits_stay_within_what_the_engine_can_hold() {
+        void a_timeout_past_longest_wait_is_refused_and_call_timeout_capped_at_it() {
             assertThat(Settings.from(Map.of("engine.readTimeout", "300h")).engine().callTimeout())
                     .describedAs("twice 300 hours is more than the engine can count")
                     .isEqualTo(EngineSettings.LONGEST_WAIT);
@@ -283,9 +252,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("but a wait named outright that is longer than a whole request named outright "
-                + "is refused, naming both")
-        void a_wait_that_cannot_fit_is_refused() {
+        void a_read_timeout_longer_than_a_given_call_timeout_is_refused() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.callTimeout", "1m",
                     "engine.readTimeout", "2m")))
                     .isInstanceOf(SettingsException.class)
@@ -293,9 +260,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("one request at a time is one line, which is the simplest thing anybody will "
-                + "ask these settings for")
-        void one_request_at_a_time() {
+        void engine_max_concurrency_1_is_without_concurrency() {
             Settings careful = Settings.from(Map.of("engine.maxConcurrency", "1"));
 
             assertThat(careful.engine())
@@ -305,8 +270,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("raising the fewest requests in flight moves the starting number up with it")
-        void raising_the_floor_moves_the_start() {
+        void raising_min_concurrency_raises_initial_concurrency() {
             Settings busy = Settings.from(Map.of(
                     "engine.minConcurrency", "8",
                     "engine.maxConcurrency", "32"));
@@ -315,9 +279,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a starting number named outright is still refused when it lies outside the "
-                + "range, because that is a value somebody stated rather than one worked out")
-        void a_start_named_outright_is_still_checked() {
+        void an_initial_concurrency_given_outside_the_range_is_refused() {
             assertThatThrownBy(() -> Settings.from(Map.of(
                     "engine.maxConcurrency", "4",
                     "engine.initialConcurrency", "9")))
@@ -327,9 +289,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a rate is promised in one line: naming the most requests a minute limits the "
-                + "rate, unless the switch is named as well and says not to")
-        void naming_a_rate_limits_it() {
+        void most_requests_per_minute_turns_limit_the_rate_on_unless_given_false() {
             Settings promised = Settings.from(Map.of("engine.mostRequestsPerMinute", "300"));
 
             assertThat(promised.engine().limitTheRate()).isTrue();
@@ -344,8 +304,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("the switch alone keeps to ten requests a second")
-        void the_switch_alone_keeps_to_ten_a_second() {
+        void limit_the_rate_alone_sets_100_ms_between_requests() {
             Settings limited = Settings.from(Map.of("engine.limitTheRate", "true"));
 
             assertThat(limited.engine().timeBetweenRequests()).contains(Duration.ofMillis(100));
@@ -353,9 +312,7 @@ class SettingsTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"0", "-5"})
-        @DisplayName("a rate of no requests is refused, saying that the switch is how the rate is "
-                + "left alone")
-        void a_rate_of_nothing_is_refused(String said) {
+        void most_requests_per_minute_below_one_is_refused_pointing_at_limit_the_rate(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.mostRequestsPerMinute", said)))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageStartingWith("engine: ")
@@ -364,16 +321,14 @@ class SettingsTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"1.5", "ten", "99999999999"})
-        @DisplayName("a rate a minute is a whole number a machine can hold")
-        void a_rate_is_a_whole_number(String said) {
+        void most_requests_per_minute_refuses_what_is_not_a_whole_number_it_can_hold(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.mostRequestsPerMinute", said)))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("engine.mostRequestsPerMinute");
         }
 
         @Test
-        @DisplayName("values are checked against one another only once all of them are in")
-        void the_order_they_were_typed_in_does_not_decide() {
+        void values_are_checked_together_whatever_order_they_are_given_in() {
             Map<String, String> raised = new LinkedHashMap<>();
             raised.put("engine.minConcurrency", "8");
             raised.put("engine.initialConcurrency", "8");
@@ -390,9 +345,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("filling a body that makes something afresh is switched off in one line, and "
-                + "how often is a number of its own")
-        void fresh_where_made_is_read() {
+        void fresh_where_made_and_its_chance_are_read_and_written() {
             Settings changed = Settings.from(Map.of(
                     "generation.freshWhereMade", "false",
                     "generation.freshWhereMadeChance", "0.75"));
@@ -434,7 +387,6 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("a check switched off")
     class ChecksGiven {
 
         @ParameterizedTest
@@ -447,7 +399,6 @@ class SettingsTest {
                 "checks.noReplyInTime, true, true, true, true, true, false, true, true",
                 "checks.undeclaredStatusCode, true, true, true, true, true, true, false, true",
                 "checks.undeclaredContentType, true, true, true, true, true, true, true, false"})
-        @DisplayName("is switched off in one line, and the other checks stay on")
         void one_check_is_switched_off_alone(String key, boolean internalServerError,
                 boolean otherServerError, boolean replyOffSchema, boolean notImplemented,
                 boolean invalidDataAccepted, boolean noReplyInTime, boolean undeclaredStatusCode,
@@ -461,8 +412,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("warnings are made to fail the run in one line, and every check stays on")
-        void warnings_fail_the_run_when_asked() {
+        void checks_fail_on_warnings_is_switched_on_alone() {
             Settings changed = Settings.from(Map.of("checks.failOnWarnings", "true"));
 
             assertThat(changed.checks()).isEqualTo(new CheckSettings(true, true, true, true, true,
@@ -472,8 +422,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("and nothing but true or false is taken for it")
-        void warnings_fail_only_on_true_or_false() {
+        void fail_on_warnings_takes_only_true_or_false() {
             assertThatThrownBy(() -> Settings.from(Map.of("checks.failOnWarnings", "maybe")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("checks.failOnWarnings takes true or false");
@@ -481,14 +430,11 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("what is refused")
     class Refusals {
 
         @ParameterizedTest
         @ValueSource(strings = {"-0.1", "1.5"})
-        @DisplayName("how often a body is filled afresh is a share, so one below 0 or above 1 is "
-                + "refused, naming it")
-        void a_chance_outside_a_share(String said) {
+        void a_fresh_where_made_chance_outside_0_to_1_is_refused(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("generation.freshWhereMadeChance", said)))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageStartingWith("generation: freshWhereMadeChance")
@@ -496,8 +442,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a name that is not a setting is refused, with the one it most looks like")
-        void a_misspelt_name_names_the_real_one() {
+        void a_misspelt_setting_is_refused_naming_the_nearest() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.maxConcurrancy", "8")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("there is no setting called 'engine.maxConcurrancy'")
@@ -505,8 +450,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a name nothing looks like is refused with where the real ones are listed")
-        void an_unrecognisable_name_points_at_the_list() {
+        void a_setting_with_no_nearest_is_refused_pointing_at_print_settings() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.threads", "8")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("there is no setting called 'engine.threads'")
@@ -515,17 +459,14 @@ class SettingsTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"eight", "8.5", "", " ", "0x8"})
-        @DisplayName("a value of the wrong kind is refused, and the refusal says which kind it "
-                + "wanted")
-        void a_value_of_the_wrong_kind(String said) {
+        void a_value_of_the_wrong_kind_is_refused_naming_the_kind(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.maxConcurrency", said)))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("engine.maxConcurrency takes a whole number");
         }
 
         @Test
-        @DisplayName("each kind of value is refused in its own words")
-        void every_kind_refuses_in_its_own_words() {
+        void each_setting_kind_refuses_a_value_in_its_own_words() {
             assertThatThrownBy(() -> Settings.from(Map.of("report.mostBodyBytesKept", "lots")))
                     .hasMessageContaining("takes a whole number");
             assertThatThrownBy(() -> Settings.from(Map.of("engine.slowdownFactor", "quite a bit")))
@@ -537,8 +478,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a value outside its range is refused with the range, and says which group")
-        void a_value_outside_its_range() {
+        void a_value_outside_its_range_is_refused_naming_its_group() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.maxConcurrency", "0")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageStartingWith("engine: ")
@@ -624,9 +564,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a value too large for the machine to hold is refused here, rather than "
-                + "accepted and then killing the run somewhere else")
-        void values_too_large_to_hold() {
+        void a_value_too_large_or_too_fine_to_hold_is_refused() {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.slowdownFactor", "1e400")))
                     .isInstanceOf(SettingsException.class)
                     .hasMessageContaining("written down");
@@ -652,8 +590,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("two values that disagree with each other are refused naming both")
-        void two_values_that_disagree() {
+        void two_values_that_disagree_are_refused_naming_both() {
             assertThatThrownBy(() -> Settings.from(Map.of(
                     "generation.usualLongestString", "500",
                     "generation.longestString", "100")))
@@ -672,8 +609,6 @@ class SettingsTest {
                 "memory.mostNames, document.fetchTimeout",
                 "document.fetchTimeout, checks.notImplemented",
                 "checks.notImplemented, report.html"})
-        @DisplayName("of two wrong values in different groups, the one in the earlier group is "
-                + "refused, whichever was typed first")
         void the_wrong_value_of_the_earlier_group_is_refused(String earlier, String later) {
             LinkedHashMap<String, String> typed = new LinkedHashMap<>();
             typed.put(earlier, "wrong");
@@ -689,14 +624,11 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("reading a setting back out")
     class Written {
 
         @ParameterizedTest
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        @DisplayName("every setting can be written out and read straight back in, which is what "
-                + "makes a printed file one the tool accepts")
-        void every_setting_survives_the_round_trip(SettingKey key) {
+        void every_default_written_out_reads_back_as_itself(SettingKey key) {
             String written = Settings.defaults().written(key);
             // Naming a rate is how a rate is promised, so it limits the rate even at the value it
             // already had; the switch, named beside it, is how that is undone.
@@ -712,8 +644,7 @@ class SettingsTest {
         }
 
         @Test
-        @DisplayName("a number is written the way somebody would type it, without an exponent")
-        void numbers_are_written_plainly() {
+        void written_gives_a_small_number_without_an_exponent() {
             Settings small = Settings.from(Map.of("generation.optionalPropertyChance", "0.0001"));
 
             assertThat(small.written(SettingKey.named("generation.optionalPropertyChance")
@@ -723,11 +654,9 @@ class SettingsTest {
     }
 
     @Nested
-    @DisplayName("one group changed at a time")
     class Replacing {
 
         @Test
-        @DisplayName("each group can be replaced without disturbing the others")
         void each_group_can_be_replaced() {
             Settings from = Settings.defaults();
 

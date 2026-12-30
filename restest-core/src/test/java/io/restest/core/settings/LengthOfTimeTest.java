@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,22 +21,19 @@ class LengthOfTimeTest {
             "0s, PT0S",
             "PT1M30S, PT1M30S",
     })
-    @DisplayName("every spelling a person might use means the same length of time")
-    void spellings(String typed, String expected) {
+    void parse_reads_every_spelling_of_a_length_of_time(String typed, String expected) {
         assertThat(LengthOfTime.parse(typed)).isEqualTo(Duration.parse(expected));
     }
 
     @Test
-    @DisplayName("a unit may be written in capitals, and with a space before it")
-    void capitals_and_spaces() {
+    void parse_accepts_a_unit_in_capitals_and_spaces_around_it() {
         assertThat(LengthOfTime.parse("30S")).isEqualTo(Duration.ofSeconds(30));
         assertThat(LengthOfTime.parse(" 5 M ")).isEqualTo(Duration.ofMinutes(5));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "  ", "soon", "30 seconds", "-5s", "1.5s", "PTX", "s"})
-    @DisplayName("anything that is not a length of time is refused, with the spellings that work")
-    void refusals(String typed) {
+    void parse_refuses_what_is_not_a_length_of_time_with_a_spelling_that_works(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a length of time")
@@ -46,8 +42,7 @@ class LengthOfTimeTest {
     }
 
     @Test
-    @DisplayName("nothing at all is refused the same way, rather than becoming zero")
-    void nothing_is_refused() {
+    void parse_refuses_null_as_not_a_length_of_time() {
         assertThatThrownBy(() -> LengthOfTime.parse(null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a length of time");
@@ -60,9 +55,7 @@ class LengthOfTimeTest {
             "9223372036854775807",
             "99999999999999999999",
     })
-    @DisplayName("a length of time too long to write down is refused, rather than wrapping round "
-            + "to a small one or dying where it is printed")
-    void lengths_too_long_to_write_down(String typed) {
+    void parse_refuses_a_length_of_time_too_long_to_write_down(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("longer than any length of time RESTest can write down");
@@ -70,9 +63,7 @@ class LengthOfTimeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PT2562047788015216H", "PT153722867280912931M"})
-    @DisplayName("and so is one written in the formal spelling, told apart from a spelling mistake "
-            + "so that the refusal sends somebody to the right place")
-    void formal_lengths_too_long(String typed) {
+    void parse_refuses_a_too_long_formal_length_as_too_long(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
                 .describedAs("this is a length of time, just one too long to count - so telling "
@@ -83,9 +74,7 @@ class LengthOfTimeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PTX", "P", "PT", "PT1X"})
-    @DisplayName("while text in the formal spelling that is simply wrong is still answered with "
-            + "the spellings that work")
-    void formal_text_that_is_simply_wrong(String typed) {
+    void parse_refuses_wrong_formal_text_as_not_a_length_of_time(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a length of time");
@@ -93,17 +82,14 @@ class LengthOfTimeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PT0.0005S", "PT0.0000001S", "PT1.5001S"})
-    @DisplayName("a length of time finer than a millisecond is refused, because writing it out "
-            + "would hand back a different length")
-    void lengths_finer_than_this_can_write(String typed) {
+    void parse_refuses_a_length_finer_than_a_millisecond(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("finer than a millisecond");
     }
 
     @Test
-    @DisplayName("the longest length of time there is can still be written out and read back")
-    void the_longest_one_still_works() {
+    void the_longest_length_of_time_is_written_and_parsed_back() {
         Duration longest = Duration.ofMillis(Long.MAX_VALUE);
 
         assertThat(LengthOfTime.parse(LengthOfTime.written(longest))).isEqualTo(longest);
@@ -119,16 +105,13 @@ class LengthOfTimeTest {
             "PT1M30S, 90s",
             "PT0.001S, 1ms",
     })
-    @DisplayName("what is written out is the largest whole unit that divides it exactly")
-    void written_in_the_largest_unit(String length, String expected) {
+    void written_uses_the_largest_unit_that_divides_exactly(String length, String expected) {
         assertThat(LengthOfTime.written(Duration.parse(length))).isEqualTo(expected);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"PT0S", "PT0.5S", "PT30S", "PT5M", "PT2H", "PT1M30S", "PT0.001S"})
-    @DisplayName("what is written out reads back as the same length, which is what makes "
-            + "--print-settings a file the tool accepts")
-    void writing_and_reading_agree(String length) {
+    void parse_reads_back_what_written_writes(String length) {
         Duration original = Duration.parse(length);
         assertThat(LengthOfTime.parse(LengthOfTime.written(original))).isEqualTo(original);
     }
