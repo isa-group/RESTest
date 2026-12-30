@@ -28,6 +28,18 @@ class EngineActivityTest {
     }
 
     @Test
+    void a_request_never_sent_is_still_counted() {
+        clock.set(seconds(2));
+        activity.requestNeverSent();
+        activity.requestNeverSent();
+
+        EngineStatistics statistics = activity.snapshot(4);
+
+        assertThat(statistics.requestsSent()).isEqualTo(2);
+        assertThat(statistics.idle()).isEqualTo(Duration.ofSeconds(2));
+    }
+
+    @Test
     void overlapping_requests_record_a_peak_and_no_idle_time() {
         clock.set(seconds(0));
         activity.requestStarted();
