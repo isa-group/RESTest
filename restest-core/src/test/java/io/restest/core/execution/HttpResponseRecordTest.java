@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class HttpResponseRecordTest {
 
     @Test
-    @DisplayName("a response with no headers and no body is buildable directly")
-    void a_bare_response_is_buildable() {
+    void of_builds_a_response_with_no_reason_phrase_protocol_version_headers_or_body() {
         HttpResponseRecord response = HttpResponseRecord.of(204);
 
         assertThat(response.statusCode()).isEqualTo(204);
@@ -22,7 +20,6 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    @DisplayName("a header is found however either side capitalises its name")
     void headers_are_found_case_insensitively() {
         HttpResponseRecord response = new HttpResponseRecord(StatusLine.of(200),
                 List.of(Header.of("X-Rate-Limit", "10")), Optional.empty());
@@ -31,15 +28,13 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    @DisplayName("a status code outside 100-599 is still recorded, not refused")
-    void an_unusual_status_code_is_recorded_rather_than_refused() {
+    void a_status_code_outside_100_to_599_is_recorded() {
         HttpResponseRecord response = HttpResponseRecord.of(999);
 
         assertThat(response.statusCode()).isEqualTo(999);
     }
 
     @Test
-    @DisplayName("a body is kept when the response carried one")
     void a_body_is_kept() {
         Payload body = Payload.text("{}", "application/json");
 
@@ -50,8 +45,7 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    @DisplayName("the reason phrase and protocol version are kept when the engine reports them")
-    void the_status_line_s_other_facts_are_kept() {
+    void the_reason_phrase_and_protocol_version_are_kept() {
         StatusLine statusLine = new StatusLine(404, Optional.of("Not Found"),
                 Optional.of("HTTP/1.1"));
 
@@ -63,7 +57,6 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    @DisplayName("toString shows the status and header names, never a header's value")
     void to_string_does_not_leak_header_values() {
         StatusLine statusLine = new StatusLine(200, Optional.of("OK"), Optional.empty());
 
@@ -75,7 +68,6 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    @DisplayName("toString omits the reason phrase when the protocol carries none, as HTTP/2 does not")
     void to_string_omits_an_absent_reason_phrase() {
         HttpResponseRecord response = HttpResponseRecord.of(204);
 

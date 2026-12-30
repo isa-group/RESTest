@@ -3,14 +3,12 @@ package io.restest.core.execution;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class HeaderTest {
 
     @Test
-    @DisplayName("a header carries its name and value")
-    void a_header_is_a_plain_tuple() {
+    void a_header_keeps_its_name_and_value() {
         Header header = Header.of("X-Trace", "abc");
 
         assertThat(header.name()).isEqualTo("X-Trace");
@@ -18,8 +16,7 @@ class HeaderTest {
     }
 
     @Test
-    @DisplayName("a header must have a name")
-    void a_name_is_required() {
+    void a_header_with_a_blank_name_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> Header.of(" ", "abc"));
     }
 }

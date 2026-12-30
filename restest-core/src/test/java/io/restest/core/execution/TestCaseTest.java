@@ -11,7 +11,6 @@ import io.restest.core.model.ParameterLocation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class TestCaseTest {
@@ -20,8 +19,7 @@ class TestCaseTest {
             "/pets/{petId}");
 
     @Test
-    @DisplayName("a test case can be built for an operation with a value for each parameter")
-    void a_test_case_is_built_from_parameter_values() {
+    void a_test_case_finds_each_parameter_value_by_name_and_location() {
         ParameterValue petId = ParameterValue.of("petId", ParameterLocation.PATH,
                 JsonValue.of(42L), ValueOrigin.DECLARED);
 
@@ -35,7 +33,6 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a body can be supplied alongside the parameter values")
     void a_test_case_can_carry_a_body() {
         BodyValue body = new BodyValue("application/json", JsonValue.of("payload"),
                 new ValueOrigin.Generated("random"));
@@ -46,8 +43,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("each test case gets its own identifier")
-    void identifiers_are_not_shared() {
+    void each_test_case_gets_its_own_identifier() {
         TestCase first = TestCase.of(GET_PET, List.of());
         TestCase second = TestCase.of(GET_PET, List.of());
 
@@ -55,8 +51,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("one parameter given two values in one location is refused")
-    void a_parameter_given_two_values_is_refused() {
+    void a_parameter_given_two_values_in_one_location_is_refused() {
         List<ParameterValue> twice = List.of(
                 ParameterValue.of("limit", ParameterLocation.QUERY, JsonValue.of(1L),
                         ValueOrigin.DECLARED),
@@ -70,7 +65,6 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("the same name in two locations is two different parameter values, and is allowed")
     void a_name_can_repeat_across_locations() {
         List<ParameterValue> values = List.of(
                 ParameterValue.of("id", ParameterLocation.PATH, JsonValue.of(1L),
@@ -87,8 +81,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a stateful step's value names the interaction it was read from")
-    void a_stateful_value_names_its_source_interaction() {
+    void a_derived_parameter_value_names_the_interaction_it_was_read_from() {
         InteractionId createdPet = InteractionId.generate();
         ParameterValue petId = ParameterValue.of("petId", ParameterLocation.PATH,
                 JsonValue.of(7L), new ValueOrigin.Derived(createdPet,
@@ -104,8 +97,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("changing the list afterwards does not change the test case")
-    void parameter_values_are_copied() {
+    void parameter_values_are_copied_and_unmodifiable() {
         List<ParameterValue> values = new ArrayList<>(List.of(
                 ParameterValue.of("limit", ParameterLocation.QUERY, JsonValue.of(1L),
                         ValueOrigin.DECLARED)));
@@ -119,8 +111,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a test case built from nothing expects nothing in particular unless told")
-    void a_fresh_test_case_expects_nothing_in_particular() {
+    void a_test_case_has_intent_unknown_and_no_mutation_unless_given() {
         TestCase testCase = TestCase.of(GET_PET, List.of());
 
         assertThat(testCase.intent()).isEqualTo(Intent.UNKNOWN);
@@ -130,8 +121,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a test case made by changing an accepted one says what was changed")
-    void a_changed_test_case_names_its_change() {
+    void a_changed_test_case_keeps_its_mutation_and_intent() {
         Mutation change = new Mutation(InteractionId.generate(), "outsideABound",
                 ParameterLocation.PATH, "petId", "sent -1, one below the smallest allowed");
 
@@ -148,8 +138,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("expecting a refusal without saying what was broken is refused")
-    void expecting_a_refusal_needs_a_change() {
+    void refusal_expected_with_neither_mutation_nor_sequence_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> TestCase.of(GET_PET, List.of(), Optional.empty(),
                         Intent.REFUSAL_EXPECTED))
@@ -157,8 +146,6 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("the first step of a series follows nothing, so it has no reason to expect a "
-            + "refusal")
     void a_first_step_cannot_expect_a_refusal() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> TestCase.stepOf(GET_PET, List.of(), Optional.empty(),
@@ -168,8 +155,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a changed test case cannot claim to be believed in, nor to be awkward throughout")
-    void a_changed_test_case_claims_neither_acceptance_nor_pushing() {
+    void a_changed_test_case_with_intent_acceptable_or_pushing_is_refused() {
         Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
                 ParameterLocation.QUERY, "limit", "left out 'limit'");
 
@@ -182,8 +168,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a step of a series says where it stands, and may expect a refusal for it")
-    void a_step_of_a_series_says_where_it_stands() {
+    void step_of_keeps_the_sequence_step_and_may_expect_a_refusal() {
         InteractionId creation = InteractionId.generate();
         InteractionId deletion = InteractionId.generate();
         SequenceStep afterTheDeletion = new SequenceStep("readAfterDelete", 4,
@@ -205,8 +190,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a step of a series claims neither acceptance nor pushing")
-    void a_step_claims_neither_acceptance_nor_pushing() {
+    void a_step_with_intent_acceptable_or_pushing_is_refused() {
         SequenceStep first = SequenceStep.first("createTwice", "create a pet");
 
         for (Intent claimed : List.of(Intent.ACCEPTABLE, Intent.PUSHING)) {
@@ -218,8 +202,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a test case is a change to an accepted request or a step of a series, not both")
-    void a_change_and_a_step_do_not_mix() {
+    void a_test_case_with_both_a_mutation_and_a_sequence_is_refused() {
         Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
                 ParameterLocation.QUERY, "limit", "left out 'limit'");
 
@@ -231,8 +214,7 @@ class TestCaseTest {
     }
 
     @Test
-    @DisplayName("a change names its kind, its place and itself in words")
-    void a_change_is_described_completely() {
+    void a_mutation_with_a_blank_operator_path_or_description_is_refused() {
         InteractionId accepted = InteractionId.generate();
 
         assertThatIllegalArgumentException().isThrownBy(() -> new Mutation(accepted, " ",
