@@ -31,7 +31,7 @@ class DeclaredSamplesAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus offers samples for the parameters it is known to offer them for")
     void the_documents_that_offer_samples_are_the_ones_measured() {
-        Map<String, Integer> found = TheCorpus.countPerApi(model ->
+        Map<String, Integer> found = TheCorpus.nonZeroCountPerApi(model ->
                 parametersOf(model).filter(p -> !samplesFor(model, p).isEmpty()).count());
 
         assertThat(found)

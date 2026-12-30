@@ -58,7 +58,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus names the kinds of value it is known to name")
     void the_documents_that_name_a_kind_are_the_ones_measured() {
-        Map<String, Integer> found = TheCorpus.countPerApi(model -> describedPlaces(model).stream()
+        Map<String, Integer> found = TheCorpus.nonZeroCountPerApi(model -> describedPlaces(model).stream()
                 .filter(place -> place.shape().format()
                         .flatMap(kind -> FormattedStrings.of(kind, Schemas.fixedRandom()))
                         .isPresent())
@@ -73,7 +73,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @DisplayName("the kinds of value the corpus names and RESTest does not build are the known ones")
     void the_kinds_we_do_not_build_are_the_ones_measured() {
         Set<String> notBuilt = new java.util.TreeSet<>();
-        forEachDocument((document, model) -> describedPlaces(model).stream()
+        forEachDocument((api, model) -> describedPlaces(model).stream()
                 .map(place -> place.shape().format())
                 .flatMap(Optional::stream)
                 .filter(kind -> FormattedStrings.of(kind, Schemas.fixedRandom()).isEmpty())
@@ -88,7 +88,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus states the spelling rules it is known to state")
     void the_documents_that_state_a_spelling_are_the_ones_measured() {
-        Map<String, Integer> found = TheCorpus.countPerApi(model -> describedPlaces(model).stream()
+        Map<String, Integer> found = TheCorpus.nonZeroCountPerApi(model -> describedPlaces(model).stream()
                 .filter(place -> place.shape().pattern().isPresent())
                 .count());
 
@@ -106,7 +106,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
         // lengths its own shape states, too: the same rule at (1, 64) and at (40, 40) is two
         // different questions, and only the second is the one the tool will ask.
         RandomGenerator random = Schemas.fixedRandom();
-        forEachDocument((document, model) -> {
+        forEachDocument((api, model) -> {
             for (Described place : describedPlaces(model)) {
                 Optional<String> rule = place.shape().pattern();
                 if (rule.isEmpty()) {
@@ -120,12 +120,12 @@ class FormatsAndPatternsAcrossTheCorpusTest {
                         new MatchLength(Math.max(1, shortest), Math.max(shortest,
                                 Math.min(longest, 64))), GenerationSettings.defaults(), random);
                 if (spellings.isEmpty()) {
-                    unreadable.add(document + " " + place.where() + ": " + rule.get());
+                    unreadable.add(api + " " + place.where() + ": " + rule.get());
                     continue;
                 }
                 for (int draw = 0; draw < DRAWS; draw++) {
                     if (spellings.orElseThrow().next(random).isEmpty()) {
-                        unreadable.add(document + " " + place.where() + " (draw " + draw + "): "
+                        unreadable.add(api + " " + place.where() + " (draw " + draw + "): "
                                 + rule.get());
                     }
                 }
@@ -143,7 +143,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     void every_described_place_gets_a_value_its_own_shape_accepts() {
         List<String> refused = new ArrayList<>();
         List<String> answeredWithNothing = new ArrayList<>();
-        forEachDocument((document, model) -> {
+        forEachDocument((api, model) -> {
             RandomValueProvider inventing = new RandomValueProvider(model, Schemas.fixedRandom());
             for (Described place : describedPlaces(model)) {
                 for (int draw = 0; draw < DRAWS; draw++) {
@@ -151,12 +151,12 @@ class FormatsAndPatternsAcrossTheCorpusTest {
                             inventing.offer(Schemas.asking(place.shape()))
                                     .map(GeneratedValue::value);
                     if (value.isEmpty()) {
-                        answeredWithNothing.add(document + " " + place.where());
+                        answeredWithNothing.add(api + " " + place.where());
                         continue;
                     }
                     SchemaSatisfaction.violations(value.get(), place.shape(), model)
                             .forEach(problem -> refused.add(
-                                    document + " " + place.where() + ": " + problem));
+                                    api + " " + place.where() + ": " + problem));
                 }
             }
         });
@@ -177,7 +177,7 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @DisplayName("a place whose kind of value RESTest knows really does get one of that kind")
     void a_named_kind_reaches_the_request() {
         List<String> notOfItsKind = new ArrayList<>();
-        forEachDocument((document, model) -> {
+        forEachDocument((api, model) -> {
             RandomValueProvider inventing = new RandomValueProvider(model, Schemas.fixedRandom());
             for (Described place : describedPlaces(model)) {
                 String kind = place.shape().format().orElse("");
@@ -198,12 +198,12 @@ class FormatsAndPatternsAcrossTheCorpusTest {
                     // Anything else that is not text is not "of that kind" either. Read as a silent
                     // pass, this check would survive the whole branch it exists for being deleted.
                     if (!(value.orElse(JsonValue.NULL) instanceof JsonValue.JsonString text)) {
-                        notOfItsKind.add(document + " " + place.where() + " (" + kind
+                        notOfItsKind.add(api + " " + place.where() + " (" + kind
                                 + "): no text at all, " + value);
                         continue;
                     }
                     if (!readsBackAs(kind, text.value())) {
-                        notOfItsKind.add(document + " " + place.where() + " (" + kind + "): "
+                        notOfItsKind.add(api + " " + place.where() + " (" + kind + "): "
                                 + text.value());
                     }
                 }

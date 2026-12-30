@@ -50,23 +50,24 @@ final class TheCorpus {
                 .toList();
     }
 
-    static Map<String, Integer> countPerApi(ToLongFunction<ApiModel> count) {
+    static Map<String, Integer> nonZeroCountPerApi(ToLongFunction<ApiModel> count) {
         Map<String, Integer> found = new TreeMap<>();
         for (Document document : documents()) {
-            long here = count.applyAsLong(document.model());
-            if (here > 0) {
-                found.put(document.api(), (int) here);
+            long inThisApi = count.applyAsLong(document.model());
+            if (inThisApi > 0) {
+                found.put(document.api(), (int) inThisApi);
             }
         }
         return found;
     }
 
     private static List<Path> all() {
-        try (Stream<Path> tree = Files.walk(specifications())) {
+        Path corpus = specifications();
+        try (Stream<Path> tree = Files.walk(corpus)) {
             return tree.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString()
                             .matches("openapi\\.(yaml|yml|json)"))
-                    .filter(path -> !path.toString().contains("fixtures"))
+                    .filter(path -> !corpus.relativize(path).startsWith("fixtures"))
                     .sorted()
                     .toList();
         } catch (IOException unreadable) {

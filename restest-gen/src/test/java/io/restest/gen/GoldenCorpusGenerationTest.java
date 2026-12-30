@@ -127,7 +127,7 @@ class GoldenCorpusGenerationTest {
     @DisplayName("an operation whose parameter may be a number or a text is attempted, not skipped")
     void a_parameter_offering_a_choice_of_shapes_no_longer_costs_its_operation() {
         // GitHub's workflow_id is declared `oneOf: [integer, string]` in a path, which is the only
-        // place in fifty documents where a choice decides whether a request is sent at all: six
+        // place in the corpus where a choice decides whether a request is sent at all: six
         // operations share that parameter, and a required parameter RESTest cannot read costs the
         // whole operation. Everything else a choice touches in the corpus is a response body.
         ApiModel model = TheCorpus.community("GitHub");
