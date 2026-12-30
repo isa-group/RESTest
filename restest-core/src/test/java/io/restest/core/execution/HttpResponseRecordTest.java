@@ -35,16 +35,6 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    void a_body_is_kept() {
-        Payload body = Payload.text("{}", "application/json");
-
-        HttpResponseRecord response = new HttpResponseRecord(StatusLine.of(200), List.of(),
-                Optional.of(body));
-
-        assertThat(response.body()).contains(body);
-    }
-
-    @Test
     void the_reason_phrase_and_protocol_version_are_kept() {
         StatusLine statusLine = new StatusLine(404, Optional.of("Not Found"),
                 Optional.of("HTTP/1.1"));

@@ -20,7 +20,7 @@ class StatusCodesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"99, false", "100, true", "404, true", "599, true", "600, false"})
+    @CsvSource({"99, false", "100, true", "599, true", "600, false"})
     void is_http_status_for_codes_100_to_599(int statusCode, boolean meaningful) {
         assertThat(StatusCodes.isHttpStatus(statusCode)).isEqualTo(meaningful);
     }

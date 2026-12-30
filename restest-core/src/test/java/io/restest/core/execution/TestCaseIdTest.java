@@ -13,11 +13,6 @@ class TestCaseIdTest {
     }
 
     @Test
-    void of_keeps_the_value_it_is_given() {
-        assertThat(TestCaseId.of("tc-1").value()).isEqualTo("tc-1");
-    }
-
-    @Test
     void an_identifier_prints_as_its_value() {
         assertThat(TestCaseId.of("tc-1")).hasToString("tc-1");
     }

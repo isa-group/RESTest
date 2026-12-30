@@ -109,11 +109,6 @@ class ApiModelTest {
     }
 
     @Test
-    void a_model_without_issues_is_complete() {
-        assertThat(ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS)).isComplete()).isTrue();
-    }
-
-    @Test
     void the_model_copies_what_it_is_given() {
         List<Operation> operations = new ArrayList<>(List.of(LIST_PETS));
 

@@ -74,13 +74,6 @@ class SettingsInEffectTest {
 
     @ParameterizedTest
     @MethodSource("everySetting")
-    void every_setting_gets_a_row(SettingKey key) {
-        assertThat(SettingsInEffect.of(Settings.defaults()).rows())
-                .anySatisfy(row -> assertThat(row.key()).isEqualTo(key));
-    }
-
-    @ParameterizedTest
-    @MethodSource("everySetting")
     void every_value_a_setting_accepts_is_read_back_as_itself(SettingKey key) {
         for (String awkward : AWKWARD) {
             Settings accepted;

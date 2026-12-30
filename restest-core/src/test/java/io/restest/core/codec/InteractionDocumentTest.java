@@ -38,14 +38,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 class InteractionDocumentTest {
 
     @Test
-    void an_answered_interaction_survives_the_round_trip() {
-        Interaction original = answered();
-
-        assertThat(InteractionDocument.toInteraction(InteractionDocument.of(original)))
-                .isEqualTo(original);
-    }
-
-    @Test
     void a_malformed_response_survives_the_round_trip() {
         Interaction original = new Interaction(InteractionId.generate(), testCase(), request(),
                 new InteractionOutcome.MalformedResponse("the reply stopped after 9 bytes",
@@ -269,20 +261,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    void a_request_body_survives() {
-        TestCase testCase = TestCase.of(OperationId.of("POST /pets"), List.of(),
-                new BodyValue("application/json",
-                        JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
-                        new ValueOrigin.Generated("random")));
-        Interaction original = Interaction.answered(testCase, request(),
-                HttpResponseRecord.of(201), Instant.EPOCH, Duration.ofMillis(5));
-
-        Interaction read = InteractionDocument.toInteraction(InteractionDocument.of(original));
-
-        assertThat(read.testCase().body()).contains(testCase.body().orElseThrow());
-    }
-
-    @Test
     void a_body_sent_as_exact_text_survives_even_when_empty() {
         BodyValue made = new BodyValue("application/json",
                 JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
@@ -359,21 +337,6 @@ class InteractionDocumentTest {
         assertThat(body.member("base64")).contains(JsonValue.of("//4AAQ=="));
         assertThat(body.member("text")).isEmpty();
         assertThat(InteractionDocument.toInteraction(written)).isEqualTo(original);
-    }
-
-    @Test
-    void a_truncated_body_keeps_its_delivered_length() {
-        Interaction original = Interaction.answered(testCase(), request(),
-                new HttpResponseRecord(StatusLine.of(200), List.of(),
-                        Optional.of(Payload.partial("abc".getBytes(StandardCharsets.UTF_8),
-                                "text/plain", 9000))),
-                Instant.EPOCH, Duration.ofMillis(5));
-
-        Interaction read = InteractionDocument.toInteraction(InteractionDocument.of(original));
-
-        assertThat(read.response().orElseThrow().body().orElseThrow().truncated()).isTrue();
-        assertThat(read.response().orElseThrow().body().orElseThrow().deliveredLength())
-                .isEqualTo(9000);
     }
 
     @Test

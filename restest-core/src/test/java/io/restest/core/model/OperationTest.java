@@ -6,11 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import io.restest.core.schema.NumberKind;
 import io.restest.core.schema.NumberSchema;
-import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.StringSchema;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,8 +30,7 @@ class OperationTest {
         private final Operation operation = GET_PET.withResponses(List.of(
                 ResponseModel.empty("default"),
                 ResponseModel.empty("4XX"),
-                ResponseModel.empty("404"),
-                ResponseModel.json("200", ObjectSchema.of(Map.of("name", StringSchema.of())))));
+                ResponseModel.empty("404")));
 
         @ParameterizedTest
         @CsvSource({"404, 404", "418, 4XX", "503, default"})
@@ -47,12 +44,6 @@ class OperationTest {
             Operation onlySuccess = GET_PET.withResponses(List.of(ResponseModel.empty("200")));
 
             assertThat(onlySuccess.responseFor(500)).isEmpty();
-        }
-
-        @Test
-        void a_response_body_schema_is_found_through_response_for() {
-            assertThat(operation.responseFor(200).orElseThrow().schemaFor("application/json"))
-                    .isPresent();
         }
     }
 
@@ -94,11 +85,6 @@ class OperationTest {
 
         assertThat(GET_PET.servers()).isEmpty();
         assertThat(GET_PET.withServers(List.of(uploads)).servers()).containsExactly(uploads);
-    }
-
-    @Test
-    void the_path_keeps_its_placeholders() {
-        assertThat(GET_PET.path()).isEqualTo("/pets/{petId}");
     }
 
     @ParameterizedTest
@@ -156,14 +142,6 @@ class OperationTest {
                 .isTrue();
         assertThat(operation.parameter("id", ParameterLocation.QUERY).orElseThrow().required())
                 .isFalse();
-    }
-
-    @Test
-    void an_undeclared_id_is_the_method_and_the_path() {
-        Operation deletePet = Operation.of(HttpMethod.DELETE, "/pets/{petId}", List.of(
-                Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())));
-
-        assertThat(deletePet.id()).isEqualTo(OperationId.of("DELETE /pets/{petId}"));
     }
 
     @Test

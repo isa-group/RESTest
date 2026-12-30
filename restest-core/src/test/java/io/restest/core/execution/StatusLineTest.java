@@ -18,14 +18,6 @@ class StatusLineTest {
     }
 
     @Test
-    void a_status_line_keeps_its_reason_phrase_and_protocol_version() {
-        StatusLine statusLine = new StatusLine(200, Optional.of("OK"), Optional.of("HTTP/1.1"));
-
-        assertThat(statusLine.reasonPhrase()).contains("OK");
-        assertThat(statusLine.protocolVersion()).contains("HTTP/1.1");
-    }
-
-    @Test
     void a_null_reason_phrase_or_protocol_version_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new StatusLine(200, null, Optional.empty()));

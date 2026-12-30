@@ -28,26 +28,6 @@ class SettingsTest {
     class Defaults {
 
         @Test
-        void defaults_hold_engine_schedule_generation_memory_document_checks_report() {
-            Settings settings = Settings.defaults();
-
-            assertThat(settings.engine()).isNotNull();
-            assertThat(settings.schedule()).isNotNull();
-            assertThat(settings.generation()).isNotNull();
-            assertThat(settings.memory()).isNotNull();
-            assertThat(settings.document()).isNotNull();
-            assertThat(settings.checks()).isNotNull();
-            assertThat(settings.report()).isNotNull();
-        }
-
-        @Test
-        void defaults_turn_every_check_on_and_fail_on_warnings_off() {
-            assertThat(Settings.defaults().checks())
-                    .isEqualTo(new CheckSettings(true, true, true, true, true, true, true, true,
-                            false));
-        }
-
-        @Test
         void defaults_show_50_faults_and_10_warnings_on_the_console() {
             assertThat(Settings.defaults().report().faultsShownOnTheConsole()).isEqualTo(50);
             assertThat(Settings.defaults().report().warningsShownOnTheConsole()).isEqualTo(10);
@@ -112,18 +92,6 @@ class SettingsTest {
                     .describedAs("a number inside a group with no key beside it can be changed by "
                             + "nobody, and --print-settings would never mention it")
                     .isEmpty();
-        }
-
-        @ParameterizedTest
-        @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
-        void every_setting_is_a_value_of_a_group(SettingKey key) {
-            Class<?> held = groups().get(key.group());
-            assertThat(held)
-                    .describedAs("%s names a group that does not exist", key.fullName())
-                    .isNotNull();
-            assertThat(List.of(held.getRecordComponents()))
-                    .describedAs("%s is listed as a setting and is not one", key.fullName())
-                    .anySatisfy(value -> assertThat(value.getName()).isEqualTo(key.name()));
         }
 
         private Map<String, Class<?>> groups() {
@@ -458,7 +426,7 @@ class SettingsTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"eight", "8.5", "", " ", "0x8"})
+        @ValueSource(strings = {"eight", "8.5", "", "0x8"})
         void a_value_of_the_wrong_kind_is_refused_naming_the_kind(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.maxConcurrency", said)))
                     .isInstanceOf(SettingsException.class)

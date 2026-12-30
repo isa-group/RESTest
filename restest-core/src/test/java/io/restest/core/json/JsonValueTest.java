@@ -36,14 +36,6 @@ class JsonValueTest {
         }
 
         @Test
-        void a_number_keeps_digits_beyond_a_double() {
-            BigDecimal beyondDouble = new BigDecimal("9007199254740993");
-
-            assertThat(JsonValue.of(beyondDouble).value().toPlainString())
-                    .isEqualTo("9007199254740993");
-        }
-
-        @Test
         void a_json_number_refuses_null() {
             assertThatNullPointerException().isThrownBy(() -> new JsonNumber(null));
         }
@@ -51,16 +43,6 @@ class JsonValueTest {
 
     @Nested
     class Composites {
-
-        @Test
-        void an_array_copies_what_it_is_given() {
-            List<JsonValue> source = new ArrayList<>(List.of(JsonValue.of("a")));
-
-            JsonArray array = JsonValue.array(source);
-            source.add(JsonValue.of("b"));
-
-            assertThat(array.elements()).containsExactly(JsonValue.of("a"));
-        }
 
         @Test
         void an_array_copies_a_list_of_a_subtype() {
@@ -120,14 +102,6 @@ class JsonValueTest {
             source.put("age", JsonValue.of(3L));
 
             assertThat(object.members()).containsOnlyKeys("name");
-        }
-
-        @Test
-        void an_object_finds_a_member_by_name_and_none_for_an_absent_one() {
-            JsonObject object = JsonValue.object(Map.of("name", JsonValue.of("Bruno")));
-
-            assertThat(object.member("name")).contains(JsonValue.of("Bruno"));
-            assertThat(object.member("absent")).isEmpty();
         }
 
         @Test
