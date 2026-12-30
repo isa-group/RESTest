@@ -1,14 +1,32 @@
 package io.restest.cli;
 
 import io.restest.core.event.EventStream;
+import io.restest.core.event.RunEvent;
+import io.restest.core.event.RunListener;
 import io.restest.core.exec.HttpEngine;
+import io.restest.core.execution.Header;
+import io.restest.core.execution.HttpRequestRecord;
+import io.restest.core.execution.HttpResponseRecord;
+import io.restest.core.execution.Interaction;
+import io.restest.core.execution.Payload;
+import io.restest.core.execution.StatusLine;
+import io.restest.core.execution.TestCase;
 import io.restest.core.model.ApiModel;
 import io.restest.core.settings.ScheduleSettings;
+import io.restest.core.settings.SequenceSettings;
 import io.restest.core.settings.Settings;
+import io.restest.gen.Campaign;
 import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.gen.Scheduler;
+import io.restest.gen.WhichOperations;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -30,9 +48,36 @@ final class RunLoopScenario {
 
     static final long SEED = 20260914L;
 
+    // RunLoop.LOOK_AGAIN_AFTER: the longest the loop goes without looking for a stop.
+    static final Duration A_LOOK = Duration.ofMillis(50);
+
+    static final ScheduleSettings WITH_A_FIRST_ROUND = ScheduleSettings.defaults();
+
+    static final ScheduleSettings WITHOUT_A_FIRST_ROUND = new ScheduleSettings(
+            WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+            WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), false,
+            WITH_A_FIRST_ROUND.openingLapPatience(), false, 1_000,
+            WITH_A_FIRST_ROUND.interruptWritingGrace(), WITH_A_FIRST_ROUND.interruptLookingGrace(),
+            true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
+
     @FunctionalInterface
     interface AfterTheLoop {
         void accept(EventStream events) throws InterruptedException;
+    }
+
+    static final class Counting implements RunListener {
+
+        final AtomicInteger planned = new AtomicInteger();
+        final AtomicInteger completed = new AtomicInteger();
+
+        @Override
+        public void on(RunEvent event) {
+            if (event instanceof RunEvent.TestCasePlanned) {
+                planned.incrementAndGet();
+            } else if (event instanceof RunEvent.InteractionCompleted) {
+                completed.incrementAndGet();
+            }
+        }
     }
 
     private record Events(EventStream stream, Runnable closing) implements AutoCloseable {
@@ -84,6 +129,47 @@ final class RunLoopScenario {
             MovedClock.OpenEvents open = clock.openEvents();
             return new Events(open.stream(), open::close);
         }, clock::passed);
+    }
+
+    static ScheduleSettings withPatience(Duration patience) {
+        return new ScheduleSettings(WITH_A_FIRST_ROUND.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+                WITH_A_FIRST_ROUND.stragglerGrace(), WITH_A_FIRST_ROUND.interruptGrace(), true,
+                patience, false, 1_000, WITH_A_FIRST_ROUND.interruptWritingGrace(),
+                WITH_A_FIRST_ROUND.interruptLookingGrace(), true, true,
+                Duration.ofSeconds(1), Duration.ofSeconds(60));
+    }
+
+    // Reading around a pet: create it, read it, read the list it belongs to, read it again.
+    static RandomTestCaseGenerator seriesOnly(ApiModel model) {
+        Campaign onlySeries = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
+                List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
+                        Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
+        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySeries,
+                Settings.defaults().withSequences(
+                        new SequenceSettings(false, false, false, false, true, false)));
+    }
+
+    static Interaction answered(TestCase testCase, HttpRequestRecord request, int status,
+            List<Header> headers, String body, Instant sentAt) {
+        return Interaction.answered(testCase, request,
+                new HttpResponseRecord(StatusLine.of(status), headers, Optional.of(Payload.of(
+                        body.getBytes(StandardCharsets.UTF_8), "application/json"))),
+                sentAt, Duration.ofMillis(1));
+    }
+
+    static StopFromOutside stoppedAfter(MovedClock clock, Duration after) {
+        StopFromOutside stop = new StopFromOutside(clock);
+        clock.after(after, stop::ask);
+        return stop;
+    }
+
+    static RunListener heldOnceFor(MovedClock clock, Duration length) {
+        AtomicBoolean once = new AtomicBoolean();
+        return event -> {
+            if (once.compareAndSet(false, true)) {
+                clock.holdListenerFor(length);
+            }
+        };
     }
 
     static RunLoopScenario inRealTime(WaitingClock clock, ApiModel model, HttpEngine engine) {
