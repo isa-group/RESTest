@@ -1,8 +1,0 @@
-<?xml version="1.0"?>
-<!DOCTYPE suppressions PUBLIC
-    "-//Checkstyle//DTD SuppressionXpathFilter Configuration 1.2//EN"
-    "https://checkstyle.org/dtds/suppressions_1_2_xpath.dtd">
-<!-- The findings of checkstyle-tests.xml in the tests of this module on 26 December 2026, one line
-     each, which only shrink (C15). TemporaryExceptionsTest holds each line to a finding of today. -->
-<suppressions>
-</suppressions>
