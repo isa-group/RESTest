@@ -1,129 +1,121 @@
 # Glossary
 
-The words this manual uses, in the sense it uses them. The words the code uses for the same things,
-and the terms only contributors meet, are in the [glossary of the design](../DESIGN.md#glossary).
+Use these terms to read the console and reports.
+For terms specific to the code, see the [design glossary](../DESIGN.md#glossary).
 
-**Accepted request.** A request the API answered with a success, a `2xx`. RESTest remembers what such
-requests carried, and changes one thing in them to see what the API does with it.
+**[Ablation](../switches.md).** A comparison of two runs that differ by one feature, to measure its effect.
+For example, compare runs with and without the opening lap.
 
-**Black-box testing.** Testing an API from the outside, with only its description and its replies,
-never its code. RESTest tests only this way.
+**Accepted request.** A request the API answered with a success status (`2xx`).
+RESTest can change one part of an accepted request and try it again.
 
-**Budget.** How long a run tests for, given with `--budget`: a minute unless you say otherwise. The
-whole of it is used, reading the document included, unless `schedule.stopAfterRequests` ends the run
-sooner.
+**[Attempt](../report.md#before-the-first-request).** A request RESTest tried to send, even if it never left the machine.
 
-**Catalogue.** The numbered list of kinds of fault that several API testing tools share, the [Web
-Fuzzing Commons](https://github.com/WebFuzzing/Commons) fault catalogue. `F100`, `F121`, `F200`,
-`F205`, `F206` and `F312` come from it. It leaves the numbers from 900 to 999 to each tool, and
-`F920` and `F921` are those of RESTest, for kinds it has no number for.
+**Black-box testing.** Testing an API from its description and replies without access to its implementation.
 
-**Check.** One rule a run applies to what came back, or did not, such as whether the body of a
-reply is the shape the document gives. Each check reports one kind of fault and has a switch of its
-own. See [the faults](../faults.md).
+**Budget.** Time RESTest allows for testing, including reading the document. The default is one minute.
 
-**Clinic.** The pet clinic, an open-source API the examples of the manual run against, started in
-Docker as [chapter 3](03-a-first-run.md) shows.
+- If every opening lap request gets `401`, RESTest normally [stops with code `5`](../report.md#unauthorized).
+- With `schedule.stopAfterRequests=true`, RESTest can stop at a [request limit](../command-line.md#time-and-request-limits).
 
-**Cut short.** Said of a run stopped from outside — Ctrl-C, `kill`, `docker stop` — before its budget
-ran out. What it reports is what it found until then.
+**Catalogue.** The [Web Fuzzing Commons list of fault codes](../faults.md#the-catalogue).
+RESTest uses six codes from the catalogue and adds `F920` and `F921` in the range for individual tools.
 
-**Dictionary.** A file of values worth sending, handed over with `--dictionary`. See [chapter
-6](06-dictionaries.md).
+**Check.** A rule RESTest applies to an exchange, such as comparing a reply body with its schema.
+Each [check](../faults.md#switching-a-check-off) has its own switch.
 
-**Error.** A fault that says the API failed at its job: it fell over (`F100`, `F121`), never answered
-(`F312`), or accepted what its own document forbids (`F206`). A run that finds one ends with `1`. See
-[errors and warnings](../faults.md#errors-and-warnings).
+**Clinic.** Spring PetClinic REST, the veterinary [practice API](03-a-first-run.md#a-practice-api) in the examples.
 
-**Exit code.** The number a run ends with: `0` no error in what could be checked, `1` an error found
-— or a warning, when `checks.failOnWarnings` asks — other numbers when the run could not do its job.
-See [chapter 9](09-exit-codes-and-ci.md).
+**Cut short.** A run interrupted from outside, for example by Ctrl-C.
+For a reply body, [`cutShort`](../report.md#notcheckedreason) means the body exceeded the retention limit.
 
-**Fault.** A reply RESTest has a reason to call wrong: a reply of 500 (`F100`), another server error
-(`F121`), one whose body is not the shape the document gives it (`F200`), a 501 to an operation the
-document declares (`F205`), a success in answer to a request broken on purpose (`F206`), none at all
-to a request the API took (`F312`), or a status code (`F920`) or content type (`F921`) the document
-does not declare. Each is an error or a warning. A reason to look, not a verdict.
+**Dictionary.** A [file of values](06-dictionaries.md) for specific operations and places in a request.
+Supply it with `--dictionary`.
 
-**Idle.** The share of a run during which RESTest had no request in flight. Reported on every run,
-and kept as close to nothing as possible.
+**Error.** A fault indicating a server failure, a timeout on an open connection or acceptance of invalid input.
+An error fails a [completed test](09-exit-codes-and-ci.md).
 
-**Key.** A string an API wants with a request to know who sent it, handed over with `--auth`. See
-[chapter 8](08-an-api-that-asks-for-a-key.md).
+**[Exchange](../faults.md).** A request and its reply. A timeout on an open connection before the reply headers arrive also counts (`F312`).
 
-**Memory.** What a run keeps of the replies of the API — identifiers, names, whole things it
-returned — to send in later requests. In a plan, the source called `observed`.
+**Exit code.** The [number the command returns](09-exit-codes-and-ci.md#the-numbers) to the shell.
+Use it to decide whether a build passes.
 
-**Not checked.** Said of a reply a check could not judge: the shape of a body the document gives no
-shape for, say. Not a fault, and it never fails a run; a run counts such replies, says why, and lists
-them under `notChecked` in its report. See [What a run leaves behind](../report.md#notchecked).
+**Fault.** A problem a check finds in an exchange. RESTest classifies each fault as an [error or warning](01-what-restest-is-for.md#what-it-finds).
 
-**OpenAPI document.** The file, in YAML or JSON, that describes an API: its operations, what each
-accepts and what each answers. The one thing a run needs.
+**Idle.** Time during which RESTest has no request in flight.
+The summary gives it as a percentage of elapsed time.
 
-**Opening lap.** The first round of a run: every operation sent once, with the request most likely
-to be accepted, before anything is left to chance. It goes in stages, in this order: lists,
-creations, reads of one thing, changes, deletions. It is paid out of the budget, reported as a phase
-of its own, and switched off with `schedule.openingLap=false`.
+**Key.** A credential the API expects with a request.
+[Chapter 8](08-an-api-that-asks-for-a-key.md) shows how to supply one.
 
-**Operation.** One thing an API can be asked to do, named by a method and a path, such as
-`GET /api/owners/{ownerId}`, and usually by an `operationId` the document gives it, such as `getOwner`.
+**Memory.** Values RESTest keeps from earlier replies and accepted inputs for use in later requests.
+The source `observed` draws on [this memory](../campaign-format.md#what-observed-can-reuse).
 
-**Plan.** The file that says how a run builds its requests, where their values come from, and which
-operations it may touch. Also called a campaign file. See [chapter 5](05-plans.md).
+**Not checked.** A reply a check could not judge, for example because the document gives no body schema.
+See [`notChecked`](../report.md#notchecked) for reasons and affected operations.
 
-**Pushing.** Sending values nobody sensible would send — an empty word, a number too large to hold —
-to see whether the API falls over. One of the strategies of the plan RESTest carries.
+**OpenAPI document.** A JSON or YAML description of the API, its operations, their inputs and possible replies.
 
-**Reply.** What the API sends back to a request: a status code, headers and usually a body. HTTP
-and the code call it a response, and so do a few names, such as `engine.maxRetainedResponseBytes`.
+**Opening lap.** The part of a run that tries each eligible operation once before random draws, within the budget.
+It proceeds in [stages](01-what-restest-is-for.md#how-a-run-works). Disable it with `schedule.openingLap=false`.
 
-**Report.** `report.json`, the file a run writes when it ends, for programs to read. See [What a run
-leaves behind](../report.md).
+**Operation.** An HTTP method and path, such as `GET /api/owners/{ownerId}`.
+The document can also give it an `operationId` such as `getOwner`.
 
-**Sample.** A value the document writes down to show what a real one looks like. OpenAPI and the
-plan call it `example`: the source `example` sends the samples of the document.
+**Plan.** Instructions for choosing operations, building requests and drawing values.
+RESTest supplies a built-in plan. See [The plan file](../campaign-format.md) to write your own.
 
-**Seed.** The number every choice a run makes by chance comes from. Printed by every run, and given
-with `--seed`.
+**Pushing.** Trying unusual values such as an empty string or a number beyond the declared range.
+The `fuzzing` strategy uses a built-in list for this.
 
-**Series.** A few requests sent one after another about something a run has just created: delete it
-and read it again, create it twice. Some faults only show across several requests.
+**Reply.** What the API sends back, including a status code, headers and sometimes a body.
 
-**Setting.** A number, or a yes or a no, that says how the tool behaves — how many requests it keeps
-in flight, how long it waits. See [chapter 7](07-settings.md).
+**Report.** RESTest writes `report.json` for programs and, by default, `report.html` beside it for browsers.
+See [Reading a run report](../report.md).
 
-**Share.** The part of a run a strategy is given, as a number in the plan: of the plan RESTest
-carries, 45 for requests meant to be accepted, 15 for series, 30 for changing accepted requests and
-10 for pushing. See [chapter 5](05-plans.md).
+**Sample.** A value the document gives to illustrate an input.
+The source `example` uses these values.
 
-**Source.** A place a value can come from: the closed list of values of the document, its samples,
-its defaults, a value invented to fit, the memory of what the API returned, or a dictionary.
+**Seed.** See [Repeating a run](05-plans.md#repeating-a-run) for the number printed beside the budget.
 
-**Stage.** One group of the opening lap: its lists, its creations, its reads of one thing, its
-changes or its deletions. Each stage waits for the answers to the one before, up to
-`schedule.openingLapPatience`, so that an identifier the API has just handed back can be sent in the
-next.
+**Series.** Related requests about a resource the run creates.
+For example, RESTest can create a resource, delete it and try to read it again.
 
-**Status code.** The three-digit number at the start of every reply. `2xx` means success, `3xx` a
-redirection to somewhere else, `4xx` that the request was refused, `5xx` that the server failed.
+**Setting.** A value that controls tool behavior, such as a timeout or concurrency limit.
+See [chapter 7](07-settings.md).
 
-**Stored run.** `run.sqlite`, written with `--store`: every request and reply of a run, to look at
-later without asking the API anything.
+**Share.** The chance in 100 of choosing a strategy on a new draw.
+The shares in a [plan](05-plans.md) must total 100.
 
-**Strategy.** One way a plan builds requests, with its share of the run. Its kind says which:
-`nominal`, meant to be accepted; `fuzzing`, pushing; `mutation`, changing an accepted one;
-`sequences`, starting a series.
+**[Skipped operation](../report.md#skippedoperations).** An operation RESTest could not read or support.
+The list excludes operations the plan filters out. Check [operation states](../report.md#operationsstate) for eligible operations RESTest never reached.
 
-**Switch.** A setting that is `true` or `false`. Nearly every one turns off one thing a run does; a
-few, off by default, turn something on, such as `checks.failOnWarnings`.
+**Source.** A place a strategy looks for a value, such as a dictionary or a sample in the document.
 
-**Title.** What RESTest calls a kind of fault, in its own words — *Internal server error*, *Reply off
-schema* — printed before the number of the catalogue. It is also the name of the switch of the
-check, written as one word: `checks.internalServerError`.
+**Stage.** A group of operations in the opening lap.
+Each stage waits up to `schedule.openingLapPatience` for replies from the previous stage.
 
-**Warning.** A fault that says the API answered something its document does not describe — a body
-off its shape (`F200`), a 501 to an operation the document declares (`F205`), a status code
-(`F920`) or content type (`F921`) the document does not declare — where the document may be the one
-out of date. Counted and said; it ends a run with `1` only when `checks.failOnWarnings` asks. See
-[errors and warnings](../faults.md#errors-and-warnings).
+**Status code.** The three-digit HTTP number in a reply.
+Common classes include success (`2xx`), redirection (`3xx`), client error (`4xx`) and server error (`5xx`).
+
+**Stored run.** The [SQLite database](../report.md#runsqlite) of exchanges RESTest records with `--store`.
+It excludes lost requests and requests still pending at shutdown.
+
+**Strategy.** One way to build requests.
+The [four kinds](../campaign-format.md#strategies) are `nominal`, `mutation`, `sequences` and `fuzzing`.
+
+**Switch.** A setting with the value `true` or `false`.
+For example, `checks.failOnWarnings` controls whether warnings fail a completed run.
+
+**Title.** The name RESTest prints before a fault code, such as `Internal server error` for `F100`.
+
+**[Turn](../report.md#before-the-first-request).** A chance for one operation to send one request.
+RESTest can skip a turn while the operation waits.
+
+**[Verdict](../report.md#verdict).** The result RESTest derives from recorded exchanges and the reason testing stopped.
+An internal failure can change the process exit code without changing the report verdict.
+
+**Warning.** A fault indicating a mismatch between the API and its document.
+Either may need correction. See [errors and warnings](../faults.md#errors-and-warnings).
+
+[Back to the manual](README.md)
