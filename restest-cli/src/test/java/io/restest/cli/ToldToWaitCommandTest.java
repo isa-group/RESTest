@@ -5,29 +5,22 @@ import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.restest.cli.ARun.object;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import io.restest.core.json.JsonValue;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ToldToWaitCommandTest {
 
@@ -81,31 +74,12 @@ class ToldToWaitCommandTest {
 
     private static final String THE_SEED_LINE = "what it sends depends on the API's own replies";
 
-    private static WireMockServer api;
-
-    private final StringWriter screen = new StringWriter();
-    private final StringWriter problems = new StringWriter();
-
-    @TempDir
-    Path directory;
-
-    @BeforeAll
-    static void startTheApi() {
-        api = new WireMockServer(options().dynamicPort());
-        api.start();
-    }
-
-    @AfterAll
-    static void stopTheApi() {
-        if (api != null) {
-            api.stop();
-        }
-    }
+    @RegisterExtension
+    static final CommandAgainstSimulatedApi COMMAND = new CommandAgainstSimulatedApi();
 
     @BeforeEach
     void answerEverything() {
-        api.resetAll();
-        api.stubFor(any(anyUrl()).atPriority(9).willReturn(aResponse().withStatus(200)
+        COMMAND.api().stubFor(any(anyUrl()).atPriority(9).willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json").withBody("[]")));
     }
 
@@ -115,9 +89,9 @@ class ToldToWaitCommandTest {
     void an_operation_told_to_wait_is_left_alone() throws IOException {
         askForQuiet("/pets");
 
-        int answer = run();
+        int answer = COMMAND.run(SHELTER, BUDGET);
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         Instant told = firstRefusal();
         assertThat(arrivedBetween("/pets", told.plusMillis(300), told.plusMillis(700)))
                 .describedAs("the second it asked for, apart from what was on its way")
@@ -134,7 +108,7 @@ class ToldToWaitCommandTest {
         assertThat(number(pets, "times")).isPositive();
         assertThat(number(pets, "stated")).isEqualTo(number(pets, "times"));
         assertThat(number(pets, "turnsSkipped")).isPositive();
-        assertThat(screen.toString()).contains("  told to wait: listPets ");
+        assertThat(COMMAND.screen().toString()).contains("  told to wait: listPets ");
     }
 
     @Test
@@ -143,15 +117,15 @@ class ToldToWaitCommandTest {
     void the_whole_api_waits() throws IOException {
         askForQuiet("/pets", "/shelters");
 
-        int answer = run();
+        int answer = COMMAND.run(SHELTER, BUDGET);
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         Instant told = firstRefusal();
         assertThat(arrivedBetween(null, told.plusMillis(300), told.plusMillis(700)))
                 .describedAs("not even an operation that was never told to wait")
                 .isZero();
         assertThat(number(object(toldToWait(), "wholeApi"), "times")).isPositive();
-        assertThat(screen.toString()).contains("  told to wait: the whole API ");
+        assertThat(COMMAND.screen().toString()).contains("  told to wait: the whole API ");
     }
 
     @Test
@@ -160,9 +134,9 @@ class ToldToWaitCommandTest {
     void what_is_held_at_the_end_is_never_sent() throws IOException {
         askForQuietOf("3600", "/pets", "/shelters");
 
-        int answer = run();
+        int answer = COMMAND.run(SHELTER, BUDGET);
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         Instant told = firstRefusal();
         assertThat(arrivedBetween(null, told.plusMillis(300), Instant.MAX))
                 .describedAs("an hour of quiet asked for, the rest of the run and after it")
@@ -175,31 +149,30 @@ class ToldToWaitCommandTest {
     void switched_off_nothing_waits() throws IOException {
         askForQuiet("/pets");
 
-        int answer = run("--set", "schedule.waitWhenToldTo=false");
+        int answer = COMMAND.run(SHELTER, BUDGET, "--set", "schedule.waitWhenToldTo=false");
 
-        assertThat(answer).describedAs("%s%s", screen, problems).isZero();
+        assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         Instant told = firstRefusal();
         assertThat(arrivedBetween("/pets", told.plusMillis(300), told.plusMillis(700)))
                 .isPositive();
-        assertThat(ARun.report(out()).member("toldToWait")).contains(JsonValue.NULL);
-        assertThat(screen.toString()).doesNotContain("told to wait");
+        assertThat(COMMAND.report().member("toldToWait")).contains(JsonValue.NULL);
+        assertThat(COMMAND.screen().toString()).doesNotContain("told to wait");
     }
 
     @Test
     @DisplayName("a run that waits when told to says its seed alone does not repeat it, and one "
             + "with that off as well as everything else that depends on the API's replies does not")
     void the_seed_line_speaks_while_waiting_is_on() throws IOException {
-        Path plan = Files.writeString(directory.resolve("plan.yaml"), WITHOUT_THE_MEMORY);
+        Path plan = Files.writeString(COMMAND.folder().resolve("plan.yaml"), WITHOUT_THE_MEMORY);
         List<String> rest = new ArrayList<>(List.of("--campaign", plan.toString()));
         rest.addAll(EVERYTHING_ELSE_OFF);
 
-        runFor("1ms", rest.toArray(String[]::new));
-        assertThat(screen.toString()).describedAs("%s", problems).contains(THE_SEED_LINE);
+        COMMAND.run(SHELTER, "1ms", rest.toArray(String[]::new));
+        assertThat(COMMAND.screen().toString()).describedAs("%s", COMMAND.problems()).contains(THE_SEED_LINE);
 
-        screen.getBuffer().setLength(0);
         rest.addAll(List.of("--set", "schedule.waitWhenToldTo=false"));
-        runFor("1ms", rest.toArray(String[]::new));
-        assertThat(screen.toString()).describedAs("%s", problems).doesNotContain(THE_SEED_LINE)
+        COMMAND.run(SHELTER, "1ms", rest.toArray(String[]::new));
+        assertThat(COMMAND.screen().toString()).describedAs("%s", COMMAND.problems()).doesNotContain(THE_SEED_LINE)
                 .contains(" operations can be tested, seed 1");
     }
 
@@ -209,40 +182,17 @@ class ToldToWaitCommandTest {
 
     private static void askForQuietOf(String seconds, String... paths) {
         for (String path : paths) {
-            api.stubFor(get(urlPathEqualTo(path)).atPriority(1).willReturn(aResponse()
+            COMMAND.api().stubFor(get(urlPathEqualTo(path)).atPriority(1).willReturn(aResponse()
                     .withStatus(429).withHeader("Retry-After", seconds)));
         }
     }
 
-    private int run(String... more) throws IOException {
-        return runFor(BUDGET, more);
-    }
-
-    private int runFor(String budget, String... more) throws IOException {
-        Path file = Files.writeString(directory.resolve("openapi.yaml"), SHELTER);
-        List<String> arguments = new ArrayList<>(List.of("run", file.toString(), "--url",
-                api.baseUrl(), "--budget", budget, "--seed", "1", "--out", out().toString()));
-        arguments.addAll(List.of(more));
-        PrintWriter outWriter = new PrintWriter(screen);
-        PrintWriter errWriter = new PrintWriter(problems);
-        try {
-            return Restest.run(arguments.toArray(String[]::new), outWriter, errWriter, Map.of());
-        } finally {
-            outWriter.flush();
-            errWriter.flush();
-        }
-    }
-
-    private Path out() {
-        return directory.resolve("out");
-    }
-
-    private JsonValue.JsonObject toldToWait() {
-        return (JsonValue.JsonObject) ARun.report(out()).member("toldToWait").orElseThrow();
+    private static JsonValue.JsonObject toldToWait() {
+        return (JsonValue.JsonObject) COMMAND.report().member("toldToWait").orElseThrow();
     }
 
     private static Instant firstRefusal() {
-        return api.getAllServeEvents().stream()
+        return COMMAND.api().getAllServeEvents().stream()
                 .filter(event -> event.getResponse().getStatus() == 429)
                 .map(ToldToWaitCommandTest::arrived)
                 .min(Comparator.naturalOrder())
@@ -250,7 +200,7 @@ class ToldToWaitCommandTest {
     }
 
     private static long arrivedBetween(String path, Instant from, Instant to) {
-        return api.getAllServeEvents().stream()
+        return COMMAND.api().getAllServeEvents().stream()
                 .filter(event -> path == null || event.getRequest().getUrl().startsWith(path))
                 .map(ToldToWaitCommandTest::arrived)
                 .filter(at -> !at.isBefore(from) && at.isBefore(to))
