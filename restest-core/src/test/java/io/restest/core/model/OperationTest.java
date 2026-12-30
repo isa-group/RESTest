@@ -11,7 +11,6 @@ import io.restest.core.schema.StringSchema;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +24,6 @@ class OperationTest {
             .withId(OperationId.of("getPetById"));
 
     @Nested
-    @DisplayName("what the document says it answers")
     class Responses {
 
         // Declared least specific first, on purpose. Sorted the other way round, a naive
@@ -38,46 +36,39 @@ class OperationTest {
                 ResponseModel.json("200", ObjectSchema.of(Map.of("name", StringSchema.of())))));
 
         @Test
-        @DisplayName("an exact status code wins over the range that contains it")
         void the_most_specific_declaration_wins() {
             assertThat(operation.responseFor(404).orElseThrow().status()).isEqualTo("404");
         }
 
         @Test
-        @DisplayName("a range wins over the default")
         void a_range_beats_the_default() {
             assertThat(operation.responseFor(418).orElseThrow().status()).isEqualTo("4XX");
         }
 
         @Test
-        @DisplayName("the default answers for anything else")
         void the_default_is_the_last_resort() {
             assertThat(operation.responseFor(503).orElseThrow().status()).isEqualTo("default");
         }
 
         @Test
-        @DisplayName("an operation declaring nothing for a code says so, rather than guessing")
-        void an_undeclared_code_is_visible() {
+        void response_for_an_undeclared_status_is_empty() {
             Operation onlySuccess = GET_PET.withResponses(List.of(ResponseModel.empty("200")));
 
             assertThat(onlySuccess.responseFor(500)).isEmpty();
         }
 
         @Test
-        @DisplayName("the shape of a successful body is reachable from the operation")
-        void a_body_shape_is_reachable() {
+        void a_response_body_schema_is_found_through_response_for() {
             assertThat(operation.responseFor(200).orElseThrow().schemaFor("application/json"))
                     .isPresent();
         }
     }
 
     @Nested
-    @DisplayName("its inputs")
     class Inputs {
 
         @Test
-        @DisplayName("parameters can be asked for by location")
-        void parameters_are_grouped_by_location() {
+        void parameters_are_filtered_by_location() {
             assertThat(GET_PET.parameters(ParameterLocation.PATH))
                     .extracting(Parameter::name).containsExactly("petId");
             assertThat(GET_PET.parameters(ParameterLocation.QUERY))
@@ -86,15 +77,13 @@ class OperationTest {
         }
 
         @Test
-        @DisplayName("a parameter is found by name and location, because the two can repeat a name")
         void a_parameter_is_found_by_name_and_location() {
             assertThat(GET_PET.parameter("petId", ParameterLocation.PATH)).isPresent();
             assertThat(GET_PET.parameter("petId", ParameterLocation.QUERY)).isEmpty();
         }
 
         @Test
-        @DisplayName("changing the list afterwards does not change the operation")
-        void parameters_are_copied() {
+        void an_operation_copies_the_parameters_it_is_given() {
             List<Parameter> declared = new ArrayList<>(List.of(
                     Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of())));
 
@@ -108,8 +97,7 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("an operation declaring its own servers keeps them, and inherits when it does not")
-    void an_operation_can_override_the_api_s_servers() {
+    void an_operation_has_no_servers_until_with_servers_gives_some() {
         Server uploads = Server.at("https://uploads.example.com");
 
         assertThat(GET_PET.servers()).isEmpty();
@@ -117,13 +105,11 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("the path template keeps its braces, so a report can name the operation it came from")
-    void the_path_template_survives() {
+    void the_path_keeps_its_placeholders() {
         assertThat(GET_PET.path()).isEqualTo("/pets/{petId}");
     }
 
     @Test
-    @DisplayName("a template with no parameter to fill it is refused: no request could be assembled")
     void an_unfillable_template_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Operation.of(HttpMethod.GET, "/pets/{petId}"))
@@ -131,8 +117,7 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("a path parameter naming no template variable is read charitably, not refused")
-    void a_superfluous_path_parameter_costs_nothing() {
+    void a_path_parameter_with_no_placeholder_is_kept() {
         Operation operation = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())));
 
@@ -140,9 +125,7 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("a request carries every parameter but one of the path that its path has no place "
-            + "for, matched by its exact name")
-    void what_a_request_carries() {
+    void a_request_carries_every_parameter_but_a_path_one_with_no_placeholder() {
         Parameter petId = Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of());
         Parameter stray = Parameter.of("PetId", ParameterLocation.PATH, true, StringSchema.of());
         Parameter limit = Parameter.of("petId", ParameterLocation.QUERY, false, StringSchema.of());
@@ -156,7 +139,6 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("one parameter declared twice in one location is refused, as one operation would be")
     void a_parameter_declared_twice_is_refused() {
         List<Parameter> twice = List.of(
                 Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of()),
@@ -171,7 +153,6 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("the same name in two locations is two parameters, and is allowed")
     void a_name_can_repeat_across_locations() {
         Operation operation = Operation.of(HttpMethod.GET, "/pets/{id}", List.of(
                 Parameter.of("id", ParameterLocation.PATH, true, StringSchema.of()),
@@ -184,7 +165,6 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("a path that is not a path is refused")
     void a_path_starts_with_a_slash() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Operation.of(HttpMethod.GET, "pets"))
@@ -192,8 +172,7 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("an operation with no declared identifier is named after its method and path")
-    void an_identifier_is_always_present() {
+    void an_undeclared_id_is_the_method_and_the_path() {
         Operation deletePet = Operation.of(HttpMethod.DELETE, "/pets/{petId}", List.of(
                 Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())));
 
@@ -201,8 +180,7 @@ class OperationTest {
     }
 
     @Test
-    @DisplayName("adding parameters, a body or responses leaves everything else as it was")
-    void the_rest_of_the_operation_survives_each_addition() {
+    void with_request_body_and_with_responses_keep_the_rest() {
         Operation operation = GET_PET
                 .withRequestBody(RequestBodyModel.json(StringSchema.of(), false))
                 .withResponses(List.of(ResponseModel.empty("204")));

@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MediaTypeLookupTest {
@@ -19,16 +18,14 @@ class MediaTypeLookupTest {
     private static final CanonicalSchema PET = ObjectSchema.of(Map.of("name", StringSchema.of()));
 
     @Test
-    @DisplayName("a body declared as application/json is found when asked for with a charset")
-    void parameters_do_not_hide_a_media_type() {
+    void schema_for_finds_a_json_body_asked_for_with_a_charset() {
         RequestBodyModel body = RequestBodyModel.json(PET, true);
 
         assertThat(body.schemaFor("application/json; charset=utf-8")).contains(PET);
     }
 
     @Test
-    @DisplayName("a body declared in capitals is found when asked for in lower case")
-    void case_does_not_hide_a_media_type() {
+    void a_media_type_in_capitals_is_lowered_and_found() {
         RequestBodyModel body = RequestBodyModel.ofShapes(true, Map.of("APPLICATION/JSON", PET));
 
         assertThat(body.schemaFor("application/json")).contains(PET);
@@ -36,8 +33,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a body declared under */* is found when asked for by an exact media type")
-    void a_wildcard_range_is_resolved() {
+    void a_wildcard_range_matches_any_exact_media_type() {
         RequestBodyModel body = RequestBodyModel.ofShapes(true, Map.of("*/*", PET));
 
         assertThat(body.schemaFor("application/json")).contains(PET);
@@ -45,7 +41,6 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a subtype range is preferred to the fully wild one, as HTTP prefers it")
     void the_most_specific_range_wins() {
         CanonicalSchema exact = ObjectSchema.of(Map.of("exact", StringSchema.of()));
         Map<String, CanonicalSchema> content = new LinkedHashMap<>();
@@ -60,8 +55,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a media type with no subtype resolves to the fully wild range or to nothing")
-    void a_malformed_media_type_does_not_throw() {
+    void a_media_type_without_subtype_matches_only_the_full_wildcard() {
         RequestBodyModel wild = RequestBodyModel.ofShapes(true, Map.of("*/*", PET));
         RequestBodyModel exact = RequestBodyModel.json(PET, true);
 
@@ -70,8 +64,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a response declared under a range is resolved the same way")
-    void responses_resolve_ranges_too() {
+    void a_response_resolves_a_wildcard_range() {
         ResponseModel response = new ResponseModel("200", Map.of("*/*", PET), Map.of(),
                 Optional.empty());
 
@@ -79,8 +72,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a body that must be sent but declares no media type could never be sent")
-    void an_unsendable_required_body_is_refused() {
+    void a_required_body_with_no_media_type_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> RequestBodyModel.ofShapes(true, Map.of()));
 
@@ -88,8 +80,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("two shapes claimed for one media type are refused rather than one winning silently")
-    void a_contradictory_document_is_refused() {
+    void a_body_with_two_schemas_for_one_media_type_is_refused() {
         Map<String, CanonicalSchema> content = new LinkedHashMap<>();
         content.put("application/json", PET);
         content.put("application/json; charset=utf-8", StringSchema.of());
@@ -100,8 +91,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a response body is looked up the same way")
-    void responses_normalise_too() {
+    void a_response_ignores_the_case_of_a_media_type() {
         ResponseModel response = ResponseModel.json("200", PET);
 
         assertThat(response.schemaFor("Application/JSON")).contains(PET);
@@ -109,8 +99,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a response claiming two shapes for one media type is refused as well")
-    void a_contradictory_response_is_refused() {
+    void a_response_with_two_schemas_for_one_media_type_is_refused() {
         Map<String, CanonicalSchema> content = new LinkedHashMap<>();
         content.put("application/json", PET);
         content.put("APPLICATION/JSON ", StringSchema.of());
@@ -120,8 +109,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("one shape declared under two spellings of one media type is kept, not refused")
-    void the_same_shape_twice_is_not_a_contradiction() {
+    void one_schema_under_two_spellings_of_a_media_type_is_kept() {
         Map<String, CanonicalSchema> content = new LinkedHashMap<>();
         content.put("application/json", PET);
         content.put("application/json;charset=UTF-8", PET);
@@ -132,8 +120,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("an operation can be asked whether it must be sent with a body")
-    void a_required_body_is_visible_on_the_operation() {
+    void requires_body_is_true_only_for_a_required_body() {
         Operation withBody = Operation.of(HttpMethod.POST, "/pets")
                 .withRequestBody(RequestBodyModel.json(PET, true));
         Operation withOptionalBody = Operation.of(HttpMethod.POST, "/pets")
@@ -145,8 +132,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("the samples written beside a media type are found with its shape")
-    void samples_travel_with_the_shape_they_belong_to() {
+    void examples_are_found_with_the_schema_of_their_media_type() {
         JsonValue sample = JsonValue.object(Map.of("name", JsonValue.of("Bobby")));
         RequestBodyModel body = new RequestBodyModel(true,
                 Map.of("application/json", new BodyContent(PET, List.of(sample))),
@@ -158,8 +144,7 @@ class MediaTypeLookupTest {
     }
 
     @Test
-    @DisplayName("a shape declared with no sample beside it has none")
-    void a_shape_may_stand_alone() {
+    void a_body_declared_without_examples_has_none() {
         assertThat(RequestBodyModel.json(PET, true).contentFor("application/json").orElseThrow()
                 .examples()).isEmpty();
     }
