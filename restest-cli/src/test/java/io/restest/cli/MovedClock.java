@@ -65,7 +65,7 @@ final class MovedClock implements WaitingClock {
     public void sleep(Duration length) throws InterruptedException {
         Duration end = passed().plus(length);
         waitForTheListeners();
-        while (moveOn(end)) {
+        while (runTheNextDue(end)) {
         }
     }
 
@@ -75,7 +75,7 @@ final class MovedClock implements WaitingClock {
         Duration end = passed().plus(atMost);
         waitForTheListeners();
         while (!semaphore.tryAcquire(permits)) {
-            if (!moveOn(end)) {
+            if (!runTheNextDue(end)) {
                 return false;
             }
         }
@@ -88,7 +88,7 @@ final class MovedClock implements WaitingClock {
             Duration end = passed().plus(atMost);
             waitForTheListeners();
             while (stream.undelivered() > 0) {
-                if (!moveOn(end)) {
+                if (!runTheNextDue(end)) {
                     return false;
                 }
             }
@@ -164,8 +164,9 @@ final class MovedClock implements WaitingClock {
         }
     }
 
-    // The lock is free while the thing due runs, for the listeners to read the time.
-    private boolean moveOn(Duration end) throws InterruptedException {
+    // Runs the next thing due by the end, at its moment, and answers true; with none, moves the time
+    // to the end and answers false. The lock is free while the thing runs, for listeners to read it.
+    private boolean runTheNextDue(Duration end) throws InterruptedException {
         Due next;
         synchronized (this) {
             next = due.peek();

@@ -31,7 +31,8 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 // Each run is a day ahead of the computer's clock: a part left on that one shows, and may make
-// the run wait a day, hence the limit. The engine and the reading of the document do not show.
+// the run wait a day, hence the limit. The engine and the reading of the document do not show: the
+// engine keeps the computer's clock and dates each request by it.
 @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ARunHasOneClockTest {
 
@@ -189,6 +190,8 @@ class ARunHasOneClockTest {
         private final AtomicReference<Instant> firstReading = new AtomicReference<>();
         private final AtomicReference<Instant> firstWait = new AtomicReference<>();
 
+        // From the first reading of the clock, which dates the start, to the first wait, which the
+        // loop makes as soon as it decides.
         private Duration startingUp() {
             return firstReading.get() == null || firstWait.get() == null ? Duration.ZERO
                     : Duration.between(firstReading.get(), firstWait.get());
