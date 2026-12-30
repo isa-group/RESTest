@@ -91,7 +91,6 @@ final class CommandAgainstSimulatedApi
         return run(document, budget, Map.of(), more);
     }
 
-    // Forgets the previous run's screen, problems and requests.
     int run(String document, String budget, Map<String, String> environment, String... more)
             throws IOException {
         api.resetRequests();
