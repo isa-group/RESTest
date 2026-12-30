@@ -6,15 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.restest.core.json.JsonException;
 import io.restest.core.model.HttpMethod;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class CampaignDocumentTest {
 
     @Test
-    @DisplayName("a plan says which sources fill in a run's values, and in what arrangement")
-    void a_whole_plan_is_read() {
+    void a_campaign_is_read_with_its_strategies_sources_and_operations() {
         Campaign plan = CampaignDocument.read("""
                 version: 2
                 strategies:
@@ -64,14 +62,12 @@ class CampaignDocumentTest {
     }
 
     @Test
-    @DisplayName("a plan that narrows nothing touches every operation there is")
-    void a_plan_with_no_filter_keeps_everything() {
+    void a_campaign_that_names_no_operations_narrows_nothing() {
         assertThat(read("- source: random").operations().narrowsAnything()).isFalse();
     }
 
     @Test
-    @DisplayName("each kind of strategy is read as what it does")
-    void each_kind_is_read() {
+    void each_kind_of_strategy_is_read_as_what_it_does() {
         Campaign plan = CampaignDocument.read("""
                 version: 2
                 strategies:
@@ -105,9 +101,7 @@ class CampaignDocumentTest {
     }
 
     @Test
-    @DisplayName("a group is a map from each source to its weight, your dictionaries by name under "
-            + "'dictionary', and is asked in one order whatever order the file writes")
-    void a_group_is_a_map_in_a_fixed_order() {
+    void a_weighted_group_is_asked_in_one_order_whatever_order_the_file_writes() {
         Campaign written = read("""
                 - weighted:
                     dictionary: {zoo: 10, pet-clinic: 15}
@@ -144,8 +138,7 @@ class CampaignDocumentTest {
     }
 
     @Test
-    @DisplayName("every source of RESTest's own has its word in a plan, and every word names one")
-    void every_source_of_restests_own_has_its_word() {
+    void every_builtin_source_has_its_word_and_every_word_names_one() {
         assertThat(CampaignDocument.sourceWords())
                 .describedAs("a source added to RESTest and forgotten here would be read as "
                         + "'source: <word>' and refused inside a group")
@@ -156,8 +149,7 @@ class CampaignDocumentTest {
     }
 
     @Test
-    @DisplayName("a list of values called 'example' is a list, not the document's own samples")
-    void a_list_may_be_called_after_a_source() {
+    void a_dictionary_named_example_is_a_dictionary_not_the_examples_of_the_document() {
         Campaign plan = read("""
                 - dictionary: example
                 - source: example""");
@@ -172,12 +164,10 @@ class CampaignDocumentTest {
     }
 
     @Nested
-    @DisplayName("what a plan is refused for")
     class Refusals {
 
         @Test
-        @DisplayName("a version this build does not read, said as a version with a way forward")
-        void another_version() {
+        void another_version_is_refused_with_the_version_read_and_a_way_forward() {
             for (int version : List.of(1, 9)) {
                 assertThatThrownBy(() -> CampaignDocument.read("""
                         version: %d
@@ -196,7 +186,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a strategy that does not say its kind, told the four there are")
         void a_strategy_with_no_kind() {
             assertThatThrownBy(() -> CampaignDocument.read("""
                     version: 2
@@ -212,8 +201,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a kind that is not one of the four")
-        void a_kind_nobody_has() {
+        void a_kind_that_is_not_one_of_the_four_is_refused() {
             assertThatThrownBy(() -> plan("mutate", "- source: random"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("is of kind 'mutate'")
@@ -221,8 +209,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a strategy with no sources, whatever its kind")
-        void a_strategy_with_no_sources() {
+        void a_strategy_with_no_sources_is_refused_whatever_its_kind() {
             for (String kind : List.of("nominal", "fuzzing", "mutation", "sequences")) {
                 assertThatThrownBy(() -> CampaignDocument.read("""
                         version: 2
@@ -249,8 +236,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a word that is not one of the sources RESTest has, with the ones it has")
-        void a_source_nobody_has() {
+        void a_source_restest_does_not_have_is_refused_with_the_ones_it_has() {
             assertThatThrownBy(() -> read("- source: observations"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("'observations' is not one of RESTest's own sources")
@@ -260,9 +246,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("RESTest's own list to push with, in every way it could be named as a source, "
-                + "pointed at the kind that uses it")
-        void fuzzing_is_not_a_source() {
+        void fuzzing_named_as_a_source_in_any_way_is_refused_and_pointed_at_its_kind() {
             for (String written : List.of("- source: fuzzing", "- dictionary: fuzzing",
                     "- weighted: {fuzzing: 50, random: 50}",
                     "- weighted: {dictionary: {fuzzing: 50}, random: 50}")) {
@@ -276,9 +260,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("'dictionary' and 'dictionaries', one letter apart, each suggested for the "
-                + "other")
-        void dictionary_and_dictionaries() {
+        void dictionary_and_dictionaries_are_each_suggested_for_the_other() {
             assertThatThrownBy(() -> read("- source: dictionary"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("for every dictionary handed over, write 'dictionaries'");
@@ -289,8 +271,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a source that says nothing at all about where its values come from")
-        void a_source_naming_nothing() {
+        void a_source_that_names_nothing_is_refused() {
             assertThatThrownBy(() -> read("- {}"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("says where its values come from")
@@ -302,7 +283,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a source named two ways at once")
         void a_source_named_twice() {
             assertThatThrownBy(() -> read("""
                     - source: random
@@ -312,8 +292,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a weight on a source that is not inside a group, said with how to write one")
-        void a_weight_outside_a_group() {
+        void a_weight_outside_a_group_is_refused_with_how_to_write_one() {
             assertThatThrownBy(() -> read("""
                     - source: random
                       weight: 50"""))
@@ -327,7 +306,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a group written as a list, the way version 1 wrote one")
         void a_group_written_as_a_list() {
             assertThatThrownBy(() -> read("""
                     - weighted:
@@ -341,8 +319,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a group naming something that is neither a source nor 'dictionary'")
-        void a_group_with_an_unknown_key() {
+        void a_group_naming_neither_a_source_nor_dictionary_is_refused() {
             assertThatThrownBy(() -> read("- weighted: {exmaple: 50, random: 50}"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("names 'exmaple': 'exmaple' is not one of RESTest's own "
@@ -351,7 +328,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("'dictionary' in a group naming no dictionary at all")
         void a_group_with_an_empty_dictionary() {
             assertThatThrownBy(() -> read("- weighted: {dictionary: {}, random: 50, example: 50}"))
                     .isInstanceOf(JsonException.class)
@@ -359,8 +335,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a weight that is not a whole number from 1 to 100")
-        void weights_out_of_range() {
+        void a_weight_that_is_not_a_whole_number_from_1_to_100_is_refused() {
             assertThatThrownBy(() -> read("- weighted: {example: 0, random: 100}"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("'example' in a 'weighted' group of the strategy called "
@@ -377,7 +352,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("weights inside a group that do not add up to a hundred")
         void weights_that_do_not_add_up() {
             assertThatThrownBy(() -> read("- weighted: {example: 50, random: 40}"))
                     .isInstanceOf(JsonException.class)
@@ -386,9 +360,7 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a group with one source in it, told to write that very source on its own, "
-                + "and a group with none")
-        void a_group_of_one() {
+        void a_group_of_one_source_is_refused_with_that_source_to_write_alone_and_so_is_an_empty_one() {
             assertThatThrownBy(() -> read("- weighted: {example: 100}"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("has one source in it")
@@ -402,7 +374,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("shares that do not add up to a hundred, and what they do add up to")
         void shares_that_do_not_add_up() {
             assertThatThrownBy(() -> CampaignDocument.read("""
                     version: 2
@@ -423,7 +394,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a misspelt member, which would otherwise load and quietly do nothing")
         void a_misspelling() {
             assertThatThrownBy(() -> CampaignDocument.read("""
                     version: 2
@@ -440,7 +410,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a method HTTP does not have")
         void a_method_nobody_has() {
             assertThatThrownBy(() -> CampaignDocument.read("""
                     version: 2
@@ -458,7 +427,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("something that is not a plan at all")
         void not_even_yaml() {
             assertThatThrownBy(() -> CampaignDocument.read("strategies: [", "ours.yaml"))
                     .isInstanceOf(JsonException.class)
@@ -466,7 +434,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        @DisplayName("a heading written twice, which YAML allows and which would lose the first")
         void a_heading_written_twice() {
             assertThatThrownBy(() -> read("- weighted: {random: 50, random: 50}"))
                     .isInstanceOf(JsonException.class)

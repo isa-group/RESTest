@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -21,8 +20,7 @@ class CampaignsTest {
             Operation.of(HttpMethod.GET, "/pets"), Operation.of(HttpMethod.POST, "/pets")));
 
     @Test
-    @DisplayName("the plan RESTest carries is a real file, and it is a plan this version reads")
-    void the_shipped_plan_is_read_from_the_file_that_ships() throws IOException {
+    void the_shipped_campaign_is_a_real_file_this_version_reads() throws IOException {
         Campaign carried = Campaigns.shipped();
 
         // The whole plan, written out here rather than read from anywhere, so that a change to the
@@ -84,9 +82,7 @@ class CampaignsTest {
             WhichOperations.everything());
 
     @Test
-    @DisplayName("the plan RESTest carries chooses among its sources rather than ranking them, so "
-            + "that no parameter is pinned to one value for a whole run")
-    void the_shipped_plan_chooses_rather_than_ranks() throws IOException {
+    void the_shipped_campaign_weighs_its_sources_rather_than_ranking_them() throws IOException {
         List<Campaign.Entry> nominal = Campaigns.shipped().strategies().get(0).sources();
 
         assertThat(nominal).element(0)
@@ -121,9 +117,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a run given no plan of its own follows the one RESTest carries, and is told "
-            + "nothing, because there is nothing to tell")
-    void no_plan_named_means_the_carried_one() {
+    void a_run_given_no_campaign_follows_the_shipped_one_and_is_told_nothing() {
         Campaigns.Found found = Campaigns.gather(Optional.empty(), PETS, Set.of("fuzzing"));
 
         assertThat(found.problems())
@@ -134,9 +128,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a plan somebody named and this version cannot read ends the run, rather than "
-            + "quietly running a different one")
-    void a_plan_that_cannot_be_read(@TempDir Path directory) throws IOException {
+    void a_campaign_that_cannot_be_read_ends_the_run(@TempDir Path directory) throws IOException {
         Path broken = directory.resolve("plan.yaml");
         Files.writeString(broken, "version: 2\nstrategies: [\n");
 
@@ -151,8 +143,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("and so does a plan named that is not there, said as the missing file it is")
-    void a_plan_that_is_not_there(@TempDir Path directory) {
+    void a_campaign_file_that_is_not_there_ends_the_run_as_a_missing_file(@TempDir Path directory) {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> Campaigns.gather(
                         Optional.of(directory.resolve("nope.yaml")), PETS, Set.of("fuzzing")))
@@ -162,9 +153,8 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a plan naming operations this API does not have is named back, because it was "
-            + "probably written against an older document")
-    void a_plan_naming_operations_nobody_has(@TempDir Path directory) throws IOException {
+    void operations_a_campaign_names_that_the_api_does_not_have_are_named_back(@TempDir Path directory)
+            throws IOException {
         Path plan = directory.resolve("plan.yaml");
         Files.writeString(plan, """
                 version: 2
@@ -184,8 +174,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a plan drawing on a list nobody handed over is named back too")
-    void a_plan_naming_a_list_nobody_handed_over(@TempDir Path directory) throws IOException {
+    void a_dictionary_a_campaign_draws_on_that_was_not_given_is_named_back(@TempDir Path directory) throws IOException {
         Path plan = directory.resolve("plan.yaml");
         Files.writeString(plan, """
                 version: 2
@@ -205,9 +194,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a source written below invention is said to be unreachable, since invention "
-            + "answers wherever anything could")
-    void a_source_nothing_will_reach(@TempDir Path directory) throws IOException {
+    void a_source_written_after_random_is_said_to_be_unreachable(@TempDir Path directory) throws IOException {
         Path plan = directory.resolve("plan.yaml");
         Files.writeString(plan, """
                 version: 2
@@ -230,7 +217,6 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("two strategies of a plan cannot share a name, because a report names them")
     void two_strategies_cannot_share_a_name() {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> planOf(way("same", 50), way("same", 50)))
@@ -239,9 +225,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a strategy either changes accepted requests or sends series, never both - which "
-            + "a plan's file can no longer say, and the plan itself still refuses")
-    void a_strategy_is_one_kind_of_thing() {
+    void a_strategy_that_mutates_and_sends_sequences_is_refused() {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> new Campaign.PlannedStrategy("both", 100,
                         List.of(new Campaign.Entry.Single(
@@ -252,9 +236,7 @@ class CampaignsTest {
     }
 
     @Test
-    @DisplayName("a strategy that sends series does not draw on the list to push with - which a "
-            + "plan's file can no longer say, and the plan itself still refuses")
-    void a_series_is_built_from_values_meant_to_work() {
+    void a_strategy_that_sends_sequences_from_the_fuzzing_dictionary_is_refused() {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> new Campaign.PlannedStrategy("sequences", 100,
                         List.of(new Campaign.Entry.Single(new Campaign.Source.OneList("fuzzing")),

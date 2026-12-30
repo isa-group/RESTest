@@ -7,7 +7,6 @@ import io.restest.core.model.HttpMethod;
 import io.restest.core.model.Operation;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class WhichOperationsTest {
@@ -25,8 +24,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("narrowing nothing keeps every operation there is")
-    void everything_keeps_everything() {
+    void everything_keeps_every_operation() {
         assertThat(WhichOperations.everything().narrowsAnything()).isFalse();
         assertThat(WhichOperations.everything().matches(ADD_PET)).isTrue();
         assertThat(WhichOperations.of(Set.of(), Set.of()))
@@ -35,9 +33,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("keeping to the methods HTTP calls safe loses an API that searches with POST, "
-            + "which is why the words 'read' and 'write' are never used here")
-    void the_safe_methods_are_http_s_own() {
+    void keeping_to_the_safe_methods_of_http_loses_a_search_by_post() {
         WhichOperations safeOnly = WhichOperations.of(WhichOperations.SAFE, Set.of());
 
         assertThat(safeOnly.matches(LIST_PETS)).isTrue();
@@ -51,8 +47,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("an operation is named either way a document lets you name it")
-    void an_operation_answers_to_both_of_its_names() {
+    void an_operation_is_named_by_its_identifier_or_by_its_method_and_path() {
         Operation named = Operation.of(HttpMethod.GET, "/pets/{petId}", List.of(petId()))
                 .withId(io.restest.core.model.OperationId.of("getPetById"));
 
@@ -67,8 +62,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("both halves apply together: named, but with the wrong method, is not kept")
-    void the_two_halves_are_both_asked() {
+    void an_operation_must_match_both_the_methods_and_the_names_kept() {
         WhichOperations both = WhichOperations.of(Set.of(HttpMethod.GET), Set.of("POST /pets"));
 
         assertThat(both.matches(ADD_PET))
@@ -80,9 +74,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("an operation named that this API does not have is reported, because a plan "
-            + "written against an older document tests less than its author believes")
-    void a_name_this_api_does_not_have_is_named_back() {
+    void a_name_the_api_does_not_have_is_reported() {
         ApiModel pets = ApiModel.of("Pets", "1.0", List.of(LIST_PETS, ADD_PET));
 
         assertThat(WhichOperations.of(Set.of(), List.of("GET /pets", "getOwner", "deleteOwner"))
@@ -95,8 +87,7 @@ class WhichOperationsTest {
     }
 
     @Test
-    @DisplayName("an operation the document could not be read for is still one the API has")
-    void an_operation_that_could_not_be_read_is_one_the_api_has() {
+    void an_operation_the_document_could_not_be_read_for_is_still_one_the_api_has() {
         ApiModel pets = ApiModel.of("Pets", "1.0", List.of(LIST_PETS)).withIssues(List.of(
                 io.restest.core.model.SpecificationIssue.skipped("paths./owners/{ownerId}.get",
                         io.restest.core.model.OperationId.of("getOwner"),
