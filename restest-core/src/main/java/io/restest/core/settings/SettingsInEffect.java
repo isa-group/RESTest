@@ -73,18 +73,14 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
         StringBuilder written = new StringBuilder("""
                 # The settings this run uses, and where each of its values came from.
                 #
-                # Save this, change a line, and hand it back with --settings <file>. The same
-                # values can be given as --set engine.maxConcurrency=8 on the command line, or as
-                # RESTEST_ENGINE_MAX_CONCURRENCY=8 in the environment. What is typed on the command
-                # line wins over the environment, which wins over a file, which wins over what
-                # RESTest does when nobody has said otherwise.
+                # Save this file, edit it and pass it with --settings <file>.
+                # --set engine.maxConcurrency=8 overrides RESTEST_ENGINE_MAX_CONCURRENCY=8
+                # in the environment. The environment overrides the file, which overrides defaults.
+                # Use --print-campaign for the plan of operations and value sources.
                 #
-                # These are settings of the tool. Where a run's values come from, and which
-                # operations it may touch, is a plan instead: --print-campaign writes one out.
-                #
-                # A setting written as a comment, such as "# callTimeout", follows others until
-                # somebody gives it: change one of those and it moves with them. Take away the #
-                # in front of its name to fix it at that value instead.
+                # Remove the # before a setting to fix its value. Otherwise RESTest derives it.
+                # If you lower callTimeout, remove connectTimeout, readTimeout and writeTimeout
+                # or set each to a duration no longer than callTimeout.
                 """);
         Map<String, List<Row>> byGroup = new LinkedHashMap<>();
         rows().forEach(row ->

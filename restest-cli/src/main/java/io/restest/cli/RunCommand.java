@@ -193,13 +193,11 @@ final class RunCommand implements Callable<Integer> {
     @Option(
             names = "--seed",
             paramLabel = "<number>",
-            description = "With the plan RESTest carries, the same number gives a similar run "
-                    + "rather than the same one, because what a run sends also depends on what "
-                    + "the API answers; --store keeps every request and reply of the run you had. "
-                    + "The number fixes every random choice, and one is chosen, and printed, when "
-                    + "this is omitted. It repeats a run exactly only with a plan that leaves out "
-                    + "'observed', mutation.violations set to false, and every sequences setting "
-                    + "set to false.")
+            description = "Fix the random choices. RESTest picks and prints a seed if you omit it. "
+                    + "To make those choices independent of replies, omit observed from the plan "
+                    + "and set mutation.violations, every sequences switch and "
+                    + "schedule.waitWhenToldTo to false. Use --store to save recorded exchanges. "
+                    + "It omits lost requests and requests still pending at shutdown.")
     private Long seed;
 
     @Option(
