@@ -1,8 +1,8 @@
 package io.restest.cli;
 
 import static io.restest.cli.RunLoopScenario.A_LOOK;
-import static io.restest.cli.RunLoopScenario.GRACE;
-import static io.restest.cli.RunLoopScenario.PATIENT;
+import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
+import static io.restest.cli.RunLoopScenario.STRAGGLER_TIMEOUT;
 import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
 import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
 import static io.restest.cli.RunLoopScenario.heldOnceFor;
@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Timeout;
 // On a thread of its own, a test fails even when a loop gone wrong never hears it is stopped.
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class StoppedLoopTest {
+
+    private static final Duration EVERY_EVENT_HEARD = Duration.ofSeconds(5);
 
     private final ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
     private final MovedClock clock = new MovedClock();
@@ -69,8 +71,8 @@ class StoppedLoopTest {
         assertThat(outcome.cutShort()).isTrue();
         assertThat(scenario.returnedAt())
                 .describedAs("it waited the grace a stopped run is given, not the %s a run at its "
-                        + "deadline waits", PATIENT)
-                .isEqualTo(stopped.plus(GRACE));
+                        + "deadline waits", STRAGGLER_TIMEOUT)
+                .isEqualTo(stopped.plus(INTERRUPT_GRACE));
         assertThat(outcome.stillOwed())
                 .describedAs("every slot was held by a request that never came back: %s", outcome)
                 .isEqualTo(WORK_AHEAD);
@@ -85,8 +87,8 @@ class StoppedLoopTest {
         AtomicReference<Duration> stopped = new AtomicReference<>();
         // A grace as long as the wait for late answers, for a slot never given back to show.
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
-                .schedule(WITHOUT_A_FIRST_ROUND).announcementsAllowed(1).interruptGrace(PATIENT)
-                .stop(stop);
+                .schedule(WITHOUT_A_FIRST_ROUND).announcementsAllowed(1)
+                .interruptGrace(STRAGGLER_TIMEOUT).stop(stop);
         // Holds the first announcement until the loop has long been waiting for the reports,
         // then stops the run.
         RunLoop.Outcome outcome = scenario.listening(events -> events.subscribe(event -> {
@@ -150,8 +152,8 @@ class StoppedLoopTest {
 
         assertThat(scenario.returnedAt())
                 .describedAs("the run would have waited %s past its deadline; it was stopped "
-                        + "during that wait and waited its grace from then", PATIENT)
-                .isEqualTo(stopped.plus(GRACE));
+                        + "during that wait and waited its grace from then", STRAGGLER_TIMEOUT)
+                .isEqualTo(stopped.plus(INTERRUPT_GRACE));
         assertThat(outcome.cutShort())
                 .describedAs("what was cut short was the wait for evidence already paid for")
                 .isTrue();
@@ -177,7 +179,8 @@ class StoppedLoopTest {
         assertThat(scenario.returnedAt())
                 .describedAs("the stage would have waited ten seconds for its answers, and the run "
                         + "waited only its grace for them")
-                .isBetween(stopped.plus(GRACE), stopped.plus(GRACE).plus(A_LOOK));
+                .isBetween(stopped.plus(INTERRUPT_GRACE),
+                        stopped.plus(INTERRUPT_GRACE).plus(A_LOOK));
         assertThat(outcome.cutShort()).isTrue();
         assertThat(ended).singleElement()
                 .satisfies(round -> assertThat(round.cutShort()).isTrue());
@@ -196,7 +199,7 @@ class StoppedLoopTest {
                 .listening(events -> events.subscribe(heard))
                 .afterTheLoop(events -> {
                     clock.sleep(Duration.ofMillis(1500));
-                    events.awaitDelivery(PATIENT);
+                    events.awaitDelivery(EVERY_EVENT_HEARD);
                 })
                 .run();
 
@@ -220,7 +223,7 @@ class StoppedLoopTest {
                 .listening(events -> events.subscribe(heard))
                 .afterTheLoop(events -> {
                     clock.sleep(Duration.ofMillis(1200));
-                    events.awaitDelivery(PATIENT);
+                    events.awaitDelivery(EVERY_EVENT_HEARD);
                 });
 
         org.assertj.core.api.Assertions.assertThatThrownBy(scenario::run)

@@ -38,9 +38,9 @@ final class RunLoopScenario {
     // Long enough for several passes even when one operation is slow.
     static final Duration BUDGET = Duration.ofMillis(1500);
 
-    static final Duration PATIENT = Duration.ofSeconds(5);
+    static final Duration STRAGGLER_TIMEOUT = Duration.ofSeconds(5);
 
-    static final Duration GRACE = Duration.ofMillis(300);
+    static final Duration INTERRUPT_GRACE = Duration.ofMillis(300);
 
     static final int ANNOUNCEMENTS_ALLOWED = ScheduleSettings.defaults().announcementsAllowedToPileUp();
 
@@ -101,8 +101,8 @@ final class RunLoopScenario {
     private int workAhead = WORK_AHEAD;
     private int announcementsAllowed = ANNOUNCEMENTS_ALLOWED;
     private long mostRequests = NO_CAP;
-    private Duration stragglerTimeout = PATIENT;
-    private Duration interruptGrace = GRACE;
+    private Duration stragglerTimeout = STRAGGLER_TIMEOUT;
+    private Duration interruptGrace = INTERRUPT_GRACE;
     private StopFromOutside stop;
     private boolean watchTheLap = true;
     private boolean waitWhenToldTo = true;

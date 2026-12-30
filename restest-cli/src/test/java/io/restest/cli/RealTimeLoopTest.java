@@ -1,6 +1,6 @@
 package io.restest.cli;
 
-import static io.restest.cli.RunLoopScenario.GRACE;
+import static io.restest.cli.RunLoopScenario.INTERRUPT_GRACE;
 import static io.restest.cli.RunLoopScenario.SEED;
 import static io.restest.cli.RunLoopScenario.WITHOUT_A_FIRST_ROUND;
 import static io.restest.cli.RunLoopScenario.WITH_A_FIRST_ROUND;
@@ -74,7 +74,7 @@ class RealTimeLoopTest {
             real.api.takes(request -> Duration.ofMillis(1 + real.api.asked() % 20));
 
             RunLoop.Outcome outcome = real.run(Duration.ofSeconds(1), WORK_AHEAD,
-                    WITH_A_FIRST_ROUND, GRACE, event -> {
+                    WITH_A_FIRST_ROUND, INTERRUPT_GRACE, event -> {
                         if (event instanceof RunEvent.InteractionCompleted completed) {
                             announced.add(completed.interaction().id());
                         }
@@ -123,7 +123,7 @@ class RealTimeLoopTest {
                 real.api.answersWithHeaders(testCase -> List.of(Header.of("Retry-After", "3600")));
                 real.api.whenHeld = () -> real.after(slow.multipliedBy(2), real.stop::ask);
 
-                RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), 1, schedule, GRACE,
+                RunLoop.Outcome outcome = real.run(Duration.ofSeconds(30), 1, schedule, INTERRUPT_GRACE,
                         event -> { });
 
                 assertThat(outcome.waited().orElseThrow().wholeApi().times())
