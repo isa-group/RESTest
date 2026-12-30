@@ -122,18 +122,18 @@ class MutatingStrategyTest {
         // share that is not pushing, and fuzzing. The series a creation may start are switched
         // off throughout, so that what is compared is the changes and nothing else.
         Campaign before = Plans.pushing(strategy(shipped, "fuzzing").share());
-        Settings noSeries = Settings.defaults().withSequences(SequenceSettings.noneSent());
-        Settings off = noSeries.withMutation(noSeries.mutation().withNothingChanged());
+        Settings noSequences = Settings.defaults().withSequences(SequenceSettings.noneSent());
+        Settings off = noSequences.withMutation(noSequences.mutation().withNothingChanged());
         List<Dictionary> fuzzing = Dictionaries.fuzzing().map(List::of).orElse(List.of());
 
         assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, off)))
                 .isEqualTo(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, before,
-                        noSeries)));
-        assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, noSeries)))
+                        noSequences)));
+        assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, noSequences)))
                 .describedAs("and so does it with them on, for as long as the API has accepted "
                         + "nothing, since there is nothing to change and nothing is drawn")
                 .isEqualTo(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, before,
-                        noSeries)));
+                        noSequences)));
     }
 
     private static Campaign.PlannedStrategy strategy(Campaign plan, String name) {

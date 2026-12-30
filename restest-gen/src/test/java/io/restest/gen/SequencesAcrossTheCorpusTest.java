@@ -33,7 +33,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SequencesAcrossTheCorpusTest {
@@ -41,10 +40,7 @@ class SequencesAcrossTheCorpusTest {
     private static final long SEED = 20261005L;
 
     @Test
-    @DisplayName("every series of every creation in the corpus is built from start to end without "
-            + "throwing, sends every step it plans, and only ever sends operations the run may "
-            + "touch")
-    void every_series_builds() {
+    void every_sequence_in_the_corpus_is_built_to_its_end_with_only_testable_operations() {
         int walked = 0;
         int steps = 0;
         Set<String> stoppedShort = new TreeSet<>();
