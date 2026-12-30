@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class StatusLineTest {
 
     @Test
-    @DisplayName("of() builds a status line with only the code known")
-    void of_builds_a_bare_status_line() {
+    void of_builds_a_status_line_with_only_the_status_code() {
         StatusLine statusLine = StatusLine.of(404);
 
         assertThat(statusLine.statusCode()).isEqualTo(404);
@@ -20,8 +18,7 @@ class StatusLineTest {
     }
 
     @Test
-    @DisplayName("a status line can carry the reason phrase and protocol version too")
-    void a_status_line_carries_every_fact_it_is_given() {
+    void a_status_line_keeps_its_reason_phrase_and_protocol_version() {
         StatusLine statusLine = new StatusLine(200, Optional.of("OK"), Optional.of("HTTP/1.1"));
 
         assertThat(statusLine.reasonPhrase()).contains("OK");
@@ -29,8 +26,7 @@ class StatusLineTest {
     }
 
     @Test
-    @DisplayName("a reason phrase or protocol version cannot be null - use Optional.empty() instead")
-    void optional_components_cannot_be_null() {
+    void a_null_reason_phrase_or_protocol_version_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new StatusLine(200, null, Optional.empty()));
         assertThatNullPointerException()

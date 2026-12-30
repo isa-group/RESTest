@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.time.Duration;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EngineSettingsTest {
 
     @Test
-    @DisplayName("the defaults work against an unknown API with nothing configured")
-    void defaults_are_usable_without_configuration() {
+    void defaults_set_the_timeouts_concurrency_retention_and_user_agent() {
         EngineSettings settings = EngineSettings.defaults();
 
         assertThat(settings.connectTimeout()).isEqualTo(Duration.ofSeconds(10));
@@ -31,14 +29,12 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("redirections are not followed by default, so a 302 is reported as a 302")
     void redirects_are_not_followed_by_default() {
         assertThat(EngineSettings.defaults().followRedirects()).isFalse();
         assertThat(EngineSettings.defaults().withFollowRedirects(true).followRedirects()).isTrue();
     }
 
     @Test
-    @DisplayName("changing one setting leaves the others alone")
     void with_methods_change_only_what_they_name() {
         EngineSettings changed = EngineSettings.defaults()
                 .withReadTimeout(Duration.ofSeconds(5))
@@ -53,7 +49,6 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("an API too fragile for two questions at once gets one request at a time")
     void without_concurrency_pins_the_range_to_one() {
         EngineSettings single = EngineSettings.defaults().withoutConcurrency();
 
@@ -63,7 +58,6 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("a concurrency range that leaves no room to send anything is refused")
     void impossible_concurrency_ranges_are_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> EngineSettings.defaults().withConcurrency(0, 1, 4))
@@ -77,9 +71,7 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("a wait longer than a whole request may take is refused, since it could never be "
-            + "waited for")
-    void a_wait_longer_than_the_whole_request_is_refused() {
+    void a_call_timeout_shorter_than_the_read_or_connect_timeout_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> EngineSettings.defaults().withReadTimeout(Duration.ofMinutes(2)))
                 .withMessageContaining("readTimeout (2m) is longer than callTimeout (1m)");
@@ -95,7 +87,6 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("a timeout of zero, which would give up before starting, is refused")
     void non_positive_timeouts_are_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> EngineSettings.defaults().withReadTimeout(Duration.ZERO))
@@ -109,7 +100,6 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("the rate is not limited by default, and ten a second once it is")
     void the_rate_is_not_limited_by_default() {
         assertThat(EngineSettings.defaults().limitTheRate()).isFalse();
         assertThat(EngineSettings.defaults().mostRequestsPerMinute()).isEqualTo(600);
@@ -117,8 +107,7 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("a rate a minute is a time between two requests: a minute divided by it")
-    void a_rate_is_a_time_between_requests() {
+    void most_requests_per_minute_gives_the_time_between_requests_rounded_up() {
         assertThat(EngineSettings.defaults().withMostRequestsPerMinute(600).timeBetweenRequests())
                 .contains(Duration.ofMillis(100));
         assertThat(EngineSettings.defaults().withMostRequestsPerMinute(1).timeBetweenRequests())
@@ -132,8 +121,7 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("a rate of no requests is refused, saying that the switch is how it is turned off")
-    void a_rate_of_nothing_is_refused() {
+    void most_requests_per_minute_below_one_is_refused_naming_the_switch() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> EngineSettings.defaults().withMostRequestsPerMinute(0))
                 .withMessageContaining("mostRequestsPerMinute (0) must be at least 1")
@@ -144,8 +132,7 @@ class EngineSettingsTest {
     }
 
     @Test
-    @DisplayName("an engine that would keep nothing of a reply, or have no name, is refused")
-    void empty_retention_and_blank_user_agent_are_refused() {
+    void zero_max_retained_response_bytes_and_a_blank_user_agent_are_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> EngineSettings.defaults().withMaxRetainedResponseBytes(0))
                 .withMessageContaining("nothing to judge");

@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class InteractionTest {
@@ -21,7 +20,6 @@ class InteractionTest {
             "https://api.example.com/pets/42");
 
     @Test
-    @DisplayName("an answered interaction carries the response it received")
     void an_answered_interaction_carries_its_response() {
         HttpResponseRecord ok = HttpResponseRecord.of(200);
 
@@ -33,8 +31,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a malformed response carries no well-formed response, and is not a transport failure")
-    void a_malformed_response_is_a_third_outcome() {
+    void a_malformed_response_is_not_answered_and_carries_no_response() {
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
                 new InteractionOutcome.MalformedResponse(
                         "chunked encoding ended without a final zero-length chunk",
@@ -47,8 +44,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("the status code is readable from every kind of outcome, including a reply cut short")
-    void the_status_code_is_readable_from_every_outcome() {
+    void the_status_code_is_read_from_any_status_line_a_malformed_response_included() {
         Interaction answered = Interaction.answered(TEST_CASE, REQUEST,
                 new HttpResponseRecord(StatusLine.of(503), List.of(), Optional.empty()),
                 Instant.now(), Duration.ZERO);
@@ -66,18 +62,15 @@ class InteractionTest {
                 "connection refused", Instant.now(), Duration.ZERO);
 
         assertThat(answered.statusCode()).contains(503);
-        // The one worth spelling out. A status line arrives first and is complete long before the
-        // body it precedes, so an API that answered 500 and then dropped the connection did answer
-        // 500. Anything counting how an API behaved wants that included; whoever judges the body
-        // against its declared shape does not, and asks a different question.
-        assertThat(cutShort.statusCode()).contains(500);
+        assertThat(cutShort.statusCode())
+                .describedAs("a status line read whole before the body broke off")
+                .contains(500);
         assertThat(unreadable.statusCode()).isEmpty();
         assertThat(nothing.statusCode()).isEmpty();
     }
 
     @Test
-    @DisplayName("the headers of a reply are readable whether its body arrived whole or broke off")
-    void the_headers_are_readable_from_every_outcome() {
+    void response_header_values_are_read_from_a_malformed_response_too() {
         Interaction answered = Interaction.answered(TEST_CASE, REQUEST,
                 new HttpResponseRecord(StatusLine.of(429),
                         List.of(Header.of("Retry-After", "30"), Header.of("retry-after", "60")),
@@ -93,14 +86,12 @@ class InteractionTest {
                 "connection refused", Instant.now(), Duration.ZERO);
 
         assertThat(answered.responseHeaderValues("retry-after")).containsExactly("30", "60");
-        // A reply cut short still said how long to wait: the headers came before the body.
         assertThat(cutShort.responseHeaderValues("Retry-After")).containsExactly("5");
         assertThat(nothing.responseHeaderValues("Retry-After")).isEmpty();
     }
 
     @Test
-    @DisplayName("a malformed response keeps the whole status line when it parsed, not only the code")
-    void a_malformed_response_keeps_what_did_parse() {
+    void a_malformed_response_keeps_the_whole_status_line_and_headers() {
         StatusLine statusLine = new StatusLine(200, Optional.of("OK"), Optional.of("HTTP/1.1"));
 
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
@@ -117,15 +108,9 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a malformed response's declared-but-undelivered length is read from its headers, "
-            + "not from the partial payload's own wireLength")
-    void a_declared_length_the_response_failed_to_honour_is_visible_via_headers() {
-        // Only 3 bytes actually arrived over the wire before the connection broke - nothing was
-        // dropped by our own storage, so the partial payload carries no wireLength of its own, and
-        // deliveredLength() falls back to the retained size. The gap between what the API promised
-        // and what it delivered is visible by comparing deliveredLength() against the Content-Length
-        // header - never size(), which is only safe to use directly here because nothing was
-        // further truncated; see the next test for the case where that matters.
+    void a_malformed_response_keeps_its_partial_payload_and_content_length_header() {
+        // Only 3 bytes arrived before the connection broke, and the store dropped none: no
+        // wireLength, so deliveredLength() is the size, against a Content-Length of 10.
         Payload partial = Payload.of(new byte[] {1, 2, 3}, Payload.UNKNOWN_MEDIA_TYPE);
 
         Interaction interaction = Interaction.malformedResponse(TEST_CASE, REQUEST,
@@ -144,8 +129,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a malformed response must say what was wrong with it")
-    void a_malformed_response_requires_a_reason() {
+    void a_malformed_response_with_a_blank_reason_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> Interaction.malformedResponse(
                 TEST_CASE, REQUEST,
                 new InteractionOutcome.MalformedResponse(" ", Optional.empty(), List.of(),
@@ -154,8 +138,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a transport failure carries why, and no response")
-    void a_transport_failure_carries_no_response() {
+    void a_transport_failure_carries_its_reason_and_no_response() {
         Interaction interaction = Interaction.transportFailure(TEST_CASE, REQUEST,
                 "connection refused", Instant.now(), Duration.ofSeconds(1));
 
@@ -166,15 +149,13 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a transport failure must say what went wrong")
-    void a_transport_failure_requires_a_reason() {
+    void a_transport_failure_with_a_blank_reason_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> Interaction.transportFailure(
                 TEST_CASE, REQUEST, " ", Instant.now(), Duration.ZERO));
     }
 
     @Test
-    @DisplayName("a transport failure says nothing of a time limit unless it was one")
-    void a_transport_failure_is_no_timeout_unless_said() {
+    void timed_out_waiting_for_is_empty_unless_a_wait_is_given() {
         Interaction refused = Interaction.transportFailure(TEST_CASE, REQUEST,
                 "connection refused", Instant.now(), Duration.ZERO);
         Interaction satOn = Interaction.transportFailure(TEST_CASE, REQUEST,
@@ -190,9 +171,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("only a request sent on an open connection that got no reply in time is one the "
-            + "API sat on")
-    void only_a_wait_for_the_reply_is_a_request_sat_on() {
+    void only_a_wait_for_the_reply_is_a_reply_timeout() {
         Interaction satOn = Interaction.transportFailure(TEST_CASE, REQUEST, "timeout",
                 Optional.of(InteractionOutcome.TransportFailure.Wait.REPLY), Instant.now(),
                 Duration.ofSeconds(30));
@@ -212,22 +191,19 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("what a transport failure was waiting for cannot be null")
-    void a_transport_failure_wait_cannot_be_null() {
+    void a_null_timed_out_waiting_for_is_refused() {
         assertThatNullPointerException().isThrownBy(
                 () -> new InteractionOutcome.TransportFailure("timed out", null));
     }
 
     @Test
-    @DisplayName("elapsed time cannot be negative")
-    void elapsed_time_cannot_be_negative() {
+    void a_negative_elapsed_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> Interaction.answered(TEST_CASE,
                 REQUEST, HttpResponseRecord.of(200), Instant.now(), Duration.ofMillis(-1)));
     }
 
     @Test
-    @DisplayName("each interaction gets its own identifier")
-    void identifiers_are_not_shared() {
+    void each_interaction_gets_its_own_identifier() {
         Interaction first = Interaction.answered(TEST_CASE, REQUEST, HttpResponseRecord.of(200),
                 Instant.now(), Duration.ZERO);
         Interaction second = Interaction.answered(TEST_CASE, REQUEST, HttpResponseRecord.of(200),
@@ -237,8 +213,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("all three outcomes can be told apart without a default case")
-    void the_hierarchy_is_exhaustive() {
+    void a_switch_tells_the_three_outcomes_apart_without_a_default() {
         InteractionOutcome answered = new InteractionOutcome.Answered(HttpResponseRecord.of(200));
         InteractionOutcome malformed = new InteractionOutcome.MalformedResponse(
                 "bad framing", Optional.empty(), List.of(), Optional.empty());
@@ -251,8 +226,7 @@ class InteractionTest {
     }
 
     @Test
-    @DisplayName("a malformed response's optional components cannot be null")
-    void malformed_response_components_cannot_be_null() {
+    void a_malformed_response_with_a_null_optional_component_is_refused() {
         assertThatNullPointerException().isThrownBy(() -> new InteractionOutcome.MalformedResponse(
                 "reason", null, List.of(), Optional.empty()));
         assertThatNullPointerException().isThrownBy(() -> new InteractionOutcome.MalformedResponse(

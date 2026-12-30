@@ -9,19 +9,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class SchemaConstraintsTest {
 
     @Nested
-    @DisplayName("strings")
     class Strings {
 
         @Test
-        @DisplayName("a minimum length above the maximum is refused, naming both")
-        void impossible_length_range_is_refused() {
+        void a_min_length_above_the_max_length_is_refused_naming_both() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> new StringSchema(SchemaMetadata.none(), Optional.of(5),
                             Optional.of(3), Optional.empty(), Optional.empty()))
@@ -30,16 +27,14 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a negative length is refused")
-        void negative_length_is_refused() {
+        void a_negative_min_length_is_refused() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> new StringSchema(SchemaMetadata.none(), Optional.of(-1),
                             Optional.empty(), Optional.empty(), Optional.empty()));
         }
 
         @Test
-        @DisplayName("the most ordinary schema there is - two consistent length bounds - is accepted")
-        void two_consistent_bounds_are_accepted() {
+        void a_min_length_below_the_max_length_is_accepted() {
             StringSchema name = new StringSchema(SchemaMetadata.none(), Optional.of(2),
                     Optional.of(64), Optional.empty(), Optional.empty());
 
@@ -48,8 +43,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a pattern is kept exactly as the document wrote it, not compiled")
-        void a_pattern_is_not_compiled() {
+        void a_pattern_is_kept_as_written() {
             StringSchema schema = new StringSchema(SchemaMetadata.none(), Optional.empty(),
                     Optional.empty(), Optional.of("^\\p{L}+(?<!x)$"), Optional.empty());
 
@@ -57,8 +51,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("one length bound on its own is accepted")
-        void a_single_length_bound_is_enough() {
+        void a_min_length_or_a_max_length_alone_is_accepted() {
             StringSchema onlyMinimum = new StringSchema(SchemaMetadata.none(), Optional.of(1),
                     Optional.empty(), Optional.empty(), Optional.empty());
             StringSchema onlyMaximum = new StringSchema(SchemaMetadata.none(), Optional.empty(),
@@ -69,19 +62,16 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a format name is kept even when nobody has standardised it")
-        void an_unknown_format_survives() {
+        void an_unknown_format_is_kept() {
             assertThat(StringSchema.ofFormat("iban").format()).contains("iban");
         }
     }
 
     @Nested
-    @DisplayName("numbers")
     class Numbers {
 
         @Test
-        @DisplayName("a minimum above the maximum is refused")
-        void impossible_range_is_refused() {
+        void a_minimum_above_the_maximum_is_refused() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> NumberSchema.between(NumberKind.NUMBER,
                             new BigDecimal("10"), new BigDecimal("1")))
@@ -89,8 +79,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("an exclusive bound is a number, so a 3.1 document does not lose it")
-        void an_exclusive_bound_carries_its_value() {
+        void an_exclusive_minimum_holds_its_value() {
             NumberSchema above5 = new NumberSchema(SchemaMetadata.none(), NumberKind.NUMBER,
                     Optional.empty(), Optional.of(new BigDecimal("5")), Optional.empty(),
                     Optional.empty(), Optional.empty(), Optional.empty());
@@ -102,8 +91,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("bounds that touch are accepted when inclusive and refused when exclusive")
-        void an_exclusive_bound_is_compared_more_strictly() {
+        void equal_bounds_are_accepted_unless_one_is_exclusive() {
             assertThat(NumberSchema.between(NumberKind.INTEGER, new BigDecimal("5"),
                     new BigDecimal("5")).minimum()).contains(new BigDecimal("5"));
 
@@ -114,15 +102,13 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a multiple-of that is zero or negative is refused")
-        void impossible_multiple_is_refused() {
+        void a_multiple_of_zero_or_below_is_refused() {
             assertThatIllegalArgumentException().isThrownBy(() -> multipleOf(BigDecimal.ZERO));
             assertThatIllegalArgumentException().isThrownBy(() -> multipleOf(new BigDecimal("-2")));
         }
 
         @Test
-        @DisplayName("one bound on its own is accepted: most documents state only one")
-        void a_single_bound_is_enough() {
+        void a_minimum_alone_is_accepted() {
             NumberSchema onlyMinimum = new NumberSchema(SchemaMetadata.none(), NumberKind.NUMBER,
                     Optional.of(new BigDecimal("0")), Optional.empty(), Optional.empty(),
                     Optional.empty(), Optional.of(new BigDecimal("0.5")), Optional.of("double"));
@@ -133,8 +119,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("an exclusive lower bound below an exclusive upper bound leaves room")
-        void two_exclusive_bounds_can_coexist() {
+        void an_exclusive_minimum_below_an_exclusive_maximum_is_accepted() {
             NumberSchema between = new NumberSchema(SchemaMetadata.none(), NumberKind.NUMBER,
                     Optional.empty(), Optional.of(new BigDecimal("0")), Optional.empty(),
                     Optional.of(new BigDecimal("1")), Optional.empty(), Optional.empty());
@@ -144,8 +129,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a range no value satisfies for arithmetic reasons is accepted, deliberately")
-        void satisfiability_is_not_promised() {
+        void an_integer_range_no_integer_fits_is_accepted() {
             NumberSchema noIntegerFits = new NumberSchema(SchemaMetadata.none(),
                     NumberKind.INTEGER, Optional.of(new BigDecimal("1.2")), Optional.empty(),
                     Optional.of(new BigDecimal("1.8")), Optional.empty(), Optional.empty(),
@@ -155,8 +139,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a bound is kept exactly, so the boundary walk can send precisely it")
-        void bounds_are_exact() {
+        void a_maximum_beyond_double_precision_is_kept_exactly() {
             NumberSchema schema = NumberSchema.between(NumberKind.INTEGER,
                     new BigDecimal("-9007199254740993"), new BigDecimal("9007199254740993"));
 
@@ -165,8 +148,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("whole and fractional numbers are one record with a kind, not two records")
-        void the_kind_says_whether_the_value_is_whole() {
+        void a_number_schema_keeps_its_number_kind() {
             assertThat(NumberSchema.of(NumberKind.INTEGER).kind()).isEqualTo(NumberKind.INTEGER);
             assertThat(NumberSchema.of(NumberKind.NUMBER).kind()).isEqualTo(NumberKind.NUMBER);
         }
@@ -179,20 +161,17 @@ class SchemaConstraintsTest {
     }
 
     @Nested
-    @DisplayName("arrays")
     class Arrays {
 
         @Test
-        @DisplayName("a minimum length above the maximum is refused")
-        void impossible_size_range_is_refused() {
+        void min_items_above_max_items_is_refused() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> new ArraySchema(SchemaMetadata.none(), StringSchema.of(),
                             Optional.of(4), Optional.of(2), false));
         }
 
         @Test
-        @DisplayName("a maximum on its own is accepted")
-        void a_single_size_bound_is_enough() {
+        void max_items_alone_is_accepted() {
             ArraySchema atMostThree = new ArraySchema(SchemaMetadata.none(), StringSchema.of(),
                     Optional.empty(), Optional.of(3), true);
 
@@ -201,18 +180,15 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("an array of strings knows the shape of its elements")
-        void items_are_kept() {
+        void an_array_schema_keeps_its_items() {
             assertThat(ArraySchema.of(StringSchema.of()).items()).isEqualTo(StringSchema.of());
         }
     }
 
     @Nested
-    @DisplayName("objects")
     class Objects {
 
         @Test
-        @DisplayName("properties keep the order they were declared in, whatever the map was")
         void properties_keep_declaration_order() {
             Map<String, CanonicalSchema> declared = new LinkedHashMap<>();
             declared.put("zebra", StringSchema.of());
@@ -226,7 +202,6 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("changing the map afterwards does not change the schema")
         void properties_are_copied() {
             Map<String, CanonicalSchema> declared = new LinkedHashMap<>();
             declared.put("name", StringSchema.of());
@@ -238,8 +213,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a required name that no property declares is kept, not thrown away")
-        void a_required_name_without_a_property_is_the_document_s_mistake_to_report() {
+        void a_required_name_without_a_property_is_kept() {
             ObjectSchema schema = ObjectSchema.of(Map.of("name", StringSchema.of()),
                     Set.of("name", "nickname"));
 
@@ -248,8 +222,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a null property or a null required name is refused rather than held")
-        void nulls_are_refused() {
+        void a_null_property_name_property_or_required_name_is_refused() {
             Map<String, CanonicalSchema> withNullValue = new LinkedHashMap<>();
             withNullValue.put("name", null);
             Set<String> withNullName = new java.util.LinkedHashSet<>();
@@ -267,8 +240,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("'additionalProperties: false' is a statement the model can hold")
-        void a_closed_object_is_representable() {
+        void closed_sets_additional_properties_to_nothing() {
             ObjectSchema closed = ObjectSchema.of(Map.of("name", StringSchema.of())).closed();
 
             assertThat(closed.isClosed()).isTrue();
@@ -276,8 +248,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("silence about additional properties is not the same as forbidding them")
-        void silence_is_not_a_prohibition() {
+        void an_object_with_absent_or_shaped_additional_properties_is_not_closed() {
             ObjectSchema silent = ObjectSchema.of(Map.of("name", StringSchema.of()));
             ObjectSchema shaped = new ObjectSchema(SchemaMetadata.none(),
                     Map.of("name", StringSchema.of()), Set.of(),
@@ -290,7 +261,6 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("an object cannot be changed through the map it hands back")
         void properties_are_unmodifiable() {
             ObjectSchema schema = ObjectSchema.of(Map.of("name", StringSchema.of()));
 
@@ -299,8 +269,7 @@ class SchemaConstraintsTest {
         }
 
         @Test
-        @DisplayName("a property count range that cannot be satisfied is refused")
-        void impossible_property_count_is_refused() {
+        void min_properties_above_max_properties_is_refused() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> new ObjectSchema(SchemaMetadata.none(), Map.of(), Set.of(),
                             Optional.empty(), Optional.of(3), Optional.of(1)));

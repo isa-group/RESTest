@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ApiModelTest {
@@ -22,8 +21,7 @@ class ApiModelTest {
             .withRequestBody(RequestBodyModel.json(StringSchema.of(), true));
 
     @Test
-    @DisplayName("the specification document travels with the model, so replies can be held to it")
-    void the_document_is_carried() {
+    void the_document_is_empty_until_with_document_gives_one() {
         ApiModel api = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS));
 
         assertThat(api.document()).isEmpty();
@@ -32,8 +30,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("the document survives the model being added to")
-    void the_document_survives_the_other_builders() {
+    void with_schemas_and_with_issues_keep_the_document() {
         ApiModel api = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS))
                 .withDocument("{}")
                 .withSchemas(Map.of())
@@ -43,8 +40,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("an operation is found by the identifier everything else keys on")
-    void an_operation_is_found_by_identifier() {
+    void an_operation_is_found_by_its_id() {
         ApiModel api = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS, ADD_PET));
 
         assertThat(api.operation(OperationId.of("GET /pets"))).contains(LIST_PETS);
@@ -52,8 +48,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("operations can be asked for by method")
-    void operations_are_grouped_by_method() {
+    void operations_are_filtered_by_method() {
         ApiModel api = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS, ADD_PET));
 
         assertThat(api.operations(HttpMethod.POST)).containsExactly(ADD_PET);
@@ -61,8 +56,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("two operations under one identifier are refused: every lookup would be a coin toss")
-    void duplicate_identifiers_are_refused() {
+    void two_operations_with_one_id_are_refused_naming_both_methods() {
         Operation first = Operation.of(HttpMethod.GET, "/pets").withId(OperationId.of("pets"));
         Operation second = Operation.of(HttpMethod.POST, "/pets").withId(OperationId.of("pets"));
 
@@ -74,8 +68,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("what could not be read travels with the model, so a partial run cannot look complete")
-    void what_could_not_be_read_is_carried() {
+    void issues_are_carried_and_make_the_model_incomplete() {
         ApiModel api = new ApiModel("Petstore", "1.0.0", List.of(Server.at("https://api.example")),
                 List.of(LIST_PETS), Map.of(),
                 List.of(SpecificationIssue.skipped("paths./pets.delete",
@@ -90,8 +83,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("what could not be read can be added to a model already built")
-    void issues_can_be_added_afterwards() {
+    void with_issues_makes_a_complete_model_incomplete_keeping_its_operations() {
         ApiModel complete = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS));
 
         ApiModel partial = complete.withIssues(List.of(
@@ -103,7 +95,6 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a variable whose default is one of the allowed values is accepted")
     void a_restricted_variable_accepts_its_own_default() {
         ServerVariable region = new ServerVariable("eu", List.of("eu", "us"), Optional.of("where"));
 
@@ -112,20 +103,17 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a resolved URL with a leftover closing brace is still not resolved")
-    void a_half_template_is_not_resolved() {
+    void a_url_with_a_stray_closing_brace_is_not_resolved() {
         assertThat(new Server("https://eu.example.com/v2}", Map.of(), Optional.empty())
                 .isResolved()).isFalse();
     }
 
     @Test
-    @DisplayName("a document read in full says so")
-    void a_complete_document_is_visible() {
+    void a_model_without_issues_is_complete() {
         assertThat(ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS)).isComplete()).isTrue();
     }
 
     @Test
-    @DisplayName("changing the lists afterwards does not change the model")
     void the_model_copies_what_it_is_given() {
         List<Operation> operations = new ArrayList<>(List.of(LIST_PETS));
 
@@ -138,7 +126,6 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("two APIs coexist without touching each other, which is what two runs in one JVM need")
     void two_models_are_independent() {
         ApiModel first = ApiModel.of("Petstore", "1.0.0", List.of(LIST_PETS));
         ApiModel second = ApiModel.of("Petstore", "2.0.0", List.of(LIST_PETS, ADD_PET));
@@ -149,8 +136,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a templated server resolves itself from the defaults the document supplied")
-    void a_templated_server_resolves_from_the_document() {
+    void a_templated_server_resolves_from_its_variable_defaults() {
         Server templated = new Server("https://{region}.example.com/v2",
                 Map.of("region", ServerVariable.of("eu")), Optional.of("production"));
 
@@ -161,8 +147,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a template the document declares no variable for stays visible as a template")
-    void an_undeclared_variable_is_not_hidden() {
+    void a_template_with_no_declared_variable_stays_unresolved() {
         Server templated = Server.at("https://{region}.example.com/v2");
 
         assertThat(templated.resolvedUrl()).isEqualTo("https://{region}.example.com/v2");
@@ -170,15 +155,13 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a default outside the values the document allows is refused")
-    void a_contradictory_variable_is_refused() {
+    void a_variable_whose_default_is_not_allowed_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> new ServerVariable(
                 "mars", List.of("eu", "us"), Optional.empty()));
     }
 
     @Test
-    @DisplayName("an operation is reached at its own servers when it declares any, the API's otherwise")
-    void operation_servers_override_the_api_s() {
+    void servers_for_answers_the_operation_servers_else_the_api_servers() {
         Server apiServer = Server.at("https://api.example.com");
         Server uploads = Server.at("https://uploads.example.com");
         Operation upload = Operation.of(HttpMethod.POST, "/uploads").withServers(List.of(uploads));
@@ -190,7 +173,6 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a reference resolves against the shapes the document declared by name")
     void a_reference_resolves_against_the_named_schemas() {
         ObjectSchema node = ObjectSchema.of(Map.of("children",
                 ArraySchema.of(SchemaReference.to("Node"))));
@@ -203,14 +185,12 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a server without a URL is refused")
-    void a_server_has_a_url() {
+    void a_server_with_a_blank_url_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> Server.at(" "));
     }
 
     @Test
-    @DisplayName("an issue that does not say where it is or what it is would be unactionable")
-    void an_empty_issue_is_refused() {
+    void an_issue_without_a_location_or_message_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> SpecificationIssue.document("", "something went wrong"));
         assertThatIllegalArgumentException()
@@ -218,8 +198,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("an operation skipped and an operation degraded are different findings")
-    void an_issue_says_what_it_cost() {
+    void each_issue_has_its_effect_and_only_skipped_skips_an_operation() {
         OperationId deletePet = OperationId.of("deletePet");
         SpecificationIssue skipped = SpecificationIssue.skipped(
                 "paths./pets/{id}.delete", deletePet, "the schema does not resolve");
@@ -252,11 +231,7 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("an operation is read in part only when a reply it declares was set aside and the "
-            + "operation kept, not when it was skipped whole, only given another name because the "
-            + "document gives its name to another operation too, only rid of something no request "
-            + "could carry, set aside something other than a reply, or the issue was the document's")
-    void an_operation_read_in_part() {
+    void an_operation_is_read_in_part_only_when_one_of_its_responses_is_degraded() {
         OperationId listPets = OperationId.of("GET /pets");
         OperationId deletePet = OperationId.of("deletePet");
         OperationId listCats = OperationId.of("GET /cats");
@@ -295,7 +270,6 @@ class ApiModelTest {
     }
 
     @Test
-    @DisplayName("a default that is itself a template does not depend on declaration order")
     void variables_are_substituted_in_one_pass() {
         Map<String, ServerVariable> variables = new java.util.LinkedHashMap<>();
         variables.put("host", ServerVariable.of("{region}.example.com"));

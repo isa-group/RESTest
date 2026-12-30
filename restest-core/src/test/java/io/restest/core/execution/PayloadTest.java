@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -14,7 +13,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 class PayloadTest {
 
     @Test
-    @DisplayName("changing the array a payload was built from does not change the payload")
     void a_payload_copies_what_it_is_given() {
         byte[] source = {1, 2, 3};
 
@@ -25,7 +23,6 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("changing the array a payload hands back does not change the payload")
     void a_payload_hands_back_a_copy() {
         Payload payload = new Payload(new byte[] {1, 2, 3}, "application/octet-stream",
                 Optional.empty());
@@ -36,7 +33,6 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("two payloads with equal bytes from different arrays are equal")
     void equality_is_by_content_not_by_reference() {
         Payload first = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
         Payload second = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
@@ -45,8 +41,7 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("payloads with different content, media type or wire length are not equal")
-    void inequality_is_detected_in_every_component() {
+    void payloads_differing_in_content_media_type_or_wire_length_are_not_equal() {
         Payload reference = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
 
         assertThat(reference).isNotEqualTo(
@@ -59,7 +54,6 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("an empty payload holds zero bytes")
     void an_empty_payload_holds_nothing() {
         Payload empty = Payload.empty("application/json");
 
@@ -69,7 +63,6 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a text payload is encoded as UTF-8")
     void a_text_payload_is_utf8() {
         Payload payload = Payload.text("café", "text/plain");
 
@@ -78,16 +71,14 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("of(), empty() and text() build a payload that is not truncated")
-    void factories_build_untruncated_payloads() {
+    void of_empty_and_text_build_payloads_not_truncated() {
         assertThat(Payload.of(new byte[] {1}, "application/json").truncated()).isFalse();
         assertThat(Payload.empty("application/json").truncated()).isFalse();
         assertThat(Payload.text("x", "text/plain").truncated()).isFalse();
     }
 
     @Test
-    @DisplayName("a partial payload is truncated, and carries the wire length an oracle needs")
-    void a_partial_payload_says_so() {
+    void a_partial_payload_is_truncated_and_keeps_its_wire_length() {
         Payload partial = Payload.partial(new byte[] {1, 2, 3}, "application/json", 10L);
 
         assertThat(partial.truncated()).isTrue();
@@ -96,8 +87,7 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a partial payload's wire length must actually exceed what was retained")
-    void a_partial_payload_must_be_genuinely_shorter() {
+    void payload_partial_refuses_a_wire_length_not_above_its_size() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Payload.partial(new byte[] {1, 2, 3}, "application/json", 3L))
                 .withMessageContaining("must exceed the retained bytes");
@@ -106,8 +96,7 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a wire length shorter than the retained bytes is refused by the canonical constructor too")
-    void a_contradictory_wire_length_is_refused() {
+    void the_payload_constructor_refuses_a_wire_length_below_the_size() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new Payload(new byte[] {1, 2, 3}, "application/json",
                         Optional.of(2L)))
@@ -115,8 +104,7 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a wire length equal to the retained bytes is accepted, and is not truncated")
-    void a_confirmed_complete_length_is_not_truncated() {
+    void a_wire_length_equal_to_the_size_is_not_truncated() {
         Payload confirmed = new Payload(new byte[] {1, 2, 3}, "application/json",
                 Optional.of(3L));
 
@@ -125,7 +113,6 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("toString prints a size and a media type, not the bytes themselves")
     void to_string_does_not_dump_the_bytes() {
         Payload payload = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
 
@@ -133,8 +120,7 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a payload must declare a media type")
-    void a_media_type_is_required() {
+    void a_null_or_blank_media_type_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new Payload(new byte[0], null, Optional.empty()));
         assertThatIllegalArgumentException()
@@ -142,20 +128,17 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("a null wire length is refused rather than treated as absent")
     void a_null_wire_length_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new Payload(new byte[0], "application/json", null));
     }
 
     @Test
-    @DisplayName("UNKNOWN_MEDIA_TYPE names the convention for bytes nothing declared a type for")
-    void unknown_media_type_is_a_named_constant() {
+    void unknown_media_type_is_application_octet_stream() {
         assertThat(Payload.UNKNOWN_MEDIA_TYPE).isEqualTo("application/octet-stream");
     }
 
     @Test
-    @DisplayName("deliveredLength() is the retained size when nothing else was truncated")
     void delivered_length_defaults_to_the_retained_size() {
         Payload payload = Payload.of(new byte[] {1, 2, 3}, "application/json");
 
@@ -163,12 +146,8 @@ class PayloadTest {
     }
 
     @Test
-    @DisplayName("deliveredLength(), not size(), stays correct when the store truncated the body")
-    void delivered_length_accounts_for_store_truncation() {
-        // The API genuinely delivered all 900 bytes it declared via Content-Length - nothing is
-        // wrong with this response - but our own store only retained the first 100. size()
-        // would understate delivery and make an oracle blame the API for our retention policy;
-        // deliveredLength() reports the confirmed original length instead.
+    void delivered_length_of_a_partial_payload_is_its_wire_length_not_its_size() {
+        // The API delivered all 900 bytes it declared, and the store kept only the first 100.
         Payload storeTruncated = Payload.partial(new byte[100], Payload.UNKNOWN_MEDIA_TYPE, 900L);
 
         assertThat(storeTruncated.size()).isEqualTo(100);
@@ -189,8 +168,7 @@ class PayloadTest {
             "*/*, false",
             "application/*, false"
     })
-    @DisplayName("a reply is JSON when its type is application/json or ends in +json, in any case")
-    void a_reply_is_json_by_its_bare_media_type(String mediaType, boolean json) {
+    void is_json_for_application_json_or_plus_json_in_any_case(String mediaType, boolean json) {
         assertThat(Payload.isJson(mediaType)).isEqualTo(json);
     }
 }

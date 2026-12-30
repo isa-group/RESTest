@@ -7,7 +7,6 @@ import io.restest.core.json.JsonValue;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CanonicalSchemaTest {
@@ -25,22 +24,19 @@ class CanonicalSchemaTest {
             UnsupportedSchema.of("a keyword this model does not read"));
 
     @Test
-    @DisplayName("every kind of schema can be told apart without a default case")
-    void the_hierarchy_is_exhaustive() {
+    void a_switch_over_canonical_schemas_needs_no_default_case() {
         assertThat(EVERY_KIND).map(CanonicalSchemaTest::describe).containsExactly(
                 "string", "number", "boolean", "null", "any", "nothing", "array", "object",
                 "reference", "unsupported");
     }
 
     @Test
-    @DisplayName("every kind of schema carries the type-independent facts")
-    void every_variant_has_metadata() {
+    void every_kind_of_schema_built_by_of_has_metadata_none() {
         assertThat(EVERY_KIND).allSatisfy(
                 schema -> assertThat(schema.metadata()).isEqualTo(SchemaMetadata.none()));
     }
 
     @Test
-    @DisplayName("a schema we could not represent says what defeated us")
     void an_unsupported_schema_carries_its_reason() {
         UnsupportedSchema schema = UnsupportedSchema.of("$ref 'Pet' does not resolve");
 
@@ -48,22 +44,19 @@ class CanonicalSchemaTest {
     }
 
     @Test
-    @DisplayName("an unsupported schema without a reason is refused: a gap nobody can act on")
-    void an_unsupported_schema_needs_a_reason() {
+    void an_unsupported_schema_with_a_blank_reason_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> UnsupportedSchema.of("  "));
     }
 
     @Test
-    @DisplayName("'anything', 'nothing' and 'unreadable' are three different statements")
-    void any_nothing_and_unsupported_are_different_statements() {
+    void any_nothing_and_unsupported_are_distinct_kinds_of_schema() {
         assertThat(describe(AnySchema.of())).isEqualTo("any");
         assertThat(describe(NothingSchema.of())).isEqualTo("nothing");
         assertThat(describe(UnsupportedSchema.of("a reason"))).isEqualTo("unsupported");
     }
 
     @Test
-    @DisplayName("a recursive shape is representable, because a reference is a schema")
-    void a_shape_can_refer_to_itself() {
+    void a_recursive_schema_is_built_with_a_schema_reference() {
         ObjectSchema node = new ObjectSchema(SchemaMetadata.none(),
                 Map.of("children", ArraySchema.of(SchemaReference.to("Node"))),
                 Set.of(), java.util.Optional.empty(), java.util.Optional.empty(),
@@ -74,15 +67,13 @@ class CanonicalSchemaTest {
     }
 
     @Test
-    @DisplayName("a reference keeps the name, which inlining would have thrown away")
-    void a_reference_keeps_the_name() {
+    void a_schema_reference_keeps_its_name_and_refuses_a_blank_one() {
         assertThat(SchemaReference.to("Pet").name()).isEqualTo("Pet");
         assertThatIllegalArgumentException().isThrownBy(() -> SchemaReference.to(" "));
     }
 
     @Test
-    @DisplayName("an unreadable construct can sit anywhere a schema can, not only at the top")
-    void an_unsupported_schema_nests() {
+    void an_unsupported_schema_can_sit_inside_another_schema() {
         ObjectSchema pet = ObjectSchema.of(Map.of("tags",
                 ArraySchema.of(UnsupportedSchema.of("an unread keyword, in an array"))));
 
@@ -92,8 +83,7 @@ class CanonicalSchemaTest {
     }
 
     @Test
-    @DisplayName("a nullable string is not the same thing as a null-only schema")
-    void nullable_is_not_the_null_type() {
+    void a_nullable_string_schema_is_not_a_null_schema() {
         StringSchema nullableString = new StringSchema(
                 SchemaMetadata.none().withNullable(true),
                 java.util.Optional.empty(), java.util.Optional.empty(),
@@ -104,8 +94,7 @@ class CanonicalSchemaTest {
     }
 
     @Test
-    @DisplayName("an enumeration constrains a value whatever its type")
-    void an_enumeration_lives_with_the_type_independent_facts() {
+    void an_enumeration_in_metadata_applies_to_string_and_number_schemas() {
         SchemaMetadata enumerated = SchemaMetadata.none()
                 .withEnumeration(List.of(JsonValue.of("sold"), JsonValue.of("pending")));
 

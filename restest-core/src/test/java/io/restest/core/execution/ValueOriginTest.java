@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ValueOriginTest {
@@ -15,21 +14,18 @@ class ValueOriginTest {
             new ValueOrigin.Derived(InteractionId.of("i-1"), "response body field 'id'"));
 
     @Test
-    @DisplayName("every kind of origin can be told apart without a default case")
-    void the_hierarchy_is_exhaustive() {
+    void a_switch_tells_every_kind_of_origin_apart_without_a_default() {
         assertThat(EVERY_KIND).map(ValueOriginTest::describe)
                 .containsExactly("declared", "generated: random", "derived from i-1");
     }
 
     @Test
-    @DisplayName("a declared origin that does not say which statement produced it is the shared one")
-    void declared_without_a_statement_is_a_single_value() {
+    void declared_without_a_statement_equals_the_declared_constant() {
         assertThat(new ValueOrigin.Declared(java.util.Optional.empty()))
                 .isEqualTo(ValueOrigin.DECLARED);
     }
 
     @Test
-    @DisplayName("a declared origin names which of the document's statements produced the value")
     void declared_names_its_statement() {
         assertThat(ValueOrigin.declared(ValueOrigin.Declared.Statement.EXAMPLE).statement())
                 .contains(ValueOrigin.Declared.Statement.EXAMPLE);
@@ -39,24 +35,21 @@ class ValueOriginTest {
     }
 
     @Test
-    @DisplayName("a generated value must name what generated it")
-    void generated_requires_a_source() {
+    void generated_with_a_blank_source_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new ValueOrigin.Generated(" "))
                 .withMessageContaining("name what generated it");
     }
 
     @Test
-    @DisplayName("a derived value must say what was taken from the interaction it depends on")
-    void derived_requires_a_description() {
+    void derived_with_a_blank_description_is_refused_naming_the_interaction() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new ValueOrigin.Derived(InteractionId.of("i-1"), " "))
                 .withMessageContaining("i-1");
     }
 
     @Test
-    @DisplayName("a derived value names the interaction it was read from")
-    void derived_points_at_an_interaction_identifier() {
+    void derived_names_the_interaction_it_was_read_from() {
         InteractionId sourceInteraction = InteractionId.generate();
 
         ValueOrigin.Derived derived = new ValueOrigin.Derived(sourceInteraction, "the created id");

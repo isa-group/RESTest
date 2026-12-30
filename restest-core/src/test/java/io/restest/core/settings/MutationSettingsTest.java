@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MutationSettingsTest {
 
     @Test
-    @DisplayName("by default every change that breaks what the document states is made")
-    void everything_is_on_by_default() {
+    void defaults_turn_on_violations_the_body_changes_and_break_a_format() {
         MutationSettings defaults = MutationSettings.defaults();
 
         assertThat(defaults.violations()).isTrue();
@@ -30,8 +28,7 @@ class MutationSettingsTest {
     }
 
     @Test
-    @DisplayName("turning every change off leaves nothing to change, and the rest as it was")
-    void every_change_off_changes_nothing() {
+    void with_nothing_changed_turns_off_mutation_violations_alone() {
         MutationSettings off = MutationSettings.defaults().withNothingChanged();
 
         assertThat(off.violations()).isFalse();
@@ -44,8 +41,7 @@ class MutationSettingsTest {
     }
 
     @Test
-    @DisplayName("a switch for a change that is no longer made is refused, rather than ignored")
-    void the_probes_are_gone() {
+    void a_mutation_setting_that_no_longer_exists_is_refused() {
         for (String gone : new String[] {"probes", "oversizeWithNoLimit", "emptyWithNoRule",
                 "deepNesting", "extremeNumber", "nestingDepth"}) {
             assertThatExceptionOfType(SettingsException.class)
@@ -56,8 +52,7 @@ class MutationSettingsTest {
     }
 
     @Test
-    @DisplayName("keeping none of the accepted requests, or oversizing to nothing, is refused")
-    void sizes_are_at_least_one() {
+    void accepted_kept_or_an_oversized_length_or_item_count_below_one_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> new MutationSettings(true, true,
                 true, true, true, true, true, true, true, true, true, true, true, true, true, true,
                 0, 1, 1))

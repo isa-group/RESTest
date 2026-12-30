@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialPlanTest.CORE;
-import static io.restest.core.auth.CredentialPlanTest.KEY;
+import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.execution.BodyValue;
@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -45,11 +44,9 @@ class SecretsTest {
     private final Secrets secrets = new Secrets(List.of(new Secret(KEY, MASK)));
 
     @Nested
-    @DisplayName("a key written in any way")
     class Spellings {
 
         @Test
-        @DisplayName("as it is, as an address or a form writes it, and as JSON or a web page escapes it")
         void every_way_a_key_is_written_is_hidden() {
             String awkward = "a\"b\\c<d&e'f g/h+i";
             Secrets hiding = new Secrets(List.of(new Secret(awkward, "REDACTED-AUTH")));
@@ -71,8 +68,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a key in Base64's alphabet is found however an address writes its + / =")
-        void a_base64_key_is_found_in_an_address() {
+        void a_base64_key_is_hidden_however_an_address_or_a_form_writes_it() {
             assertThat(secrets.hidden("https://x/y?k=" + Encoding.percent(KEY) + "&z=1"))
                     .isEqualTo("https://x/y?k=" + MASK + "&z=1");
             assertThat(secrets.hidden("k=" + Encoding.formStyle(KEY)))
@@ -80,8 +76,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("text with no key in it is handed back untouched, as the very same text")
-        void text_without_a_key_is_the_same_text() {
+        void hiding_a_text_without_a_key_returns_the_same_text() {
             String text = "nothing to see here";
 
             assertThat(secrets.hidden(text)).isSameAs(text);
@@ -91,12 +86,10 @@ class SecretsTest {
     }
 
     @Nested
-    @DisplayName("one pass that never looks again")
     class OnePass {
 
         @Test
-        @DisplayName("a key that begins another is hidden as the longer one where the longer one is")
-        void a_key_that_begins_another() {
+        void a_key_that_begins_another_is_hidden_as_the_longer_where_the_longer_is() {
             Secrets two = new Secrets(List.of(new Secret("abcd1234", "REDACTED-AUTH.short"),
                     new Secret("abcd1234xyz", "REDACTED-AUTH.long")));
 
@@ -105,7 +98,6 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("two keys that overlap are hidden together, leaving nothing of either")
         void overlapping_keys_are_hidden_together() {
             Secrets two = new Secrets(List.of(new Secret("abcdef", "REDACTED-AUTH.one"),
                     new Secret("defghi", "REDACTED-AUTH.two")));
@@ -114,8 +106,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("hiding twice changes nothing more, and what is written in a key's place is never looked into")
-        void hiding_is_done_once() {
+        void hiding_a_hidden_text_again_changes_nothing() {
             String once = secrets.hidden(KEY + KEY + " " + KEY);
 
             assertThat(once).isEqualTo(MASK + MASK + " " + MASK);
@@ -123,8 +114,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a megabyte of near misses is read through in one pass, and nothing but the keys changes")
-        void a_megabyte_of_near_misses() {
+        void a_megabyte_of_near_misses_has_only_its_key_hidden() {
             // Seven characters of the key at a time, one short of a piece long enough to hide.
             StringBuilder near = new StringBuilder();
             while (near.length() < 1024 * 1024) {
@@ -141,12 +131,10 @@ class SecretsTest {
     }
 
     @Nested
-    @DisplayName("every part of an exchange")
     class Exchanges {
 
         @Test
-        @DisplayName("the request, the reply and the test case are hidden, under the same identity")
-        void every_part_is_hidden() {
+        void every_part_of_an_interaction_is_hidden_under_the_same_identity() {
             Interaction echoed = Interaction.answered(testCaseCarrying(KEY),
                     new HttpRequestRecord(HttpMethod.POST, "http://api/pets?key=" + KEY,
                             List.of(Header.of("api_key", KEY), Header.of("X-" + KEY, "named")),
@@ -175,12 +163,11 @@ class SecretsTest {
             assertThat(response.headers()).containsExactly(Header.of("Set-Cookie", "sid=" + MASK));
             assertThat(new String(response.body().orElseThrow().content(), StandardCharsets.UTF_8))
                     .isEqualTo("{\"echo\":\"" + MASK + "\"}");
-            assertThat(writtenOut(hidden)).doesNotContain(CORE);
+            assertThat(writtenOut(hidden)).doesNotContain(PLAIN_PART_OF_KEY);
         }
 
         @Test
-        @DisplayName("an exchange with no key anywhere in it is passed on as the very same exchange")
-        void an_exchange_without_a_key_is_the_same() {
+        void hiding_an_interaction_without_a_key_returns_the_same_one() {
             Interaction plain = Interaction.answered(testCaseCarrying("nothing"),
                     new HttpRequestRecord(HttpMethod.GET, "http://api/pets",
                             List.of(Header.of("Accept", "application/json")),
@@ -195,8 +182,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a reply that repeated a key back is counted; a request carrying one, or a failure naming one, is not")
-        void replies_that_repeated_a_key_are_counted() {
+        void only_a_response_echoing_a_key_counts_in_replies_with_echoed_key() {
             Secrets counting = new Secrets(List.of(new Secret(KEY, MASK)));
             counting.hidden(Interaction.answered(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets?key=" + KEY),
@@ -221,8 +207,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a reply that broke off, and a request nobody answered, say why without the key")
-        void reasons_are_hidden() {
+        void the_reasons_of_a_malformed_response_and_a_transport_failure_are_hidden() {
             Interaction broken = Interaction.malformedResponse(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets?key=" + KEY),
                     new InteractionOutcome.MalformedResponse(
@@ -235,17 +220,15 @@ class SecretsTest {
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
                     "Unexpected char 0x0a in api_key value: " + KEY, Instant.now(), Duration.ZERO);
 
-            assertThat(writtenOut(secrets.hidden(broken))).doesNotContain(CORE)
+            assertThat(writtenOut(secrets.hidden(broken))).doesNotContain(PLAIN_PART_OF_KEY)
                     .contains("the reply stopped after 3 bytes: " + MASK)
                     .contains("ok " + MASK);
-            assertThat(writtenOut(secrets.hidden(unanswered))).doesNotContain(CORE)
+            assertThat(writtenOut(secrets.hidden(unanswered))).doesNotContain(PLAIN_PART_OF_KEY)
                     .contains("in api_key value: " + MASK);
         }
 
         @Test
-        @DisplayName("a request time ran out on says why without the key, and still says what was "
-                + "being waited for")
-        void a_timeout_keeps_its_wait() {
+        void a_timeout_has_its_reason_hidden_and_keeps_its_wait() {
             Interaction satOn = Interaction.transportFailure(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
                     "SocketTimeoutException: timeout waiting on " + KEY,
@@ -255,14 +238,13 @@ class SecretsTest {
             InteractionOutcome.TransportFailure hidden =
                     (InteractionOutcome.TransportFailure) secrets.hidden(satOn).outcome();
 
-            assertThat(hidden.reason()).doesNotContain(CORE).contains(MASK);
+            assertThat(hidden.reason()).doesNotContain(PLAIN_PART_OF_KEY).contains(MASK);
             assertThat(hidden.timedOutWaitingFor())
                     .contains(InteractionOutcome.TransportFailure.Wait.REPLY);
         }
 
         @Test
-        @DisplayName("every value and every description a test case carries is hidden, and its names never")
-        void a_test_case_is_hidden() {
+        void a_test_case_has_its_values_and_descriptions_hidden_and_its_names_kept() {
             Map<String, JsonValue> members = new LinkedHashMap<>();
             members.put(KEY, JsonValue.of("the name stays"));
             members.put("value", JsonValue.of(KEY));
@@ -310,8 +292,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a step of a series says what it does without the key")
-        void a_step_of_a_series_is_hidden() {
+        void the_description_of_a_sequence_step_is_hidden() {
             TestCase step = new TestCase(TestCaseId.generate(), OperationId.of("getPet"), List.of(),
                     Optional.empty(), Intent.UNKNOWN, Optional.empty(),
                     Optional.of(new SequenceStep("readAfterDelete", 2,
@@ -323,12 +304,10 @@ class SecretsTest {
     }
 
     @Nested
-    @DisplayName("bodies")
     class Bodies {
 
         @Test
-        @DisplayName("bytes that are not text come out exactly as they went in, and the key among them is still hidden")
-        void binary_bytes_are_kept() {
+        void binary_bytes_are_kept_and_a_key_among_them_is_hidden() {
             byte[] noise = new byte[4096];
             new Random(20260930L).nextBytes(noise);
             Payload binary = Payload.of(noise, "application/octet-stream");
@@ -348,8 +327,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a reply kept only in part hides the half key it ends with, and never grows past what was kept")
-        void a_reply_kept_in_part() {
+        void a_partial_response_body_hides_the_half_key_it_ends_with_and_never_grows() {
             String kept = "x".repeat(20) + KEY + "y".repeat(10) + KEY.substring(0, 12);
             Payload partial = Payload.partial(kept.getBytes(StandardCharsets.US_ASCII),
                     "text/plain", 10_000);
@@ -358,7 +336,7 @@ class SecretsTest {
                     .orElseThrow();
 
             String written = new String(hidden.content(), StandardCharsets.US_ASCII);
-            assertThat(written).doesNotContain(CORE).doesNotContain(KEY.substring(0, 12))
+            assertThat(written).doesNotContain(PLAIN_PART_OF_KEY).doesNotContain(KEY.substring(0, 12))
                     .startsWith("x".repeat(20) + MASK);
             assertThat(hidden.size()).isLessThanOrEqualTo(partial.size());
             assertThat(hidden.truncated()).isTrue();
@@ -366,8 +344,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a reply kept whole may end with a few letters of a key, which are nobody's business")
-        void a_whole_reply_is_not_cut() {
+        void a_whole_body_ending_with_a_few_characters_of_a_key_is_kept() {
             String whole = "ends with " + KEY.substring(0, 6);
             Payload payload = Payload.text(whole, "text/plain");
 
@@ -376,15 +353,14 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a key broken in two with something else in between is hidden piece by piece")
-        void a_key_broken_in_two() {
+        void a_key_broken_in_two_is_hidden_piece_by_piece() {
             String percent = Encoding.percent(KEY);
             String broken = "| /files/1?key=" + percent.substring(0, 20) + " <<< does not match\n"
                     + "|   " + percent.substring(20) + " |";
 
             String hidden = secrets.hidden(broken);
 
-            assertThat(hidden).doesNotContain(CORE)
+            assertThat(hidden).doesNotContain(PLAIN_PART_OF_KEY)
                     .isEqualTo("| /files/1?key=" + MASK + " <<< does not match\n|   " + MASK + " |");
             assertThat(secrets.hidden("only " + KEY.substring(3, 10) + " of it"))
                     .describedAs("seven characters of it are not enough to be taken for it")
@@ -392,8 +368,7 @@ class SecretsTest {
         }
 
         @Test
-        @DisplayName("a reply that stopped halfway hides the half key it stopped in")
-        void a_reply_that_stopped_halfway() {
+        void a_malformed_response_hides_the_half_key_its_body_stopped_in() {
             Interaction stopped = Interaction.malformedResponse(testCaseCarrying("nothing"),
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
                     new InteractionOutcome.MalformedResponse("stopped", Optional.empty(),
@@ -407,8 +382,7 @@ class SecretsTest {
     }
 
     @Test
-    @DisplayName("an exchange kept without its details holds nothing that could be a key, and keeps its identity")
-    void kept_without_its_details() {
+    void an_interaction_hidden_whole_holds_no_key_and_keeps_its_identity() {
         Interaction echoed = Interaction.answered(testCaseCarrying(KEY),
                 new HttpRequestRecord(HttpMethod.GET, "http://api/pets?key=" + KEY,
                         List.of(Header.of("api_key", KEY)), Optional.of(Payload.text(KEY,
@@ -423,10 +397,10 @@ class SecretsTest {
         assertThat(kept.id()).isEqualTo(echoed.id());
         assertThat(kept.statusCode()).contains(500);
         assertThat(kept.testCase().operation()).isEqualTo(echoed.testCase().operation());
-        assertThat(writtenOut(kept)).doesNotContain(CORE);
+        assertThat(writtenOut(kept)).doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(Secrets.hiddenWhole(Interaction.transportFailure(testCaseCarrying(KEY),
                 HttpRequestRecord.of(HttpMethod.GET, "http://api/" + KEY), KEY, Instant.now(),
-                Duration.ZERO)).toString()).doesNotContain(CORE);
+                Duration.ZERO)).toString()).doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(secrets.hiddenWhole()).isZero();
         Interaction keptTimeout = Secrets.hiddenWhole(Interaction.transportFailure(
                 testCaseCarrying(KEY), HttpRequestRecord.of(HttpMethod.GET, "http://api/" + KEY),
