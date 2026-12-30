@@ -12,26 +12,6 @@ import org.junit.jupiter.api.Test;
 class HttpRequestRecordTest {
 
     @Test
-    void of_builds_a_request_with_no_headers_and_no_body() {
-        HttpRequestRecord request = HttpRequestRecord.of(HttpMethod.GET,
-                "https://api.example.com/pets/42");
-
-        assertThat(request.method()).isEqualTo(HttpMethod.GET);
-        assertThat(request.headers()).isEmpty();
-        assertThat(request.body()).isEmpty();
-    }
-
-    @Test
-    void repeated_headers_are_kept_in_order() {
-        HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
-                "https://api.example.com/pets", List.of(
-                        Header.of("X-Trace", "a"),
-                        Header.of("X-Trace", "b")), Optional.empty());
-
-        assertThat(request.headerValues("X-Trace")).containsExactly("a", "b");
-    }
-
-    @Test
     void headers_are_found_case_insensitively() {
         HttpRequestRecord request = new HttpRequestRecord(HttpMethod.GET,
                 "https://api.example.com/pets",

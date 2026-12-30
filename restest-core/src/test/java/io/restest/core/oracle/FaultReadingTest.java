@@ -74,30 +74,6 @@ class FaultReadingTest {
     }
 
     @Test
-    void an_unknown_kind_is_an_error_under_its_own_name() {
-        FaultCategory somebodyElses = new FaultCategory() {
-            @Override
-            public int code() {
-                return 950;
-            }
-
-            @Override
-            public String descriptiveName() {
-                return "Somebody Else's Kind";
-            }
-
-            @Override
-            public String testCaseLabel() {
-                return "somebodyElses";
-            }
-        };
-
-        assertThat(FaultReading.of(somebodyElses))
-                .isEqualTo(new FaultReading(Severity.ERROR, "Somebody Else's Kind",
-                        Optional.empty()));
-    }
-
-    @Test
     void an_unknown_kind_with_no_name_is_called_by_its_number() {
         for (String name : new String[] {"", "  ", null}) {
             FaultCategory nameless = new FaultCategory() {

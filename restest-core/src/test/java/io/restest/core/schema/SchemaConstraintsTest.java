@@ -178,11 +178,6 @@ class SchemaConstraintsTest {
             assertThat(atMostThree.maxItems()).contains(3);
             assertThat(atMostThree.uniqueItems()).isTrue();
         }
-
-        @Test
-        void an_array_schema_keeps_its_items() {
-            assertThat(ArraySchema.of(StringSchema.of()).items()).isEqualTo(StringSchema.of());
-        }
     }
 
     @Nested

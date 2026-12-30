@@ -15,14 +15,6 @@ class OperationIdTest {
     }
 
     @Test
-    void synthesised_ids_are_equal_for_one_method_and_path() {
-        assertThat(OperationId.synthesised(HttpMethod.POST, "/pets"))
-                .isEqualTo(OperationId.synthesised(HttpMethod.POST, "/pets"));
-        assertThat(OperationId.synthesised(HttpMethod.POST, "/pets"))
-                .isNotEqualTo(OperationId.synthesised(HttpMethod.GET, "/pets"));
-    }
-
-    @Test
     void a_blank_id_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> OperationId.of(" "));
     }

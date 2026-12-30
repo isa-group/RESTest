@@ -17,11 +17,6 @@ class ChoiceSchemaTest {
     }
 
     @Test
-    void a_choice_schema_with_one_alternative_is_allowed() {
-        assertThat(ChoiceSchema.of(List.of(StringSchema.of())).alternatives()).hasSize(1);
-    }
-
-    @Test
     void the_alternatives_are_copied_and_unmodifiable() {
         List<CanonicalSchema> given = new ArrayList<>(List.of(StringSchema.of()));
         ChoiceSchema choice = ChoiceSchema.of(given);

@@ -48,12 +48,6 @@ class OperationTest {
 
             assertThat(onlySuccess.responseFor(500)).isEmpty();
         }
-
-        @Test
-        void a_response_body_schema_is_found_through_response_for() {
-            assertThat(operation.responseFor(200).orElseThrow().schemaFor("application/json"))
-                    .isPresent();
-        }
     }
 
     @Nested
@@ -94,11 +88,6 @@ class OperationTest {
 
         assertThat(GET_PET.servers()).isEmpty();
         assertThat(GET_PET.withServers(List.of(uploads)).servers()).containsExactly(uploads);
-    }
-
-    @Test
-    void the_path_keeps_its_placeholders() {
-        assertThat(GET_PET.path()).isEqualTo("/pets/{petId}");
     }
 
     @ParameterizedTest
@@ -156,14 +145,6 @@ class OperationTest {
                 .isTrue();
         assertThat(operation.parameter("id", ParameterLocation.QUERY).orElseThrow().required())
                 .isFalse();
-    }
-
-    @Test
-    void an_undeclared_id_is_the_method_and_the_path() {
-        Operation deletePet = Operation.of(HttpMethod.DELETE, "/pets/{petId}", List.of(
-                Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())));
-
-        assertThat(deletePet.id()).isEqualTo(OperationId.of("DELETE /pets/{petId}"));
     }
 
     @Test

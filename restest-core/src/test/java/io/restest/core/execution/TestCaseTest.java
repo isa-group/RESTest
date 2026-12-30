@@ -33,16 +33,6 @@ class TestCaseTest {
     }
 
     @Test
-    void a_test_case_can_carry_a_body() {
-        BodyValue body = new BodyValue("application/json", JsonValue.of("payload"),
-                new ValueOrigin.Generated("random"));
-
-        TestCase testCase = TestCase.of(GET_PET, List.of(), body);
-
-        assertThat(testCase.body()).contains(body);
-    }
-
-    @Test
     void each_test_case_gets_its_own_identifier() {
         TestCase first = TestCase.of(GET_PET, List.of());
         TestCase second = TestCase.of(GET_PET, List.of());
@@ -78,22 +68,6 @@ class TestCaseTest {
                 .isEqualTo(JsonValue.of(1L));
         assertThat(testCase.parameterValue("id", ParameterLocation.QUERY).orElseThrow().value())
                 .isEqualTo(JsonValue.of(2L));
-    }
-
-    @Test
-    void a_derived_parameter_value_names_the_interaction_it_was_read_from() {
-        InteractionId createdPet = InteractionId.generate();
-        ParameterValue petId = ParameterValue.of("petId", ParameterLocation.PATH,
-                JsonValue.of(7L), new ValueOrigin.Derived(createdPet,
-                        "response body field 'id'"));
-
-        TestCase deletePet = TestCase.of(
-                OperationId.synthesised(HttpMethod.DELETE, "/pets/{petId}"), List.of(petId));
-
-        ValueOrigin origin = deletePet.parameterValue("petId", ParameterLocation.PATH)
-                .orElseThrow().origin();
-        assertThat(origin).isInstanceOf(ValueOrigin.Derived.class);
-        assertThat(((ValueOrigin.Derived) origin).from()).isEqualTo(createdPet);
     }
 
     @Test

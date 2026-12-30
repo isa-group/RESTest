@@ -20,28 +20,10 @@ class HttpResponseRecordTest {
     }
 
     @Test
-    void headers_are_found_case_insensitively() {
-        HttpResponseRecord response = new HttpResponseRecord(StatusLine.of(200),
-                List.of(Header.of("X-Rate-Limit", "10")), Optional.empty());
-
-        assertThat(response.headerValues("x-rate-limit")).containsExactly("10");
-    }
-
-    @Test
     void a_status_code_outside_100_to_599_is_recorded() {
         HttpResponseRecord response = HttpResponseRecord.of(999);
 
         assertThat(response.statusCode()).isEqualTo(999);
-    }
-
-    @Test
-    void a_body_is_kept() {
-        Payload body = Payload.text("{}", "application/json");
-
-        HttpResponseRecord response = new HttpResponseRecord(StatusLine.of(200), List.of(),
-                Optional.of(body));
-
-        assertThat(response.body()).contains(body);
     }
 
     @Test

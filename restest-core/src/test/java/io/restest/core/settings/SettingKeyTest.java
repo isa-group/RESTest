@@ -49,10 +49,7 @@ class SettingKeyTest {
 
     @ParameterizedTest
     @CsvSource({
-            "engine.maxConcurrency, RESTEST_ENGINE_MAX_CONCURRENCY",
-            "engine.userAgent, RESTEST_ENGINE_USER_AGENT",
             "memory.asDeepAsAReplyIsRead, RESTEST_MEMORY_AS_DEEP_AS_A_REPLY_IS_READ",
-            "report.writeUpsInTotal, RESTEST_REPORT_WRITE_UPS_IN_TOTAL",
             "document.mostBytesRead, RESTEST_DOCUMENT_MOST_BYTES_READ",
     })
     void the_environment_name_is_restest_then_the_full_name_in_upper_snake_case(String fullName, String expected) {

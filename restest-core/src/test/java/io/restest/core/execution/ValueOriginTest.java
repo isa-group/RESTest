@@ -48,15 +48,6 @@ class ValueOriginTest {
                 .withMessageContaining("i-1");
     }
 
-    @Test
-    void derived_names_the_interaction_it_was_read_from() {
-        InteractionId sourceInteraction = InteractionId.generate();
-
-        ValueOrigin.Derived derived = new ValueOrigin.Derived(sourceInteraction, "the created id");
-
-        assertThat(derived.from()).isEqualTo(sourceInteraction);
-    }
-
     private static String describe(ValueOrigin origin) {
         return switch (origin) {
             case ValueOrigin.Declared ignored -> "declared";

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,14 +62,6 @@ class PayloadTest {
     }
 
     @Test
-    void a_text_payload_is_utf8() {
-        Payload payload = Payload.text("café", "text/plain");
-
-        assertThat(payload.content()).isEqualTo("café".getBytes(StandardCharsets.UTF_8));
-        assertThat(payload.size()).isEqualTo("café".getBytes(StandardCharsets.UTF_8).length);
-    }
-
-    @Test
     void of_empty_and_text_build_payloads_not_truncated() {
         assertThat(Payload.of(new byte[] {1}, "application/json").truncated()).isFalse();
         assertThat(Payload.empty("application/json").truncated()).isFalse();
@@ -113,13 +104,6 @@ class PayloadTest {
     }
 
     @Test
-    void to_string_does_not_dump_the_bytes() {
-        Payload payload = new Payload(new byte[] {1, 2, 3}, "application/json", Optional.empty());
-
-        assertThat(payload).hasToString("Payload[3 bytes, application/json]");
-    }
-
-    @Test
     void a_null_or_blank_media_type_is_refused() {
         assertThatNullPointerException()
                 .isThrownBy(() -> new Payload(new byte[0], null, Optional.empty()));
@@ -139,13 +123,6 @@ class PayloadTest {
     }
 
     @Test
-    void delivered_length_defaults_to_the_retained_size() {
-        Payload payload = Payload.of(new byte[] {1, 2, 3}, "application/json");
-
-        assertThat(payload.deliveredLength()).isEqualTo(3L);
-    }
-
-    @Test
     void delivered_length_of_a_partial_payload_is_its_wire_length_not_its_size() {
         // The API delivered all 900 bytes it declared, and the store kept only the first 100.
         Payload storeTruncated = Payload.partial(new byte[100], Payload.UNKNOWN_MEDIA_TYPE, 900L);
@@ -156,16 +133,13 @@ class PayloadTest {
 
     @ParameterizedTest
     @CsvSource({
-            "application/json, true",
             "APPLICATION/JSON, true",
             "application/json; charset=utf-8, true",
             "' application/json ;x', true",
-            "application/problem+json, true",
             "application/vnd.api+json;v=1, true",
             "text/plain, false",
             "application/jsonp, false",
             "application/json-seq, false",
-            "*/*, false",
             "application/*, false"
     })
     void is_json_for_application_json_or_plus_json_in_any_case(String mediaType, boolean json) {

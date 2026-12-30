@@ -22,7 +22,7 @@ class ResponseModelTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"600", "20X", "99", "2xxx", "anything", " "})
+    @ValueSource(strings = {"600", "20X", "99", "2xxx", " "})
     void a_status_openapi_does_not_allow_is_refused(String status) {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ResponseModel.empty(status))

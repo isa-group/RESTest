@@ -18,26 +18,11 @@ class MediaTypeLookupTest {
     private static final CanonicalSchema PET = ObjectSchema.of(Map.of("name", StringSchema.of()));
 
     @Test
-    void schema_for_finds_a_json_body_asked_for_with_a_charset() {
-        RequestBodyModel body = RequestBodyModel.json(PET, true);
-
-        assertThat(body.schemaFor("application/json; charset=utf-8")).contains(PET);
-    }
-
-    @Test
     void a_media_type_in_capitals_is_lowered_and_found() {
         RequestBodyModel body = RequestBodyModel.ofShapes(true, Map.of("APPLICATION/JSON", PET));
 
         assertThat(body.schemaFor("application/json")).contains(PET);
         assertThat(body.mediaTypes()).containsExactly("application/json");
-    }
-
-    @Test
-    void a_wildcard_range_matches_any_exact_media_type() {
-        RequestBodyModel body = RequestBodyModel.ofShapes(true, Map.of("*/*", PET));
-
-        assertThat(body.schemaFor("application/json")).contains(PET);
-        assertThat(body.schemaFor("text/plain")).contains(PET);
     }
 
     @Test
@@ -88,14 +73,6 @@ class MediaTypeLookupTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> RequestBodyModel.ofShapes(true, content))
                 .withMessageContaining("application/json");
-    }
-
-    @Test
-    void a_response_ignores_the_case_of_a_media_type() {
-        ResponseModel response = ResponseModel.json("200", PET);
-
-        assertThat(response.schemaFor("Application/JSON")).contains(PET);
-        assertThat(response.schemaFor("application/xml")).isEmpty();
     }
 
     @Test

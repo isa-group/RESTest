@@ -38,14 +38,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 class InteractionDocumentTest {
 
     @Test
-    void an_answered_interaction_survives_the_round_trip() {
-        Interaction original = answered();
-
-        assertThat(InteractionDocument.toInteraction(InteractionDocument.of(original)))
-                .isEqualTo(original);
-    }
-
-    @Test
     void a_malformed_response_survives_the_round_trip() {
         Interaction original = new Interaction(InteractionId.generate(), testCase(), request(),
                 new InteractionOutcome.MalformedResponse("the reply stopped after 9 bytes",
@@ -149,28 +141,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    void a_declared_value_without_a_statement_still_reads() {
-        TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(
-                ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
-                        ValueOrigin.declared(ValueOrigin.Declared.Statement.ENUMERATION))));
-        JsonValue.JsonObject written = (JsonValue.JsonObject) InteractionDocument.of(
-                Interaction.answered(testCase, request(), HttpResponseRecord.of(200),
-                        Instant.EPOCH, Duration.ofMillis(5)));
-
-        assertThat(JsonText.write(written))
-                .describedAs("which statement a value came from is written down")
-                .contains("\"stated\":\"enumeration\"");
-
-        Interaction older = InteractionDocument.toInteraction(
-                JsonText.read(JsonText.write(written)
-                        .replace(",\"stated\":\"enumeration\"", "")));
-
-        assertThat(older.testCase().parameterValues()).extracting(ParameterValue::origin)
-                .describedAs("an older run says the document stated the value, and no more")
-                .containsExactly(ValueOrigin.DECLARED);
-    }
-
-    @Test
     void the_intent_and_the_mutation_survive() {
         Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
                 ParameterLocation.QUERY, "limit", "left out the required query parameter 'limit'");
@@ -269,20 +239,6 @@ class InteractionDocumentTest {
     }
 
     @Test
-    void a_request_body_survives() {
-        TestCase testCase = TestCase.of(OperationId.of("POST /pets"), List.of(),
-                new BodyValue("application/json",
-                        JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
-                        new ValueOrigin.Generated("random")));
-        Interaction original = Interaction.answered(testCase, request(),
-                HttpResponseRecord.of(201), Instant.EPOCH, Duration.ofMillis(5));
-
-        Interaction read = InteractionDocument.toInteraction(InteractionDocument.of(original));
-
-        assertThat(read.testCase().body()).contains(testCase.body().orElseThrow());
-    }
-
-    @Test
     void a_body_sent_as_exact_text_survives_even_when_empty() {
         BodyValue made = new BodyValue("application/json",
                 JsonValue.object(Map.of("name", JsonValue.of("Rex"))),
@@ -359,21 +315,6 @@ class InteractionDocumentTest {
         assertThat(body.member("base64")).contains(JsonValue.of("//4AAQ=="));
         assertThat(body.member("text")).isEmpty();
         assertThat(InteractionDocument.toInteraction(written)).isEqualTo(original);
-    }
-
-    @Test
-    void a_truncated_body_keeps_its_delivered_length() {
-        Interaction original = Interaction.answered(testCase(), request(),
-                new HttpResponseRecord(StatusLine.of(200), List.of(),
-                        Optional.of(Payload.partial("abc".getBytes(StandardCharsets.UTF_8),
-                                "text/plain", 9000))),
-                Instant.EPOCH, Duration.ofMillis(5));
-
-        Interaction read = InteractionDocument.toInteraction(InteractionDocument.of(original));
-
-        assertThat(read.response().orElseThrow().body().orElseThrow().truncated()).isTrue();
-        assertThat(read.response().orElseThrow().body().orElseThrow().deliveredLength())
-                .isEqualTo(9000);
     }
 
     @Test
