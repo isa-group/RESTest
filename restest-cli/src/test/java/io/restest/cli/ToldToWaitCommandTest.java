@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -84,9 +83,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("an operation answered 429 with Retry-After is sent nothing for that long, while "
-            + "the others go on, and the run says so and ends as it would have")
-    void an_operation_told_to_wait_is_left_alone() throws IOException {
+    void an_operation_answered_429_is_left_alone_while_the_others_go_on() throws IOException {
         askForQuiet("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
@@ -112,9 +109,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("when a second operation is told to wait while another waits, nothing at all "
-            + "reaches the API until the wait is over")
-    void the_whole_api_waits() throws IOException {
+    void a_second_operation_told_to_wait_lets_nothing_reach_the_api() throws IOException {
         askForQuiet("/pets", "/shelters");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
@@ -129,8 +124,6 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("when the whole API asks for quiet to the end of the run, what the engine held "
-            + "never reaches it, not even once the run's time is up")
     void what_is_held_at_the_end_is_never_sent() throws IOException {
         askForQuietOf("3600", "/pets", "/shelters");
 
@@ -145,8 +138,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("switched off, a 429 is an answer like any other, and the run says nothing of it")
-    void switched_off_nothing_waits() throws IOException {
+    void switched_off_a_429_is_an_answer_like_any_other() throws IOException {
         askForQuiet("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET, "--set", "schedule.waitWhenToldTo=false");
@@ -160,9 +152,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("a run that waits when told to says its seed alone does not repeat it, and one "
-            + "with that off as well as everything else that depends on the API's replies does not")
-    void the_seed_line_speaks_while_waiting_is_on() throws IOException {
+    void a_run_that_waits_when_told_to_says_its_seed_alone_does_not_repeat_it() throws IOException {
         Path plan = Files.writeString(COMMAND.folder().resolve("plan.yaml"), WITHOUT_THE_MEMORY);
         List<String> rest = new ArrayList<>(List.of("--campaign", plan.toString()));
         rest.addAll(EVERYTHING_ELSE_OFF);
