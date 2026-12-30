@@ -1,14 +1,32 @@
 package io.restest.cli;
 
 import io.restest.core.event.EventStream;
+import io.restest.core.event.RunEvent;
+import io.restest.core.event.RunListener;
 import io.restest.core.exec.HttpEngine;
+import io.restest.core.execution.Header;
+import io.restest.core.execution.HttpRequestRecord;
+import io.restest.core.execution.HttpResponseRecord;
+import io.restest.core.execution.Interaction;
+import io.restest.core.execution.Payload;
+import io.restest.core.execution.StatusLine;
+import io.restest.core.execution.TestCase;
 import io.restest.core.model.ApiModel;
 import io.restest.core.settings.ScheduleSettings;
+import io.restest.core.settings.SequenceSettings;
 import io.restest.core.settings.Settings;
+import io.restest.gen.Campaign;
 import io.restest.gen.RandomTestCaseGenerator;
 import io.restest.gen.Scheduler;
+import io.restest.gen.WhichOperations;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -20,9 +38,11 @@ final class RunLoopScenario {
     // Long enough for several passes even when one operation is slow.
     static final Duration BUDGET = Duration.ofMillis(1500);
 
-    static final Duration PATIENT = Duration.ofSeconds(5);
+    static final Duration STRAGGLER_TIMEOUT = Duration.ofSeconds(5);
 
-    static final Duration GRACE = Duration.ofMillis(300);
+    static final Duration INTERRUPT_GRACE = Duration.ofMillis(300);
+
+    static final Duration LONGEST_WAIT_FOR_EVERY_EVENT = Duration.ofSeconds(5);
 
     static final int ANNOUNCEMENTS_ALLOWED = ScheduleSettings.defaults().announcementsAllowedToPileUp();
 
@@ -30,9 +50,36 @@ final class RunLoopScenario {
 
     static final long SEED = 20260914L;
 
+    // RunLoop.LOOK_AGAIN_AFTER: the longest the loop goes without looking for a stop.
+    static final Duration A_LOOK = Duration.ofMillis(50);
+
+    static final ScheduleSettings WITH_AN_OPENING_LAP = ScheduleSettings.defaults();
+
+    static final ScheduleSettings WITHOUT_AN_OPENING_LAP = new ScheduleSettings(
+            WITH_AN_OPENING_LAP.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+            WITH_AN_OPENING_LAP.stragglerGrace(), WITH_AN_OPENING_LAP.interruptGrace(), false,
+            WITH_AN_OPENING_LAP.openingLapPatience(), false, 1_000,
+            WITH_AN_OPENING_LAP.interruptWritingGrace(), WITH_AN_OPENING_LAP.interruptLookingGrace(),
+            true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
+
     @FunctionalInterface
     interface AfterTheLoop {
         void accept(EventStream events) throws InterruptedException;
+    }
+
+    static final class Counting implements RunListener {
+
+        final AtomicInteger planned = new AtomicInteger();
+        final AtomicInteger completed = new AtomicInteger();
+
+        @Override
+        public void on(RunEvent event) {
+            if (event instanceof RunEvent.TestCasePlanned) {
+                planned.incrementAndGet();
+            } else if (event instanceof RunEvent.InteractionCompleted) {
+                completed.incrementAndGet();
+            }
+        }
     }
 
     private record Events(EventStream stream, Runnable closing) implements AutoCloseable {
@@ -56,8 +103,8 @@ final class RunLoopScenario {
     private int workAhead = WORK_AHEAD;
     private int announcementsAllowed = ANNOUNCEMENTS_ALLOWED;
     private long mostRequests = NO_CAP;
-    private Duration stragglerTimeout = PATIENT;
-    private Duration interruptGrace = GRACE;
+    private Duration stragglerTimeout = STRAGGLER_TIMEOUT;
+    private Duration interruptGrace = INTERRUPT_GRACE;
     private StopFromOutside stop;
     private boolean watchTheLap = true;
     private boolean waitWhenToldTo = true;
@@ -86,6 +133,47 @@ final class RunLoopScenario {
         }, clock::passed);
     }
 
+    static ScheduleSettings withPatience(Duration patience) {
+        return new ScheduleSettings(WITH_AN_OPENING_LAP.workAheadFactor(), ANNOUNCEMENTS_ALLOWED,
+                WITH_AN_OPENING_LAP.stragglerGrace(), WITH_AN_OPENING_LAP.interruptGrace(), true,
+                patience, false, 1_000, WITH_AN_OPENING_LAP.interruptWritingGrace(),
+                WITH_AN_OPENING_LAP.interruptLookingGrace(), true, true,
+                Duration.ofSeconds(1), Duration.ofSeconds(60));
+    }
+
+    // Reading around a pet: create it, read it, read the list it belongs to, read it again.
+    static RandomTestCaseGenerator sequencesOnly(ApiModel model) {
+        Campaign onlySequences = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
+                List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
+                        Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
+        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySequences,
+                Settings.defaults().withSequences(
+                        new SequenceSettings(false, false, false, false, true, false)));
+    }
+
+    static Interaction answered(TestCase testCase, HttpRequestRecord request, int status,
+            List<Header> headers, String body, Instant sentAt) {
+        return Interaction.answered(testCase, request,
+                new HttpResponseRecord(StatusLine.of(status), headers, Optional.of(Payload.of(
+                        body.getBytes(StandardCharsets.UTF_8), "application/json"))),
+                sentAt, Duration.ofMillis(1));
+    }
+
+    static StopFromOutside stoppedAfter(MovedClock clock, Duration after) {
+        StopFromOutside stop = new StopFromOutside(clock);
+        clock.after(after, stop::ask);
+        return stop;
+    }
+
+    static RunListener heldOnceFor(MovedClock clock, Duration length) {
+        AtomicBoolean once = new AtomicBoolean();
+        return event -> {
+            if (once.compareAndSet(false, true)) {
+                clock.holdListenerFor(length);
+            }
+        };
+    }
+
     static RunLoopScenario inRealTime(WaitingClock clock, ApiModel model, HttpEngine engine) {
         long began = clock.nanoTime();
         return new RunLoopScenario(clock, model, engine, () -> {
@@ -99,7 +187,6 @@ final class RunLoopScenario {
         return this;
     }
 
-    // The scheduler's settings only: the loop's limits are the setters below, as RunLoop.Limits.
     RunLoopScenario schedule(ScheduleSettings settings) {
         this.schedule = settings;
         return this;
@@ -202,8 +289,7 @@ final class RunLoopScenario {
                 failed = loopFailed;
                 throw loopFailed;
             } finally {
-                // Also after a loop that fails: its late answers must arrive
-                // while the events are open.
+                // Also after a loop that fails, while the events are open for its late answers.
                 afterwards(events, failed);
             }
             return outcome;
@@ -215,7 +301,6 @@ final class RunLoopScenario {
                 String.valueOf(waitWhenToldTo))).schedule(), scheduler.deadline(), clock);
     }
 
-    // An error here takes the place of the loop's own, which it carries as suppressed.
     private void afterwards(EventStream events, Throwable loopFailed) {
         try {
             afterTheLoop.accept(events);

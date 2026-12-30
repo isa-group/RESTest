@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -139,9 +138,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("refused its whole opening lap, a run handed no key stops sending, says how the "
-            + "document's key is handed over, and ends with 5")
-    void a_run_handed_no_key_stops_and_ends_with_five() throws IOException {
+    void a_refused_run_handed_no_key_says_how_to_give_one_and_ends_with_5() throws IOException {
         long began = System.nanoTime();
         int answer = COMMAND.run(BEHIND_A_KEY, BUDGET);
         Duration took = Duration.ofNanos(System.nanoTime() - began);
@@ -170,9 +167,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a document that asks for a token in the Authorization header is told how that "
-            + "goes, and one that declares no key at all how any header goes")
-    void the_advice_follows_what_the_document_asks_for() throws IOException {
+    void the_advice_says_how_a_token_or_any_header_goes() throws IOException {
         assertThat(COMMAND.run(BEHIND_A_TOKEN, BUDGET)).describedAs("%s", COMMAND.problems()).isEqualTo(5);
         assertThat(COMMAND.problems().toString())
                 .contains("It was handed no key, and the document asks for a bearer token "
@@ -186,8 +181,6 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a document behind HTTP basic is told how a user and password go, and nothing of "
-            + "signing in for a token")
     void a_user_and_password_are_told_how_they_go() throws IOException {
         assertThat(COMMAND.run(BEHIND_A_PASSWORD, BUDGET)).describedAs("%s", COMMAND.problems()).isEqualTo(5);
         assertThat(COMMAND.problems().toString())
@@ -199,9 +192,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a run that held a key the API refused names where the key went, never the key, "
-            + "anywhere it writes")
-    void a_refused_key_is_named_and_never_written() throws IOException {
+    void a_refused_key_is_named_by_where_it_went_and_never_written() throws IOException {
         int answer = COMMAND.run(BEHIND_A_KEY, BUDGET, "--auth", KEY, "--store");
 
         assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isEqualTo(5);
@@ -225,8 +216,6 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a key held for some operations is named, and what the others ask for is said "
-            + "beside it")
     void a_key_held_and_one_missing_are_both_said() throws IOException {
         assertThat(COMMAND.run(A_KEY_AND_A_TOKEN, BUDGET, "--auth", KEY)).describedAs("%s", COMMAND.problems())
                 .isEqualTo(5);
@@ -239,8 +228,6 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a key that went with no operation is said never to have been sent, and the run "
-            + "is not told it was handed none")
     void a_key_never_sent_is_not_a_key_never_given() throws IOException {
         assertThat(COMMAND.run(A_KEY_WITH_A_TOKEN, BUDGET, "--auth", "shelterKey=" + KEY))
                 .describedAs("%s", COMMAND.problems()).isEqualTo(5);
@@ -251,9 +238,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a document that asks for a client certificate is told RESTest cannot present "
-            + "one, not to send a token")
-    void a_certificate_is_not_a_token() throws IOException {
+    void a_document_asking_for_a_certificate_is_told_restest_cannot_present_one() throws IOException {
         assertThat(COMMAND.run(A_CERTIFICATE, BUDGET)).describedAs("%s", COMMAND.problems()).isEqualTo(5);
         assertThat(COMMAND.problems().toString())
                 .contains("It was handed no key, and the document asks for a client certificate "
@@ -263,16 +248,14 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a key left in the environment is named as the one in the environment")
-    void a_key_in_the_environment_is_named_so() throws IOException {
+    void a_key_in_the_environment_is_named_as_restest_auth() throws IOException {
         assertThat(COMMAND.run(BEHIND_A_KEY, BUDGET, Map.of("RESTEST_AUTH", KEY))).isEqualTo(5);
         assertThat(COMMAND.problems().toString()).contains("It held the key in RESTEST_AUTH, in the header "
                 + "X-Shelter-Key, and the API refused it");
     }
 
     @Test
-    @DisplayName("switched off, a run the API refuses goes on until its time is up")
-    void switched_off_the_run_goes_on() throws IOException {
+    void switched_off_a_refused_run_goes_on_until_its_time_is_up() throws IOException {
         int answer = COMMAND.run(BEHIND_A_KEY, "2s", "--set",
                 "schedule.stopWhenTheOpeningLapIsRefused=false");
 
@@ -283,9 +266,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("an API that answers 403 to everything is not stopped: 403 is not a refusal of "
-            + "every key")
-    void forbidden_is_not_refused() throws IOException {
+    void an_api_answering_403_to_everything_is_not_stopped() throws IOException {
         COMMAND.api().stubFor(any(anyUrl()).atPriority(1).willReturn(aResponse().withStatus(403)));
 
         int answer = COMMAND.run(BEHIND_A_KEY, "2s");
@@ -295,9 +276,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("an operation of the lap that never answers in time, beside 401 for the others, "
-            + "keeps the run going, and the run ends as one that found an error")
-    void a_request_with_no_reply_keeps_it_going() throws IOException {
+    void a_lap_request_never_answered_keeps_the_run_going_and_ends_with_1() throws IOException {
         COMMAND.api().stubFor(any(urlPathMatching("/pets/.*")).atPriority(1)
                 .willReturn(aResponse().withStatus(200).withFixedDelay(1_500)));
 
@@ -310,8 +289,7 @@ class RefusedOpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a switch given a word that is not true or false is refused with 2")
-    void a_bad_value_is_refused() throws IOException {
+    void a_switch_given_neither_true_nor_false_is_refused_with_2() throws IOException {
         int answer = COMMAND.run(BEHIND_A_KEY, BUDGET, "--set",
                 "schedule.stopWhenTheOpeningLapIsRefused=maybe");
 

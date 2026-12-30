@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -56,15 +55,9 @@ class KeepingToARateCommandTest {
     }
 
     @Test
-    @DisplayName("a rate named in one line is kept to: never two requests closer than a turn, none "
-            + "after the run's time, and the quiet it made is said apart from the tool's own")
     void a_rate_named_in_one_line_is_kept_to() throws IOException {
-        // The budget pays for reading the document and starting up as well as for sending, and a
-        // busy Windows runner once spent four and a half seconds starting up, sending nothing in
-        // a budget of two. A run with no room for three turns between its first request and the
-        // end of its time says nothing about the rate either way, so it is run again with twice
-        // the time: a busy machine costs this test time, never its verdict, and everything below
-        // is checked on a run that had room.
+        // Starting up uses the budget too, and a busy Windows runner once spent 4.5 s of a budget
+        // of 2 s that way. A run with no room for three turns is run again with twice the budget.
         Duration budget = BUDGET;
         int answer = keepingToTheRate(budget);
         while (turnsLeft(budget) < 3 && budget.compareTo(LONGEST) < 0) {
@@ -84,9 +77,8 @@ class KeepingToARateCommandTest {
                     .isGreaterThan(BETWEEN.dividedBy(2));
         }
         Instant timeIsUp = timeIsUp(budget);
-        // A request whose turn came just before the time was up may still leave a little after
-        // it, as late as a busy machine is in building it and sending it: a Windows runner once took
-        // 55 ms. One still waiting for its turn is dropped; kept, it would go a turn or more late.
+        // A request whose turn came just before the time was up may leave a little after it: a
+        // Windows runner once took 55 ms.
         assertThat(sent.getLast())
                 .describedAs("nothing that waited for a turn went once the time was up")
                 .isBefore(timeIsUp.plus(BETWEEN));
@@ -95,22 +87,18 @@ class KeepingToARateCommandTest {
     }
 
     @Test
-    @DisplayName("with no rate named, the run goes as fast as the API answers and says nothing of a "
-            + "rate")
-    void no_rate_no_limit() throws IOException {
+    void with_no_rate_named_the_run_is_held_to_none() throws IOException {
         int answer = COMMAND.run(SHELTER, CEILING.toMillis() + "ms", A_FEW_HUNDRED.toArray(String[]::new));
 
         assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
-        assertFasterThanTheRate(arrivals());
+        assertFasterThanRate(arrivals());
         assertThat(text(engine(), "idleKeepingToTheRate")).isEqualTo("PT0S");
         assertThat(COMMAND.screen().toString()).doesNotContain("keeping to the rate")
                 .doesNotContain("engine.mostRequestsPerMinute");
     }
 
     @Test
-    @DisplayName("a rate given over a printed file that says not to keep to one is not kept to, "
-            + "even the default rate, and the run says so before it sends anything")
-    void a_rate_over_a_file_with_the_switch_off_is_said() throws IOException {
+    void a_rate_over_a_file_with_the_switch_off_is_not_kept_and_is_said() throws IOException {
         Path printed = Files.writeString(COMMAND.folder().resolve("settings.yaml"),
                 "engine:\n  limitTheRate: false\n  mostRequestsPerMinute: 600\n");
 
@@ -122,10 +110,10 @@ class KeepingToARateCommandTest {
         assertThat(answer).describedAs("%s%s", COMMAND.screen(), COMMAND.problems()).isZero();
         assertThat(COMMAND.screen().toString()).contains("  engine.mostRequestsPerMinute is 600, but "
                 + "engine.limitTheRate is false, so no rate is kept to");
-        assertFasterThanTheRate(arrivals());
+        assertFasterThanRate(arrivals());
     }
 
-    private static void assertFasterThanTheRate(List<Instant> arrivals) {
+    private static void assertFasterThanRate(List<Instant> arrivals) {
         assertThat(arrivals).hasSize(200);
         assertThat(Duration.between(arrivals.getFirst(), arrivals.getLast()))
                 .describedAs("at ten a second, two hundred requests take twenty seconds")

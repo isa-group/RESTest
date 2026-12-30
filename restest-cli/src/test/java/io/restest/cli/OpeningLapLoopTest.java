@@ -1,0 +1,207 @@
+package io.restest.cli;
+
+import static io.restest.cli.RunLoopScenario.SEED;
+import static io.restest.cli.RunLoopScenario.WORK_AHEAD;
+import static io.restest.cli.RunLoopScenario.heldOnceFor;
+import static io.restest.cli.RunLoopScenario.withPatience;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.restest.core.event.RunEvent;
+import io.restest.core.event.RunListener;
+import io.restest.core.execution.ParameterValue;
+import io.restest.core.execution.TestCase;
+import io.restest.core.execution.ValueOrigin;
+import io.restest.core.json.JsonValue;
+import io.restest.core.model.ApiModel;
+import io.restest.core.model.HttpMethod;
+import io.restest.core.model.ParameterLocation;
+import io.restest.core.settings.ScheduleSettings;
+import io.restest.core.settings.Settings;
+import io.restest.gen.Campaigns;
+import io.restest.gen.Dictionaries;
+import io.restest.gen.RandomTestCaseGenerator;
+import io.restest.spec.SwaggerSpecificationParser;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+// On a thread of its own, a test fails even when a loop gone wrong never hears it is stopped.
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class OpeningLapLoopTest {
+
+    // A wait whose last look is shorter than the others.
+    private static final Duration NOT_ONLY_WHOLE_LOOKS = Duration.ofMillis(220);
+
+    private final ApiModel model = new SwaggerSpecificationParser().parse("pet-shelter.yaml");
+    private final MovedClock clock = new MovedClock();
+    private final ApiEngine engine = new ApiEngine(clock, clock::after);
+
+    @Test
+    void the_opening_lap_sends_every_operation_once_in_stages() {
+        List<String> heard = new CopyOnWriteArrayList<>();
+
+        loop().listening(events -> events.subscribe(event -> {
+            switch (event) {
+                case RunEvent.PhaseStarted started -> heard.add("[" + started.phase());
+                case RunEvent.PhaseFinished finished -> heard.add(finished.phase() + "]");
+                case RunEvent.TestCasePlanned planned ->
+                        heard.add(planned.testCase().operation().value());
+                default -> { }
+            }
+        })).run();
+
+        assertThat(heard.subList(0, 6)).containsExactly("[opening lap", "listPets",
+                "listShelters", "addPet", "getPet", "opening lap]");
+        assertThat(heard.subList(6, heard.size()))
+                .describedAs("and then goes round in the order the document declares them")
+                .startsWith("listPets", "addPet", "getPet", "listShelters");
+    }
+
+    @Test
+    void each_stage_of_the_opening_lap_waits_for_the_one_before() {
+        engine.takes(request -> request.method() == io.restest.core.model.HttpMethod.POST
+                ? Duration.ofMillis(300) : Duration.ofMillis(1));
+
+        loop().run();
+
+        assertThat(engine.firstSent.get("getPet"))
+                .describedAs("reading one pet waits for the pet being created to be answered, "
+                        + "which took three hundred milliseconds")
+                .isEqualTo(engine.firstAnswered.get("addPet"));
+        assertThat(engine.firstSent.get("addPet"))
+                .describedAs("and creating one waits for the lists")
+                .isEqualTo(engine.firstAnswered.get("listPets"))
+                .isEqualTo(engine.firstAnswered.get("listShelters"));
+    }
+
+    @Test
+    void a_stage_of_the_opening_lap_waits_for_its_own_answers_only() {
+        // The list of shelters is answered after its stage has given up on it, so the answer to the
+        // list of pets, the other request of that stage, is left over.
+        engine.takes(request -> request.url().endsWith("/shelters") ? Duration.ofSeconds(3)
+                : request.method() == HttpMethod.POST ? Duration.ofMillis(300)
+                        : Duration.ofMillis(1));
+
+        loop().budget(Duration.ofSeconds(30)).mostRequests(model.operations().size())
+                .schedule(withPatience(Duration.ofSeconds(2))).run();
+
+        assertThat(engine.firstSent.get("addPet"))
+                .describedAs("the premise: the first stage gave up on the list of shelters")
+                .isLessThan(engine.firstAnswered.get("listShelters"));
+        assertThat(engine.firstSent.get("getPet"))
+                .describedAs("reading one pet waited for the pet being created to be answered")
+                .isEqualTo(engine.firstAnswered.get("addPet"));
+    }
+
+    @Test
+    void each_stage_is_built_once_the_memory_heard_the_stage_before() {
+        // The list of pets names pet seven, read two stages later. A listener slow to hear the list
+        // is subscribed ahead of the memory, so the answer is in long before the memory hears it.
+        engine.repliesWith(testCase -> testCase.operation().value().equals("listPets")
+                ? "[{\"id\": 7, \"name\": \"Rex\", \"petId\": 7}]" : "[]");
+        // A creation's body is never filled afresh, so its name can only come from the list.
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
+                Dictionaries.fuzzing().map(List::of).orElse(List.of()), Campaigns.carried(),
+                Settings.from(Map.of("generation.freshWhereMade", "false")));
+        List<TestCase> planned = new CopyOnWriteArrayList<>();
+
+        loop().generator(generator).listening(events -> {
+            events.subscribe(slowToHearPets());
+            generator.runListeners().forEach(events::subscribe);
+            events.subscribe(plannedInto(planned));
+        }).run();
+
+        // The creation is in the stage straight after the list, as in kafka.
+        JsonValue createdWith = planned.stream()
+                .filter(testCase -> testCase.operation().value().equals("addPet"))
+                .findFirst()
+                .orElseThrow()
+                .body()
+                .orElseThrow()
+                .value();
+        assertThat(((JsonValue.JsonObject) createdWith).member("name"))
+                .describedAs("the opening lap's creation names the pet the list named")
+                .contains(JsonValue.of("Rex"));
+        ParameterValue petId = planned.stream()
+                .filter(testCase -> testCase.operation().value().equals("getPet"))
+                .findFirst()
+                .orElseThrow()
+                .parameterValue("petId", ParameterLocation.PATH)
+                .orElseThrow();
+        assertThat(petId.value())
+                .describedAs("the opening lap's read of one pet names the pet the list named")
+                .isEqualTo(JsonValue.of(7));
+        assertThat(petId.origin()).isInstanceOf(ValueOrigin.Derived.class);
+    }
+
+    @Test
+    void a_stage_of_the_opening_lap_does_not_follow_the_hour() {
+        engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
+        clock.after(Duration.ofMillis(100), () -> clock.moveTheHourBy(Duration.ofHours(-1)));
+
+        loop().budget(Duration.ofSeconds(30)).mostRequests(model.operations().size())
+                .schedule(withPatience(NOT_ONLY_WHOLE_LOOKS)).run();
+
+        assertThat(engine.firstSent.get("addPet")).isEqualTo(NOT_ONLY_WHOLE_LOOKS);
+    }
+
+    @Test
+    void a_stage_of_the_opening_lap_waits_for_the_reports_no_longer_than_its_patience() {
+        loop().budget(Duration.ofSeconds(30)).mostRequests(model.operations().size())
+                .schedule(withPatience(NOT_ONLY_WHOLE_LOOKS))
+                .listening(events -> events.subscribe(heldOnceFor(clock, Duration.ofSeconds(10))))
+                .run();
+
+        assertThat(engine.firstAnswered.get("listShelters"))
+                .describedAs("the premise: the answers were in, and not heard")
+                .isEqualTo(Duration.ofMillis(1));
+        assertThat(engine.firstSent.get("addPet")).isEqualTo(NOT_ONLY_WHOLE_LOOKS);
+    }
+
+    @Test
+    void a_request_never_answered_holds_the_opening_lap_up_for_one_wait_at_most() {
+        // The first request of the lap, the list of pets, never comes back within the run.
+        engine.takes(request -> engine.asked() <= 1 ? Duration.ofSeconds(30) : Duration.ofMillis(1));
+        ScheduleSettings patientForAFifth = withPatience(Duration.ofMillis(200));
+
+        RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(2500)).schedule(patientForAFifth)
+                .run();
+
+        assertThat(engine.firstSent.get("addPet"))
+                .describedAs("the stage waited its fifth of a second for the list, then went on")
+                .isEqualTo(Duration.ofMillis(200));
+        assertThat(outcome.sent())
+                .describedAs("and the rest of the run went ahead as usual: %s", outcome)
+                .isGreaterThan(WORK_AHEAD * 10L);
+        assertThat(outcome.stillOwed())
+                .describedAs("the one that never came back is reported rather than waited out")
+                .isEqualTo(1);
+    }
+
+    private RunLoopScenario loop() {
+        return RunLoopScenario.onAMovedClock(clock, model, engine);
+    }
+
+    private RunListener slowToHearPets() {
+        AtomicBoolean heldUpOnce = new AtomicBoolean();
+        return event -> {
+            if (event instanceof RunEvent.InteractionCompleted completed
+                    && completed.interaction().testCase().operation().value().equals("listPets")
+                    && heldUpOnce.compareAndSet(false, true)) {
+                clock.holdListenerFor(Duration.ofMillis(300));
+            }
+        };
+    }
+
+    private static RunListener plannedInto(List<TestCase> planned) {
+        return event -> {
+            if (event instanceof RunEvent.TestCasePlanned sent) {
+                planned.add(sent.testCase());
+            }
+        };
+    }
+}

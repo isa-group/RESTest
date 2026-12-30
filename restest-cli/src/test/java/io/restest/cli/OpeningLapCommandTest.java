@@ -28,7 +28,6 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -55,13 +54,11 @@ class OpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("a run begins with every operation once - the lists, then what creates, then what "
-            + "reads one thing - and says what that round bought")
-    void a_run_begins_with_every_operation_once(@TempDir Path directory) throws IOException {
+    void a_run_begins_with_every_operation_once_and_says_what_the_lap_covered(@TempDir Path directory)
+            throws IOException {
         StringWriter screen = new StringWriter();
 
-        // Sixty requests see the whole round through, however cold the machine: the round's own
-        // requests are the first of them.
+        // Sixty requests see the whole lap through, however cold the machine.
         run(screen, "run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
                 "--set", STOP_AFTER_REQUESTS, "--set", SIXTY_REQUESTS,
                 "--seed", "20260923", "--out", directory.toString(), "--store");
@@ -73,7 +70,7 @@ class OpeningLapCommandTest {
         assertThat(sent.subList(2, 4)).containsExactly("addPet", "getPet");
         // Line by line, since a line ends differently on Windows.
         assertThat(screen.toString().lines())
-                .describedAs("the summary says what the round took and what it covered")
+                .describedAs("the summary says what the opening lap took and what it covered")
                 .anyMatch(line -> line.matches("  opening lap: 4 requests in [0-9.]+m?s, 4 of 4 "
                         + "operations answered 2xx"));
         JsonValue.JsonObject lap = (JsonValue.JsonObject) phases(directory).elements().get(0);
@@ -84,8 +81,7 @@ class OpeningLapCommandTest {
     }
 
     @Test
-    @DisplayName("switched off, a run goes round in the order the document declares from the start")
-    void switched_off_there_is_no_first_round(@TempDir Path directory) throws IOException {
+    void switched_off_a_run_has_no_opening_lap(@TempDir Path directory) throws IOException {
         StringWriter screen = new StringWriter();
 
         run(screen, "run", "pet-shelter.yaml", "--url", api.baseUrl(), "--budget", "30s",
@@ -93,16 +89,13 @@ class OpeningLapCommandTest {
                 "--seed", "20260923", "--out", directory.toString(), "--store",
                 "--set", "schedule.openingLap=false");
 
-        // The order it goes round in is pinned where it is decided, request by request; what the
-        // command line owes is that the switch reaches the run and the run says nothing of a round.
         assertThat(screen.toString()).doesNotContain("opening lap");
         assertThat(phases(directory).elements()).isEmpty();
         assertThat(firstOperationsSent(directory, 1)).isNotEmpty();
     }
 
     @Test
-    @DisplayName("an operation that says nothing about what it returns is asked for anything")
-    void nothing_declared_means_anything_accepted(@TempDir Path directory) throws IOException {
+    void an_operation_declaring_nothing_it_returns_is_asked_for_anything(@TempDir Path directory) throws IOException {
         Path document = Files.writeString(directory.resolve("openapi.yaml"), """
                 openapi: 3.0.3
                 info:

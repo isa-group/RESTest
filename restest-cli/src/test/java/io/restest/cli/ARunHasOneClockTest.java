@@ -25,15 +25,14 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
-// Each run is on a clock one day ahead of the computer's, to show a part of it left on that one.
-// Two do not show: the engine, which keeps that one and dates each request by it, and when the
-// document was read. A part left behind can make a run wait a day: hence the limit.
+// Each run is a day ahead of the computer's clock: a part left on that one shows, and may make
+// the run wait a day, hence the limit. The engine and the reading of the document do not show: the
+// engine keeps the computer's clock and dates each request by it.
 @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ARunHasOneClockTest {
 
@@ -64,26 +63,23 @@ class ARunHasOneClockTest {
     }
 
     @Test
-    @DisplayName("a run begins, ends and goes through its first round by the clock it is given")
-    void a_run_begins_and_ends_by_its_clock() {
+    void a_run_begins_ends_and_runs_its_opening_lap_by_its_clock() {
         Instant before = Instant.now();
 
-        Duration budget = runWithTimeToSend("pet-shelter.yaml");
+        Duration budget = runUntilItSends("pet-shelter.yaml");
 
         JsonValue.JsonObject report = ARun.report(out);
         assertThat(Instant.parse(text(object(report, "timeline"), "startedAt")))
                 .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD));
         assertThat(Duration.parse(text(object(report, "totals"), "elapsed")))
                 .isBetween(budget, budget.plusSeconds(30));
-        assertThat(rows(report, "phases")).singleElement().satisfies(firstRound ->
-                assertThat(Instant.parse(text(firstRound, "startedAt")))
+        assertThat(rows(report, "phases")).singleElement().satisfies(lap ->
+                assertThat(Instant.parse(text(lap, "startedAt")))
                         .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD)));
     }
 
     @Test
-    @DisplayName("a run stopped with answers still owed waits its grace for them, and says how "
-            + "long after it began it was stopped")
-    void a_run_stopped_waits_its_grace_by_its_clock() {
+    void a_run_stopped_waits_its_grace_and_says_when_by_its_clock() {
         api.stubFor(any(urlPathEqualTo("/shelters")).atPriority(1)
                 .willReturn(ARun.json("{}").withFixedDelay(10_000)));
         ARunCutShortTest.StopWhen stop = new ARunCutShortTest.StopWhen(() -> asked() >= 20);
@@ -103,7 +99,6 @@ class ARunHasOneClockTest {
     }
 
     @Test
-    @DisplayName("a run refused its whole first round says when by the clock it is given")
     void a_run_refused_says_when_by_its_clock() {
         Instant before = Instant.now();
         api.stubFor(any(anyUrl()).atPriority(1).willReturn(ARun.json(401, "{}")));
@@ -115,12 +110,11 @@ class ARunHasOneClockTest {
     }
 
     @Test
-    @DisplayName("a run told to wait sits the wait out by the clock it is given")
     void a_run_told_to_wait_waits_by_its_clock() {
         api.stubFor(any(anyUrl()).atPriority(1)
                 .willReturn(ARun.json(429, "{}").withHeader("Retry-After", "3600")));
 
-        runWithTimeToSend("a-single-operation.yaml");
+        runUntilItSends("a-single-operation.yaml");
 
         assertThat(rows(object(ARun.report(out), "toldToWait"), "operations")).singleElement()
                 .satisfies(told -> assertThat(((JsonValue.JsonNumber) told.member("turnsSkipped")
@@ -129,10 +123,9 @@ class ARunHasOneClockTest {
                         .isLessThan(20));
     }
 
-    // Starting up uses the budget too, and a busy Windows runner once took 4.5 s for that. A run is
-    // made again, with twice the budget, only when it sent nothing and its time was up by then: one
-    // that sent nothing for any other reason fails here at once.
-    private Duration runWithTimeToSend(String document) {
+    // Starting up uses the budget too, and a busy Windows runner once took 4.5 s. A run that sent
+    // nothing because its time was up by then is made again with twice the budget.
+    private Duration runUntilItSends(String document) {
         warmUp(document);
         Duration budget = BUDGET;
         int tries = 1;
@@ -150,16 +143,13 @@ class ARunHasOneClockTest {
         return budget;
     }
 
-    // A run of one request on the same API, whose result is not read, so that the short runs that
-    // follow start on a warm JVM. On a cold one, starting up and the first answer take far longer,
-    // and that answer can come after the deadline of a short run.
+    // On a cold JVM, starting up and the first answer can outlast the deadline of a short run.
     private void warmUp(String document) {
         run(neverStopped(), document, Duration.ofSeconds(30),
                 "--set", "schedule.stopAfterRequests=true",
                 "--set", "schedule.requestsBeforeStopping=1");
     }
 
-    // In a directory of its own, and with nothing left of the run before.
     private void run(StopSignals signals, String document, Duration budget, String... more) {
         clock = new OneDayAhead();
         runs++;
@@ -200,8 +190,8 @@ class ARunHasOneClockTest {
         private final AtomicReference<Instant> firstReading = new AtomicReference<>();
         private final AtomicReference<Instant> firstWait = new AtomicReference<>();
 
-        // A run reads the clock to say when it began, and its loop waits as soon as it decides: for
-        // room for the first request or, when its time is up, for the answers it is owed.
+        // From the first reading of the clock, which dates the start, to the first wait, which the
+        // loop makes as soon as it decides.
         private Duration startingUp() {
             return firstReading.get() == null || firstWait.get() == null ? Duration.ZERO
                     : Duration.between(firstReading.get(), firstWait.get());

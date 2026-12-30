@@ -17,8 +17,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -77,6 +77,13 @@ class ToldToWaitCommandTest {
     @RegisterExtension
     static final CommandAgainstSimulatedApi COMMAND = new CommandAgainstSimulatedApi();
 
+    // On a slow machine the first run against a new stand-in API can spend its whole budget
+    // starting up, so whichever test came first failed; one run with no time to send pays for it.
+    @BeforeAll
+    static void warmUp() throws IOException {
+        COMMAND.warmUp(SHELTER);
+    }
+
     @BeforeEach
     void answerEverything() {
         COMMAND.api().stubFor(any(anyUrl()).atPriority(9).willReturn(aResponse().withStatus(200)
@@ -84,10 +91,8 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("an operation answered 429 with Retry-After is sent nothing for that long, while "
-            + "the others go on, and the run says so and ends as it would have")
-    void an_operation_told_to_wait_is_left_alone() throws IOException {
-        askForQuiet("/pets");
+    void an_operation_answered_429_is_left_alone_while_the_others_go_on() throws IOException {
+        answer429For("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -112,10 +117,8 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("when a second operation is told to wait while another waits, nothing at all "
-            + "reaches the API until the wait is over")
-    void the_whole_api_waits() throws IOException {
-        askForQuiet("/pets", "/shelters");
+    void a_second_operation_told_to_wait_lets_nothing_reach_the_api() throws IOException {
+        answer429For("/pets", "/shelters");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -129,10 +132,8 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("when the whole API asks for quiet to the end of the run, what the engine held "
-            + "never reaches it, not even once the run's time is up")
     void what_is_held_at_the_end_is_never_sent() throws IOException {
-        askForQuietOf("3600", "/pets", "/shelters");
+        answer429ForSeconds("3600", "/pets", "/shelters");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -145,9 +146,8 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("switched off, a 429 is an answer like any other, and the run says nothing of it")
-    void switched_off_nothing_waits() throws IOException {
-        askForQuiet("/pets");
+    void switched_off_a_429_is_an_answer_like_any_other() throws IOException {
+        answer429For("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET, "--set", "schedule.waitWhenToldTo=false");
 
@@ -160,9 +160,7 @@ class ToldToWaitCommandTest {
     }
 
     @Test
-    @DisplayName("a run that waits when told to says its seed alone does not repeat it, and one "
-            + "with that off as well as everything else that depends on the API's replies does not")
-    void the_seed_line_speaks_while_waiting_is_on() throws IOException {
+    void the_seed_line_says_what_is_sent_depends_on_the_replies_only_while_waiting_is_on() throws IOException {
         Path plan = Files.writeString(COMMAND.folder().resolve("plan.yaml"), WITHOUT_THE_MEMORY);
         List<String> rest = new ArrayList<>(List.of("--campaign", plan.toString()));
         rest.addAll(EVERYTHING_ELSE_OFF);
@@ -176,11 +174,11 @@ class ToldToWaitCommandTest {
                 .contains(" operations can be tested, seed 1");
     }
 
-    private static void askForQuiet(String... paths) {
-        askForQuietOf("1", paths);
+    private static void answer429For(String... paths) {
+        answer429ForSeconds("1", paths);
     }
 
-    private static void askForQuietOf(String seconds, String... paths) {
+    private static void answer429ForSeconds(String seconds, String... paths) {
         for (String path : paths) {
             COMMAND.api().stubFor(get(urlPathEqualTo(path)).atPriority(1).willReturn(aResponse()
                     .withStatus(429).withHeader("Retry-After", seconds)));

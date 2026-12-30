@@ -13,14 +13,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class WaitingClockTest {
 
-    // How long a wait here lasts when nothing ends it before, and how long until something does.
     private static final Duration SHORT = Duration.ofMillis(50);
 
     // So long that a wait which did not hear what it waited for passes every limit here.
@@ -36,8 +34,7 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("it tells the hour and the reading of the computer")
-    void it_tells_the_time_of_the_computer() {
+    void the_system_clock_tells_the_hour_and_the_reading_of_the_computer() {
         Instant before = Instant.now();
         long began = System.nanoTime();
 
@@ -46,7 +43,6 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("a sleep lasts its length")
     void a_sleep_lasts_its_length() throws InterruptedException {
         long began = System.nanoTime();
 
@@ -56,8 +52,7 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("a wait for permits ends when another thread brings the last of them")
-    void a_wait_for_permits_ends_with_the_last_of_them() throws InterruptedException {
+    void a_wait_for_permits_ends_when_another_thread_brings_the_last() throws InterruptedException {
         Semaphore permits = new Semaphore(1);
         long began = System.nanoTime();
         later(permits::release);
@@ -69,8 +64,7 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("a wait for permits that do not come ends at its limit, and takes none")
-    void a_wait_for_permits_ends_at_its_limit() throws InterruptedException {
+    void a_wait_for_permits_that_never_come_ends_at_its_limit_and_takes_none() throws InterruptedException {
         Semaphore permits = new Semaphore(1);
         long began = System.nanoTime();
 
@@ -81,12 +75,10 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("a wait for the reports ends when the listeners have heard everything, or at its "
-            + "limit")
-    void a_wait_for_the_reports_ends_when_they_have_heard() {
+    void a_wait_for_the_reports_ends_when_the_listeners_have_heard_or_at_its_limit() {
         CountDownLatch busy = new CountDownLatch(1);
         try (EventStream events = new EventStream()) {
-            announceToAListenerBusyUntil(busy, events);
+            announceToBusyListener(busy, events);
             long began = System.nanoTime();
 
             assertThat(clock.awaitDelivery(events, SHORT)).isFalse();
@@ -99,7 +91,6 @@ class WaitingClockTest {
     }
 
     @Test
-    @DisplayName("an interruption ends every wait")
     void an_interruption_ends_every_wait() {
         Thread waiting = Thread.currentThread();
         long began = System.nanoTime();
@@ -113,7 +104,7 @@ class WaitingClockTest {
 
         CountDownLatch busy = new CountDownLatch(1);
         try (EventStream events = new EventStream()) {
-            announceToAListenerBusyUntil(busy, events);
+            announceToBusyListener(busy, events);
             later(waiting::interrupt);
             assertThat(clock.awaitDelivery(events, LONG)).isFalse();
             assertThat(Thread.interrupted()).describedAs("it stays interrupted").isTrue();
@@ -126,7 +117,7 @@ class WaitingClockTest {
         another.schedule(what, SHORT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    private static void announceToAListenerBusyUntil(CountDownLatch free, EventStream events) {
+    private static void announceToBusyListener(CountDownLatch free, EventStream events) {
         events.subscribe(event -> {
             try {
                 free.await();

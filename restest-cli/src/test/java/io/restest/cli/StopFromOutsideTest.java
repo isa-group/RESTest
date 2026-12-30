@@ -7,14 +7,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class StopFromOutsideTest {
 
     @Test
-    @DisplayName("a run nobody stopped has not been asked to stop")
-    void nobody_asked() {
+    void a_run_nobody_stopped_has_not_been_asked_to_stop() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         assertThat(stop.asked()).isFalse();
@@ -22,13 +20,13 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("a run is stopped when it is first asked, however often it is asked after")
-    void the_first_order_is_the_one_that_counts() throws InterruptedException {
-        StopFromOutside stop = new StopFromOutside(InstantSource.system());
+    void a_stop_asked_twice_keeps_the_moment_of_the_first() throws InterruptedException {
+        MovedClock clock = new MovedClock();
+        StopFromOutside stop = new StopFromOutside(clock);
 
         stop.ask();
         Instant first = stop.askedAt().orElseThrow();
-        Thread.sleep(20);
+        clock.sleep(Duration.ofMillis(20));
         stop.ask();
 
         assertThat(stop.asked()).isTrue();
@@ -36,8 +34,7 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("a run stopped before it began testing is not waited for, and may not begin")
-    void a_run_stopped_before_it_began_is_not_waited_for() {
+    void a_run_stopped_before_it_began_is_not_waited_for_and_may_not_begin() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
         long began = System.nanoTime();
@@ -51,7 +48,6 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("a run that has begun testing is waited for")
     void a_run_that_has_begun_is_waited_for() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
 
@@ -61,7 +57,6 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("the wait ends as soon as the run says it is done")
     void the_wait_ends_when_the_run_is_done() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
@@ -80,8 +75,7 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("the wait ends when its time is up, and says the run was not done")
-    void the_wait_has_an_end() {
+    void the_wait_ends_when_its_time_is_up_and_says_the_run_was_not_done() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
 
@@ -95,8 +89,7 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("a run that was done before it was stopped lets the program end at once")
-    void done_before_it_was_stopped() {
+    void a_run_done_before_it_was_stopped_is_not_waited_for() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
         stop.wrappedUp();
@@ -106,7 +99,6 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("a wait longer than the clock can count is waited like any other")
     void a_wait_too_long_to_count_is_still_a_wait() {
         StopFromOutside stop = new StopFromOutside(InstantSource.system());
         assertThat(stop.beginTesting()).isTrue();
@@ -121,8 +113,7 @@ class StopFromOutsideTest {
     }
 
     @Test
-    @DisplayName("Java's own arrangement is undone once the run is over, and undoing it twice is harmless")
-    void the_shutdown_hook_is_undone() {
+    void the_shutdown_hook_is_undone_and_undoing_it_twice_is_harmless() {
         AtomicBoolean ran = new AtomicBoolean();
         StopSignals.Arrangement heard = StopSignals.shutdownHook()
                 .whenStopped(() -> ran.set(true));

@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,7 +40,6 @@ class ToldToWaitTest {
     private final Clock clock = new Clock(START);
 
     @Test
-    @DisplayName("a 429 that does not say for how long leaves its operation alone for the first guess, and no other")
     void a_429_without_a_header_waits_the_first_guess() {
         ToldToWait waits = watching(SETTINGS);
 
@@ -57,7 +55,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("the guess doubles each time the operation is told again, up to the ceiling")
     void the_guess_doubles_up_to_the_ceiling() {
         ToldToWait waits = watching(SETTINGS);
         List<Duration> lengths = new ArrayList<>();
@@ -74,7 +71,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("an ordinary answer to a request sent after the wait brings the guess back; a stale one does not")
     void only_an_answer_sent_after_the_wait_brings_the_guess_back() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
@@ -98,9 +94,7 @@ class ToldToWaitTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(ints = {200, 400, 404, 500, 503})
-    @DisplayName("any answer that does not ask to wait, sent after the wait, brings the guess back to "
-            + "the start")
-    void any_answer_without_a_wait_brings_the_guess_back(int status) {
+    void any_answer_without_a_wait_sent_after_the_wait_brings_the_guess_back(int status) {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
         Instant over = START.plusSeconds(1);
@@ -113,7 +107,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a 503 that says how long to wait is a wait, and brings no guess back")
     void a_503_with_a_header_brings_no_guess_back() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
@@ -127,8 +120,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a request that got no reply says nothing, and brings no guess back")
-    void no_reply_says_nothing() {
+    void no_reply_says_nothing_and_brings_no_guess_back() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
         clock.at(START.plusSeconds(1));
@@ -140,8 +132,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a 429 that says for how long is obeyed, and leaves the guess where it was")
-    void a_stated_wait_is_obeyed_and_leaves_the_guess() {
+    void a_stated_wait_is_obeyed_and_the_guess_stays_where_it_was() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START, "Retry-After", "10"));
         assertThat(waits.soonestEnd()).contains(START.plusSeconds(10));
@@ -153,7 +144,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a 503 waits only when it says for how long; otherwise it is a server error like any other")
     void a_503_waits_only_with_a_header() {
         ToldToWait waits = watching(SETTINGS);
 
@@ -168,7 +158,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a refusal of a request sent before the wait began only ever moves its end later")
     void a_refusal_sent_before_the_wait_moves_its_end_later_only() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START, "Retry-After", "5"));
@@ -185,8 +174,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a second operation told while another waits makes the whole API wait, and asks the engine to hold")
-    void a_second_operation_makes_the_whole_api_wait() {
+    void a_second_operation_makes_the_whole_api_wait_and_holds_the_engine() {
         ToldToWait waits = watching(SETTINGS);
         assertThat(waits.settled(CREATE, reply(429, START))).isEmpty();
 
@@ -200,7 +188,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("the whole API's own wait doubles when it is told again after its wait")
     void the_whole_api_doubles_its_own_wait() {
         ToldToWait waits = watching(settings(true, Duration.ofSeconds(1), Duration.ofSeconds(60)));
         waits.settled(CREATE, reply(429, START));
@@ -217,7 +204,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a refusal stating a later moment during the whole API's wait moves it, and holds the engine longer")
     void a_later_moment_moves_the_whole_apis_wait() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
@@ -233,8 +219,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("an ordinary answer while one operation waits makes nobody else wait")
-    void an_ordinary_answer_changes_nothing() {
+    void an_ordinary_answer_makes_nobody_else_wait() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
 
@@ -244,8 +229,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("nothing an API writes in Retry-After makes it fail, and no wait outlasts the run")
-    void a_hostile_header_never_fails() {
+    void a_hostile_header_never_fails_and_no_wait_outlasts_the_run() {
         ToldToWait waits = watching(SETTINGS);
         for (String value : List.of("100000000000000000", "9223372036854775807",
                 "99999999999999999999999", "Fri, 31 Dec 9999 23:59:59 GMT", "-1", "\u0000")) {
@@ -259,8 +243,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("switched off, nothing waits and there is nothing to say")
-    void switched_off() {
+    void switched_off_nothing_waits_and_nothing_is_said() {
         ToldToWait waits = watching(settings(false, Duration.ofSeconds(1),
                 Duration.ofSeconds(4)));
 
@@ -272,8 +255,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a run never told to wait says so")
-    void never_told() {
+    void a_run_never_told_to_wait_says_so() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(200, START));
 
@@ -281,8 +263,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("the summary counts every wait, the turns it skipped and the time it took, up to the moment sending stopped")
-    void the_summary_counts_up_to_the_stop() {
+    void the_summary_counts_waits_turns_skipped_and_time_until_sending_stopped() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(CREATE, reply(429, START));
         waits.ownWaitAllowsSending(CREATE);
@@ -306,8 +287,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("a wait that lasts to the end of the run is the last: what is heard once the time is "
-            + "up begins none, whenever its request went out")
     void nothing_heard_once_the_time_is_up_begins_a_wait() {
         ToldToWait waits = watching(SETTINGS);
         waits.settled(READ, reply(429, START, "Retry-After", "7200"));
@@ -331,8 +310,7 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("the soonest wait is the one that ends first, the whole API's included")
-    void the_soonest_wait() {
+    void the_soonest_end_is_the_earliest_end_of_any_wait_the_whole_apis_included() {
         ToldToWait waits = watching(SETTINGS);
         assertThat(waits.soonestEnd()).isEmpty();
         waits.settled(CREATE, reply(429, START, "Retry-After", "20"));
@@ -344,7 +322,6 @@ class ToldToWaitTest {
     }
 
     @Test
-    @DisplayName("many refusals of one moment settled at once begin one wait, whichever thread is first")
     void refusals_settled_at_once_begin_one_wait() throws InterruptedException {
         ToldToWait waits = watching(SETTINGS);
         CountDownLatch go = new CountDownLatch(1);

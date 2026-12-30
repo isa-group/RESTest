@@ -52,15 +52,16 @@ final class CommandAgainstSimulatedApi
 
     @Override
     public void afterEach(ExtensionContext context) throws IOException {
-        if (folder == null) {
-            return;
+        deleteFolder();
+    }
+
+    void warmUp(String document) throws IOException {
+        folder = Files.createTempDirectory("restest-command");
+        try {
+            run(document, "1ms");
+        } finally {
+            deleteFolder();
         }
-        try (Stream<Path> inside = Files.walk(folder)) {
-            for (Path path : inside.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(path);
-            }
-        }
-        folder = null;
     }
 
     WireMockServer api() {
@@ -91,7 +92,6 @@ final class CommandAgainstSimulatedApi
         return run(document, budget, Map.of(), more);
     }
 
-    // Forgets the previous run's screen, problems and requests.
     int run(String document, String budget, Map<String, String> environment, String... more)
             throws IOException {
         api.resetRequests();
@@ -108,6 +108,18 @@ final class CommandAgainstSimulatedApi
             outWriter.flush();
             errWriter.flush();
         }
+    }
+
+    private void deleteFolder() throws IOException {
+        if (folder == null) {
+            return;
+        }
+        try (Stream<Path> inside = Files.walk(folder)) {
+            for (Path path : inside.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        }
+        folder = null;
     }
 
     private void forgetWhatWasSaid() {
