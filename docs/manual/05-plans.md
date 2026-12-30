@@ -1,19 +1,18 @@
 # Plans
 
-Every run follows a **plan**: a short file that says how the run builds its requests, where their
-values come from, and which operations it may touch. You never need to write one, because RESTest
-carries its own; but its plan is a file you can print, change and hand back, and this chapter shows
-the changes most people want. The format itself, every word of it, is [The campaign
-file](../campaign-format.md).
+Use a plan to choose operations and decide how RESTest builds requests.
+Start with the built-in plan and edit only what you need.
+[The plan file](../campaign-format.md) describes the format.
 
 ## The plan RESTest carries
+
+Print the whole file, including the comments.
 
 ```bash
 restest run --print-campaign
 ```
 
-writes out the plan, with comments that explain each part. Its strategies and their shares, picked
-out of it:
+To see just the strategy names and shares, filter the output.
 
 ```bash
 restest run --print-campaign | grep -E 'name:|share:'
@@ -30,86 +29,100 @@ restest run --print-campaign | grep -E 'name:|share:'
     share: 10
 ```
 
-A plan is a handful of **strategies**, each a way of building a request, with a
-**share** of the run out of a hundred and a **kind**, which is what it does. Each of the four here is
-named after its kind, though a name is only a label for reports:
+| Field | How to read it |
+|---|---|
+| `name` | A unique label for the report. The built-in plan names each strategy after its kind |
+| `kind` | How RESTest builds a request |
+| `share` | The chance in 100 of choosing this strategy on a new draw |
+| `sources` | Where to look for each value |
 
-- `nominal` builds requests meant to be accepted.
-- `sequences` does the same, and turns each creation into the first step of a short series about
-  the thing created.
-- `mutation` takes a request the API accepted and changes one thing in it.
-- `fuzzing` pushes at the API with values nobody sensible would send, from a list RESTest keeps for
-  that.
+Compare the four kinds with the [examples in chapter 1](01-what-restest-is-for.md#how-a-run-works).
+A `mutation` needs an accepted request to change. A `sequences` draw needs a suitable creation to start a series.
 
-Each strategy lists its **sources**, the places a value can come from, which are asked in the order
-written; `fuzzing` is the exception, which asks RESTest's own list first and lists only `random`, for
-what that list cannot fill. In the others, `enum` is first: when the document gives a closed list of the values it accepts, a value
-comes from that list. After it comes a **weighted** group, a map from each source to its weight,
-among which the value is drawn by weight each time: `example` (a sample the document writes down),
-`random` (a value invented to fit what the document says), `observed` (a value the API has already
-returned), `dictionaries` (the lists you hand over), and `default` (the document's default).
+### Where a value comes from
+
+Read the sources from top to bottom. RESTest takes the first answer.
+
+1. For `nominal`, start with `enum`. If the document lists permitted values, RESTest tries that list first.
+2. Next comes a `weighted` group. RESTest asks each member and draws among the answers in proportion to their weights.
+3. For `fuzzing`, RESTest tries its built-in list of unusual values before asking `random` to fill gaps.
+
+| Source in the built-in group | What it offers |
+|---|---|
+| `example` | A sample from the document |
+| `random` | A value RESTest invents to fit the declared shape |
+| `observed` | A value from earlier replies or accepted inputs |
+| `dictionaries` | Values from the files you supply |
+| `default` | The default in the document |
+
+For instance, an owner identifier from a reply can help RESTest read that owner later.
+See [what RESTest can reuse](../campaign-format.md#what-observed-can-reuse).
 
 ## Changing a plan
 
-Save it, change it, hand it back:
+Save the plan as `plan.yaml`. Edit the file between these two commands.
 
 ```bash
 restest run --print-campaign > plan.yaml
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --campaign plan.yaml
 ```
 
-A plan RESTest cannot read stops the run before it sends anything, and says why: a misspelt word, a
-share that does not add up. It never carries on with half a plan, because what a plan leaves out may
-be exactly what you asked it to keep away from. An editor can catch the misspelt words among those
-as you type, with [the plan's JSON Schema](../schemas.md).
+- Check the file in your editor with the [JSON Schema](../schemas.md#in-an-editor).
+- Read the startup messages for unknown operations or missing dictionaries.
+- If RESTest rejects the plan, fix the reported problem before testing.
+  RESTest stops to avoid dropping restrictions on operations.
 
 ### Changing nothing on the API
 
-To keep a run to the requests that only read, add a block at the end of the plan:
+To try only methods HTTP defines as safe, add this block at the end of the file.
 
 ```yaml
 operations:
   methods: [GET, HEAD, OPTIONS, TRACE]
 ```
 
-Those are the methods HTTP itself calls *safe*. Most APIs keep to that, but not all: an API that
-searches with `POST` loses that search, and one that changes something on a `GET` is not stopped by
-this.
+- This excludes searches that use `POST`.
+- **Keep using a disposable API.** The filter cannot prevent a server from changing data on `GET`.
 
 ### Only some operations
 
-`only` keeps the run to the operations it names, by the `operationId` the document gives them or by
-method and path:
+Use `only` to select by `operationId` or by method and exact path.
 
 ```yaml
 operations:
   only: [listOwners, getOwner, "GET /api/pettypes"]
 ```
 
-An operation named here that the document does not have is reported before any request is sent,
-since a plan written against an older document tests less than its author believes.
+To combine filters, put `methods` and `only` in the same `operations` block.
+Each operation must match both [filters](../campaign-format.md#which-operations-a-run-may-touch).
 
 ### Pushing harder, or not at all
 
-`fuzzing`'s share is how much of the run pushes. Shares add up to a hundred, so to change one, change
-another to match. To push not at all, take the `fuzzing` strategy out and give its share to the
-others.
+- To double the chance of a `fuzzing` draw, raise its share to 20 and reduce `nominal` to 35.
+- To remove `fuzzing` draws, delete that strategy and raise `nominal` to 55 in the original plan.
+- Keep the shares at 100 in total. Mutations can still use individual values from the `fuzzing` list.
 
-### A run that the seed repeats
+## Repeating a run
 
-A run prints its **seed**, the number every choice it makes by chance comes from. `--seed` with the
-same number makes the same choices. But four things make a run depend on the API's answers as well —
-the `observed` source, the changes to accepted requests and the series, in the plan RESTest carries,
-and leaving alone an operation the API asks to be left alone (`schedule.waitWhenToldTo`) — so with
-them the seed makes a similar run rather than the same one. [Getting the seed
-back](../switches.md#getting-the-seed-back) has the plan and the settings that leave all four out,
-and with them `--seed` repeats a run exactly. `--store`, which keeps the run you actually had, is
-usually the better record.
+The **seed** is the number RESTest uses for random choices.
+Copy it from the start of the run and pass it back with `--seed`.
 
-## What a plan is not
+1. Restore the API to the same starting state. For the clinic, [replace the container](03-a-first-run.md#running-it-again).
+2. Keep the document, plan, settings, dictionaries and budget the same.
+3. Give each run its own `--out` directory. Use `--store` to inspect [recorded exchanges](04-reading-what-a-run-says.md#asking-the-stored-run).
 
-A plan is about **the API**: where values come from, what to touch. How **the tool** behaves — how
-many requests it keeps in flight, how long it waits — is a setting, the subject of [chapter
-7](07-settings.md), because it would be the same against any API on the same machine.
+The same seed alone cannot reproduce choices that depend on replies.
 
-The [next chapter](06-dictionaries.md) hands over values of your own.
+| Dependency | How a reply can change the next request |
+|---|---|
+| `observed` | Supplies an identifier |
+| Mutations | RESTest needs a request the API accepted |
+| Series | A failed creation can prevent later steps |
+| `schedule.waitWhenToldTo` | A pause can skip a turn |
+
+To repeat random choices, use the [plan and settings that remove all four dependencies](../switches.md#getting-the-seed-back).
+A time limit can still change how many requests RESTest sends.
+
+Use [settings](07-settings.md) for tool limits such as concurrency and timeouts.
+
+[Next — Dictionaries](06-dictionaries.md)
