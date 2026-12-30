@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.time.Duration;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EngineStatisticsTest {
 
     @Test
-    @DisplayName("a run that never started reads as nothing wasted, not everything wasted")
-    void an_empty_run_is_not_reported_as_entirely_idle() {
+    void none_has_zero_requests_idle_fraction_busy_and_mean_response_time() {
         EngineStatistics none = EngineStatistics.none();
 
         assertThat(none.requestsSent()).isZero();
@@ -21,7 +19,6 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("idle time is reported as a share of the run, and the rest of it is busy")
     void idle_and_busy_split_the_wall_clock() {
         EngineStatistics statistics = new EngineStatistics(10, Duration.ofSeconds(20),
                 Duration.ofSeconds(5), Duration.ofSeconds(30), 4, 8);
@@ -31,7 +28,6 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("the total response time may exceed the run, because requests overlap")
     void mean_response_time_is_derived_from_the_total() {
         EngineStatistics statistics = new EngineStatistics(4, Duration.ofSeconds(10),
                 Duration.ZERO, Duration.ofSeconds(20), 4, 4);
@@ -41,7 +37,6 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("idle time is part of the run, so it cannot exceed it")
     void idle_time_beyond_the_wall_clock_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new EngineStatistics(1, Duration.ofSeconds(1),
@@ -50,8 +45,7 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("the idle time kept to a rate is part of the idle time, so it cannot exceed it")
-    void idle_kept_to_the_rate_cannot_exceed_idle() {
+    void idle_keeping_to_the_rate_beyond_the_idle_time_is_refused() {
         EngineStatistics kept = new EngineStatistics(10, Duration.ofSeconds(10),
                 Duration.ofSeconds(8), Duration.ofSeconds(2), 1, 4, Duration.ofSeconds(7));
 
@@ -69,8 +63,7 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("negative counts and durations are refused")
-    void negative_values_are_refused() {
+    void negative_counts_and_durations_are_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new EngineStatistics(-1, Duration.ZERO, Duration.ZERO,
                         Duration.ZERO, 0, 0))
@@ -86,7 +79,6 @@ class EngineStatisticsTest {
     }
 
     @Test
-    @DisplayName("the printed form says how much of the run was idle, in plain percent")
     void to_string_states_the_idle_share() {
         EngineStatistics statistics = new EngineStatistics(2, Duration.ofSeconds(10),
                 Duration.ofSeconds(1), Duration.ofSeconds(4), 2, 4);
