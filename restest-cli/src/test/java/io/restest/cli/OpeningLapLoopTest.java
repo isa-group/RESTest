@@ -129,7 +129,7 @@ class OpeningLapLoopTest {
                 .orElseThrow()
                 .value();
         assertThat(((JsonValue.JsonObject) createdWith).member("name"))
-                .describedAs("the first round's creation names the pet the list named")
+                .describedAs("the opening lap's creation names the pet the list named")
                 .contains(JsonValue.of("Rex"));
         ParameterValue petId = planned.stream()
                 .filter(testCase -> testCase.operation().value().equals("getPet"))
@@ -138,7 +138,7 @@ class OpeningLapLoopTest {
                 .parameterValue("petId", ParameterLocation.PATH)
                 .orElseThrow();
         assertThat(petId.value())
-                .describedAs("the first round's read of one pet names the pet the list named")
+                .describedAs("the opening lap's read of one pet names the pet the list named")
                 .isEqualTo(JsonValue.of(7));
         assertThat(petId.origin()).isInstanceOf(ValueOrigin.Derived.class);
     }
@@ -211,7 +211,7 @@ class OpeningLapLoopTest {
                 .run();
 
         assertThat(engine.firstSent.get("addPet"))
-                .describedAs("the round waited its fifth of a second for the list, then went on")
+                .describedAs("the stage waited its fifth of a second for the list, then went on")
                 .isEqualTo(Duration.ofMillis(200));
         assertThat(outcome.sent())
                 .describedAs("and the rest of the run went ahead as usual: %s", outcome)

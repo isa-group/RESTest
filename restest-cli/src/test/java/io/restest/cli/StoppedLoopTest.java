@@ -161,7 +161,7 @@ class StoppedLoopTest {
 
     @Test
     void a_stop_during_the_opening_lap_cuts_it_short() {
-        // Every answer is slower than the round is willing to wait, so the round sits in a wait.
+        // Every answer is slower than the stage is willing to wait, so the stage sits in a wait.
         engine.takes(request -> Duration.ofSeconds(20));
         ScheduleSettings patient = withPatience(Duration.ofSeconds(10));
         List<RunEvent.PhaseFinished> ended = new CopyOnWriteArrayList<>();
@@ -182,7 +182,7 @@ class StoppedLoopTest {
                         stopped.plus(INTERRUPT_GRACE).plus(A_LOOK));
         assertThat(outcome.cutShort()).isTrue();
         assertThat(ended).singleElement()
-                .satisfies(round -> assertThat(round.cutShort()).isTrue());
+                .satisfies(lap -> assertThat(lap.cutShort()).isTrue());
     }
 
     @Test

@@ -59,7 +59,7 @@ class RunLoopTest {
         RunLoop.Outcome outcome = scenario.run();
 
         assertThat(outcome.sent())
-                .describedAs("the first round's requests count towards the size: %s", outcome)
+                .describedAs("the opening lap's requests count towards the size: %s", outcome)
                 .isEqualTo(12);
         assertThat(outcome.answered()).isEqualTo(12);
         assertThat(outcome.stillOwed())
@@ -318,10 +318,10 @@ class RunLoopTest {
 
         assertThat(outcome.sent()).isZero();
         assertThat(outcome.notAssembled())
-                .describedAs("every operation tried once in the first round and once more after it")
+                .describedAs("every operation tried once in the opening lap and once more after it")
                 .isEqualTo(2L * model.operations().size());
         assertThat(outcome.passes())
-                .describedAs("the first round is not one of the ordinary rounds a run counts")
+                .describedAs("the opening lap is not one of the ordinary rounds a run counts")
                 .isEqualTo(1);
         assertThat(outcome.nothingCouldBeBuilt()).isTrue();
     }

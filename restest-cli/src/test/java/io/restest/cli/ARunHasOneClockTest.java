@@ -72,8 +72,8 @@ class ARunHasOneClockTest {
                 .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD));
         assertThat(Duration.parse(text(object(report, "totals"), "elapsed")))
                 .isBetween(budget, budget.plusSeconds(30));
-        assertThat(rows(report, "phases")).singleElement().satisfies(firstRound ->
-                assertThat(Instant.parse(text(firstRound, "startedAt")))
+        assertThat(rows(report, "phases")).singleElement().satisfies(lap ->
+                assertThat(Instant.parse(text(lap, "startedAt")))
                         .isBetween(before.plus(AHEAD), Instant.now().plus(AHEAD)));
     }
 

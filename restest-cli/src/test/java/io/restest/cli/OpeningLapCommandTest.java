@@ -70,7 +70,7 @@ class OpeningLapCommandTest {
         assertThat(sent.subList(2, 4)).containsExactly("addPet", "getPet");
         // Line by line, since a line ends differently on Windows.
         assertThat(screen.toString().lines())
-                .describedAs("the summary says what the round took and what it covered")
+                .describedAs("the summary says what the opening lap took and what it covered")
                 .anyMatch(line -> line.matches("  opening lap: 4 requests in [0-9.]+m?s, 4 of 4 "
                         + "operations answered 2xx"));
         JsonValue.JsonObject lap = (JsonValue.JsonObject) phases(directory).elements().get(0);
