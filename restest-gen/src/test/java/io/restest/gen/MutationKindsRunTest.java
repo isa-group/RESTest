@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MutationKindsRunTest {
@@ -86,9 +85,7 @@ class MutationKindsRunTest {
     private static final int FULL_ROUNDS = 50;
 
     @Test
-    @DisplayName("a run with a change of each kind that the other kept runs leave out or show "
-            + "seldom sends what it always sent")
-    void the_kinds_no_other_kept_run_shows() throws IOException {
+    void a_run_with_a_mutation_of_each_kind_the_other_pinned_runs_miss_sends_what_it_always_sent() throws IOException {
         SeededRunsTest.Run run = SeededRunsTest.Run.following(API, PLAN, SETTINGS, FULL_ROUNDS);
         List<String> lines = described(run);
 

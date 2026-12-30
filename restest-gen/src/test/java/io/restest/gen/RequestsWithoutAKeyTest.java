@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RequestsWithoutAKeyTest {
@@ -26,36 +25,26 @@ class RequestsWithoutAKeyTest {
 
     private static final String BASE = "http://localhost:8080";
 
-    private static final List<String> DOCUMENTS = List.of(
-            "community/Amadeus/openapi.yaml",
-            "community/BigOven/openapi.yaml",
-            "community/BingWebSearch/openapi.yaml",
-            "community/DHL/openapi.yaml",
-            "community/Graphhopper/openapi.yaml",
-            "community/LanguageTool/openapi.json",
-            "community/OMDb/openapi.yaml",
-            "community/Petstore/openapi.yaml",
-            "community/Tumblr/openapi.yaml");
+    private static final List<String> APIS = List.of("Amadeus", "BigOven", "BingWebSearch", "DHL",
+            "Graphhopper", "LanguageTool", "OMDb", "Petstore", "Tumblr");
 
     @Test
-    @DisplayName("an API that asks for a key, given none, is sent what it would be sent if its "
-            + "document said nothing about keys")
     void a_document_that_asks_for_a_key_is_sent_what_a_silent_one_would_be() {
         int declaringAKey = 0;
         int compared = 0;
-        for (String document : DOCUMENTS) {
-            ApiModel model = TheCorpus.parse(TheCorpus.specifications().resolve(document));
+        for (String api : APIS) {
+            ApiModel model = TheCorpus.community(api);
             if (!model.securitySchemes().isEmpty()) {
                 declaringAKey++;
             }
             CredentialPlan.Found noKey = CredentialPlan.gather(List.of(), model, false);
-            assertThat(noKey.refusals()).describedAs("%s", document).isEmpty();
+            assertThat(noKey.refusals()).describedAs("%s", api).isEmpty();
 
             List<String> asWritten = requests(noKey.plan().modelToFillIn(model));
             List<String> saysNothing = requests(withoutKeys(model));
 
             assertThat(asWritten)
-                    .describedAs("%s, read with what it says about keys and without it", document)
+                    .describedAs("%s, read with what it says about keys and without it", api)
                     .isEqualTo(saysNothing);
             compared += asWritten.size();
         }

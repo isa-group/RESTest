@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SeededRunsTest {
@@ -37,8 +36,7 @@ class SeededRunsTest {
     private static final Instant NOW = Instant.parse("2026-09-23T10:00:00Z");
 
     @Test
-    @DisplayName("a run that changes requests the API accepted sends what it always sent")
-    void a_run_that_changes_accepted_requests() throws IOException {
+    void a_run_that_mutates_accepted_requests_sends_what_it_always_sent() throws IOException {
         Run run = Run.following("seeded-run-mutations.yaml");
 
         PinnedRuns.assertSameAsKept("seeded-run-mutations.txt", run.lines);
@@ -51,8 +49,7 @@ class SeededRunsTest {
     }
 
     @Test
-    @DisplayName("a run that sends series sends what it always sent")
-    void a_run_that_sends_series() throws IOException {
+    void a_run_that_sends_sequences_sends_what_it_always_sent() throws IOException {
         Run run = Run.following("seeded-run-series.yaml");
 
         PinnedRuns.assertSameAsKept("seeded-run-series.txt", run.lines);
@@ -66,8 +63,7 @@ class SeededRunsTest {
     }
 
     @Test
-    @DisplayName("a run that reuses values the API returned sends what it always sent")
-    void a_run_that_reuses_returned_values() throws IOException {
+    void a_run_that_reuses_returned_values_sends_what_it_always_sent() throws IOException {
         Run run = Run.following("seeded-run-observed.yaml");
 
         PinnedRuns.assertSameAsKept("seeded-run-observed.txt", run.lines);

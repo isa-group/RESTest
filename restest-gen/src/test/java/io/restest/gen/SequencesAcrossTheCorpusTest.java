@@ -33,7 +33,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SequencesAcrossTheCorpusTest {
@@ -41,51 +40,35 @@ class SequencesAcrossTheCorpusTest {
     private static final long SEED = 20261005L;
 
     @Test
-    @DisplayName("every series of every creation in the corpus is built from start to end without "
-            + "throwing, sends every step it plans, and only ever sends operations the run may "
-            + "touch")
-    void every_series_builds() {
+    void every_sequence_in_the_corpus_is_built_to_its_end_with_only_testable_operations() {
         int walked = 0;
         int steps = 0;
         Set<String> stoppedShort = new TreeSet<>();
         for (TheCorpus.Document document : TheCorpus.documents()) {
-            ApiModel model = document.model();
             for (Sequences.Shape shape : Sequences.Shape.values()) {
-                RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
-                        List.of(), onlySeries(), Settings.defaults().withSequences(only(shape)));
-                Optional<Sequences> series = generator.sequences();
-                if (series.isEmpty()) {
-                    continue;
-                }
+                RandomTestCaseGenerator generator = new RandomTestCaseGenerator(document.model(),
+                        SEED, List.of(), Plans.onlySequences(),
+                        Settings.defaults().withSequences(only(shape)));
                 Set<OperationId> testable = generator.testableOperations().stream()
                         .map(Operation::id).collect(Collectors.toSet());
                 Creations creations = Creations.among(generator.testableOperations());
+                Optional<Sequences> sequences = generator.sequences();
                 for (Operation operation : generator.testableOperations()) {
-                    if (!series.get().startsOn(operation)) {
+                    Optional<SequenceRun> started = sequenceStartedFrom(document, shape, generator,
+                            sequences, creations, operation);
+                    if (started.isEmpty()) {
                         continue;
                     }
-                    Optional<TestCase> first = generator.generate(operation);
-                    if (first.isEmpty()) {
-                        continue;
-                    }
-                    String described = document.api() + " " + shape.named()
-                            + " from " + operation.id();
-                    int planned = series.get().stepsPlanned(first.get());
-                    List<TestCase> sent = walk(series.get(), first.get(),
-                            aReplyNaming(model, creations.of(operation).orElseThrow(),
-                                    first.get()));
-                    assertThat(sent).describedAs(described)
+                    SequenceRun run = started.get();
+                    assertThat(run.sent()).describedAs(run.label())
                             .allSatisfy(request -> {
                                 assertThat(testable).contains(request.operation());
                                 assertThat(request.sequence().orElseThrow().shape())
                                         .isEqualTo(shape.named());
                             });
-                    int last = sent.get(sent.size() - 1).sequence().orElseThrow().step();
-                    if (last != planned) {
-                        stoppedShort.add(described + ": step " + last + " of " + planned);
-                    }
+                    run.shortfall().ifPresent(stoppedShort::add);
                     walked++;
-                    steps += sent.size();
+                    steps += run.sent().size();
                 }
             }
         }
@@ -100,19 +83,41 @@ class SequencesAcrossTheCorpusTest {
                 .isEmpty();
     }
 
-    private static List<TestCase> walk(Sequences series, TestCase first, String createdReply) {
+    private static Optional<SequenceRun> sequenceStartedFrom(TheCorpus.Document document,
+            Sequences.Shape shape, RandomTestCaseGenerator generator,
+            Optional<Sequences> sequences, Creations creations, Operation operation) {
+        if (sequences.isEmpty() || !sequences.get().startsOn(operation)) {
+            return Optional.empty();
+        }
+        Optional<TestCase> first = generator.generate(operation);
+        if (first.isEmpty()) {
+            return Optional.empty();
+        }
+        String label = document.api() + " " + shape.named() + " from " + operation.id();
+        int planned = sequences.get().stepsPlanned(first.get());
+        List<TestCase> sent = answerEveryStep(sequences.get(), first.get(),
+                aReplyNaming(document.model(), creations.of(operation).orElseThrow(), first.get()));
+        int last = sent.get(sent.size() - 1).sequence().orElseThrow().step();
+        Optional<String> shortfall = last == planned
+                ? Optional.empty()
+                : Optional.of(label + ": step " + last + " of " + planned);
+        return Optional.of(new SequenceRun(label, sent, shortfall));
+    }
+
+    private static List<TestCase> answerEveryStep(Sequences sequences, TestCase first,
+            String createdReply) {
         List<TestCase> sent = new ArrayList<>();
         TestCase step = first;
         while (true) {
             sent.add(step);
             Interaction answer = answered(step, step == first ? 201 : 200,
                     step == first ? createdReply : "{}");
-            Optional<Sequences.Next> next = series.heard(step, Optional.of(answer));
+            Optional<Sequences.Next> next = sequences.heard(step, Optional.of(answer));
             Optional<TestCase> built = Optional.empty();
             while (next.isPresent() && built.isEmpty()) {
-                built = series.build(next.get());
+                built = sequences.build(next.get());
                 if (built.isEmpty()) {
-                    next = series.notBuilt(next.get());
+                    next = sequences.notBuilt(next.get());
                 }
             }
             if (built.isEmpty()) {
@@ -182,11 +187,6 @@ class SequencesAcrossTheCorpusTest {
                 shape == Sequences.Shape.CREATE_TWICE);
     }
 
-    private static Campaign onlySeries() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
+    private record SequenceRun(String label, List<TestCase> sent, Optional<String> shortfall) {
     }
 }

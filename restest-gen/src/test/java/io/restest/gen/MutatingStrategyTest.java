@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MutatingStrategyTest {
@@ -55,9 +54,7 @@ class MutatingStrategyTest {
             WhichOperations.everything());
 
     @Test
-    @DisplayName("before the API has accepted anything, requests are built from the strategy's own "
-            + "sources")
-    void nothing_accepted_means_the_ordinary_way() {
+    void with_nothing_accepted_no_request_is_a_mutation_and_the_memory_of_accepted_requests_listens() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, Settings.defaults());
 
@@ -72,8 +69,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("once the API accepts a request, the next ones change one thing in it, and say so")
-    void an_accepted_request_is_changed() {
+    void once_a_request_is_accepted_each_next_one_is_a_mutation_of_it_expecting_a_refusal() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
                 ONLY_CHANGES, Settings.defaults());
         Interaction accepted = accepted(generator.generate(LIST_PETS).orElseThrow());
@@ -92,9 +88,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("with every change off nothing listens for accepted requests, and nothing is "
-            + "changed")
-    void every_change_off() {
+    void with_every_mutation_off_nothing_listens_for_accepted_requests_and_nothing_is_changed() {
         Settings off = Settings.defaults().withMutation(
                 Settings.defaults().mutation().withNothingChanged());
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
@@ -107,9 +101,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("every kind of change switched off one by one is the same as all of them switched "
-            + "off at once")
-    void every_kind_off_is_the_same_as_every_change_off() {
+    void every_kind_switched_off_is_the_same_as_every_mutation_off() {
         Map<String, String> everyKindOff = new java.util.HashMap<>();
         for (Mutations.Operator operator : Mutations.Operator.values()) {
             everyKindOff.put("mutation." + operator.written(), "false");
@@ -124,26 +116,23 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("with its switches off, the shipped plan sends exactly what it sent before it had "
-            + "a strategy that changes accepted requests")
-    void switched_off_it_is_the_plan_it_was() throws IOException {
+    void with_its_switches_off_the_shipped_campaign_sends_what_it_sent_before_mutations() throws IOException {
         Campaign shipped = Campaigns.shipped();
-        // The plan before there was a strategy that changes accepted requests: nominal with every
-        // share that is not pushing, and fuzzing. The series a creation may start are switched
-        // off throughout, so that what is compared is the changes and nothing else.
+        // The plan before the mutating strategy: nominal with every share not pushing, and fuzzing.
+        // The series a creation may start are off, so that only the changes are compared.
         Campaign before = Plans.pushing(strategy(shipped, "fuzzing").share());
-        Settings noSeries = Settings.defaults().withSequences(SequenceSettings.noneSent());
-        Settings off = noSeries.withMutation(noSeries.mutation().withNothingChanged());
+        Settings noSequences = Settings.defaults().withSequences(SequenceSettings.noneSent());
+        Settings off = noSequences.withMutation(noSequences.mutation().withNothingChanged());
         List<Dictionary> fuzzing = Dictionaries.fuzzing().map(List::of).orElse(List.of());
 
         assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, off)))
                 .isEqualTo(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, before,
-                        noSeries)));
-        assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, noSeries)))
+                        noSequences)));
+        assertThat(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, shipped, noSequences)))
                 .describedAs("and so does it with them on, for as long as the API has accepted "
                         + "nothing, since there is nothing to change and nothing is drawn")
                 .isEqualTo(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing, before,
-                        noSeries)));
+                        noSequences)));
     }
 
     private static Campaign.PlannedStrategy strategy(Campaign plan, String name) {
@@ -152,9 +141,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("a request built to push at the API says so; an ordinary one expects nothing in "
-            + "particular")
-    void every_request_says_what_it_expects() throws IOException {
+    void every_request_of_the_shipped_campaign_has_the_intent_unknown_or_pushing_and_both_occur() throws IOException {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Campaigns.shipped(),
                 Settings.defaults());
@@ -169,9 +156,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("a request of the pushing strategy with nothing awkward in it does not claim to "
-            + "be pushing")
-    void a_pushing_request_with_nothing_in_it_is_not_pushing() throws IOException {
+    void a_fuzzing_request_with_no_awkward_value_does_not_claim_to_push() throws IOException {
         Operation ping = Operation.of(HttpMethod.GET, "/ping").withId(OperationId.of("ping"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 ApiModel.of("Ping", "1.0", List.of(ping)), SEED,
@@ -187,9 +172,7 @@ class MutatingStrategyTest {
     }
 
     @Test
-    @DisplayName("a plan that lists its changing strategy first still opens with the likeliest "
-            + "request, built the ordinary way")
-    void a_changing_strategy_first_still_has_a_likeliest_request() {
+    void a_campaign_listing_its_mutating_strategy_first_still_opens_with_the_likeliest_request() {
         Campaign changesFirst = new Campaign(List.of(
                 new Campaign.PlannedStrategy("mutation", 50, List.of(new Campaign.Entry.Single(
                         new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))), true),

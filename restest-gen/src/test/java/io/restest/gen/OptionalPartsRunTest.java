@@ -19,20 +19,13 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class OptionalPartsRunTest {
 
-    // The kept runs of pet-clinic reach few of the draws of optional parts: pet-clinic has one
-    // optional parameter and requires every body. Here a search has four, a note's body may be
-    // left out, and a series reads what it created with optional parameters.
-    private static final Operation SEARCH = Operation.of(HttpMethod.GET, "/search", List.of(
-                    Parameter.of("q", ParameterLocation.QUERY, true, StringSchema.of()),
-                    Parameter.of("a", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("b", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("c", ParameterLocation.QUERY, false, StringSchema.of()),
-                    Parameter.of("d", ParameterLocation.QUERY, false, StringSchema.of())))
+    // The pinned runs of pet-clinic reach few draws of optional parts. Here a search has four,
+    // a note's body may be left out, and a series reads what it created with optional ones.
+    private static final Operation SEARCH = GeneratorOperations.SEARCH_WITH_ONE_REQUIRED_AND_FOUR_OPTIONAL
             .withId(OperationId.of("search"));
 
     private static final Operation ADD_NOTE = Operation.of(HttpMethod.POST, "/notes")
@@ -72,22 +65,18 @@ class OptionalPartsRunTest {
     private static final int FULL_ROUNDS = 8;
 
     @Test
-    @DisplayName("a run that draws how many optional parameters to send, then which, sends what "
-            + "it always sent")
-    void how_many_then_which() throws IOException {
+    void a_run_drawing_how_many_optional_parameters_then_which_sends_what_it_always_sent() throws IOException {
         assertSameAsKept("optional-parts-by-size.txt", true);
     }
 
     @Test
-    @DisplayName("a run that draws each optional parameter on a coin of its own sends what it "
-            + "always sent")
-    void each_on_its_own() throws IOException {
+    void a_run_drawing_each_optional_parameter_on_its_own_coin_sends_what_it_always_sent() throws IOException {
         assertSameAsKept("optional-parts-one-by-one.txt", false);
     }
 
     private static void assertSameAsKept(String file, boolean bySize) throws IOException {
-        // With createTwice off, safeGet is the only series addThing can start; its third step
-        // draws its own optional parameters.
+        // With createTwice off, safeGet is the only series addThing starts; its third step draws
+        // its own optional parameters.
         Settings settings = Settings.from(Map.of(
                 "generation.optionalParametersBySize", String.valueOf(bySize),
                 "sequences.createTwice", "false"));
@@ -114,8 +103,7 @@ class OptionalPartsRunTest {
                         && someButNotAllOptional(request, GET_THING));
     }
 
-    // Built the ordinary way: after the first round, which sends each operation its likeliest
-    // request, and in no series.
+    // Built the ordinary way: after the opening lap, and in no series.
     private static List<TestCase> ordinary(SeededRunsTest.Run run) {
         return run.sent.subList(API.operations().size(), run.sent.size()).stream()
                 .filter(request -> request.sequence().isEmpty())

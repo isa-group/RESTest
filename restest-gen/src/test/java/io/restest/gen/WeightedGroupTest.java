@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SplittableRandom;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class WeightedGroupTest {
@@ -24,7 +23,6 @@ class WeightedGroupTest {
             ParameterLocation.QUERY, StringSchema.of());
 
     @Test
-    @DisplayName("over many draws, each source is chosen about as often as its weight says")
     void the_weights_decide_how_often_each_is_chosen() {
         WeightedGroup group = new WeightedGroup(List.of(
                 new WeightedGroup.Weighted(always("often"), 80),
@@ -38,9 +36,7 @@ class WeightedGroupTest {
     }
 
     @Test
-    @DisplayName("a source with nothing to say does not get its share: it goes to the others, and "
-            + "the group still answers")
-    void a_silent_source_does_not_get_its_share() {
+    void a_source_with_nothing_to_offer_gives_its_share_to_the_others() {
         WeightedGroup group = new WeightedGroup(List.of(
                 new WeightedGroup.Weighted(silent(), 90),
                 new WeightedGroup.Weighted(always("the only one talking"), 10)),
@@ -56,9 +52,7 @@ class WeightedGroupTest {
     }
 
     @Test
-    @DisplayName("a group whose sources all have nothing to say answers nothing, so the next step "
-            + "of the plan gets its turn")
-    void a_group_that_knows_nothing_stands_aside() {
+    void a_group_whose_sources_offer_nothing_offers_nothing() {
         WeightedGroup group = new WeightedGroup(List.of(
                 new WeightedGroup.Weighted(silent(), 50),
                 new WeightedGroup.Weighted(silent(), 50)),
@@ -68,8 +62,7 @@ class WeightedGroupTest {
     }
 
     @Test
-    @DisplayName("a source that breaks is one that had nothing to say, and the rest still answer")
-    void a_broken_source_does_not_end_the_run() {
+    void a_source_that_throws_counts_as_offering_nothing() {
         WeightedGroup group = new WeightedGroup(List.of(
                 new WeightedGroup.Weighted(broken(), 90),
                 new WeightedGroup.Weighted(always("still here"), 10)),
@@ -82,8 +75,7 @@ class WeightedGroupTest {
     }
 
     @Test
-    @DisplayName("a group needs something in it, and a source in one needs a weight worth having")
-    void what_a_group_refuses_to_be() {
+    void an_empty_group_and_a_weight_of_zero_are_refused() {
         assertThatThrownBy(() -> new WeightedGroup(List.of(), new SplittableRandom(1L)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("nothing in it");
@@ -93,8 +85,7 @@ class WeightedGroupTest {
     }
 
     @Test
-    @DisplayName("what a report prints for a value a group chose names the sources it chose among")
-    void the_group_says_what_it_is_made_of() {
+    void a_group_is_named_after_the_sources_it_chooses_among() {
         WeightedGroup group = new WeightedGroup(List.of(
                 new WeightedGroup.Weighted(always("a"), 50),
                 new WeightedGroup.Weighted(always("b"), 50)),

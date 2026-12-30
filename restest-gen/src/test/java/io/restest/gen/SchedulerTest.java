@@ -28,7 +28,6 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SchedulerTest {
@@ -54,24 +53,21 @@ class SchedulerTest {
     private final List<String> announced = new ArrayList<>();
 
     @Test
-    @DisplayName("a run begins with a first round in stages, waiting after each, then goes round "
-            + "in the order the document declares")
-    void the_first_round_comes_first_in_stages() {
+    void the_opening_lap_comes_first_in_stages() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
         assertThat(instructions(scheduler, 11)).containsExactly(
-                "send listPets (first round)", "wait 2s",
-                "send addPet (first round)", "wait 2s",
-                "send getPet (first round)", "wait 2s",
-                "end of the first round",
+                "send listPets (opening lap)", "wait 2s",
+                "send addPet (opening lap)", "wait 2s",
+                "send getPet (opening lap)", "wait 2s",
+                "end of the opening lap",
                 "send getPet", "send addPet", "send listPets",
-                "end of a round");
+                "end of a pass");
         assertThat(announced).containsExactly("began opening lap", "finished opening lap");
     }
 
     @Test
-    @DisplayName("the first round is announced with its first request, not before")
-    void the_first_round_is_announced_with_its_first_request() {
+    void the_opening_lap_is_announced_with_its_first_request() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
         assertThat(announced).isEmpty();
@@ -80,42 +76,36 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a wait never reaches past the deadline")
     void a_wait_ends_at_the_deadline_at_the_latest() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMillis(500));
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets (first round)",
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets (opening lap)",
                 "wait 0.5s");
     }
 
     @Test
-    @DisplayName("told not to wait at all, the first round goes straight from one stage to the "
-            + "next")
-    void no_patience_means_no_waiting() {
+    void with_no_patience_the_opening_lap_goes_straight_from_stage_to_stage() {
         ScheduleSettings impatient = new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), true, Duration.ZERO, false, 1_000, Duration.ofSeconds(5),
                 Duration.ofSeconds(1), true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
         Scheduler scheduler = scheduler(PETS, impatient, Duration.ofMinutes(1));
 
-        assertThat(instructions(scheduler, 5)).containsExactly("send listPets (first round)",
-                "send addPet (first round)", "send getPet (first round)",
-                "end of the first round", "send getPet");
+        assertThat(instructions(scheduler, 5)).containsExactly("send listPets (opening lap)",
+                "send addPet (opening lap)", "send getPet (opening lap)",
+                "end of the opening lap", "send getPet");
     }
 
     @Test
-    @DisplayName("switched off, there is no first round, and nothing is announced")
-    void switched_off_there_is_no_first_round() {
-        Scheduler scheduler = scheduler(PETS, withoutAFirstRound(), Duration.ofMinutes(1));
+    void switched_off_there_is_no_opening_lap_and_nothing_is_announced() {
+        Scheduler scheduler = scheduler(PETS, withoutAnOpeningLap(), Duration.ofMinutes(1));
 
         assertThat(instructions(scheduler, 5)).containsExactly("send getPet", "send addPet",
-                "send listPets", "end of a round", "send getPet");
+                "send listPets", "end of a pass", "send getPet");
         assertThat(announced).isEmpty();
     }
 
     @Test
-    @DisplayName("a plan that only pushes at the API has no first round, since it has no request "
-            + "anybody believes in")
-    void a_plan_that_only_pushes_has_no_first_round() {
+    void a_campaign_that_only_pushes_has_no_opening_lap() {
         RandomTestCaseGenerator onlyPushes = new RandomTestCaseGenerator(PETS, 1L,
                 Dictionaries.fuzzing().map(List::of).orElse(List.of()), Plans.onlyPushing());
         Scheduler scheduler = new Scheduler(onlyPushes, ScheduleSettings.defaults(),
@@ -126,11 +116,10 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("the time running out during the first round cuts it short, and says so once")
-    void the_time_running_out_cuts_the_first_round_short() {
+    void the_time_running_out_cuts_the_opening_lap_short_and_says_so_once() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofSeconds(1));
 
-        assertThat(instructions(scheduler, 1)).containsExactly("send listPets (first round)");
+        assertThat(instructions(scheduler, 1)).containsExactly("send listPets (opening lap)");
         now = START.plusSeconds(1);
 
         assertThat(instructions(scheduler, 3))
@@ -140,9 +129,7 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("stopping during the first round announces it cut short, once however often it is "
-            + "stopped, and nothing is sent after")
-    void stopping_announces_the_first_round_cut_short_once() {
+    void stopping_announces_the_opening_lap_cut_short_once_and_sends_nothing_after() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ofMinutes(1));
         scheduler.next();
 
@@ -155,9 +142,7 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a run whose time is up before it could send anything has no first round to "
-            + "report")
-    void no_time_at_all_means_no_first_round() {
+    void with_no_time_at_all_there_is_no_opening_lap() {
         Scheduler scheduler = scheduler(PETS, ScheduleSettings.defaults(), Duration.ZERO);
 
         assertThat(instructions(scheduler, 1)).containsExactly("time is up");
@@ -166,21 +151,18 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a round that ended just as the time ran out is still counted as a round")
-    void a_round_ending_at_the_deadline_is_counted() {
-        Scheduler scheduler = scheduler(PETS, withoutAFirstRound(), Duration.ofSeconds(1));
+    void a_pass_ending_at_the_deadline_is_counted() {
+        Scheduler scheduler = scheduler(PETS, withoutAnOpeningLap(), Duration.ofSeconds(1));
         assertThat(instructions(scheduler, 3)).containsExactly("send getPet", "send addPet",
                 "send listPets");
 
         now = START.plusSeconds(5);
 
-        assertThat(instructions(scheduler, 2)).containsExactly("end of a round", "time is up");
+        assertThat(instructions(scheduler, 2)).containsExactly("end of a pass", "time is up");
     }
 
     @Test
-    @DisplayName("the first round asks for each operation's likeliest request, the rest for an "
-            + "ordinary one")
-    void the_first_round_asks_for_the_likeliest_request() {
+    void the_opening_lap_asks_for_the_likeliest_request_and_the_rest_for_an_ordinary_one() {
         ApiModel search = ApiModel.of("Search", "1.0", List.of(SEARCH));
         Scheduler scheduler = scheduler(search, ScheduleSettings.defaults(), Duration.ofMinutes(1));
 
@@ -193,9 +175,8 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("the next step of a series, once its answer is heard, goes before the ordinary turn")
-    void a_series_goes_before_the_ordinary_turn() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
+    void the_next_step_of_a_sequence_goes_before_the_ordinary_turn() {
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1));
 
         assertThat(instructions(scheduler, 1)).containsExactly("send getPet");
         Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
@@ -217,9 +198,8 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a request that is not a step of a series is heard and ignored")
-    void an_ordinary_answer_changes_nothing() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
+    void an_answer_to_a_request_outside_a_sequence_is_ignored() {
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1));
         Scheduler.Instruction.Send read = (Scheduler.Instruction.Send) scheduler.next();
         TestCase ordinary = scheduler.testCaseFor(read).orElseThrow();
 
@@ -229,9 +209,8 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("an answer heard after the time is up starts nothing")
-    void nothing_after_the_time_is_up() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofSeconds(5));
+    void an_answer_heard_after_the_time_is_up_starts_nothing() {
+        Scheduler scheduler = schedulerOfSequences(Duration.ofSeconds(5));
         scheduler.next();
         Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
@@ -243,9 +222,8 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a creation nothing came back to ends its series, and the ordinary turn goes on")
-    void a_creation_without_an_answer_ends_its_series() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
+    void a_creation_without_an_answer_ends_its_sequence() {
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1));
         scheduler.next();
         Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
@@ -256,11 +234,9 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a step that cannot be built lets the ordinary turn go on, and its series ends "
-            + "when the question needed it")
-    void a_step_that_cannot_be_built() {
+    void a_step_that_cannot_be_built_lets_the_ordinary_turn_go_on() {
         // safeGet: its read of the pet needs the pet's identifier, and the reply carries none.
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1),
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1),
                 new SequenceSettings(false, false, false, false, true, false));
         scheduler.next();
         Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
@@ -272,14 +248,12 @@ class SchedulerTest {
         assertThat(read.operation()).isEqualTo(GET);
         assertThat(scheduler.testCaseFor(read)).isEmpty();
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a pass");
     }
 
     @Test
-    @DisplayName("a step of a series that will not be sent is handed back unbuilt, and is never "
-            + "repeated by a step after it")
     void a_step_not_sent_is_handed_back_unbuilt() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1));
         scheduler.next();
         Scheduler.Instruction.Send creation = (Scheduler.Instruction.Send) scheduler.next();
         TestCase first = scheduler.testCaseFor(creation).orElseThrow();
@@ -289,13 +263,12 @@ class SchedulerTest {
 
         scheduler.notSent(again);
 
-        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a round");
+        assertThat(instructions(scheduler, 2)).containsExactly("send listPets", "end of a pass");
     }
 
     @Test
-    @DisplayName("an ordinary request that will not be sent changes nothing about what comes next")
     void an_ordinary_request_not_sent_changes_nothing() {
-        Scheduler scheduler = aSeriesScheduler(Duration.ofMinutes(1));
+        Scheduler scheduler = schedulerOfSequences(Duration.ofMinutes(1));
         Scheduler.Instruction.Send read = (Scheduler.Instruction.Send) scheduler.next();
 
         scheduler.notSent(read);
@@ -304,8 +277,7 @@ class SchedulerTest {
     }
 
     @Test
-    @DisplayName("a run with nothing it can attempt is refused rather than going round nothing")
-    void nothing_to_attempt_is_not_a_run() {
+    void a_run_with_nothing_testable_is_refused() {
         ApiModel empty = ApiModel.of("Nothing", "1.0", List.of());
 
         assertThatIllegalArgumentException()
@@ -314,18 +286,16 @@ class SchedulerTest {
                 .withMessageContaining("nothing to do");
     }
 
-    private Scheduler aSeriesScheduler(Duration budget) {
-        return aSeriesScheduler(budget, new SequenceSettings(false, false, false, false, false,
+    private Scheduler schedulerOfSequences(Duration budget) {
+        return schedulerOfSequences(budget, new SequenceSettings(false, false, false, false, false,
                 true));
     }
 
-    private Scheduler aSeriesScheduler(Duration budget, SequenceSettings series) {
-        Campaign onlySeries = new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100,
-                List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
-                        Campaign.Builtin.RANDOM))), false, true)), WhichOperations.everything());
+    private Scheduler schedulerOfSequences(Duration budget, SequenceSettings sequenceSettings) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PETS, 20260923L,
-                List.of(), onlySeries, Settings.defaults().withSequences(series));
-        return new Scheduler(generator, withoutAFirstRound(), START.plus(budget), clock,
+                List.of(), Plans.onlySequencesOfRandomValues(),
+                Settings.defaults().withSequences(sequenceSettings));
+        return new Scheduler(generator, withoutAnOpeningLap(), START.plus(budget), clock,
                 this::heard);
     }
 
@@ -361,20 +331,21 @@ class SchedulerTest {
         for (int instruction = 0; instruction < howMany; instruction++) {
             said.add(switch (scheduler.next()) {
                 case Scheduler.Instruction.Send send -> "send " + send.operation().id().value()
-                        + (send.inTheOpeningLap() ? " (first round)" : "");
+                        + (send.inTheOpeningLap() ? " (opening lap)" : "");
                 case Scheduler.Instruction.WaitForTheAnswers wait ->
                         "wait " + wait.atMost().toMillis() / 1000.0 + "s";
                 case Scheduler.Instruction.EndOfAPass end ->
-                        end.ofTheOpeningLap() ? "end of the first round" : "end of a round";
+                        end.ofTheOpeningLap() ? "end of the opening lap" : "end of a pass";
                 case Scheduler.Instruction.TimeIsUp ignored -> "time is up";
             });
         }
         return said.stream().map(line -> line.replace(".0s", "s")).toList();
     }
 
-    private static ScheduleSettings withoutAFirstRound() {
+    private static ScheduleSettings withoutAnOpeningLap() {
         return new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), false, Duration.ofSeconds(2), false, 1_000,
-                Duration.ofSeconds(5), Duration.ofSeconds(1), true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
+                Duration.ofSeconds(5), Duration.ofSeconds(1), true, true, Duration.ofSeconds(1),
+                Duration.ofSeconds(60));
     }
 }

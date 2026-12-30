@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.SplittableRandom;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class AcceptedRequestsTest {
@@ -33,8 +32,7 @@ class AcceptedRequestsTest {
             Operation.of(HttpMethod.DELETE, "/pets").withId(DELETE_PET)));
 
     @Test
-    @DisplayName("a request the API accepted is kept under its operation, with the exchange")
-    void an_accepted_request_is_kept() {
+    void an_accepted_request_is_kept_under_its_operation_with_its_interaction() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
         Interaction accepted = answered(TestCase.of(LIST_PETS, List.of()), 200);
 
@@ -47,8 +45,7 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("a refusal, a failure and a reply that never came are not kept")
-    void only_a_success_is_kept() {
+    void a_refusal_a_failure_and_no_response_are_not_kept() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
 
         for (int status : List.of(199, 300, 400, 404, 500)) {
@@ -64,8 +61,7 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("a request that was itself a change, or that pushed at the API, is not kept")
-    void neither_a_change_nor_a_push_is_kept() {
+    void a_mutation_or_a_request_pushing_at_the_api_is_not_kept() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
         TestCase changed = TestCase.changed(LIST_PETS, List.of(), Optional.empty(),
                 Intent.REFUSAL_EXPECTED, new Mutation(InteractionId.generate(), "dropRequired",
@@ -82,8 +78,7 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("a step of a series is not kept: what happens to its thing is the series' alone")
-    void a_step_of_a_series_is_not_kept() {
+    void a_step_of_a_sequence_is_not_kept() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
         TestCase step = TestCase.stepOf(LIST_PETS, List.of(), Optional.empty(), Intent.UNKNOWN,
                 io.restest.core.execution.SequenceStep.first("createTwice", "create a thing"));
@@ -94,7 +89,6 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("a deletion is not kept: what it deleted is gone")
     void a_deletion_is_not_kept() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
 
@@ -105,8 +99,7 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("only the most recent are kept, the oldest let go first")
-    void only_the_most_recent_are_kept() {
+    void only_the_most_recent_are_kept_the_oldest_dropped_first() {
         MutationSettings three = new MutationSettings(true, true, true, true, true, true, true,
                 true, true, true, true, true, true, true, true, true, 3, 10, 10);
         AcceptedRequests memory = new AcceptedRequests(API, three);
@@ -122,8 +115,7 @@ class AcceptedRequestsTest {
     }
 
     @Test
-    @DisplayName("anything but a finished exchange is ignored")
-    void other_announcements_are_ignored() {
+    void any_event_but_a_finished_interaction_is_ignored() {
         AcceptedRequests memory = new AcceptedRequests(API, MutationSettings.defaults());
 
         memory.on(new RunEvent.TestCasePlanned(Instant.EPOCH, TestCase.of(LIST_PETS, List.of())));

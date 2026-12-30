@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SequencingStrategyTest {
@@ -54,9 +53,7 @@ class SequencingStrategyTest {
             List.of(ADD_THING, LIST_THINGS, GET_THING, DELETE_THING));
 
     @Test
-    @DisplayName("with every series switched off, the shipped plan sends exactly what it sent "
-            + "before it had a strategy that sends them")
-    void switched_off_it_is_the_plan_it_was() throws IOException {
+    void with_every_shape_off_the_shipped_campaign_sends_what_it_sent_before_sequences() throws IOException {
         Campaign shipped = Campaigns.shipped();
         Settings off = Settings.defaults().withSequences(SequenceSettings.noneSent());
         List<Dictionary> fuzzing = Dictionaries.fuzzing().map(List::of).orElse(List.of());
@@ -67,15 +64,13 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("with them on, a creation with nothing optional in it starts its series from the "
-            + "request nominal would have sent, so nothing else a run sends moves")
-    void switched_on_nothing_else_moves() throws IOException {
+    void a_creation_with_nothing_optional_starts_its_sequence_from_the_nominal_request() throws IOException {
         Campaign shipped = Campaigns.shipped();
         List<Dictionary> fuzzing = Dictionaries.fuzzing().map(List::of).orElse(List.of());
-        RandomTestCaseGenerator withSeries = new RandomTestCaseGenerator(API, SEED, fuzzing,
+        RandomTestCaseGenerator withSequences = new RandomTestCaseGenerator(API, SEED, fuzzing,
                 shipped, Settings.defaults());
 
-        List<TestCase> sent = sent(withSeries);
+        List<TestCase> sent = sent(withSequences);
 
         assertThat(drawn(sent)).isEqualTo(drawn(new RandomTestCaseGenerator(API, SEED, fuzzing,
                 before(shipped), Settings.defaults())));
@@ -89,10 +84,9 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("a creation drawn for it is the first step of a series; anything else is not")
-    void a_creation_starts_a_series() {
+    void a_creation_drawn_for_the_strategy_is_the_first_step_of_a_sequence() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
-                onlySeries(), Settings.defaults());
+                Plans.onlySequencesOfRandomValues(), Settings.defaults());
 
         SequenceStep first = generator.generate(ADD_THING).orElseThrow().sequence().orElseThrow();
         assertThat(first.step()).isEqualTo(1);
@@ -108,10 +102,9 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("which series a creation starts is drawn among those that can be asked of it")
-    void every_series_that_can_be_asked_is_drawn() {
+    void the_shape_a_creation_starts_is_drawn_among_those_it_can_start() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
-                onlySeries(), Settings.defaults());
+                Plans.onlySequencesOfRandomValues(), Settings.defaults());
         List<String> shapes = new ArrayList<>();
 
         for (int draw = 0; draw < 200; draw++) {
@@ -125,17 +118,15 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("a plan that lists its series first still opens with the likeliest request, "
-            + "built the ordinary way")
-    void a_series_strategy_first_still_has_a_likeliest_request() {
-        Campaign seriesFirst = new Campaign(List.of(
+    void a_campaign_listing_its_sequences_first_still_opens_with_the_likeliest_request() {
+        Campaign sequencesFirst = new Campaign(List.of(
                 new Campaign.PlannedStrategy("sequences", 50, List.of(new Campaign.Entry.Single(
                         new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))), false, true),
                 new Campaign.PlannedStrategy("nominal", 50, List.of(new Campaign.Entry.Single(
                         new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))))),
                 WhichOperations.everything());
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(API, SEED, List.of(),
-                seriesFirst, Settings.defaults());
+                sequencesFirst, Settings.defaults());
 
         assertThat(generator.hasLikeliestStrategy()).isTrue();
         assertThat(generator.likeliestRequest(ADD_THING).orElseThrow().sequence()).isEmpty();
@@ -146,8 +137,7 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("a plan that sends no series has none to begin, and says the seed repeats it")
-    void no_series_without_the_strategy() {
+    void a_campaign_sending_no_sequences_has_none_and_does_not_depend_on_responses() {
         Campaign plain = new Campaign(List.of(new Campaign.PlannedStrategy("nominal", 100,
                 List.of(new Campaign.Entry.Single(new Campaign.Source.Builtin(
                         Campaign.Builtin.RANDOM))))), WhichOperations.everything());
@@ -159,12 +149,10 @@ class SequencingStrategyTest {
     }
 
     @Test
-    @DisplayName("a plan that sends series, on an API where nothing can start one, has none to "
-            + "begin, and says the seed repeats it")
-    void no_series_without_a_creation() {
+    void an_api_with_no_creation_has_no_sequences_and_does_not_depend_on_responses() {
         ApiModel readsOnly = ApiModel.of("Things", "1.0", List.of(LIST_THINGS, GET_THING));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(readsOnly, SEED,
-                List.of(), onlySeries(), Settings.defaults());
+                List.of(), Plans.onlySequencesOfRandomValues(), Settings.defaults());
 
         assertThat(generator.sequences()).isEmpty();
         assertThat(generator.dependsOnResponses())
@@ -187,12 +175,6 @@ class SequencingStrategyTest {
                     : way);
         }
         return new Campaign(ways, shipped.operations());
-    }
-
-    private static Campaign onlySeries() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
     }
 
     private static List<TestCase> sent(RandomTestCaseGenerator generator) {

@@ -1,8 +1,9 @@
 package io.restest.gen;
 
+import static io.restest.gen.GeneratorOperations.CREATE_PET_NAMED;
+import static io.restest.gen.GeneratorOperations.LIST_PETS_BY_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import io.restest.core.execution.ParameterValue;
 import io.restest.core.execution.TestCase;
@@ -20,8 +21,8 @@ import io.restest.core.model.RequestBodyModel;
 import io.restest.core.schema.ChoiceSchema;
 import io.restest.core.schema.NothingSchema;
 import io.restest.core.schema.ObjectSchema;
-import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.SchemaMetadata;
+import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
 import io.restest.core.schema.UnsupportedSchema;
 import io.restest.core.settings.Settings;
@@ -32,7 +33,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RandomTestCaseGeneratorTest {
@@ -40,14 +40,6 @@ class RandomTestCaseGeneratorTest {
     private static final String PINNED_ORDER =
             "stores vets stores pets vets stores stores pets stores stores "
             + "vets stores pets vets vets stores pets pets vets vets";
-
-    private static final Operation LIST_PETS = Operation.of(HttpMethod.GET, "/pets", List.of(
-            Parameter.of("status", ParameterLocation.QUERY, true, StringSchema.of()),
-            Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of())));
-
-    private static final Operation CREATE_PET = Operation.of(HttpMethod.POST, "/pets")
-            .withRequestBody(RequestBodyModel.json(
-                    ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
 
     private static final Operation UPLOAD_PHOTO = Operation.of(HttpMethod.POST, "/pets/photo")
             .withRequestBody(RequestBodyModel.ofShapes(true,
@@ -85,23 +77,21 @@ class RandomTestCaseGeneratorTest {
                     UnsupportedSchema.of("oneOf is not folded in yet"))));
 
     @Test
-    @DisplayName("every parameter the API requires is given a value")
     void required_parameters_are_always_filled_in() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS);
 
-        TestCase testCase = generator.generate(LIST_PETS).orElseThrow();
+        TestCase testCase = generator.generate(LIST_PETS_BY_STATUS).orElseThrow();
 
         assertThat(testCase.parameterValue("status", ParameterLocation.QUERY)).isPresent();
-        assertThat(testCase.operation()).isEqualTo(LIST_PETS.id());
+        assertThat(testCase.operation()).isEqualTo(LIST_PETS_BY_STATUS.id());
     }
 
     @Test
-    @DisplayName("a parameter the API does not require is sometimes sent and sometimes not")
-    void optional_parameters_vary() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS);
+    void an_optional_parameter_is_sometimes_sent_and_sometimes_not() {
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS);
 
         List<Boolean> sent = IntStream.range(0, 40)
-                .mapToObj(i -> generator.generate(LIST_PETS).orElseThrow())
+                .mapToObj(i -> generator.generate(LIST_PETS_BY_STATUS).orElseThrow())
                 .map(testCase -> testCase.parameterValue("limit", ParameterLocation.QUERY)
                         .isPresent())
                 .toList();
@@ -112,12 +102,10 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("the request asking for nothing beyond what is required stops being almost "
-            + "impossible to draw, however many optional parameters an operation offers")
-    void the_required_only_request_is_no_longer_rare() {
+    void the_request_with_only_required_parameters_is_drawn_often_however_many_optional_ones() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(TWO_REQUIRED_EIGHT_OPTIONAL), 20260923L, List.of(),
-                planOf(step(Campaign.Builtin.RANDOM)));
+                campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         List<TestCase> draws = IntStream.range(0, 4000)
                 .mapToObj(i -> generator.generate(TWO_REQUIRED_EIGHT_OPTIONAL).orElseThrow())
@@ -142,10 +130,9 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("which optional parameters are chosen does not favour the ones declared first")
-    void which_optional_parameters_are_chosen_is_not_positional() {
+    void the_optional_parameters_declared_first_are_not_favoured() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)));
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         List<TestCase> draws = IntStream.range(0, 4000)
                 .mapToObj(i -> generator.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow())
@@ -167,11 +154,10 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("with no chance of continuing, a request never carries more than what is required")
-    void no_continue_chance_sends_only_what_is_required() {
+    void with_no_continue_chance_only_required_parameters_are_sent() {
         Settings none = Settings.from(Map.of("generation.optionalParameterContinueChance", "0"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), none);
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), none);
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> generator.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow()))
@@ -180,7 +166,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("switched off, drawing the count first gives way to one coin per optional parameter")
     void without_drawing_the_count_first_each_optional_parameter_has_its_own_coin() {
         Map<String, String> sure = Map.of("generation.optionalBodyChance", "1",
                 "generation.optionalParameterContinueChance", "0");
@@ -188,9 +173,9 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalParameterContinueChance", "0",
                 "generation.optionalParametersBySize", "false"));
         RandomTestCaseGenerator coins = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260926L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), off);
+                20260926L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), off);
         RandomTestCaseGenerator bySize = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260926L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), Settings.from(sure));
+                20260926L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), Settings.from(sure));
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> coins.generate(FOUR_OPTIONAL_PARAMETERS).orElseThrow()))
@@ -205,13 +190,12 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("the settings about filling a gap by the kind of thing reach the memory the run keeps")
-    void the_settings_about_kinds_of_thing_reach_the_memory() {
+    void the_settings_of_identifiers_by_resource_reach_the_observed_values() {
         Settings off = Settings.from(Map.of("memory.identifiersByResource", "false",
                 "memory.identifiersByResourceFirst", "false"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(FOUR_OPTIONAL_PARAMETERS), 20260926L, List.of(),
-                planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)), off);
+                campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)), off);
 
         ObservedValues memory = (ObservedValues) generator.runListeners().get(0);
 
@@ -220,12 +204,10 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("with every optional parameter a candidate, one nothing can fill a value for is "
-            + "still left out silently rather than failing the request")
-    void full_continue_chance_still_drops_what_cannot_be_filled() {
+    void with_full_continue_chance_an_optional_parameter_nothing_can_fill_is_still_left_out() {
         Settings all = Settings.from(Map.of("generation.optionalParameterContinueChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(MIXED_FILLABILITY),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)), all);
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), all);
 
         assertThat(IntStream.range(0, 50)
                 .mapToObj(i -> generator.generate(MIXED_FILLABILITY).orElseThrow()))
@@ -242,11 +224,9 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("how many optional parameters are included follows the intended distribution, not "
-            + "merely something else that happens to send none of them about as often")
-    void the_full_distribution_of_how_many_matches_what_was_intended() {
+    void how_many_optional_parameters_are_sent_follows_the_intended_distribution() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(FOUR_OPTIONAL_PARAMETERS),
-                20260923L, List.of(), planOf(step(Campaign.Builtin.RANDOM)));
+                20260923L, List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)));
 
         long[] howManyIncluded = new long[FOUR_OPTIONAL_NAMES.size() + 1];
         for (int draw = 0; draw < 8000; draw++) {
@@ -257,11 +237,6 @@ class RandomTestCaseGeneratorTest {
             howManyIncluded[included]++;
         }
 
-        // Deciding each of the four independently, at whatever single rate happens to send none
-        // of them about half the time too, would come out as roughly 2,750 / 3,350 / 1,550 / 350 /
-        // 20 here instead - closer on some of these than a size drawn one at a time would suggest,
-        // which is exactly why the first two counts, not just the share sending none, are what
-        // tells the two apart.
         assertThat(howManyIncluded[0]).describedAs("none of the four, out of 8000 draws: %s",
                         Arrays.toString(howManyIncluded))
                 .isBetween(3600L, 4400L);
@@ -271,8 +246,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("whether an optional body is sent follows its own setting, not the one deciding "
-            + "how many optional parameters go in")
     void the_optional_body_chance_is_independent_of_the_parameter_count_chance() {
         Operation search = Operation.of(HttpMethod.POST, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(
@@ -281,7 +254,7 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalBodyChance", "0",
                 "generation.optionalParameterContinueChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(search), 20260923L,
-                List.of(), planOf(step(Campaign.Builtin.RANDOM)), neverBodyAlwaysParameters);
+                List.of(), campaignOf(builtin(Campaign.Builtin.RANDOM)), neverBodyAlwaysParameters);
 
         assertThat(IntStream.range(0, 50).mapToObj(i -> generator.generate(search).orElseThrow()))
                 .describedAs("the body's own chance is at 0 and the parameter count's is at 1 - if "
@@ -290,7 +263,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("every value in a test case says where it came from")
     void every_value_carries_its_origin() {
         Operation withDeclaredValues = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("status", ParameterLocation.QUERY, true, new StringSchema(
@@ -298,11 +270,9 @@ class RandomTestCaseGeneratorTest {
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())),
                 Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
 
-        // A plan of ordinary requests alone: which strategy the first request falls to depends on
-        // every number drawn before it, and what is checked here is the label each value carries,
-        // not which strategy's labels they are.
+        // Ordinary requests alone: the label each value carries is checked, not its strategy.
         TestCase testCase = new RandomTestCaseGenerator(model(withDeclaredValues), 20260912L,
-                List.of(), planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.RANDOM)))
+                List.of(), campaignOf(builtin(Campaign.Builtin.ENUM), builtin(Campaign.Builtin.RANDOM)))
                 .generate(withDeclaredValues).orElseThrow();
 
         assertThat(testCase.parameterValue("status", ParameterLocation.QUERY).orElseThrow()
@@ -315,8 +285,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("the same starting number produces the same run, which is what makes a surprise "
-            + "worth investigating")
     void the_same_seed_produces_the_same_test_cases() {
         List<String> first = run(1234L);
         List<String> second = run(1234L);
@@ -327,8 +295,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a number is tied to one source of randomness, so changing that source is a "
-            + "decision somebody has to take on purpose")
     void the_run_a_seed_produces_is_pinned_to_one_source_of_randomness() {
         Operation pets = Operation.of(HttpMethod.GET, "/pets");
         Operation stores = Operation.of(HttpMethod.GET, "/stores");
@@ -336,11 +302,8 @@ class RandomTestCaseGeneratorTest {
 
         String chosen = order(generatorFor(pets, stores, vets));
 
-        // Written out rather than computed, which is the whole point: a computed expectation would
-        // agree with whatever the code does. These three operations carry no parameters, so nothing
-        // but the choice of operation draws on the run's randomness - which keeps this sentence
-        // about the source of randomness alone, and leaves it untouched by every later change to
-        // how values are invented.
+        // Written out, not computed. These operations carry no parameters, so only the choice of
+        // operation draws on the randomness of the run.
         assertThat(chosen)
                 .describedAs("A number printed by a run means the run it produced, and it means "
                         + "that on somebody else's machine too. Swap the source of randomness, or "
@@ -359,12 +322,11 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation that needs a body is given one, in the media type it asks for")
-    void an_operation_needing_a_body_is_given_one() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, CREATE_PET);
+    void an_operation_needing_a_body_is_given_one_in_its_media_type() {
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, CREATE_PET_NAMED);
 
         assertThat(generator.untestableOperations()).isEmpty();
-        TestCase testCase = generator.generate(CREATE_PET).orElseThrow();
+        TestCase testCase = generator.generate(CREATE_PET_NAMED).orElseThrow();
         assertThat(testCase.body()).isPresent();
         assertThat(testCase.body().orElseThrow().mediaType()).isEqualTo("application/json");
         assertThat(testCase.body().orElseThrow().value())
@@ -375,7 +337,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation that only accepts a body is sent one some of the time")
     void an_optional_body_is_sometimes_left_out() {
         Operation search = Operation.of(HttpMethod.POST, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(
@@ -394,7 +355,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a body offered only as a web form is sent as one")
     void a_form_body_is_sent_as_a_form() {
         Operation addFeature = Operation.of(HttpMethod.POST, "/features")
                 .withRequestBody(RequestBodyModel.ofShapes(true, Map.of(
@@ -409,11 +369,10 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a body offered only in a way that cannot be written is named, not guessed at")
-    void a_body_we_cannot_write_is_reported_by_its_media_type() {
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, UPLOAD_PHOTO);
+    void a_body_that_cannot_be_written_is_reported_by_its_media_type() {
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, UPLOAD_PHOTO);
 
-        assertThat(generator.testableOperations()).containsExactly(LIST_PETS);
+        assertThat(generator.testableOperations()).containsExactly(LIST_PETS_BY_STATUS);
         assertThat(generator.untestableOperations())
                 .containsOnlyKeys(UPLOAD_PHOTO.id())
                 .extractingByKey(UPLOAD_PHOTO.id(), org.assertj.core.api.InstanceOfAssertFactories
@@ -421,8 +380,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation that merely accepts a body we cannot write is still tested without one")
-    void an_optional_body_we_cannot_write_costs_nothing() {
+    void an_operation_accepting_a_body_that_cannot_be_written_is_tested_without_it() {
         Operation upload = Operation.of(HttpMethod.POST, "/pets/{petId}/photo", List.of(
                 Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())))
                 .withRequestBody(RequestBodyModel.ofShapes(false,
@@ -437,17 +395,15 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a GET or a HEAD that insists on a body is named as untestable, rather than sent "
-            + "for the whole run and never answered")
-    void a_get_or_a_head_insisting_on_a_body_is_reported() {
+    void a_get_or_a_head_insisting_on_a_body_is_reported_untestable() {
         Operation search = Operation.of(HttpMethod.GET, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(
                         ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
         Operation probe = Operation.of(HttpMethod.HEAD, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(StringSchema.of(), true));
-        RandomTestCaseGenerator generator = generatorFor(LIST_PETS, search, probe);
+        RandomTestCaseGenerator generator = generatorFor(LIST_PETS_BY_STATUS, search, probe);
 
-        assertThat(generator.testableOperations()).containsExactly(LIST_PETS);
+        assertThat(generator.testableOperations()).containsExactly(LIST_PETS_BY_STATUS);
         assertThat(generator.untestableOperations())
                 .containsOnlyKeys(search.id(), probe.id())
                 .containsEntry(search.id(),
@@ -461,14 +417,12 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation RESTest cannot send costs the others nothing: they are tested exactly "
-            + "as they would be without it")
-    void an_operation_that_cannot_be_sent_draws_nothing() {
+    void an_operation_that_cannot_be_sent_leaves_the_draws_of_the_others_unchanged() {
         Operation search = Operation.of(HttpMethod.GET, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(
                         ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")), true));
-        RandomTestCaseGenerator alone = generatorFor(LIST_PETS);
-        RandomTestCaseGenerator beside = generatorFor(search, LIST_PETS);
+        RandomTestCaseGenerator alone = generatorFor(LIST_PETS_BY_STATUS);
+        RandomTestCaseGenerator beside = generatorFor(search, LIST_PETS_BY_STATUS);
 
         List<String> fromAlone = IntStream.range(0, 20)
                 .mapToObj(draw -> describe(alone.generate().orElseThrow()))
@@ -485,8 +439,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a GET or a HEAD that merely accepts a body is tested without it, even when every "
-            + "body that may be left out is asked for")
     void a_body_a_get_or_a_head_merely_accepts_is_never_sent() {
         Operation search = Operation.of(HttpMethod.GET, "/pets/search")
                 .withRequestBody(RequestBodyModel.json(
@@ -499,7 +451,7 @@ class RandomTestCaseGeneratorTest {
                 "generation.optionalBodyChance", "1"));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
                 model(search, probe, create), 20260923L, List.of(),
-                planOf(step(Campaign.Builtin.RANDOM)), everyBodyThatMayBeLeftOut);
+                campaignOf(builtin(Campaign.Builtin.RANDOM)), everyBodyThatMayBeLeftOut);
 
         assertThat(generator.testableOperations())
                 .describedAs("a request without that body is one the document allows")
@@ -518,9 +470,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a body that could never be sent takes no draw: a GET offering one gets exactly the "
-            + "requests it would get without it")
-    void a_body_that_cannot_be_sent_draws_nothing() {
+    void a_body_that_cannot_be_sent_leaves_the_draws_of_its_get_unchanged() {
         List<Parameter> parameters = List.of(
                 Parameter.of("status", ParameterLocation.QUERY, true, StringSchema.of()),
                 Parameter.of("limit", ParameterLocation.QUERY, false, StringSchema.of()));
@@ -546,7 +496,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a property the API only ever returns is never sent in a body")
     void a_read_only_property_is_never_sent() {
         Operation createPet = Operation.of(HttpMethod.POST, "/pets")
                 .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
@@ -555,8 +504,7 @@ class RandomTestCaseGeneratorTest {
                                 Optional.empty(), Optional.empty(), Optional.empty(),
                                 Optional.empty()),
                         "name", StringSchema.of()), Set.of("id", "name")), true));
-        // Only the requests meant to be accepted. The rest of a run pushes at the API with values
-        // chosen to be refused, and a body that is not an object at all is one of them.
+        // Only the requests meant to be accepted: a pushing one may send a body that is no object.
         RandomTestCaseGenerator generator =
                 new RandomTestCaseGenerator(model(createPet), 20260912L, List.of());
 
@@ -572,8 +520,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a sample body the document writes down is sent as the author wrote it")
-    void a_sample_body_is_sent() {
+    void an_example_body_is_sent_as_written() {
         JsonValue sample = JsonValue.object(Map.of("name", JsonValue.of("Bobby")));
         Operation createPet = Operation.of(HttpMethod.POST, "/pets")
                 .withRequestBody(new RequestBodyModel(true, Map.of("application/json",
@@ -591,8 +538,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation whose sample identifier is nothing at all still sends requests")
-    void a_sample_that_is_nothing_does_not_cost_an_operation_its_whole_budget() {
+    void an_operation_whose_example_identifier_is_empty_still_sends_requests() {
         Operation getOwner = Operation.of(HttpMethod.GET, "/owners/{ownerId}", List.of(
                 Parameter.of("ownerId", ParameterLocation.PATH, true, StringSchema.of())
                         .withExamples(List.of(JsonValue.NULL))));
@@ -601,8 +547,7 @@ class RandomTestCaseGeneratorTest {
         assertThat(generator.untestableOperations()).isEmpty();
         for (int draw = 0; draw < 20; draw++) {
             TestCase testCase = generator.generate(getOwner).orElseThrow();
-            // Assembling is what would throw: an empty piece of a path closes the gap instead of
-            // filling it, and every request for the operation would be thrown away unattributed.
+            // Assembling would throw: an empty path segment closes the gap instead of filling it.
             assertThat(RequestBuilder.build(getOwner, testCase, "http://localhost:8080").url())
                     .startsWith("http://localhost:8080/owners/")
                     .isNotEqualTo("http://localhost:8080/owners/");
@@ -610,7 +555,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation whose parameters cannot be written into a request is reported")
     void an_operation_that_cannot_be_assembled_is_reported() {
         Operation deepObject = Operation.of(HttpMethod.GET, "/search", List.of(
                 new Parameter("filter", ParameterLocation.QUERY, false, ObjectSchema.of(Map.of()),
@@ -622,8 +566,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation requiring a value nobody could invent is reported, not attempted")
-    void an_operation_needing_an_unreadable_value_is_reported() {
+    void an_operation_requiring_a_value_nobody_can_invent_is_reported_untestable() {
         Operation unreadable = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("filter", ParameterLocation.QUERY, true,
                         UnsupportedSchema.of("oneOf is not folded in yet"))));
@@ -634,7 +577,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an optional parameter nobody can invent a value for is simply left out")
     void an_optional_parameter_nobody_can_fill_is_omitted() {
         Operation operation = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("filter", ParameterLocation.QUERY, false,
@@ -649,7 +591,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation is picked at random from the ones that can be attempted")
     void an_operation_is_chosen_among_the_testable_ones() {
         Operation pets = Operation.of(HttpMethod.GET, "/pets");
         Operation stores = Operation.of(HttpMethod.GET, "/stores");
@@ -664,31 +605,28 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an API with nothing that can be attempted says so instead of failing")
     void an_api_with_nothing_testable_generates_nothing() {
         assertThat(generatorFor(UPLOAD_PHOTO).generate()).isEmpty();
     }
 
     @Test
-    @DisplayName("two generators in one program do not disturb each other")
-    void two_generators_are_independent() {
-        RandomTestCaseGenerator one = new RandomTestCaseGenerator(model(LIST_PETS), 99L);
-        RandomTestCaseGenerator two = new RandomTestCaseGenerator(model(LIST_PETS), 99L);
+    void two_generators_in_one_jvm_do_not_disturb_each_other() {
+        RandomTestCaseGenerator one = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 99L);
+        RandomTestCaseGenerator two = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), 99L);
 
-        one.generate(LIST_PETS);
-        one.generate(LIST_PETS);
-        String fromOne = statusIn(one.generate(LIST_PETS).orElseThrow());
+        one.generate(LIST_PETS_BY_STATUS);
+        one.generate(LIST_PETS_BY_STATUS);
+        String fromOne = statusIn(one.generate(LIST_PETS_BY_STATUS).orElseThrow());
 
-        two.generate(LIST_PETS);
-        two.generate(LIST_PETS);
-        String fromTwo = statusIn(two.generate(LIST_PETS).orElseThrow());
+        two.generate(LIST_PETS_BY_STATUS);
+        two.generate(LIST_PETS_BY_STATUS);
+        String fromTwo = statusIn(two.generate(LIST_PETS_BY_STATUS).orElseThrow());
 
         assertThat(fromOne).isEqualTo(fromTwo);
         assertThat(one.seed()).isEqualTo(99L);
     }
 
     @Test
-    @DisplayName("an operation already reported as untestable is not quietly attempted anyway")
     void an_untestable_operation_is_not_attempted() {
         RandomTestCaseGenerator generator = generatorFor(UPLOAD_PHOTO);
 
@@ -699,9 +637,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("an operation whose required parameter nothing can fill is reported, not attempted "
-            + "on every draw and silently failing")
-    void an_operation_nobody_can_fill_is_reported() {
+    void an_operation_whose_required_parameter_nothing_can_fill_is_reported_untestable() {
         Operation huge = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("token", ParameterLocation.QUERY, true, new io.restest.core.schema
                         .StringSchema(SchemaMetadata.none(), Optional.of(50_000), Optional.empty(),
@@ -715,7 +651,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     private List<String> run(long seed) {
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(LIST_PETS), seed);
+        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(LIST_PETS_BY_STATUS), seed);
         return IntStream.range(0, 10)
                 .mapToObj(i -> generator.generate().orElseThrow())
                 .map(RandomTestCaseGeneratorTest::describe)
@@ -734,7 +670,6 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("the operations that cannot be tested are listed in the order the document declares them")
     void untestable_operations_keep_document_order() {
         Operation[] refused = new Operation[6];
         for (int i = 0; i < refused.length; i++) {
@@ -743,28 +678,15 @@ class RandomTestCaseGeneratorTest {
                             UnsupportedSchema.of("oneOf is not folded in yet"))));
         }
 
-        // The command line quotes the first of these as its example of what is wrong with the
-        // document, so the order is not cosmetic: a map whose order is decided per process would
-        // make the same command explain itself differently from one run to the next.
         assertThat(generatorFor(refused).untestableOperations().keySet())
                 .containsExactly(refused[0].id(), refused[1].id(), refused[2].id(),
                         refused[3].id(), refused[4].id(), refused[5].id());
     }
 
     @Test
-    @DisplayName("an operation whose only possible value could never be sent is said to be "
-            + "untestable, rather than counted and never tested")
-    void a_value_that_could_never_be_sent_is_not_offered() {
-        // An object with nothing declared in it has nothing to put inside, so the only value
-        // anybody could invent for it is the empty object - and an empty piece of a path closes
-        // the gap instead of filling it, turning a request for one pet into a request for every
-        // pet. The same is true of a string allowed no characters and a list allowed no items.
-        //
-        // This used to be a known gap, written down here as one: a value was found, the operation
-        // was offered as testable, and every request it ever produced was thrown away when it was
-        // assembled - for the whole of the run. Saying "no value could be found" is the honest
-        // answer, and it puts the operation in the list the run reports rather than in the list it
-        // claims to be testing.
+    void an_operation_whose_only_value_could_never_be_sent_is_reported_untestable() {
+        // An object with nothing declared, a string of no characters or a list of no items: the
+        // only value is empty, and an empty piece of a path closes the gap instead of filling it.
         for (io.restest.core.schema.CanonicalSchema nothingSendable : List.of(
                 ObjectSchema.of(Map.of()),
                 new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.of(0),
@@ -780,539 +702,14 @@ class RandomTestCaseGeneratorTest {
         }
     }
 
-    @Test
-    @DisplayName("part of a run is spent pushing at the API with values nobody would send")
-    void some_requests_push_at_the_api() {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of()),
-                Parameter.of("age", ParameterLocation.QUERY, true,
-                        io.restest.core.schema.NumberSchema.of(
-                                io.restest.core.schema.NumberKind.INTEGER))));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(search)), 4242L,
-                List.of(awkward("", -1)));
-
-        // Enough draws that a tenth, the share RESTest carries, is told from half of it.
-        int draws = 500;
-        int pushing = 0;
-        for (int draw = 0; draw < draws; draw++) {
-            TestCase testCase = generator.generate(search).orElseThrow();
-            boolean fromTheListToPushWith = testCase.parameterValues().stream()
-                    .map(io.restest.core.execution.ParameterValue::origin)
-                    .anyMatch(origin -> origin.equals(
-                            new io.restest.core.execution.ValueOrigin.Generated("fuzzing")));
-            if (fromTheListToPushWith) {
-                pushing++;
-                // Every parameter at once, never a mixture: an API stops reading at the first thing
-                // it does not like, so a request with one awkward value among good ones would teach
-                // nothing that this one does not.
-                assertThat(testCase.parameterValues()).allSatisfy(value ->
-                        assertThat(value.origin()).isEqualTo(
-                                new io.restest.core.execution.ValueOrigin.Generated("fuzzing")));
-            }
-        }
-
-        // The share is read from the plan this generator follows, so that changing it is one
-        // test's business. A fair draw lands within three standard deviations of what it asks for.
-        double share = generator.campaign().strategies().stream()
-                .filter(Campaign.PlannedStrategy::pushesAtTheApi).findFirst().orElseThrow()
-                .share() / (double) Campaign.WHOLE;
-        double expected = draws * share;
-        double spread = 3 * Math.sqrt(draws * share * (1 - share));
-        assertThat(pushing)
-                .describedAs("a fair draw lands within three standard deviations of the share")
-                .isBetween((int) Math.floor(expected - spread), (int) Math.ceil(expected + spread));
-        assertThat(generator.fuzzingDictionaryNames()).containsExactly("fuzzing");
-    }
-
-    @Test
-    @DisplayName("the share asked for is the share delivered, whatever it is and however many "
-            + "lists of awkward values are in play")
-    void the_share_asked_for_is_the_share_delivered() {
-        // The number people will change first, so it is the number that has to be right. Bands are
-        // wide enough that a fair draw never trips them and narrow enough that a share of one and
-        // a share of three could not both pass.
-        assertThat(howOftenRefused(0, 1)).isZero();
-        assertThat(howOftenRefused(25, 1)).isBetween(180, 320);
-        assertThat(howOftenRefused(50, 1)).isBetween(430, 570);
-        assertThat(howOftenRefused(75, 1)).isBetween(680, 820);
-        assertThat(howOftenRefused(100, 1)).isEqualTo(1000);
-
-        // Three lists divide the same quarter between them rather than taking a quarter each.
-        assertThat(howOftenRefused(25, 3))
-                .describedAs("asking for a quarter has to mean a quarter whether one list of "
-                        + "awkward values is in play or three")
-                .isBetween(180, 320);
-    }
-
-    private static int howOftenRefused(int share, int lists) {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
-        List<Dictionary> awkward = IntStream.range(0, lists)
-                .mapToObj(each -> awkward("", -1, "fuzzing"))
-                .map(Dictionary.class::cast)
-                .toList();
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(search)), 20260918L, awkward,
-                Plans.pushing(share));
-        java.util.Set<String> refusing = generator.fuzzingDictionaryNames();
-
-        return (int) IntStream.range(0, 1000)
-                .mapToObj(draw -> generator.generate(search).orElseThrow())
-                .filter(testCase -> testCase.parameterValues().stream()
-                        .map(io.restest.core.execution.ParameterValue::origin)
-                        .anyMatch(origin -> origin instanceof io.restest.core.execution.ValueOrigin
-                                .Generated made && refusing.contains(made.source())))
-                .count();
-    }
-
-    @Test
-    @DisplayName("a list of values somebody wrote for this API is actually sent, which is the whole "
-            + "point of being able to hand one over")
-    void a_list_of_good_values_is_used() {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(search)), 4242L,
-                List.of(ours("GET /pets", "name", "Leo")), chaining());
-
-        assertThat(generator.generate(search).orElseThrow()
-                .parameterValue("name", ParameterLocation.QUERY).orElseThrow().value())
-                .describedAs("a plan that asks the lists before anything else sends what they say. "
-                        + "The plan RESTest carries weighs them against the rest instead, which is "
-                        + "its own decision and measured where it is made")
-                .isEqualTo(io.restest.core.json.JsonValue.of("Leo"));
-    }
-
-    @Test
-    @DisplayName("every list handed over is asked in the order it was handed over, whichever that is")
-    void the_lists_given_are_asked_in_the_order_given() {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(search));
-        Dictionary first = ours("GET /pets", "name", "from the first");
-        Dictionary second = ours("GET /pets", "name", "from the second");
-
-        assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(first, second),
-                chaining()), search))
-                .isEqualTo("from the first");
-        assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(second, first),
-                chaining()), search))
-                .describedAs("nothing about the lists themselves ranks one above the other")
-                .isEqualTo("from the second");
-    }
-
-    @Test
-    @DisplayName("where a list is asked against the document's own sample is the plan's to say, and "
-            + "both sides of it are sayable")
-    void where_a_list_is_asked_is_the_plans_to_say() {
-        io.restest.core.schema.CanonicalSchema sampled = new StringSchema(
-                SchemaMetadata.none().withExamples(
-                        List.of(io.restest.core.json.JsonValue.of("from the document"))),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, sampled)));
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(search));
-        Dictionary forThisParameter = ours("GET /pets", "name", "for this parameter");
-
-        assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(forThisParameter),
-                planOf(theList("ours"), step(Campaign.Builtin.EXAMPLE))), search))
-                .describedAs("named before the document, a list is asked before it")
-                .isEqualTo("for this parameter");
-        assertThat(sent(new RandomTestCaseGenerator(pets, 4242L, List.of(forThisParameter),
-                planOf(step(Campaign.Builtin.EXAMPLE), theList("ours"))), search))
-                .describedAs("named after it, the document's own sample is asked first, and wins")
-                .isEqualTo("from the document");
-    }
-
-    @Test
-    @DisplayName("a weighted plan does not pin a parameter to one value: where the document offers "
-            + "one sample, invention still gets a turn")
-    void a_weighted_plan_varies_what_a_pinned_parameter_receives() {
-        io.restest.core.schema.CanonicalSchema sampled = new StringSchema(
-                SchemaMetadata.none().withExamples(
-                        List.of(io.restest.core.json.JsonValue.of("the one sample"))),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, sampled)));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(search)), 4242L, List.of(),
-                planOf(new Campaign.Entry.Group(List.of(
-                        new Campaign.Share(
-                                new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE), 50),
-                        new Campaign.Share(
-                                new Campaign.Source.Builtin(Campaign.Builtin.RANDOM), 50)))));
-
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        for (int draw = 0; draw < 40; draw++) {
-            seen.add(sent(generator, search));
-        }
-        assertThat(seen)
-                .describedAs("the whole reason a plan can weight its sources instead of ordering "
-                        + "them: asked in turn, the sample would be the only value ever sent")
-                .contains("the one sample")
-                .hasSizeGreaterThan(1);
-    }
-
-    @Test
-    @DisplayName("nothing overrides the closed list of values a document says it accepts")
-    void a_closed_list_of_accepted_values_is_never_overridden() {
-        io.restest.core.schema.CanonicalSchema onlyThese = new StringSchema(
-                SchemaMetadata.none().withEnumeration(List.of(
-                        io.restest.core.json.JsonValue.of("available"),
-                        io.restest.core.json.JsonValue.of("sold"))),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("status", ParameterLocation.QUERY, true, onlyThese)));
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(search));
-        // Written for this very parameter, so by every other rule here it would win. A closed list
-        // is not advice, though: it is the whole set of values the API takes, and sending anything
-        // else is sending a value the document says is not allowed.
-        Dictionary written = ours("GET /pets", "status", "not on the list");
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(pets, 4242L,
-                List.of(written), Plans.neverPushing());
-
-        for (int draw = 0; draw < 50; draw++) {
-            assertThat(sent(generator, search, "status")).isIn("available", "sold");
-        }
-
-        // The same list, where the document closes nothing, is sent: so the list does name this
-        // place, and what keeps it out above is the closed list alone.
-        Operation open = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("status", ParameterLocation.QUERY, true, StringSchema.of())));
-        RandomTestCaseGenerator withoutAClosedList = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(open)), 4242L, List.of(written),
-                Plans.neverPushing());
-        assertThat(IntStream.range(0, 50).mapToObj(draw -> sent(withoutAClosedList, open, "status")))
-                .contains("not on the list");
-    }
-
-    @Test
-    @DisplayName("a list written for one piece of a request body fills that piece, which is where "
-            + "most of what a run sends actually lives")
-    void a_list_reaches_inside_a_request_body() {
-        Operation addOwner = Operation.of(HttpMethod.POST, "/owners")
-                .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
-                        "city", StringSchema.of(),
-                        "telephone", StringSchema.of()), Set.of("city", "telephone")), true));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(addOwner), 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"POST /owners": {"body.city": ["Seville"]}}}""", "ours")),
-                Plans.neverPushing());
-
-        for (int draw = 0; draw < 10; draw++) {
-            JsonValue body = generator.generate(addOwner).orElseThrow().body().orElseThrow()
-                    .value();
-            assertThat(((JsonValue.JsonObject) body).member("city"))
-                    .describedAs("the entry names one piece of this operation's body, and that is "
-                            + "the piece it fills")
-                    .contains(JsonValue.of("Seville"));
-        }
-    }
-
-    @Test
-    @DisplayName("a list that gives the whole body gives the whole body: the pieces of it somebody "
-            + "also wrote down are not poked into the object they wrote")
-    void the_whole_body_beats_the_pieces_of_it() {
-        Operation addOwner = Operation.of(HttpMethod.POST, "/owners")
-                .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
-                        "city", StringSchema.of()), Set.of("city")), true));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(addOwner), 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"POST /owners": {
-                            "body": [{"city": "whole"}], "body.city": ["a piece"]}}}""",
-                        "ours")), chaining());
-
-        for (int draw = 0; draw < 10; draw++) {
-            JsonValue body = generator.generate(addOwner).orElseThrow().body().orElseThrow()
-                    .value();
-            assertThat(((JsonValue.JsonObject) body).member("city"))
-                    .describedAs("somebody who writes a whole body means that body; rewriting a "
-                            + "piece of it would destroy the reason for writing it whole")
-                    .contains(JsonValue.of("whole"));
-        }
-    }
-
-    @Test
-    @DisplayName("a parameter has pieces too: a list written for every element of one, or for a "
-            + "property of one, fills them")
-    void a_list_reaches_inside_a_parameter() {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("tags", ParameterLocation.QUERY, true,
-                        io.restest.core.schema.ArraySchema.of(StringSchema.of())),
-                Parameter.of("filter", ParameterLocation.QUERY, true,
-                        ObjectSchema.of(Map.of("city", StringSchema.of()), Set.of("city")))));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(search), 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"GET /pets": {
-                            "tags[]": ["urgent"], "filter.city": ["Seville"]}}}""", "ours")),
-                Plans.neverPushing());
-
-        TestCase testCase = generator.generate(search).orElseThrow();
-
-        assertThat(((JsonValue.JsonArray) testCase
-                .parameterValue("tags", ParameterLocation.QUERY).orElseThrow().value()).elements())
-                .isNotEmpty()
-                .allSatisfy(element -> assertThat(element).isEqualTo(JsonValue.of("urgent")));
-        assertThat(((JsonValue.JsonObject) testCase
-                .parameterValue("filter", ParameterLocation.QUERY).orElseThrow().value())
-                .member("city"))
-                .contains(JsonValue.of("Seville"));
-    }
-
-    @Test
-    @DisplayName("a list written for every element of a list inside a body fills every element")
-    void a_list_reaches_inside_a_list_inside_a_body() {
-        Operation addOwner = Operation.of(HttpMethod.POST, "/owners")
-                .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
-                        "tags", new io.restest.core.schema.ArraySchema(SchemaMetadata.none(),
-                                ObjectSchema.of(Map.of("label", StringSchema.of()),
-                                        Set.of("label")),
-                                Optional.of(1), Optional.of(3), false)),
-                        Set.of("tags")), true));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(addOwner), 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"POST /owners": {"body.tags[].label": ["urgent"]}}}""",
-                        "ours")), Plans.neverPushing());
-
-        JsonValue body = generator.generate(addOwner).orElseThrow().body().orElseThrow().value();
-
-        assertThat(((JsonValue.JsonArray) ((JsonValue.JsonObject) body).member("tags")
-                .orElseThrow()).elements())
-                .describedAs("a list of values is for every element, there being no one element "
-                        + "somebody could have meant")
-                .isNotEmpty()
-                .allSatisfy(element -> assertThat(((JsonValue.JsonObject) element).member("label"))
-                        .contains(JsonValue.of("urgent")));
-    }
-
-    @Test
-    @DisplayName("a closed list of values on the far side of a pointer still beats a list somebody "
-            + "wrote, inside a body as it does everywhere else")
-    void a_closed_list_behind_a_pointer_is_still_a_closed_list() {
-        Operation addPet = Operation.of(HttpMethod.POST, "/pets")
-                .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of(
-                        "status", new SchemaReference(SchemaMetadata.none(), "PetStatus")),
-                        Set.of("status")), true));
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(addPet)).withSchemas(Map.of("PetStatus",
-                new StringSchema(SchemaMetadata.none().withEnumeration(
-                        List.of(JsonValue.of("available"), JsonValue.of("sold"))),
-                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(pets, 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"POST /pets": {"body.status": ["neverSent"]}}}""", "ours")),
-                Plans.neverPushing());
-
-        for (int draw = 0; draw < 20; draw++) {
-            JsonValue body = generator.generate(addPet).orElseThrow().body().orElseThrow().value();
-            assertThat(((JsonValue.JsonObject) body).member("status"))
-                    .describedAs("the document named the only values the API takes; a pointer to "
-                            + "the shape that says so does not make them advice")
-                    .isIn(Optional.of(JsonValue.of("available")), Optional.of(JsonValue.of("sold")));
-        }
-    }
-
-    @Test
-    @DisplayName("a name the document declares twice gets the entry in both places, so the one "
-            + "without a closed list of its own is filled from the list")
-    void a_name_declared_twice_is_filled_where_it_can_be() {
-        Operation updatePet = Operation.of(HttpMethod.PUT, "/pets/{petId}", List.of(
-                Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of()),
-                Parameter.of("petId", ParameterLocation.QUERY, true,
-                        new StringSchema(SchemaMetadata.none().withEnumeration(
-                                List.of(JsonValue.of("one"), JsonValue.of("two"))),
-                                Optional.empty(), Optional.empty(), Optional.empty(),
-                                Optional.empty()))));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(updatePet), 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"PUT /pets/{petId}": {"petId": ["7"]}}}""", "ours")),
-                chaining());
-
-        TestCase testCase = generator.generate(updatePet).orElseThrow();
-
-        assertThat(testCase.parameterValue("petId", ParameterLocation.PATH).orElseThrow().value())
-                .describedAs("this is why an entry for a name declared twice is never called dead")
-                .isEqualTo(JsonValue.of("7"));
-        assertThat(testCase.parameterValue("petId", ParameterLocation.QUERY).orElseThrow().value())
-                .describedAs("and this is why it cannot be called live either")
-                .isIn(JsonValue.of("one"), JsonValue.of("two"));
-    }
-
-    @Test
-    @DisplayName("a shape the document named and one written out where it is used behave the same "
-            + "way at the depth where nothing more is built")
-    void a_pointer_at_the_depth_limit_is_still_asked_about() {
-        io.restest.core.schema.CanonicalSchema leaf =
-                new SchemaReference(SchemaMetadata.none(), "Leaf");
-        Operation deep = Operation.of(HttpMethod.POST, "/deep")
-                .withRequestBody(RequestBodyModel.json(ObjectSchema.of(
-                        Map.of("a", ObjectSchema.of(Map.of("b", ObjectSchema.of(
-                                Map.of("c", ObjectSchema.of(Map.of("d", leaf), Set.of("d"))),
-                                Set.of("c"))), Set.of("b"))), Set.of("a")), true));
-        ApiModel model = ApiModel.of("Deep", "1.0", List.of(deep))
-                .withSchemas(Map.of("Leaf", StringSchema.of()));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 4242L,
-                List.of(DictionaryDocument.read("""
-                        {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                         "values": {"POST /deep": {"body.a.b.c.d": ["from the list"]}}}""",
-                        "ours")), Plans.neverPushing());
-
-        assertThat(generator.untestableOperations())
-                .describedAs("being too deep to invent anything more is not a reason to stop "
-                        + "asking whoever might know the value")
-                .isEmpty();
-        JsonValue body = generator.generate(deep).orElseThrow().body().orElseThrow().value();
-        assertThat(((JsonValue.JsonObject) ((JsonValue.JsonObject) ((JsonValue.JsonObject)
-                ((JsonValue.JsonObject) body).member("a").orElseThrow()).member("b").orElseThrow())
-                .member("c").orElseThrow()).member("d"))
-                .contains(JsonValue.of("from the list"));
-    }
-
-    @Test
-    @DisplayName("a plan keeps the run to the operations it names, and what it left alone is kept "
-            + "apart from what the document made impossible")
-    void a_plan_narrows_which_operations_are_tested() {
-        Operation listing = Operation.of(HttpMethod.GET, "/pets");
-        Operation adding = Operation.of(HttpMethod.POST, "/pets");
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(listing, adding));
-        Campaign safeOnly = new Campaign(
-                List.of(new Campaign.PlannedStrategy("nominal", 100,
-                        List.of(step(Campaign.Builtin.RANDOM)))),
-                WhichOperations.of(java.util.Set.of(HttpMethod.GET), List.of()));
-
-        RandomTestCaseGenerator generator =
-                new RandomTestCaseGenerator(pets, 1L, List.of(), safeOnly);
-
-        assertThat(generator.testableOperations()).containsExactly(listing);
-        assertThat(generator.campaignExcludedOperations())
-                .describedAs("somebody asked for this one to be left alone, which is not the same "
-                        + "as the document making it impossible, and a run that confused the two "
-                        + "would report a plan working exactly as intended as a fault in the API")
-                .containsExactly(adding.id());
-        assertThat(generator.untestableOperations()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("the strategy that pushes is left out when there is no list to push with, and a "
-            + "strategy that merely lost a list of its own is not")
-    void a_strategy_that_cannot_do_its_job_is_dropped() {
-        io.restest.core.schema.CanonicalSchema onlyThese = new StringSchema(
-                SchemaMetadata.none().withEnumeration(List.of(
-                        JsonValue.of("available"), JsonValue.of("sold"))),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("status", ParameterLocation.QUERY, true, onlyThese)));
-        ApiModel pets = ApiModel.of("Pets", "1.0", List.of(search));
-        // A plan of the shape anybody writes for a list of their own, beside one that pushes.
-        Campaign plan = new Campaign(List.of(
-                new Campaign.PlannedStrategy("nominal", 50,
-                        List.of(theList("my-good-values"), step(Campaign.Builtin.ENUM))),
-                new Campaign.PlannedStrategy("pushing", 50,
-                        List.of(theList("fuzzing"), step(Campaign.Builtin.RANDOM)))),
-                WhichOperations.everything());
-
-        RandomTestCaseGenerator withAListToPushWith = new RandomTestCaseGenerator(pets, 1L,
-                List.of(Dictionaries.fuzzing().orElseThrow()), plan);
-        assertThat(withAListToPushWith.fuzzingDictionaryNames())
-                .describedAs("'my-good-values' was not handed over either, and that must not cost "
-                        + "the nominal strategy its place")
-                .containsExactly("fuzzing");
-        assertThat(sentOften(withAListToPushWith, search))
-                .describedAs("half the run is still the nominal strategy, which still has the "
-                        + "document's closed list to ask")
-                .contains("available");
-
-        RandomTestCaseGenerator withNothingToPushWith =
-                new RandomTestCaseGenerator(pets, 1L, List.of(), plan);
-        assertThat(withNothingToPushWith.fuzzingDictionaryNames())
-                .describedAs("nothing awkward to send, so the strategy that would have sent it is "
-                        + "left out rather than spending half the run on invented values under "
-                        + "another name")
-                .isEmpty();
-        assertThat(sentOften(withNothingToPushWith, search))
-                .describedAs("and every request now comes from the nominal strategy, so the "
-                        + "document's closed list is honoured every time - which is the thing "
-                        + "the dropped strategy had no step for")
-                .containsExactlyInAnyOrder("available", "sold");
-    }
-
-    @Test
-    @DisplayName("a strategy every source of which turned out to be missing is refused, since it "
-            + "would be drawn for its share and abandon every request unbuilt")
-    void a_strategy_that_can_fill_nothing_is_refused() {
-        ApiModel pets = ApiModel.of("Pets", "1.0",
-                List.of(Operation.of(HttpMethod.GET, "/pets")));
-        Campaign namesOnlyWhatIsMissing = new Campaign(
-                List.of(new Campaign.PlannedStrategy("mine", 100, List.of(theList("nowhere")))),
-                WhichOperations.everything());
-
-        org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> new RandomTestCaseGenerator(pets, 1L, List.of(),
-                        namesOnlyWhatIsMissing))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("could not fill in a single value");
-    }
-
-    @Test
-    @DisplayName("a plan that can do nothing at all is refused, rather than quietly swapped for "
-            + "a different one")
-    void a_plan_that_can_do_nothing_is_refused() {
-        ApiModel pets = ApiModel.of("Pets", "1.0",
-                List.of(Operation.of(HttpMethod.GET, "/pets")));
-        Campaign everythingPushes = new Campaign(
-                List.of(new Campaign.PlannedStrategy("pushing", 100,
-                        List.of(theList("fuzzing"), step(Campaign.Builtin.RANDOM)))),
-                WhichOperations.everything());
-
-        org.assertj.core.api.Assertions
-                .assertThatThrownBy(() -> new RandomTestCaseGenerator(pets, 1L, List.of(),
-                        everythingPushes))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("nothing for the run to do");
-    }
-
-    private static java.util.Set<String> sentOften(RandomTestCaseGenerator generator,
-            Operation operation) {
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        for (int draw = 0; draw < 60; draw++) {
-            generator.generate(operation)
-                    .flatMap(testCase -> testCase.parameterValue("status",
-                            ParameterLocation.QUERY))
-                    .ifPresent(value -> seen.add(value.value()
-                            instanceof io.restest.core.json.JsonValue.JsonString text
-                            ? text.value() : String.valueOf(value.value())));
-        }
-        return seen;
-    }
-
-    private static Campaign chaining() {
-        return planOf(step(Campaign.Builtin.ENUM), everyListGiven(),
-                step(Campaign.Builtin.EXAMPLE), step(Campaign.Builtin.DEFAULT),
-                step(Campaign.Builtin.RANDOM));
-    }
-
-    private static Campaign planOf(Campaign.Entry... sources) {
+    private static Campaign campaignOf(Campaign.Entry... sources) {
         return new Campaign(
                 List.of(new Campaign.PlannedStrategy("nominal", 100, List.of(sources))),
                 WhichOperations.everything());
     }
 
-    private static Campaign.Entry step(Campaign.Builtin source) {
+    private static Campaign.Entry builtin(Campaign.Builtin source) {
         return new Campaign.Entry.Single(new Campaign.Source.Builtin(source));
-    }
-
-    private static Campaign.Entry everyListGiven() {
-        return new Campaign.Entry.Single(new Campaign.Source.EveryListGiven());
-    }
-
-    private static Campaign.Entry theList(String named) {
-        return new Campaign.Entry.Single(new Campaign.Source.OneList(named));
     }
 
     private static String sent(RandomTestCaseGenerator generator, Operation operation) {
@@ -1326,53 +723,8 @@ class RandomTestCaseGeneratorTest {
                 .value()).value();
     }
 
-    private static Dictionary ours(String operation, String place, String value) {
-        return DictionaryDocument.read("""
-                {"version": 1, "name": "ours", "keyedBy": "operationAndParameter",
-                 "values": {"%s": {"%s": ["%s"]}}}""".formatted(operation, place, value), "ours");
-    }
-
     @Test
-    @DisplayName("a run given no list to push with builds every request to work")
-    void without_such_a_list_nothing_pushes() {
-        Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
-                Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(
-                ApiModel.of("Pets", "1.0", List.of(search)), 4242L, List.of());
-
-        assertThat(generator.fuzzingDictionaryNames()).isEmpty();
-        for (int draw = 0; draw < 50; draw++) {
-            assertThat(generator.generate(search).orElseThrow().parameterValues())
-                    .allSatisfy(value -> assertThat(value.origin())
-                            .isNotEqualTo(new io.restest.core.execution.ValueOrigin
-                                    .Generated("awkward")));
-        }
-    }
-
-    private static Dictionary awkward(String forText, long forWholeNumbers) {
-        return awkward(forText, forWholeNumbers, "fuzzing");
-    }
-
-    private static Dictionary awkward(String forText, long forWholeNumbers, String called) {
-        return new Dictionary() {
-            @Override
-            public List<io.restest.core.json.JsonValue> valuesFor(
-                    io.restest.core.gen.ValueRequest request) {
-                return request.schema() instanceof StringSchema
-                        ? List.of(io.restest.core.json.JsonValue.of(forText))
-                        : List.of(io.restest.core.json.JsonValue.of(forWholeNumbers));
-            }
-
-            @Override
-            public String name() {
-                return called;
-            }
-        };
-    }
-
-    @Test
-    @DisplayName("a body whose description allows no value at all is named, one reason each")
-    void a_body_nothing_could_satisfy_is_reported() {
+    void a_body_whose_schema_allows_no_value_is_reported_with_one_reason_each() {
         Operation allowsNothing = Operation.of(HttpMethod.POST, "/a")
                 .withRequestBody(RequestBodyModel.json(NothingSchema.of(), true));
         Operation unreadable = Operation.of(HttpMethod.POST, "/b")
@@ -1401,8 +753,7 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a web form described as a choice between objects is tested, not refused on sight")
-    void a_form_body_that_could_be_an_object_is_not_refused() {
+    void a_form_body_described_as_a_choice_of_objects_is_tested() {
         Operation createOwner = Operation.of(HttpMethod.POST, "/owners")
                 .withRequestBody(RequestBodyModel.ofShapes(true,
                         Map.of("application/x-www-form-urlencoded", ChoiceSchema.of(List.of(
@@ -1421,142 +772,9 @@ class RandomTestCaseGeneratorTest {
     }
 
     @Test
-    @DisplayName("a body is pushed at the API as often as any other value is")
-    void part_of_the_time_the_body_pushes_at_the_api() {
-        RandomTestCaseGenerator generator = generatorFor(CREATE_PET);
-
-        List<Boolean> anObjectWithAName = IntStream.range(0, 60)
-                .mapToObj(draw -> generator.generate(CREATE_PET).orElseThrow().body().orElseThrow()
-                        .value())
-                .map(body -> body instanceof JsonValue.JsonObject object
-                        && object.members().containsKey("name"))
-                .distinct()
-                .toList();
-
-        assertThat(anObjectWithAName)
-                .describedAs("a run spends part of its time pushing at the API, and a whole body "
-                        + "drawn from the list of awkward values - a null, an empty object - is "
-                        + "what that looks like for an operation that takes one")
-                .containsExactlyInAnyOrder(true, false);
-    }
-
-    @Test
-    @DisplayName("a run listens to its own replies only when the plan asks it to")
-    void nothing_listens_unless_the_plan_asks() {
-        RandomTestCaseGenerator asksForIt = new RandomTestCaseGenerator(model(LIST_PETS), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
-        RandomTestCaseGenerator doesNot = new RandomTestCaseGenerator(model(LIST_PETS), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.RANDOM)));
-
-        assertThat(asksForIt.runListeners()).isNotEmpty();
-        assertThat(doesNot.runListeners())
-                .describedAs("a run that does not watch its own replies is one the same starting "
-                        + "number repeats exactly, and most runs should stay that way")
-                .isEmpty();
-    }
-
-    @Test
-    @DisplayName("what the API sent back is what goes out next, once it has been heard")
-    void what_the_api_returned_is_sent_back() {
-        Operation getPet = Operation.of(HttpMethod.GET, "/pets/{petId}", List.of(
-                        Parameter.of("petId", ParameterLocation.PATH, true, StringSchema.of())))
-                .withId(OperationId.of("getPet"))
-                .withResponses(List.of(io.restest.core.model.ResponseModel.json("200",
-                        ObjectSchema.of(Map.of("petId", StringSchema.of())))));
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model(getPet), 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
-
-        generator.runListeners().get(0).on(
-                new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
-                        io.restest.core.execution.Interaction.answered(
-                                TestCase.of(OperationId.of("getPet"), List.of()),
-                                io.restest.core.execution.HttpRequestRecord.of(HttpMethod.GET,
-                                        "https://api.example/pets/1"),
-                                new io.restest.core.execution.HttpResponseRecord(
-                                        io.restest.core.execution.StatusLine.of(200),
-                                        List.of(io.restest.core.execution.Header.of("Content-Type",
-                                                "application/json")),
-                                        Optional.of(io.restest.core.execution.Payload.text(
-                                                "{\"petId\": \"real-one\"}", "application/json"))),
-                                java.time.Instant.EPOCH, java.time.Duration.ofMillis(3))));
-
-        ParameterValue sent = generator.generate(getPet).orElseThrow()
-                .parameterValue("petId", ParameterLocation.PATH).orElseThrow();
-
-        assertThat(((JsonValue.JsonString) sent.value()).value())
-                .describedAs("an identifier that came out of the API is one that exists, where an "
-                        + "invented one reaches a 404")
-                .isEqualTo("real-one");
-        assertThat(sent.origin())
-                .describedAs("and it says which exchange it was read out of")
-                .isInstanceOf(ValueOrigin.Derived.class);
-    }
-
-    @Test
-    @DisplayName("the value changed inside a thing the API returned is one the document allows")
-    void the_changed_value_still_obeys_the_document() {
-        StringSchema onlyThree = new StringSchema(
-                SchemaMetadata.none().withEnumeration(List.of(JsonValue.of("available"),
-                        JsonValue.of("pending"), JsonValue.of("sold"))),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        ObjectSchema pet = ObjectSchema.of(Map.of("status", onlyThree));
-        Operation updatePet = Operation.of(HttpMethod.PUT, "/pets")
-                .withId(OperationId.of("updatePet"))
-                .withRequestBody(RequestBodyModel.json(SchemaReference.to("Pet"), true))
-                .withResponses(List.of(
-                        io.restest.core.model.ResponseModel.json("200",
-                                SchemaReference.to("Pet"))));
-        ApiModel api = ApiModel.of("Test API", "1.0", List.of(updatePet))
-                .withSchemas(Map.of("Pet", pet));
-        // Arranged the way the plan RESTest ships arranges it: the closed list of values a
-        // document states is asked first and answers for a value that has one. Without a step like
-        // that, the only thing that can supply a replacement for a value inside a remembered thing
-        // is this same memory, which holds the value already there and nothing else - so the thing
-        // is offered unchanged, correctly and uselessly.
-        RandomTestCaseGenerator generator = new RandomTestCaseGenerator(api, 20260922L, List.of(),
-                planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.OBSERVED),
-                        step(Campaign.Builtin.RANDOM)));
-        generator.runListeners().get(0).on(
-                new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
-                        io.restest.core.execution.Interaction.answered(
-                                TestCase.of(OperationId.of("updatePet"), List.of()),
-                                io.restest.core.execution.HttpRequestRecord.of(HttpMethod.PUT,
-                                        "https://api.example/pets"),
-                                new io.restest.core.execution.HttpResponseRecord(
-                                        io.restest.core.execution.StatusLine.of(200),
-                                        List.of(io.restest.core.execution.Header.of("Content-Type",
-                                                "application/json")),
-                                        Optional.of(io.restest.core.execution.Payload.text(
-                                                "{\"status\": \"sold\"}", "application/json"))),
-                                java.time.Instant.EPOCH, java.time.Duration.ofMillis(3))));
-
-        List<String> sent = IntStream.range(0, 40)
-                .mapToObj(draw -> generator.generate(updatePet).orElseThrow().body().orElseThrow())
-                .map(body -> ((JsonValue.JsonString) ((JsonValue.JsonObject) body.value())
-                        .members().get("status")).value())
-                .distinct()
-                .toList();
-
-        assertThat(sent)
-                .describedAs("the one value in a returned thing that gets replaced is filled by "
-                        + "the whole strategy, not by invention alone: fitting the shape and "
-                        + "being on the list the document says it accepts are different things")
-                .isNotEmpty()
-                .allSatisfy(status -> assertThat(status)
-                        .isIn("available", "pending", "sold"));
-        assertThat(sent)
-                .describedAs("and what goes out is not an echo of what came back: a copy of "
-                        + "something that already exists asks the API to make a duplicate, which "
-                        + "is the one outcome changing a value exists to avoid")
-                .contains("available", "pending");
-    }
-
-    @Test
-    @DisplayName("a document whose shapes point at each other does not end the run")
     void two_shapes_pointing_at_each_other_do_not_end_the_run() {
-        // A document nobody would call wrong: two names for one shape, each written as a pointer
-        // to the other. It parses without a single reported issue, and following it without
-        // counting the hops runs out of room on the thread building the request.
+        // Two names for one shape, each a pointer to the other: it parses with no issue, and
+        // following it without counting the hops runs out of stack on the thread building it.
         Operation addThing = Operation.of(HttpMethod.POST, "/things")
                 .withId(OperationId.of("addThing"))
                 .withRequestBody(RequestBodyModel.json(SchemaReference.to("A"), true))
@@ -1565,7 +783,7 @@ class RandomTestCaseGeneratorTest {
         ApiModel roundAndRound = ApiModel.of("Test API", "1.0", List.of(addThing))
                 .withSchemas(Map.of("A", SchemaReference.to("B"), "B", SchemaReference.to("A")));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(roundAndRound, 20260922L,
-                List.of(), planOf(step(Campaign.Builtin.OBSERVED), step(Campaign.Builtin.RANDOM)));
+                List.of(), campaignOf(builtin(Campaign.Builtin.OBSERVED), builtin(Campaign.Builtin.RANDOM)));
         generator.runListeners().get(0).on(
                 new io.restest.core.event.RunEvent.InteractionCompleted(java.time.Instant.EPOCH,
                         io.restest.core.execution.Interaction.answered(

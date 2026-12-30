@@ -14,7 +14,6 @@ import io.restest.core.schema.StringSchema;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class TwinStrategiesTest {
@@ -31,8 +30,6 @@ class TwinStrategiesTest {
             searchWith("searchByWord", "/words", "^[a-z]{4,9}$")));
 
     @Test
-    @DisplayName("two strategies naming the same sources send the same values whichever of them "
-            + "builds a request")
     void which_twin_builds_a_request_changes_none_of_its_values() {
         List<Object> firstMostly = valuesSent(twins(70, 30));
         List<Object> secondMostly = valuesSent(twins(30, 70));

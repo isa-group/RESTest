@@ -48,7 +48,6 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.function.Function;
 import java.util.random.RandomGenerator;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SequencesTest {
@@ -63,8 +62,7 @@ class SequencesTest {
             "writeUnderDeleted", "putTwice", "safeGet", "createTwice");
 
     @Test
-    @DisplayName("createTwice sends the same creation again, once the first was accepted")
-    void the_same_creation_twice() {
+    void create_twice_sends_the_same_creation_again_once_the_first_was_accepted() {
         List<Sent> sent = run(Sequences.Shape.CREATE_TWICE, ADD_OWNER, created("{\"id\":895}"));
 
         assertThat(sent).hasSize(2);
@@ -82,8 +80,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a creation the API refused makes nothing to ask about, and costs nothing more")
-    void a_refused_creation_ends_the_series() {
+    void a_refused_creation_ends_the_sequence() {
         List<Sent> sent = run(Sequences.Shape.CREATE_TWICE, ADD_OWNER, request -> reply(request,
                 400, "{\"message\":\"no\"}"));
 
@@ -91,8 +88,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("readAfterDelete reads, deletes, reads again and reads what hung from it")
-    void read_after_delete() {
+    void read_after_delete_reads_deletes_reads_again_and_reads_what_hung_from_it() {
         List<Sent> sent = run(Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER, request ->
                 switch (method(request)) {
                     case POST -> reply(request, 201, "{\"firstName\":\"George\",\"id\":895}");
@@ -130,8 +126,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a deletion the API refused deletes nothing, so nothing is asked about after it")
-    void a_refused_deletion_ends_the_series() {
+    void a_refused_deletion_ends_the_sequence() {
         List<Sent> sent = run(Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER, request ->
                 switch (method(request)) {
                     case POST -> reply(request, 201, "{\"id\":895}");
@@ -144,8 +139,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("with nothing in the reply to go by, the identifier is read from the Location")
-    void the_identifier_from_the_location_header() {
+    void with_nothing_in_the_response_the_identifier_is_read_from_the_location_header() {
         List<Sent> sent = run(Sequences.Shape.DELETE_TWICE, ADD_OWNER, request ->
                 method(request) == HttpMethod.POST
                         ? reply(request, 201, "", "Location", "/api/owners/895")
@@ -164,9 +158,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("deleteTwice deletes the same thing twice, and the second expects nothing in "
-            + "particular")
-    void delete_twice() {
+    void delete_twice_deletes_the_same_thing_twice_and_expects_nothing_of_the_second() {
         List<Sent> sent = run(Sequences.Shape.DELETE_TWICE, ADD_OWNER, request ->
                 method(request) == HttpMethod.POST
                         ? reply(request, 201, "{\"id\":895}")
@@ -183,8 +175,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("an identifier that cannot be read ends the series before anything is sent")
-    void no_identifier_no_series() {
+    void an_identifier_that_cannot_be_read_ends_the_sequence_before_anything_is_sent() {
         List<Sent> sent = run(Sequences.Shape.DELETE_TWICE, ADD_OWNER, request ->
                 reply(request, 201, "{\"firstName\":\"George\"}"));
 
@@ -192,8 +183,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a pet's identifier is its id, never its owner's, and it is deleted where pets are")
-    void a_pet_is_not_its_owner() {
+    void a_pet_is_identified_by_its_own_id_and_deleted_where_pets_are() {
         Operation addPet = operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets");
 
         List<Sent> sent = run(Sequences.Shape.DELETE_TWICE, addPet, request ->
@@ -208,8 +198,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("writeUnderDeleted deletes the thing, then adds or changes something under it")
-    void a_write_under_what_was_deleted() {
+    void write_under_deleted_deletes_the_thing_then_adds_or_changes_something_under_it() {
         List<Sent> sent = run(Sequences.Shape.WRITE_UNDER_DELETED, ADD_OWNER, request ->
                 switch (method(request)) {
                     case POST -> path(request).equals("/owners")
@@ -234,9 +223,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("putTwice sends the same replacement twice, reading after each, with the body's "
-            + "own identifier the thing's")
-    void the_same_replacement_twice() {
+    void put_twice_sends_the_same_replacement_twice_reading_after_each() {
         Operation addPetType = operation(PET_CLINIC, HttpMethod.POST, "/pettypes");
 
         List<Sent> sent = run(Sequences.Shape.PUT_TWICE, addPetType, request ->
@@ -264,8 +251,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("safeGet reads the thing, reads around it, and reads it again")
-    void reading_around_a_thing() {
+    void safe_get_reads_the_thing_reads_around_it_and_reads_it_again() {
         List<Sent> sent = run(Sequences.Shape.SAFE_GET, ADD_OWNER, request ->
                 method(request) == HttpMethod.POST
                         ? reply(request, 201, "{\"id\":895}")
@@ -284,25 +270,22 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("an answer that never came is no answer: a step the question needs ends the series")
-    void nothing_came_back() {
+    void no_response_to_a_step_the_question_needs_ends_the_sequence() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withSequences(
+                List.of(), Plans.onlySequences(), Settings.defaults().withSequences(
                         only(Sequences.Shape.READ_AFTER_DELETE)));
-        Sequences series = generator.sequences().orElseThrow();
+        Sequences sequences = generator.sequences().orElseThrow();
         TestCase first = firstStepOf(generator, ADD_OWNER);
 
-        Optional<Sequences.Next> read = series.heard(first,
+        Optional<Sequences.Next> read = sequences.heard(first,
                 Optional.of(reply(first, 201, "{\"id\":895}")));
-        TestCase built = series.build(read.orElseThrow()).orElseThrow();
+        TestCase built = sequences.build(read.orElseThrow()).orElseThrow();
 
-        assertThat(series.heard(built, Optional.empty())).isEmpty();
+        assertThat(sequences.heard(built, Optional.empty())).isEmpty();
     }
 
     @Test
-    @DisplayName("a number too long to write out is no identifier, however few characters the reply "
-            + "spends on it")
-    void a_number_too_long_to_write_out() {
+    void a_number_too_long_to_write_out_is_no_identifier() {
         ApiModel api = things(ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER);
         List<Function<TestCase, Interaction>> answers = List.of(
                 request -> reply(request, 201, "{\"id\":1e2147483647}"),
@@ -323,8 +306,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a word longer than any number a reply may carry is not read as a number")
-    void a_word_too_long_to_be_a_number() {
+    void a_word_longer_than_any_number_is_not_read_as_a_number() {
         ApiModel api = things(ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER);
         String digits = "9".repeat(JsonText.LONGEST_NUMBER_IN_A_REPLY + 1);
 
@@ -336,9 +318,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a word the identifier was found as is not read as a number too large to write "
-            + "out when a body wants one")
-    void a_body_identifier_does_not_grow() {
+    void an_identifier_found_as_a_word_is_not_read_as_a_number_too_large_for_a_body() {
         ApiModel api = things(StringSchema.of(), StringSchema.of(), StringSchema.of());
 
         List<Sent> sent = run(api, Sequences.Shape.PUT_TWICE, addThing(api), request ->
@@ -356,9 +336,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a number goes where a word is wanted only in a place named the way identifiers "
-            + "are")
-    void a_number_is_not_a_slug() {
+    void a_number_goes_where_a_word_is_wanted_only_in_a_name_of_identifiers() {
         ApiModel teams = ApiModel.of("Teams", "1.0", List.of(
                 Operation.of(HttpMethod.POST, "/teams").withRequestBody(RequestBodyModel.json(
                                 ObjectSchema.of(Map.of("name", StringSchema.of()), Set.of("name")),
@@ -378,9 +356,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("past twice what a run keeps in flight, the oldest step waiting is forgotten, and "
-            + "its series with it")
-    void the_oldest_step_waiting_is_forgotten() {
+    void past_twice_the_requests_in_flight_the_oldest_waiting_step_is_forgotten_with_its_sequence() {
         ScheduleSettings schedule = ScheduleSettings.defaults();
         Settings oneAtATime = Settings.defaults()
                 .withSchedule(new ScheduleSettings(1, schedule.announcementsAllowedToPileUp(),
@@ -393,24 +369,22 @@ class SequencesTest {
                 .withEngine(EngineSettings.defaults().withConcurrency(1, 1, 1))
                 .withSequences(only(Sequences.Shape.CREATE_TWICE));
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), oneAtATime);
-        Sequences series = generator.sequences().orElseThrow();
+                List.of(), Plans.onlySequences(), oneAtATime);
+        Sequences sequences = generator.sequences().orElseThrow();
 
         TestCase oldest = firstStepOf(generator, ADD_OWNER);
         TestCase second = firstStepOf(generator, ADD_OWNER);
         TestCase third = firstStepOf(generator, ADD_OWNER);
 
-        assertThat(series.stepsPlanned(oldest)).isZero();
-        assertThat(series.stepsPlanned(second)).isEqualTo(2);
-        assertThat(series.stepsPlanned(third)).isEqualTo(2);
-        assertThat(series.heard(oldest, Optional.of(reply(oldest, 201, "{\"id\":895}"))))
+        assertThat(sequences.stepsPlanned(oldest)).isZero();
+        assertThat(sequences.stepsPlanned(second)).isEqualTo(2);
+        assertThat(sequences.stepsPlanned(third)).isEqualTo(2);
+        assertThat(sequences.heard(oldest, Optional.of(reply(oldest, 201, "{\"id\":895}"))))
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("a creation that answers with a list may be listing what was there before, so "
-            + "nothing in it is taken for the thing; a wrapper around the thing is looked inside")
-    void a_list_is_not_the_thing() {
+    void a_creation_answered_with_an_array_names_no_thing_and_a_wrapper_is_looked_inside() {
         assertThat(run(Sequences.Shape.DELETE_TWICE, ADD_OWNER, request ->
                 reply(request, 201, "[{\"id\":895}]"))).hasSize(1);
 
@@ -424,9 +398,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a reply that hands back the owner a pet was made under names the owner, so it "
-            + "names no pet")
-    void the_owner_is_not_the_pet() {
+    void a_response_handing_back_the_owner_names_no_pet() {
         Operation addPet = operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets");
 
         List<Sent> sent = run(Sequences.Shape.DELETE_TWICE, addPet, request -> {
@@ -446,8 +418,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("after a deletion the API only accepted, a refusal is expected of nothing")
-    void a_deletion_only_accepted() {
+    void after_a_deletion_only_accepted_no_refusal_is_expected() {
         List<Sent> sent = run(Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER, request ->
                 switch (method(request)) {
                     case POST -> reply(request, 201, "{\"id\":895}");
@@ -463,8 +434,6 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a step that only adds an observation is left out when the identifier does not "
-            + "fit it, and the question is still asked")
     void a_step_the_identifier_does_not_fit_is_left_out() {
         ApiModel api = things(StringSchema.ofFormat("uuid"), ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER);
 
@@ -480,9 +449,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("an identifier the reply gives as a number goes into a gap declared as a word, "
-            + "since an address writes both alike")
-    void a_number_where_a_word_is_wanted() {
+    void an_identifier_given_as_a_number_fills_a_gap_declared_as_a_string() {
         ApiModel api = things(ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER, StringSchema.of());
 
         List<Sent> sent = run(api, Sequences.Shape.DELETE_TWICE, addThing(api), request ->
@@ -496,9 +463,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("the parts of a Location are told apart before their escapes are undone, and a "
-            + "plus in one stays a plus")
-    void escapes_in_the_location() {
+    void the_parts_of_a_location_are_split_before_their_escapes_are_undone() {
         ApiModel api = things(StringSchema.of(), StringSchema.of(), StringSchema.of());
 
         List<Sent> sent = run(api, Sequences.Shape.DELETE_TWICE, addThing(api), request ->
@@ -512,16 +477,14 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a series reads its creation's reply however little the memory of the API's "
-            + "replies is told to read")
-    void the_memory_switched_off_leaves_series_alone() {
+    void a_sequence_reads_the_response_to_its_creation_whatever_the_memory_settings() {
         MemorySettings readsNothing = MemorySettings.defaults();
         readsNothing = new MemorySettings(readsNothing.mostValuesUnderOneName(),
                 readsNothing.mostNames(), 0, 0, 0, readsNothing.identifiersByResource(),
                 readsNothing.identifiersByResourceFirst(), false, readsNothing.pluralIdentifiers(),
                 readsNothing.namesByResource());
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withMemory(readsNothing)
+                List.of(), Plans.onlySequences(), Settings.defaults().withMemory(readsNothing)
                         .withSequences(only(Sequences.Shape.DELETE_TWICE)));
 
         List<Sent> sent = run(generator, ADD_OWNER, request -> method(request) == HttpMethod.POST
@@ -532,10 +495,9 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("with every series switched off, no creation starts one")
-    void none_switched_on() {
+    void with_every_shape_switched_off_no_creation_starts_a_sequence() {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(PET_CLINIC, SEED,
-                List.of(), onlySeries(), Settings.defaults().withSequences(
+                List.of(), Plans.onlySequences(), Settings.defaults().withSequences(
                         SequenceSettings.noneSent()));
 
         assertThat(generator.sequences()).isEmpty();
@@ -543,9 +505,7 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("each kind of series is switched on by the setting of its own name, and by no "
-            + "other")
-    void each_kind_has_its_own_switch() {
+    void each_shape_is_switched_on_by_its_own_setting_alone() {
         for (String name : SHAPES) {
             Map<String, String> given = new HashMap<>();
             for (String each : SHAPES) {
@@ -561,17 +521,14 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("the kinds of series keep their order, which the draw of a series follows")
-    void the_kinds_keep_their_order() {
+    void the_shapes_keep_the_order_the_draw_follows() {
         assertThat(Arrays.stream(Sequences.Shape.values()).map(Sequences.Shape::named))
                 .containsExactlyElementsOf(SHAPES);
     }
 
     @Test
-    @DisplayName("every kind of series sends each step it plans, numbered, with what it follows, "
-            + "what is expected of it and what it does")
-    void every_step_of_every_kind() {
-        assertThat(lines(PET_CLINIC, Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER)).containsExactly(
+    void every_shape_sends_each_step_it_plans_numbered_with_what_it_follows_expects_and_does() {
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER)).containsExactly(
                 "1 of 5, POST /owners, after [], UNKNOWN: create a thing to read after deleting it",
                 "2 of 5, GET /owners/{ownerId}, after [1], UNKNOWN: read what was created: it "
                         + "should be there",
@@ -581,12 +538,12 @@ class SequencesTest {
                 "5 of 5, GET /owners/{ownerId}/pets/{petId}, after [1, 3], REFUSAL_EXPECTED: read "
                         + "/owners/{ownerId}/pets/{petId} under what was deleted: it should be gone "
                         + "too");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.DELETE_TWICE, ADD_OWNER)).containsExactly(
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.DELETE_TWICE, ADD_OWNER)).containsExactly(
                 "1 of 3, POST /owners, after [], UNKNOWN: create a thing to delete twice",
                 "2 of 3, DELETE /owners/{ownerId}, after [1], UNKNOWN: delete what was created",
                 "3 of 3, DELETE /owners/{ownerId}, after [1, 2], UNKNOWN: delete it again: not "
                         + "found and a success are both right answers, a server error is not");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.WRITE_UNDER_DELETED, ADD_OWNER))
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.WRITE_UNDER_DELETED, ADD_OWNER))
                 .containsExactly(
                         "1 of 3, POST /owners, after [], UNKNOWN: create a thing to write under "
                                 + "once it has been deleted",
@@ -595,7 +552,7 @@ class SequencesTest {
                         "3 of 3, POST /owners/{ownerId}/pets/{petId}/visits, after [1, 2], "
                                 + "REFUSAL_EXPECTED: POST /owners/{ownerId}/pets/{petId}/visits "
                                 + "under what was deleted: it should be refused");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.PUT_TWICE,
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.PUT_TWICE,
                 operation(PET_CLINIC, HttpMethod.POST, "/pettypes"))).containsExactly(
                 "1 of 5, POST /pettypes, after [], UNKNOWN: create a thing to replace twice",
                 "2 of 5, PUT /pettypes/{petTypeId}, after [1], UNKNOWN: replace what was created",
@@ -606,7 +563,7 @@ class SequencesTest {
                 "5 of 5, GET /pettypes/{petTypeId}, after [1, 3, 4], UNKNOWN: read it again: it "
                         + "should be as it was after the first replacement");
         ApiModel notes = notes();
-        assertThat(lines(notes, Sequences.Shape.SAFE_GET,
+        assertThat(linesOfSuccessfulSteps(notes, Sequences.Shape.SAFE_GET,
                 notes.operation(OperationId.of("addNote")).orElseThrow())).containsExactly(
                 "1 of 6, POST /notes, after [], UNKNOWN: create a thing to read around",
                 "2 of 6, GET /notes/{noteId}, after [1], UNKNOWN: read what was created",
@@ -616,7 +573,7 @@ class SequencesTest {
                 "5 of 6, GET /notes, after [1], UNKNOWN: read the list it belongs to",
                 "6 of 6, GET /notes/{noteId}, after [1, 2], UNKNOWN: read it once more: reading "
                         + "should have changed nothing");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.CREATE_TWICE, ADD_OWNER)).containsExactly(
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.CREATE_TWICE, ADD_OWNER)).containsExactly(
                 "1 of 2, POST /owners, after [], UNKNOWN: create a thing, to send the same "
                         + "creation again",
                 "2 of 2, POST /owners, after [1], UNKNOWN: the same creation again: refused as a "
@@ -624,16 +581,14 @@ class SequencesTest {
     }
 
     @Test
-    @DisplayName("a step left out keeps the numbers of the plan, and a step follows only the "
-            + "exchanges that were answered")
-    void a_step_left_out_keeps_the_numbering() {
+    void a_step_left_out_keeps_the_numbering_and_a_step_follows_only_answered_steps() {
         ApiModel api = things(StringSchema.ofFormat("uuid"), ANY_WHOLE_NUMBER, ANY_WHOLE_NUMBER);
         List<Step> unbuilt = drive(generatorFor(api, Sequences.Shape.PUT_TWICE), addThing(api),
                 request -> Optional.of(request.operation().value().equals("addThing")
                         ? reply(request, 201, "{\"id\":12}")
                         : reply(request, 200, "")));
 
-        assertThat(lines(api, unbuilt))
+        assertThat(lineForEachStep(api, unbuilt))
                 .describedAs("the reads want a uuid and the thing is 12, so steps 3 and 5 are "
                         + "never built")
                 .containsExactly(
@@ -650,19 +605,17 @@ class SequencesTest {
                         : Optional.of(reply(request, method(request) == HttpMethod.POST ? 201 : 200,
                                 "{\"id\":835}")));
 
-        assertThat(lines(PET_CLINIC, unanswered))
+        assertThat(lineForEachStep(PET_CLINIC, unanswered))
                 .extracting(line -> line.substring(0, line.indexOf(", after ")))
                 .containsExactly("1 of 5, POST /pettypes", "2 of 5, PUT /pettypes/{petTypeId}",
                         "3 of 5, GET /pettypes/{petTypeId}", "4 of 5, PUT /pettypes/{petTypeId}",
                         "5 of 5, GET /pettypes/{petTypeId}");
-        assertThat(lines(PET_CLINIC, unanswered).get(4))
+        assertThat(lineForEachStep(PET_CLINIC, unanswered).get(4))
                 .describedAs("the last read follows steps 1, 3 and 4, and nothing answered step 3")
                 .contains(" after [1, 4], ");
     }
 
     @Test
-    @DisplayName("the write under a deleted thing costs one draw when there are several to choose "
-            + "from, and none when there is one")
     void the_write_under_a_deleted_thing_draws_once_or_not_at_all() {
         Creations creations = Creations.among(PET_CLINIC.operations());
         Operation addPet = operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets");
@@ -672,35 +625,33 @@ class SequencesTest {
         assertThat(StepsOfASequence.writesUnder(creations.of(ADD_OWNER).orElseThrow()))
                 .hasSizeGreaterThan(1);
         CountingDraws shapes = new CountingDraws(SEED);
-        Sequences series = new Sequences(PET_CLINIC, creations,
+        Sequences sequences = new Sequences(PET_CLINIC, creations,
                 only(Sequences.Shape.WRITE_UNDER_DELETED), 8, 16,
                 new Sequences.Draws(shapes, new SplittableRandom(SEED)),
                 (operation, values, optional) -> Optional.of(TestCase.of(operation.id(),
                         List.of())));
         ValueProvider nothing = request -> Optional.empty();
 
-        assertThat(series.begin(addPet, nothing, nothing)).isPresent();
+        assertThat(sequences.begin(addPet, nothing, nothing)).isPresent();
         assertThat(shapes.draws)
                 .describedAs("one kind switched on, one write under a pet: nothing to choose")
                 .isZero();
-        assertThat(series.begin(ADD_OWNER, nothing, nothing)).isPresent();
+        assertThat(sequences.begin(ADD_OWNER, nothing, nothing)).isPresent();
         assertThat(shapes.draws)
                 .describedAs("one kind switched on, several writes under an owner")
                 .isEqualTo(1);
     }
 
-    // --- driving a series ----------------------------------------------------------------------
-
     private record Sent(TestCase request, Interaction answer) {
     }
 
-    // planned: how many steps its series plans, asked while the step awaits its answer.
-    private record Step(TestCase request, int planned, Optional<Interaction> answer) {
+    private record Step(TestCase request, int stepsPlannedBeforeItsAnswer,
+            Optional<Interaction> answer) {
     }
 
-    // Every step answered with a success.
-    private static List<String> lines(ApiModel model, Sequences.Shape shape, Operation creation) {
-        return lines(model, drive(generatorFor(model, shape), creation, request -> Optional.of(
+    private static List<String> linesOfSuccessfulSteps(ApiModel model, Sequences.Shape shape,
+            Operation creation) {
+        return lineForEachStep(model, drive(generatorFor(model, shape), creation, request -> Optional.of(
                 switch (model.operation(request.operation()).orElseThrow().method()) {
                     case POST -> reply(request, 201, "{\"id\":895}");
                     case DELETE -> reply(request, 204, "");
@@ -708,9 +659,7 @@ class SequencesTest {
                 })));
     }
 
-    // Each step as its number and the plan's size, operation, the steps whose exchanges it follows,
-    // intent and description.
-    private static List<String> lines(ApiModel model, List<Step> steps) {
+    private static List<String> lineForEachStep(ApiModel model, List<Step> steps) {
         Map<InteractionId, Integer> stepOf = new HashMap<>();
         for (Step step : steps) {
             step.answer().ifPresent(answer -> stepOf.put(answer.id(),
@@ -720,7 +669,7 @@ class SequencesTest {
         for (Step step : steps) {
             SequenceStep where = step.request().sequence().orElseThrow();
             Operation operation = model.operation(step.request().operation()).orElseThrow();
-            lines.add(where.step() + " of " + step.planned() + ", " + operation.method() + " "
+            lines.add(where.step() + " of " + step.stepsPlannedBeforeItsAnswer() + ", " + operation.method() + " "
                     + operation.path() + ", after "
                     + where.follows().stream().map(stepOf::get).toList() + ", "
                     + step.request().intent() + ": " + where.description());
@@ -730,19 +679,19 @@ class SequencesTest {
 
     private static List<Step> drive(RandomTestCaseGenerator generator, Operation creation,
             Function<TestCase, Optional<Interaction>> api) {
-        Sequences series = generator.sequences().orElseThrow();
+        Sequences sequences = generator.sequences().orElseThrow();
         List<Step> steps = new ArrayList<>();
         TestCase step = firstStepOf(generator, creation);
         while (true) {
-            int planned = series.stepsPlanned(step);
+            int planned = sequences.stepsPlanned(step);
             Optional<Interaction> answer = api.apply(step);
             steps.add(new Step(step, planned, answer));
-            Optional<Sequences.Next> next = series.heard(step, answer);
+            Optional<Sequences.Next> next = sequences.heard(step, answer);
             Optional<TestCase> built = Optional.empty();
             while (next.isPresent() && built.isEmpty()) {
-                built = series.build(next.get());
+                built = sequences.build(next.get());
                 if (built.isEmpty()) {
-                    next = series.notBuilt(next.get());
+                    next = sequences.notBuilt(next.get());
                 }
             }
             if (built.isEmpty()) {
@@ -753,7 +702,7 @@ class SequencesTest {
     }
 
     private static RandomTestCaseGenerator generatorFor(ApiModel model, Sequences.Shape shape) {
-        return new RandomTestCaseGenerator(model, SEED, List.of(), onlySeries(),
+        return new RandomTestCaseGenerator(model, SEED, List.of(), Plans.onlySequences(),
                 Settings.defaults().withSequences(only(shape)));
     }
 
@@ -810,7 +759,7 @@ class SequencesTest {
     private static List<Sent> run(ApiModel model, Sequences.Shape shape, Operation creation,
             Function<TestCase, Interaction> api) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED, List.of(),
-                onlySeries(), Settings.defaults().withSequences(only(shape)));
+                Plans.onlySequences(), Settings.defaults().withSequences(only(shape)));
         List<Sent> sent = run(generator, creation, api);
         assertThat(sent.get(0).request().sequence().orElseThrow().shape())
                 .isEqualTo(shape.named());
@@ -862,14 +811,6 @@ class SequencesTest {
 
     private static Operation addThing(ApiModel things) {
         return things.operation(OperationId.of("addThing")).orElseThrow();
-    }
-
-    private static Campaign onlySeries() {
-        return new Campaign(List.of(new Campaign.PlannedStrategy("sequences", 100, List.of(
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.ENUM)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.EXAMPLE)),
-                new Campaign.Entry.Single(new Campaign.Source.Builtin(Campaign.Builtin.RANDOM))),
-                false, true)), WhichOperations.everything());
     }
 
     private static Function<TestCase, Interaction> created(String body) {

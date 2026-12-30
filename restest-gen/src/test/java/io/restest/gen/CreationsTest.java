@@ -8,7 +8,6 @@ import io.restest.core.model.HttpMethod;
 import io.restest.core.model.Operation;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class CreationsTest {
@@ -16,8 +15,7 @@ class CreationsTest {
     private static final ApiModel PET_CLINIC = TheCorpus.priority("pet-clinic");
 
     @Test
-    @DisplayName("an owner lives one gap past where it is created, and what is under it is found")
-    void an_owner_and_what_is_under_it() {
+    void an_owner_lives_one_gap_past_where_it_is_created_and_what_is_under_it_is_found() {
         Creations.Creation owners = Creations.among(PET_CLINIC.operations())
                 .of(operation(PET_CLINIC, HttpMethod.POST, "/owners")).orElseThrow();
 
@@ -41,8 +39,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("a pet made under an owner is also found where the API deletes pets, by its kind")
-    void a_pet_is_found_by_its_kind_too() {
+    void a_pet_made_under_an_owner_is_also_found_where_pets_are_deleted() {
         Creations.Creation pets = Creations.among(PET_CLINIC.operations())
                 .of(operation(PET_CLINIC, HttpMethod.POST, "/owners/{ownerId}/pets"))
                 .orElseThrow();
@@ -72,8 +69,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("a kafka topic lives by its name, under the cluster it was created in")
-    void a_topic_and_what_is_under_it() {
+    void a_kafka_topic_lives_by_its_name_under_the_cluster_it_was_created_in() {
         ApiModel kafka = TheCorpus.priority("kafka-rest-proxy");
         Creations.Creation topics = Creations.among(kafka.operations())
                 .of(operation(kafka, HttpMethod.POST, "/v3/clusters/{cluster_id}/topics"))
@@ -93,8 +89,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("gaps match gaps whatever they are called: {id} under a hospital is a hospital's")
-    void gaps_match_by_position() {
+    void gaps_match_by_position_whatever_they_are_called() {
         ApiModel gestao = TheCorpus.priority("gestao-hospital");
         Creations.Creation hospitals = Creations.among(gestao.operations())
                 .of(operation(gestao, HttpMethod.POST, "/v1/hospitais/"))
@@ -111,8 +106,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("a notebook is read, changed and deleted at its own address")
-    void a_notebook() {
+    void a_notebook_is_read_changed_and_deleted_at_its_own_address() {
         ApiModel notebooks = TheCorpus.priority("notebook-manager");
         Creations.Creation made = Creations.among(notebooks.operations())
                 .of(operation(notebooks, HttpMethod.POST, "/api/notebooks"))
@@ -127,8 +121,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("an operation the run may not touch is never where a thing lives")
-    void only_what_the_run_may_touch() {
+    void an_operation_the_run_may_not_touch_is_never_where_a_thing_lives() {
         List<Operation> getsAndPosts = PET_CLINIC.operations().stream()
                 .filter(operation -> operation.method() == HttpMethod.GET
                         || operation.method() == HttpMethod.POST)
@@ -144,9 +137,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("a POST whose address ends in a gap does something to a thing that exists, so it "
-            + "makes nothing with an address of its own")
-    void a_post_to_a_thing_makes_nothing() {
+    void a_post_whose_address_ends_in_a_gap_makes_nothing() {
         ApiModel petstore = TheCorpus.community("Petstore");
         Creations among = Creations.among(petstore.operations());
 
@@ -165,8 +156,6 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("an address elsewhere is about the same kind of thing when the word before its gap "
-            + "says so, whatever the gap is called")
     void the_word_before_the_gap_names_the_kind() {
         ApiModel github = TheCorpus.community("GitHub");
 
@@ -181,9 +170,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("an addition of a thing that already exists reads like the making of one, which "
-            + "the addresses alone cannot tell apart")
-    void an_attachment_reads_like_a_creation() {
+    void adding_a_thing_that_already_exists_reads_like_a_creation() {
         ApiModel github = TheCorpus.community("GitHub");
 
         Creations.Creation allowedTeams = Creations.among(github.operations())
@@ -199,8 +186,7 @@ class CreationsTest {
     }
 
     @Test
-    @DisplayName("an operation that is not a creation makes nothing")
-    void a_read_makes_nothing() {
+    void an_operation_that_is_not_a_creation_makes_nothing() {
         assertThat(Creations.among(PET_CLINIC.operations())
                 .of(operation(PET_CLINIC, HttpMethod.GET, "/owners"))).isEmpty();
     }

@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RequestBodiesAcrossTheCorpusTest {
@@ -20,8 +19,7 @@ class RequestBodiesAcrossTheCorpusTest {
             "Petstore uploadFile -> [multipart/form-data]");
 
     @Test
-    @DisplayName("every body in the corpus can be written, bar the two that are named")
-    void the_bodies_that_cannot_be_written_are_the_two_measured() {
+    void every_body_in_the_corpus_can_be_written_but_the_two_named() {
         List<String> refused = new ArrayList<>();
         for (TheCorpus.Document document : TheCorpus.documents()) {
             for (Operation operation : document.model().operations()) {
@@ -41,8 +39,7 @@ class RequestBodiesAcrossTheCorpusTest {
     }
 
     @Test
-    @DisplayName("not one operation in the corpus is turned away for want of a request body")
-    void a_body_is_no_longer_a_reason_to_skip_an_operation() {
+    void no_operation_in_the_corpus_is_untestable_for_its_request_body() {
         Map<String, String> turnedAway = new LinkedHashMap<>();
         for (TheCorpus.Document document : TheCorpus.documents()) {
             ApiModel model = document.model();
