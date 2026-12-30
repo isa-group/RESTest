@@ -1,72 +1,39 @@
 # Troubleshooting
 
-When a run does not do what you expected, it nearly always says why, either in a line beginning with
-`restest:` or in its exit code. This chapter goes from what you see to what to do about it.
+Find the first line beginning with `restest:` and check the [exit code](09-exit-codes-and-ci.md#the-numbers).
+If testing started, compare the address after `RESTest testing` with the server you meant to test.
 
 ## RESTest does not start
 
-**`restest: RESTest needs Java 21 or later, and … is Java 17.0.20.1`**, or **`… there is no java on
-the PATH`**, and the exit code `127`, from the command in the archive. It found no Java it can use:
-it takes the one `JAVA_HOME` names, and otherwise the first `java` on the `PATH`. Install Java 21
-or later, or point `JAVA_HOME` at one you have ([chapter 2](02-installing.md#with-java)), or install
-RESTest with Homebrew or jbang, whose commands bring their own Java and never answer this
-([chapter 2](02-installing.md#with-homebrew)). That `127` comes before RESTest starts, and says nothing
-about the API.
-
-**Lines beginning `[jbang]`**, and the exit code `1`, `2`, `3` or `4` with no `report.json`, from RESTest
-run with jbang. jbang itself failed before RESTest started: `1` when it could not fetch RESTest or a
-library from Maven Central, `2` when it could neither find nor download a Java, or found no catalog of
-the name it was given, `3` when it could not download its catalog. Those numbers say nothing about the
-API; the lines say what jbang could not reach ([chapter 2](02-installing.md#with-jbang)).
-
-**`RESTest has not been built in this checkout yet`**, and the exit code `127`. The `./restest`
-script of a checkout found nothing to run: no build of the version the checkout declares, which is
-also what you see after a `git pull` that moves it to a new version. Build it with
-`./mvnw -q package -DskipTests` ([chapter 2](02-installing.md#from-the-source)), and read what that
-prints if it fails.
-
-**`Unrecognized option: --enable-native-access=ALL-UNNAMED`**, or **`UnsupportedClassVersionError`**
-(*has been compiled by a more recent version of the Java Runtime*), and the exit code `1`. The Java
-that runs a checkout's `./restest` is older than 21: the first message comes from Java 16 or older,
-the second from 17 to 20. `./restest` uses the `java` the terminal finds first, which need not be
-the one that built RESTest; `java -version` says which it is. Put Java 21 or later first on the
-`PATH`. That `1` comes from Java, not from RESTest, and says nothing about the API.
-
-**On Windows, `./restest` is not recognised.** It is a shell script: run it from Git Bash, or use
-`bin\restest.cmd` from the archive.
-
-**With Docker, nothing answers at `localhost`.** Inside the container, `localhost` is the container
-itself. An API on your own machine is `host.docker.internal`, which Linux knows only with
-`--add-host=host.docker.internal:host-gateway`; the `restest` script of
-[chapter 2](02-installing.md#with-docker) has it. A document read from your machine that names
-`localhost` as its API's address needs `--url` with `host.docker.internal` in its place.
-
-**With Docker on Linux, nothing answers at `host.docker.internal` either**, while `curl` reaches the
-API at `localhost`. The API listens only on `127.0.0.1`, and `host.docker.internal` is another
-address of the machine. Put `--network host` in the script in place of `--add-host=…`, and give
-`localhost` again; or have the API listen on every address, `0.0.0.0`.
-
-**With Docker, the run cannot find its document, or writes nothing you can see.** A file is read
-from the folder lent to the container as `/work`, and the report is written there: run the command
-from the folder that holds the document, with the `-v "$PWD:/work"` of chapter 2's script. A file
-named by a path outside that folder is not in the container at all.
+| What you see | Likely cause | What to do |
+|---|---|---|
+| Archive launcher, `127` and a message about Java | `JAVA_HOME` or `PATH` points to missing or old Java | Check [Java 21 or later](02-installing.md#with-java) or use [Homebrew](02-installing.md#with-homebrew) |
+| `[jbang]` messages and no new report | jbang failed before RESTest started | Match the message and code to [all four jbang failures](02-installing.md#with-jbang) |
+| `RESTest has not been built in this checkout yet`, `127` | The checkout lacks a build of the current version | Run [the source build](02-installing.md#from-the-source) again, especially after updating |
+| `Unrecognized option: --enable-native-access=ALL-UNNAMED` or `UnsupportedClassVersionError` | The checkout script found an older Java on `PATH` | Check `java -version` in the same terminal. Put Java 21 or later first |
+| Windows cannot run `./restest` | The checkout script needs a shell | Use Git Bash or the archive command `bin\restest.cmd` |
+| Docker cannot reach the local API | The address depends on the network the container uses | Follow [chapter 2](02-installing.md#with-docker), including the loopback case on Linux |
+| Docker cannot find a file or you cannot find the report | The container lacks access to the folder | Check the [working directory and mount](02-installing.md#with-docker) |
 
 ## The run refuses to begin: exit code `2`
 
-Something on the command line, or in a file it names, could not be used, and nothing was sent. The
-line beginning with `restest:` says what: an option misspelt, a value of the wrong kind, a plan or a
-settings file with a word RESTest does not know, a key that cannot be placed. Plans and settings
-files are refused whole, never half-read, because what a file leaves out may be exactly what you
-meant it to keep away from. Fix the line it names, and run again.
+Fix the option or input RESTest names. It sends no test requests with a rejected plan or settings file.
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| Unknown option or invalid value | A spelling or format error | Check `restest help run` |
+| RESTest rejects a plan | Unknown field or invalid shares | Check [the plan](05-plans.md#changing-a-plan) and the totals |
+| RESTest rejects settings | Unknown name, invalid type or conflicting limits | Use `restest run --settings settings.yaml --print-settings` |
+| RESTest cannot place a key from `--auth` | The scheme name or location does not match | Choose the right [form of `--auth`](08-an-api-that-asks-for-a-key.md#handing-it-over) |
+
+If RESTest cannot place a key from `RESTEST_AUTH`, it warns and continues without that key.
+A build can still pass. Check the [startup lines](08-an-api-that-asks-for-a-key.md#what-a-run-says-before-it-starts).
+
+A [dictionary problem](06-dictionaries.md#checking-that-it-was-read) can leave a run testing without the values you intended.
 
 ## Nothing was tested: exit code `3`
 
-The run ended without evidence about the API, and its lines say which of these it was.
-
-**`nothing could be read from …`**, under `the document describes no operation that could be
-tested`. RESTest could not fetch or open the document at all. With the clinic, which serves its
-own document, this is what a run says when the clinic is not running yet, or not yet ready, or the
-address is mistyped:
+Start with the document. For example, a stopped clinic cannot serve its own OpenAPI document.
 
 ```
 restest: the document describes no operation that could be tested
@@ -74,52 +41,29 @@ restest: the document describes no operation that could be tested
   location: nothing could be read from 'http://localhost:9966/petclinic/v3/api-docs'
 ```
 
-Check the address with `curl`, wait for the API to answer, and run again. For a document that is a
-file, check its path.
+| What you see | Likely cause | What to do |
+|---|---|---|
+| `nothing could be read from` | Wrong path or server still starting | Check the file or try the URL with `curl`. Wait for [clinic readiness](03-a-first-run.md#a-practice-api) |
+| No testable operation after reading the document | RESTest cannot build the required requests | Read the reasons under the message. Check for unsupported inputs such as a required file upload |
+| No usable server address | The document gives only a path such as `/api/v3` | Supply `--url http://localhost:8080` to keep that path |
+| RESTest refuses `--url` | The URL includes a query or credentials | Remove them and supply credentials with [`--auth`](08-an-api-that-asks-for-a-key.md) |
+| `nothing can be written to` | RESTest cannot write to the output directory | Choose a writable directory with `--out` |
+| The budget ran out before the first request | Reading the document took too much time | Increase `--budget` |
+| No request got an answer | Wrong address or unavailable service | Check the printed target, port and protocol |
+| An open connection never got a reply | A service may be waiting for a dependency | Look for [`F312`](../faults.md#f312-no-reply-in-time). Check server logs and [timeouts](07-settings.md#waiting-for-a-reply-and-keeping-its-body) |
 
-**`nothing at … answered any of the … requests`.** The document was read, but nothing answered at
-the address the requests went to. Either the API is not running yet — usual when a script starts the
-API and RESTest together, since RESTest starts quickly — or the address is wrong. The first line of
-the run says which address it used. When the line goes on to say that some requests `were sent on an
-open connection that never got a reply`, something there takes connections and answers none of
-them: a service that does not speak HTTP, or an API whose every operation waits on something that
-does not answer, such as a database that is down. Each of those requests is also reported as a
-fault, `F312`. Check what is listening at the address; if it is the API and it is only slow, give it
-longer with `--set engine.readTimeout=2m`.
-
-**`the budget of … ran out before a single request could be sent`.** Reading the document and
-starting up take a moment, paid out of the budget. Give the run more time.
-
-**`the document describes no operation that could be tested`** with no `nothing could be read`
-under it, or a count of the operations that could not be. RESTest read the document and found
-nothing it can send. The lines after it say why; an upload that the API insists on, for example, is
-one kind of request it does not build.
-
-**No address.** A document whose `servers` gives no address RESTest can reach — none at all, or only
-a path such as `/api/v3` — needs one: give it with `--url`, such as `--url http://localhost:8080`.
-RESTest adds the path the OAS document declares, so there is no need to repeat it.
-
-**`the address given with --url carries …`.** RESTest refuses an address with a query string, or
-with a user name or a password before its host, and does not repeat it, since it may hold a key:
+For example, RESTest omits credentials in this diagnostic.
 
 ```
 restest: the address given with --url carries a user name or a password before its host, which is not repeated here. Give the address without them, such as http://localhost:8080/api/v3, and a key the API asks for with --auth
 ```
 
-Give the address without them, and a key with `--auth` ([chapter 8](08-an-api-that-asks-for-a-key.md)).
-
-**`nothing can be written to …`.** The directory given with `--out`, or `restest-out/` by default,
-cannot be written to. Choose another with `--out`.
+**Keep passwords out of URLs.** RESTest may expose passwords or keys when it prints the document URL, a declared server URL or a [malformed address](../known-limitations.md#credentials).
 
 ## The API stopped the run: exit code `5`
 
-The summary's first line ends with `stopped: the API answered 401 to every request of the opening
-lap`, and the run ended long before its budget. Every operation was sent once, with the request it
-was likeliest to accept, and the API answered each one with `401 Unauthorized`: it refuses all of
-itself to a caller without a key it will take. Rather than send it the same refusal thousands of
-times a second until the budget ends, the run stopped sending there. The pet shop of [chapter
-8](08-an-api-that-asks-for-a-key.md), run against a stand-in that answers 401 to everything, ends
-like this, after its findings:
+Check the final diagnostic for missing or refused credentials.
+Here a local stand-in answers `401` throughout the [opening lap](01-what-restest-is-for.md#how-a-run-works).
 
 ```
 19 requests to 19 operations in 1.2s, 98% of it idle, stopped: the API answered 401 to every request of the opening lap
@@ -129,22 +73,21 @@ no faults found
 restest: the API answered 401 to each of the 19 requests of the opening lap, so the run stopped sending after 1.2s of its 30s budget (schedule.stopWhenTheOpeningLapIsRefused). It was handed no key, and the document asks for a token for petstore_auth (oauth2): --auth 'header:Authorization=Bearer <token>' gives one you already have; and an API key (api_key, in the header api_key): --auth <key> gives it. RESTest does not yet sign in by itself to get a token.
 ```
 
-The last line says what to do. A run that was handed no key is told how the document's is handed
-over; one that held a key is told where it went, and that the API refused it — check that it is the
-right one and that it has not expired. `report.json` has the same under
-[`unauthorized`](../report.md#unauthorized), and its `verdict` is `unauthorized`.
+1. If RESTest had no key, use the [credential instructions](08-an-api-that-asks-for-a-key.md) in the diagnostic.
+2. If RESTest sent a key, check its location, value and expiry.
+   Inspect `verdict` and [`unauthorized.keysHeld`](../report.md#unauthorized) in `report.json`.
+3. If testing continued, check for a different status such as `403` or an unanswered request.
+   Either can prevent this stop.
 
-A single reply other than 401 to the opening lap — an operation anybody may call, a `400` for a value
-the API checks before it asks who is calling, a `403` — or a request of it that got no reply, and the
-run goes on as usual: it can still learn something. To have a run the API refuses go on until its
-budget ends anyway, as an API that lets a caller in only after a while would need, turn the stop
-off:
+If access becomes available only after a delay, you can disable the stop.
 
 ```bash
 restest run openapi.yaml --set schedule.stopWhenTheOpeningLapIsRefused=false
 ```
 
-The stand-in is a few lines of Java, for trying the stop out without an API to hand:
+### Trying the refusal locally
+
+Save the following as `Refuse.java`. Start it with `java Refuse.java` in a separate terminal using a JDK 21 or later.
 
 ```java
 import com.sun.net.httpserver.HttpServer;
@@ -164,103 +107,51 @@ public class Refuse {
 }
 ```
 
-Saved as `Refuse.java`, `java Refuse.java` starts it, and `--url http://localhost:8401` points a run
-at it.
+Use the pet store document with the local server. Stop the stand-in with Ctrl-C when you finish.
 
-## Almost every request is refused
+```bash
+restest run https://petstore3.swagger.io/api/v3/openapi.json --url http://localhost:8401 --budget 30s
+```
 
-The summary line counting replies by class — `2xx`, `4xx`, `5xx` — is mostly `4xx`.
+## The API refuses requests or slows down
 
-**Nearly all `401` or `403`.** The API wants a key, and was not given one, or not one it takes. The
-first lines of the run say whether the document declares one, and how to hand it over: see [chapter
-8](08-an-api-that-asks-for-a-key.md). When even the opening lap was refused whole, the run stopped
-there, [as above](#the-api-stopped-the-run-exit-code-5); when some operations answer, it goes on and
-tests those.
+Compare the status counts with the requests in the report.
+The [summary](04-reading-what-a-run-says.md#the-summary) counts deliberate changes and unusual values separately.
 
-**Nearly all `404`.** The requests are going to the wrong place. `--url` given with a path uses that
-path instead of the one the document declares, so for the clinic, whose document declares
-`http://localhost:9966/petclinic`, `--url http://localhost:9966` keeps `/petclinic` while
-`--url http://localhost:9966/other` replaces it. Compare the address in a fault's `curl` command with
-one you know works.
+| What you see | Possible cause | What to do |
+|---|---|---|
+| Many `401` or `403` replies | Missing key or insufficient permissions | Check the credential locations at startup and the access each operation requires |
+| Many `404` replies | Wrong base path or missing resources | Compare a printed `curl` address with a working request. Check [`--url`](../command-line.md#base-address) |
+| Many `400` replies | Invalid input | Inspect refusal bodies below. Supply [known values](06-dictionaries.md) |
+| `F920` on refusals | The document leaves out a status such as `400` | Declare the status or an appropriate `default`. Check [status matching](../faults.md#f920-undeclared-status-code) |
+| `F921` | The API sends `application/problem+json` where the document lists `application/json` | Compare the content type with the [declaration](../faults.md#f921-undeclared-content-type) |
+| `503`, timeouts or connection errors under load | Too many requests or a slow dependency | Check logs and reduce [concurrency or rate](07-settings.md#limiting-concurrency-and-rate) |
+| Data changed after a run | The plan allowed writes | Restore the test data and [restrict methods](05-plans.md#changing-nothing-on-the-api) |
+| The same command gives different results | The data or earlier replies changed | See [Repeating a run](05-plans.md#repeating-a-run) |
 
-**Mostly `400`.** The API refuses the values. The report keeps only faults, and a refusal the
-document declares is not one, so run again with `--store` and read a few of the refusals from the
-stored run:
+For repeated `404` replies, check the base path. For example, `--url http://localhost:9966` keeps the clinic path `/petclinic`.
+Adding `/other` after the port replaces that path.
+
+### Reading refusals
+
+A documented `400` can leave no finding. Use [`--store`](03-a-first-run.md#keeping-exchanges) to inspect recorded exchanges.
 
 ```bash
 sqlite3 restest-out/run.sqlite "SELECT operation, json_extract(document, '$.outcome.body.text') FROM interaction WHERE status_code = 400 LIMIT 5"
 ```
 
-What the API objects to is usually in its own words there. Hand over values it accepts in a
-dictionary ([chapter 6](06-dictionaries.md)). Remember that some refusals are meant: the
-summary says how many requests pushed at the API on purpose or changed one thing in a request it
-had accepted.
-
-## Most warnings are status codes the document does not declare
-
-The summary's warnings are mostly *Undeclared status code* (`F920`), and the operations it names
-answer `400` or `404`. The document lists what each operation answers when all goes well and leaves
-out the ways it refuses, so every request that meets a refusal is a warning. Warnings do not fail the
-run unless `checks.failOnWarnings` is on. Each one is true — the document says less than the API
-does — and the fix is to declare those replies in the document, or `default` for every reply it does
-not name. Until then `--set checks.undeclaredStatusCode=false` leaves the other checks as they are.
-The same goes for *Undeclared content type* (`F921`) and a document that declares
-`application/json` for replies the API sends as `application/problem+json`, which
-`--set checks.undeclaredContentType=false` stops.
-
-## The API falls over under the run
-
-RESTest keeps several requests in flight at once, and slows down by itself when the API does. An API
-that cannot take that — it answers 503, or stops answering, or its log fills with errors about
-connections — gets one request at a time with `--set engine.maxConcurrency=1`, and one whose owner
-allows so many requests a minute keeps to them with `--set engine.mostRequestsPerMinute=300`. Each
-503 is reported as a fault, `F121`, which a run whose pace is to blame can stop with
-`--set checks.otherServerError=false`; each request it stops answering, as `F312`, which
-`--set checks.noReplyInTime=false` stops. An API that is simply slow gets longer to answer with
-`--set engine.readTimeout=2m`. [Chapter 7](07-settings.md) has more.
+Read the first five matching bodies for missing or invalid values.
+Before [disabling a check](../faults.md#switching-a-check-off), remember that the switch applies to every operation.
 
 ## The API asks the run to wait
 
-The summary's first line gives, after the idle share, how much of it was `waiting as the API asked`,
-and a line under the replies starts `told to wait:`. The API answered some requests with `429 Too
-Many Requests`, or with `503` and a `Retry-After` header, which is how an API asks a caller to slow
-down. RESTest then sends nothing to that operation for as long as the header says, or, when it says
-nothing, for a second that doubles each time the operation is told again, up to a minute; the other
-operations go on. When a second operation is told to wait while another still waits, the limit is
-the whole API's, and nothing at all is sent until the wait is over. The pet shop of [chapter
-8](08-an-api-that-asks-for-a-key.md), run for 20 seconds against a stand-in that lets 20 requests a
-second through and asks for a second's quiet after that (below),
+Look for `waiting as the API asked` and `told to wait` in the summary.
+A `429` or a `503` with a readable `Retry-After` can trigger a pause.
 
-```bash
-restest run https://petstore3.swagger.io/api/v3/openapi.json --url http://localhost:8429 --budget 20s
-```
+### Trying a wait locally
 
-begins its summary like this:
-
-```
-541 requests to 19 operations in 20.0s, 99% of it idle (91% waiting as the API asked)
-  opening lap: 19 requests in 181ms, 19 of 19 operations answered 2xx
-  381 2xx, 148 4xx, 12 no reply
-  46 of them were pushing at the API with values nobody sensible would send, which accounts for some of the 148 refusals above
-  86 of them changed one thing in a request the API had accepted
-  38 of them were steps of 23 series about a thing the run created: createTwice 30, putTwice 2, deleteTwice 3, readAfterDelete 2, safeGet 1; 8 creation(s) meant to begin one were not accepted
-  told to wait: the whole API 19 times, 18.1s in all; addPet 8 times, 7.1s in all, 0 turns skipped; findPetsByStatus 7 times, 6.1s in all, 0 turns skipped; findPetsByTags 7 times, 7.0s in all, 0 turns skipped; and 16 more; the run's report names every one
-```
-
-Nearly all of the run was spent waiting, as the API asked, and the idle share says so: the brackets
-are the API's doing, not the tool's. The `12 no reply` are requests RESTest had already handed over
-when the last wait began, held back and never sent once the run's time was up. `report.json` names every operation under
-[`toldToWait`](../report.md#toldtowait). Each 429 the document does not declare is still a warning,
-*Undeclared status code* (`F920`), and each 503 an error (`F121`); there are few of them once the run
-waits. Against a quota that lasts longer than the run — so many creations an hour — that operation is
-simply tried again once a minute while the others are tested. To send to such an API as RESTest did
-before it waited, turn the waiting off:
-
-```bash
-restest run openapi.yaml --set schedule.waitWhenToldTo=false
-```
-
-The stand-in is a few lines of Java:
+Save this program as `Limit.java` and start it with `java Limit.java` in a separate terminal.
+It allows up to 20 requests per clock second. On excess traffic it asks for one second of quiet.
 
 ```java
 import com.sun.net.httpserver.HttpServer;
@@ -304,35 +195,51 @@ public class Limit {
 }
 ```
 
-Saved as `Limit.java`, `java Limit.java` starts it, and `--url http://localhost:8429` points a run at
-it.
+Run against the stand-in, then stop it with Ctrl-C.
 
-## The run left data behind
+```bash
+restest run https://petstore3.swagger.io/api/v3/openapi.json --url http://localhost:8429 --budget 20s
+```
 
-It did: RESTest creates, changes and deletes whatever the document says it can. Point it at a copy
-of the API you can start afresh, and never at one whose data matters. To keep a run to requests that
-change nothing, use the plan's filter on methods ([chapter 5](05-plans.md#changing-nothing-on-the-api)).
+```
+541 requests to 19 operations in 20.0s, 99% of it idle (91% waiting as the API asked)
+  opening lap: 19 requests in 181ms, 19 of 19 operations answered 2xx
+  381 2xx, 148 4xx, 12 no reply
+  46 of them were pushing at the API with values nobody sensible would send, which accounts for some of the 148 refusals above
+  86 of them changed one thing in a request the API had accepted
+  38 of them were steps of 23 series about a thing the run created: createTwice 30, putTwice 2, deleteTwice 3, readAfterDelete 2, safeGet 1; 8 creation(s) meant to begin one were not accepted
+  told to wait: the whole API 19 times, 18.1s in all; addPet 8 times, 7.1s in all, 0 turns skipped; findPetsByStatus 7 times, 6.1s in all, 0 turns skipped; findPetsByTags 7 times, 7.0s in all, 0 turns skipped; and 16 more; the run's report names every one
+```
 
-## Two runs of the same command differ
+- Here RESTest spent 91% of the elapsed time idle at the request of the API.
+- `no reply` can include queued requests that never went out before time ran out.
+- Check [`toldToWait`](../report.md#toldtowait) for each operation and pauses across the API.
+  The [`schedule.*` settings](../settings.md#schedule) control waits when the API gives no usable duration.
+- The [fault checks](../faults.md) still apply. An undeclared `429` can produce `F920` and a `503` can produce `F121`.
 
-They are meant to. A run learns from what the API answers and changes requests it accepted, so the
-same `--seed` makes a similar run rather than the same one; and the API is not in the same state the
-second time, because the first run changed it. Start the API afresh before each run you mean to
-compare. To make `--seed` repeat a run exactly, use the plan and the settings in [Getting the seed
-back](../switches.md#getting-the-seed-back). To keep the run you had, use `--store`.
+To compare behavior without pauses on a test server you control, disable waiting.
+
+```bash
+restest run openapi.yaml --set schedule.waitWhenToldTo=false
+```
 
 ## RESTest itself went wrong: exit code `4`
 
-RESTest lost requests on their way to the API or back, had to keep exchanges without their details,
-or broke outright, so what it printed may be incomplete. The lines beginning with `restest:` say
-which, with the first error in full. That is a fault in RESTest rather than in the API: report it
-with those lines, the two lines `restest version` prints, and the command you ran.
+Treat the results as incomplete. RESTest may have lost requests, omitted exchange details or failed internally.
+
+Include these items when reporting the problem.
+
+- Lines beginning with `restest:` and the stack trace
+- Both lines from `restest version`
+- The command with credentials removed
 
 ## No report was written
 
-A run stopped with `kill -9`, or by a container's memory limit, ends at once with `137` and leaves
-nothing behind: nothing of RESTest ran after it. Every other way of stopping a run — Ctrl-C, `kill`,
-`docker stop` — leaves the summary and the report, saying that the run was cut short, or says plainly
-what it could not leave. [Stopping a run](../command-line.md#stopping-a-run) has the details.
+| What you see | Possible cause | What to do |
+|---|---|---|
+| No new files | Startup failed or testing stopped while RESTest read the document | Check the diagnostic and file dates before using an older report |
+| JSON without HTML | `report.html` was off or writing failed | Check settings and the final lines |
+| `130` or `143` | An interruption limited writing time | Check [Stopping a run](../command-line.md#stopping-a-run) for missing files and SQLite side files |
+| `137` | Forced termination, possibly a container memory limit | Check system logs. RESTest may have had no time to finish writing |
 
-The [last chapter](11-glossary.md) explains the words this manual uses.
+[Next — Glossary](11-glossary.md)

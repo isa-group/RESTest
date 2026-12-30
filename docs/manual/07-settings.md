@@ -1,19 +1,17 @@
 # Settings
 
-A **setting** is a number, or a yes or a no, that says how the tool behaves: how many requests it
-keeps in flight, how long it waits for an answer, how much of a reply it keeps, whether it does a
-given thing at all. You never need to change one. When you do, it is one line, and nothing is
-rebuilt. Every setting, with its default and what it does, is in [The settings](../settings.md).
+Use `--set` to change how RESTest runs without rebuilding it.
+Use a [plan](05-plans.md) to choose operations and sources of values.
 
-## Settings and plans
+| To change | Use |
+|---|---|
+| Requests in flight, timeouts, checks | [Settings](../settings.md) |
+| The mix of strategies or operations | [The plan file](../campaign-format.md) |
+| Budget, output directory or credentials | [Command-line options](../command-line.md#the-options-of-restest-run) |
 
-Settings and plans are two different files, and the difference is worth having clear. A plan
-([chapter 5](05-plans.md)) is about **the API**: where values come from, which operations to touch.
-A setting is about **the tool**: it would mean the same against any other API on the same machine.
-How many requests to keep in flight at once is a setting, for instance: it depends on the machine
-and on how much load you are willing to put on the API, not on what the API does.
+## Seeing the settings
 
-## Seeing them
+Print the start of the settings file.
 
 ```bash
 restest run --print-settings | head -22
@@ -44,14 +42,17 @@ engine:
   minConcurrency: 1           # default
 ```
 
-Every setting is printed, grouped, with a line saying what it does and a note saying where its value
-came from. The output is itself a settings file: save it, change a line, and hand it back.
+- Read the comment above each setting for its purpose and the note beside it for its source.
+- Save the full output with `restest run --print-settings > settings.yaml` to edit it.
+- Leave a calculated setting commented out for RESTest to adjust it.
+  For example, `callTimeout` normally doubles the longest connection, read or write timeout.
 
-## Changing them
+## Changing a setting
 
-There are three ways, and a setting given in more than one place takes the last of these:
+Try one request at a time against the [clinic](03-a-first-run.md#a-practice-api).
+Choose one of these three ways. When several specify the same setting, the last method below takes precedence.
 
-1. **A file**, named with `--settings`. A file holds only what you change:
+1. Save only the changes you need in `settings.yaml` and pass it with `--settings`.
 
    ```yaml
    engine:
@@ -62,79 +63,79 @@ There are three ways, and a setting given in more than one place takes the last 
    restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --settings settings.yaml
    ```
 
-2. **An environment variable**, the setting's name in capitals, with `RESTEST_` in front and an
-   underscore wherever the name has a capital of its own. This is how a container is configured:
+2. Set an environment variable for one command.
+   Use `RESTEST_`, capital letters and underscores between words.
 
    ```bash
    RESTEST_ENGINE_MAX_CONCURRENCY=1 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s
    ```
 
-   With Docker, the variable reaches RESTest only if `docker run` hands it on: add
-   `-e RESTEST_ENGINE_MAX_CONCURRENCY` beside the `-e RESTEST_AUTH` in the `restest` script of
-   [chapter 2](02-installing.md#with-docker).
+   For a container, see [passing variables in chapter 2](02-installing.md#with-docker).
 
-3. **`--set`** on the command line, as often as you like:
+3. Use `--set` on the command line. Repeat it for other settings.
 
    ```bash
    restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --set engine.maxConcurrency=1
    ```
 
-A run with any setting other than RESTest's own says so under its first lines, so that a variable
-set in the environment and forgotten does not go unnoticed. `report.json` lists every setting the run
-used and where each came from.
+Check the startup lines for changes from the defaults.
+To see the effective values and their sources, look at [`settings`](../report.md#settings) in `report.json`.
 
-## The ones most often changed
+## Limiting concurrency and rate
 
-**An API that falls over when asked two things at once.** RESTest keeps up to sixteen requests in
-flight, and slows down by itself when the API does. An API that cannot take even that, or one you do
-not want loaded, gets one request at a time with `--set engine.maxConcurrency=1`.
+**Concurrency** limits how many requests can be in flight together.
+RESTest starts with four by default and can increase to 16.
+Use `engine.maxConcurrency=1` if the API can handle only one at a time.
 
-**Somebody else's API.** Against an API on your own machine RESTest sends thousands of requests a
-second. Whoever runs a staging server you were allowed to test usually wants a rate instead, and one
-line promises it:
+**Rate** limits how often RESTest sends requests, even when replies arrive immediately.
+By default, [`engine.limitTheRate`](../settings.md#engine) is off.
+Within the concurrency limit, the rate depends on how fast the machine sends requests and the API answers.
+
+| Clinic run | Requests | Elapsed time | Approximate requests per second |
+|---|---|---|---|
+| [Chapter 3 summary](03-a-first-run.md#read-the-result) | 7,647 | 30.5 seconds | 250 |
+| [Chapter 4 pictures](04-reading-what-a-run-says.md#the-page), a different clinic build tested by RESTest 2.4.0 ([report](images/clinic-run/report.json)) | 182,898 | 60.2 seconds | 3,000 |
+
+To stay within an agreed quota, set the rate below it. Try 300 requests per minute on the clinic.
 
 ```bash
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --set engine.mostRequestsPerMinute=300
 ```
 
-That is five requests a second, evenly spaced: never two closer than a fifth of a second, and never
-three hundred in the first seconds and then nothing. The quiet it makes is not RESTest being slow,
-and the first line of the summary says how much of the idle share it was:
+- RESTest spaces dispatches by at least 0.2 seconds at this rate.
+  Network delays can change the spacing at the server.
+- Setting the rate enables `engine.limitTheRate` unless you explicitly turn it off.
+- Check the summary for time spent holding requests back.
 
 ```
 145 requests to 43 operations in 30.0s, 85% of it idle (81% keeping to the rate it was given)
 ```
 
-**A slow API.** RESTest waits thirty seconds for an answer once connected. For an API that takes
-longer, `--set engine.readTimeout=2m`. Lengths of time are written `500ms`, `30s`, `5m`, `2h`, or as
-a plain number of seconds.
+Here the rate limit accounts for 81 percentage points of the 85% idle time.
+See [traffic and waits](../known-limitations.md#traffic-and-waits) for requests outside this limit.
 
-**A reply that is too large to keep.** RESTest keeps the first megabyte of any reply. A longer body
-is cut there, and its shape is not checked against the document: the run counts it among the replies
-it could not check (`cutShort`). `engine.maxRetainedResponseBytes` changes the megabyte, so that
-such a body is judged too.
+## Waiting for a reply and keeping its body
+
+| What you see | What to try |
+|---|---|
+| A read takes longer than the default 30 seconds | Set `--set engine.readTimeout=2m`. Check any explicit `engine.callTimeout` too |
+| The report lists `cutShort` under `notChecked` | Increase `engine.maxRetainedResponseBytes` if you need to check the whole body |
+
+- Write durations as `500ms`, `30s`, `5m` or `2h`. A plain number means seconds.
+- RESTest keeps up to 1,048,576 bytes per reply body by default.
+  It skips the shape check if it cuts the body short.
 
 ## Switches
 
-Some settings are `true` or `false`, and nearly every one turns off one thing the tool does: the
-opening lap, one kind of change to an accepted request, one kind of series, one way of using what the
-API returned, one check on what the API sent back. A few are off by default and turn something on,
-such as `checks.failOnWarnings`, which makes warnings end a run with `1`.
-They are there so that something an API dislikes can be turned off in a line, and so that what each
-idea is worth can be measured by running the same tool with it and without it. A run without the
-opening lap:
+Use a true or false setting to turn one behavior on or off.
+For example, skip the [opening lap](01-what-restest-is-for.md#how-a-run-works) with this command.
 
 ```bash
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --set schedule.openingLap=false
 ```
 
-[The switches](../switches.md) lists every one, says what turning it off does, and gives files that
-turn off a whole idea at once — among them the one that, with a plan, makes `--seed` repeat a run
-exactly.
+- Turn off an individual check, mutation or kind of series to measure its effect.
+- Turn on `checks.failOnWarnings` to [fail a build on warnings](09-exit-codes-and-ci.md).
+- See [The switches](../switches.md) for comparisons and files that change related settings together.
 
-## What is not a setting
-
-The **budget**, the **seed**, the **output directory** and the **key** an API asks for are options
-of the command, not settings: they belong to one run, not to a machine. The key in particular is
-never printed by `--print-settings` or written into `report.json`, which is what would happen to a
-setting. [The next chapter](08-an-api-that-asks-for-a-key.md) is about it.
+Keep credentials out of settings files. The [next chapter](08-an-api-that-asks-for-a-key.md) shows where to supply them.
