@@ -48,7 +48,7 @@ final class ApiEngine implements HttpEngine {
 
     final Map<TestCase, Duration> stepsSentAt = new ConcurrentHashMap<>();
     final Map<TestCase, Duration> stepsAnsweredAt = new ConcurrentHashMap<>();
-    private final Map<TestCase, InteractionId> exchangeOfStep = new ConcurrentHashMap<>();
+    private final Map<TestCase, InteractionId> interactionOfStep = new ConcurrentHashMap<>();
 
     final java.util.Queue<Map.Entry<String, Duration>> everySend =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -61,7 +61,7 @@ final class ApiEngine implements HttpEngine {
 
     final List<Duration> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    final AtomicReference<Duration> firstSendAfterHold = new AtomicReference<>();
+    final AtomicReference<Duration> sendDelayAfterHold = new AtomicReference<>();
     private volatile Duration latestHold;
 
     final AtomicInteger dropped = new AtomicInteger();
@@ -148,7 +148,7 @@ final class ApiEngine implements HttpEngine {
         Map<InteractionId, List<TestCase>> bySequence = new HashMap<>();
         stepsSentAt.keySet().forEach(step -> bySequence.computeIfAbsent(
                 step.sequence().orElseThrow().step() == 1
-                        ? exchangeOfStep.get(step)
+                        ? interactionOfStep.get(step)
                         : step.sequence().orElseThrow().follows().get(0),
                 ignored -> new ArrayList<>()).add(step));
         return bySequence.values();
@@ -170,7 +170,7 @@ final class ApiEngine implements HttpEngine {
         firstSent.putIfAbsent(operation, asked);
         Duration heldAt = latestHold;
         if (heldAt != null) {
-            firstSendAfterHold.compareAndSet(null, asked.minus(heldAt));
+            sendDelayAfterHold.compareAndSet(null, asked.minus(heldAt));
         }
         if (testCase.sequence().isPresent()) {
             stepsSentAt.put(testCase, asked);
@@ -196,7 +196,7 @@ final class ApiEngine implements HttpEngine {
             Interaction replied = reply(testCase, request, sentAt);
             if (testCase.sequence().isPresent()) {
                 stepsAnsweredAt.put(testCase, ended);
-                exchangeOfStep.put(testCase, replied.id());
+                interactionOfStep.put(testCase, replied.id());
             }
             answer.complete(replied);
         });

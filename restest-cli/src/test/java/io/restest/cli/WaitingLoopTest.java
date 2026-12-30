@@ -44,7 +44,7 @@ class WaitingLoopTest {
 
     @Test
     void an_operation_told_to_wait_is_skipped_while_the_others_go_on() {
-        askForQuiet("3600", "getPet");
+        answer429For("3600", "getPet");
 
         RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
@@ -69,13 +69,13 @@ class WaitingLoopTest {
 
     @Test
     void a_second_operation_makes_the_whole_api_wait() {
-        askForQuiet("1", "getPet", "listShelters");
+        answer429For("1", "getPet", "listShelters");
 
         RunLoop.Outcome outcome = loop().budget(Duration.ofMillis(2500))
                 .schedule(WITHOUT_AN_OPENING_LAP).run();
 
         assertThat(engine.holds).describedAs("the engine holds what it already has").isNotEmpty();
-        assertThat(engine.firstSendAfterHold.get())
+        assertThat(engine.sendDelayAfterHold.get())
                 .describedAs("nothing was sent while the whole API waited: %s", outcome)
                 .isEqualTo(Duration.ofSeconds(1));
         Waited.WholeApi whole = outcome.waited().orElseThrow().wholeApi();
@@ -85,7 +85,7 @@ class WaitingLoopTest {
 
     @Test
     void the_whole_apis_wait_ends_with_the_run() {
-        askForQuiet("3600", "listPets", "addPet", "getPet", "listShelters");
+        answer429For("3600", "listPets", "addPet", "getPet", "listShelters");
 
         RunLoopScenario scenario = loop().schedule(WITHOUT_AN_OPENING_LAP);
         RunLoop.Outcome outcome = scenario.run();
@@ -107,7 +107,7 @@ class WaitingLoopTest {
 
     @Test
     void a_stop_ends_the_whole_apis_wait() {
-        askForQuiet("3600", "listPets", "addPet", "getPet", "listShelters");
+        answer429For("3600", "listPets", "addPet", "getPet", "listShelters");
         Duration stopped = Duration.ofMillis(500);
 
         RunLoopScenario scenario = loop().budget(Duration.ofSeconds(30))
@@ -200,7 +200,7 @@ class WaitingLoopTest {
     @Test
     void a_quiet_is_idle_time_the_api_asked_for() {
         engine.idleGrows = true;
-        askForQuiet("1", "getPet", "listShelters");
+        answer429For("1", "getPet", "listShelters");
 
         RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
@@ -216,7 +216,7 @@ class WaitingLoopTest {
     void a_round_sat_out_is_idle_time_the_api_asked_for() {
         model = new SwaggerSpecificationParser().parse("a-single-operation.yaml");
         engine.idleGrows = true;
-        askForQuiet("1", "listPets");
+        answer429For("1", "listPets");
 
         RunLoop.Outcome outcome = loop().schedule(WITHOUT_AN_OPENING_LAP).run();
 
@@ -254,7 +254,7 @@ class WaitingLoopTest {
 
     @Test
     void a_whole_api_wait_delays_the_opening_lap() {
-        askForQuiet("1", "listPets", "listShelters");
+        answer429For("1", "listPets", "listShelters");
 
         RunLoop.Outcome outcome = loop().budget(Duration.ofSeconds(3)).run();
 
@@ -269,7 +269,7 @@ class WaitingLoopTest {
         engine.whenHeld = () -> {
             throw new IllegalStateException("the engine broke while asked to hold");
         };
-        askForQuiet("1", "getPet", "listShelters");
+        answer429For("1", "getPet", "listShelters");
 
         RunLoopScenario scenario = loop().budget(Duration.ofMillis(2500))
                 .schedule(WITHOUT_AN_OPENING_LAP);
@@ -286,7 +286,7 @@ class WaitingLoopTest {
 
     @Test
     void switched_off_nothing_the_api_says_makes_anything_wait() {
-        askForQuiet("3600", "getPet", "listShelters");
+        answer429For("3600", "getPet", "listShelters");
 
         RunLoop.Outcome outcome = loop().waitWhenToldTo(false).schedule(WITHOUT_AN_OPENING_LAP).run();
 
@@ -347,7 +347,7 @@ class WaitingLoopTest {
     @Test
     void a_sequence_goes_on_past_a_step_told_to_wait() {
         engine.repliesWith(testCase -> "{\"id\": 7}");
-        askForQuiet("3600", "listPets");
+        answer429For("3600", "listPets");
 
         // The list is told to wait the first time it is asked for, and every series after that
         // goes on without it.
@@ -394,7 +394,7 @@ class WaitingLoopTest {
         return RunLoopScenario.onAMovedClock(clock, model, engine);
     }
 
-    private void askForQuiet(String retryAfter, String... operations) {
+    private void answer429For(String retryAfter, String... operations) {
         List<String> quiet = List.of(operations);
         engine.answersWith(testCase -> Optional.of(
                 quiet.contains(testCase.operation().value()) ? 429 : 200));
