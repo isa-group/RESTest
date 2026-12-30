@@ -12,7 +12,6 @@ import io.restest.core.model.Parameter;
 import io.restest.core.schema.CanonicalSchema;
 import java.net.URI;
 import java.util.List;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,7 +26,6 @@ class GoldenCorpusGenerationTest {
             "notebook-manager,   5,  5",
             "pet-clinic,        35, 35",
     })
-    @DisplayName("every operation that can be attempted produces a request that could be sent")
     void every_testable_operation_produces_a_sendable_request(String api, int testable, int total) {
         ApiModel model = parse(api);
         RandomTestCaseGenerator generator = nominalOnly(model, 20260912L);
@@ -70,8 +68,7 @@ class GoldenCorpusGenerationTest {
     @ParameterizedTest(name = "{0} is generated the same way twice")
     @CsvSource({"flight-search", "gestao-hospital", "kafka-rest-proxy", "notebook-manager",
             "pet-clinic"})
-    @DisplayName("the same starting number produces the same requests against a real API")
-    void a_run_against_a_real_api_can_be_repeated_exactly(String api) {
+    void the_same_seed_builds_the_same_requests_against_a_real_api(String api) {
         ApiModel model = parse(api);
 
         assertThat(urlsFrom(model, 4242L)).isEqualTo(urlsFrom(model, 4242L));
@@ -124,8 +121,7 @@ class GoldenCorpusGenerationTest {
     }
 
     @Test
-    @DisplayName("an operation whose parameter may be a number or a text is attempted, not skipped")
-    void a_parameter_offering_a_choice_of_shapes_no_longer_costs_its_operation() {
+    void an_operation_whose_parameter_is_a_choice_of_number_or_string_is_tested() {
         // GitHub's workflow_id is declared `oneOf: [integer, string]` in a path, which is the only
         // place in the corpus where a choice decides whether a request is sent at all: six
         // operations share that parameter, and a required parameter RESTest cannot read costs the

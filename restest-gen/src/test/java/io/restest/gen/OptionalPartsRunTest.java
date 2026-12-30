@@ -19,7 +19,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class OptionalPartsRunTest {
@@ -67,16 +66,12 @@ class OptionalPartsRunTest {
     private static final int FULL_ROUNDS = 8;
 
     @Test
-    @DisplayName("a run that draws how many optional parameters to send, then which, sends what "
-            + "it always sent")
-    void how_many_then_which() throws IOException {
+    void a_run_drawing_how_many_optional_parameters_then_which_sends_what_it_always_sent() throws IOException {
         assertSameAsKept("optional-parts-by-size.txt", true);
     }
 
     @Test
-    @DisplayName("a run that draws each optional parameter on a coin of its own sends what it "
-            + "always sent")
-    void each_on_its_own() throws IOException {
+    void a_run_drawing_each_optional_parameter_on_its_own_coin_sends_what_it_always_sent() throws IOException {
         assertSameAsKept("optional-parts-one-by-one.txt", false);
     }
 

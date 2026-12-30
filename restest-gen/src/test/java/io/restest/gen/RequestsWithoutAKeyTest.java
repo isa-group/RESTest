@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RequestsWithoutAKeyTest {
@@ -30,8 +29,6 @@ class RequestsWithoutAKeyTest {
             "Graphhopper", "LanguageTool", "OMDb", "Petstore", "Tumblr");
 
     @Test
-    @DisplayName("an API that asks for a key, given none, is sent what it would be sent if its "
-            + "document said nothing about keys")
     void a_document_that_asks_for_a_key_is_sent_what_a_silent_one_would_be() {
         int declaringAKey = 0;
         int compared = 0;
