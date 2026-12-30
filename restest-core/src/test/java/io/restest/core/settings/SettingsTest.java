@@ -271,7 +271,7 @@ class SettingsTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"0"})
+        @ValueSource(strings = {"0", "-5"})
         void most_requests_per_minute_below_one_is_refused_pointing_at_limit_the_rate(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.mostRequestsPerMinute", said)))
                     .isInstanceOf(SettingsException.class)
@@ -280,7 +280,7 @@ class SettingsTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"99999999999"})
+        @ValueSource(strings = {"1.5", "ten", "99999999999"})
         void most_requests_per_minute_refuses_what_is_not_a_whole_number_it_can_hold(String said) {
             assertThatThrownBy(() -> Settings.from(Map.of("engine.mostRequestsPerMinute", said)))
                     .isInstanceOf(SettingsException.class)

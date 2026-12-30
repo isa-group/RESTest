@@ -13,8 +13,10 @@ class LengthOfTimeTest {
 
     @ParameterizedTest
     @CsvSource({
+            "500ms, PT0.5S",
             "2h, PT2H",
             "90, PT1M30S",
+            "0s, PT0S",
             "PT1M30S, PT1M30S",
     })
     void parse_reads_every_spelling_of_a_length_of_time(String typed, String expected) {
@@ -47,6 +49,7 @@ class LengthOfTimeTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "9223372036854775807h",
+            "9223372036854775807",
             "99999999999999999999",
     })
     void parse_refuses_a_length_of_time_too_long_to_write_down(String typed) {
@@ -67,7 +70,7 @@ class LengthOfTimeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PT1.5001S"})
+    @ValueSource(strings = {"PT0.0005S", "PT1.5001S"})
     void parse_refuses_a_length_finer_than_a_millisecond(String typed) {
         assertThatThrownBy(() -> LengthOfTime.parse(typed))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -84,6 +87,7 @@ class LengthOfTimeTest {
     @ParameterizedTest
     @CsvSource({
             "PT0S, 0s",
+            "PT5M, 5m",
             "PT2H, 2h",
             "PT1M30S, 90s",
             "PT0.001S, 1ms",

@@ -141,6 +141,28 @@ class InteractionDocumentTest {
     }
 
     @Test
+    void a_declared_value_without_a_statement_still_reads() {
+        TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(
+                ParameterValue.of("status", ParameterLocation.QUERY, JsonValue.of("sold"),
+                        ValueOrigin.declared(ValueOrigin.Declared.Statement.ENUMERATION))));
+        JsonValue.JsonObject written = (JsonValue.JsonObject) InteractionDocument.of(
+                Interaction.answered(testCase, request(), HttpResponseRecord.of(200),
+                        Instant.EPOCH, Duration.ofMillis(5)));
+
+        assertThat(JsonText.write(written))
+                .describedAs("which statement a value came from is written down")
+                .contains("\"stated\":\"enumeration\"");
+
+        Interaction older = InteractionDocument.toInteraction(
+                JsonText.read(JsonText.write(written)
+                        .replace(",\"stated\":\"enumeration\"", "")));
+
+        assertThat(older.testCase().parameterValues()).extracting(ParameterValue::origin)
+                .describedAs("an older run says the document stated the value, and no more")
+                .containsExactly(ValueOrigin.DECLARED);
+    }
+
+    @Test
     void the_intent_and_the_mutation_survive() {
         Mutation change = new Mutation(InteractionId.generate(), "dropRequired",
                 ParameterLocation.QUERY, "limit", "left out the required query parameter 'limit'");

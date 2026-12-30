@@ -6,11 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import io.restest.core.schema.NumberKind;
 import io.restest.core.schema.NumberSchema;
-import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.StringSchema;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,8 +30,7 @@ class OperationTest {
         private final Operation operation = GET_PET.withResponses(List.of(
                 ResponseModel.empty("default"),
                 ResponseModel.empty("4XX"),
-                ResponseModel.empty("404"),
-                ResponseModel.json("200", ObjectSchema.of(Map.of("name", StringSchema.of())))));
+                ResponseModel.empty("404")));
 
         @ParameterizedTest
         @CsvSource({"404, 404", "418, 4XX", "503, default"})
