@@ -74,11 +74,11 @@ strategies:
           # 2XX replies than leaving this line out, and at sixty - which is what --budget defaults
           # to - it earns 27% more.
           #
-          # To make seeded choices independent of replies, remove observed from all three
-          # strategies. Redistribute its weight so each group still totals 100.
+          # By default the same seed gives a similar run because choices depend on replies.
+          # To remove that dependency, omit observed from all three strategies that use it.
+          # Redistribute its weight so each group still totals 100.
           # Set mutation.violations, every sequences switch and schedule.waitWhenToldTo to false.
-          # --store saves recorded exchanges. It omits lost requests and those still pending
-          # at shutdown.
+          # --store keeps requests and replies except for requests lost or still pending at shutdown.
           observed: 20
 
           # Every list of values passed with --dictionary, in the order they were passed.

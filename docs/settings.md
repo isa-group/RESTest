@@ -147,7 +147,7 @@ With independent draws at 0.9, the chance of omitting all `n` optional parameter
 | `usualLongestString` | `64` | the longest word invented when the description does not demand more |
 | `longestString` | `10000` | beyond this, a demanded length is declined rather than built |
 | `lowestNumber` | `0` | where an invented number starts, when the description states no bottom, unless its top is lower |
-| `roomAboveIt` | `1000` | without a maximum, add this to the greater of the minimum and lowestNumber. Without a minimum, subtract it from a maximum below lowestNumber |
+| `roomAboveIt` | `1000` | how far above the greater of lowestNumber and the stated minimum to go when the description states no maximum, or below a maximum under lowestNumber when it states no minimum |
 | `decimalPlaces` | `2` | decimal places for a number allowed to have them |
 | `usualMostItems` | `4` | the most items put in a list when the description does not demand more |
 | `mostItems` | `100` | beyond this, a demanded number of items is declined rather than built |
@@ -155,7 +155,7 @@ With independent draws at 0.9, the chance of omitting all `n` optional parameter
 | `optionalBodyChance` | `0.9` | how often a request that merely accepts a body sends it anyway, between 0 and 1; a GET or a HEAD never does |
 | `optionalParameterContinueChance` | `0.5` | how often one more optional parameter is added on top of the ones already chosen, between 0 and 1 |
 | `optionalParametersBySize` | `true` | whether how many optional parameters go in is drawn first, favouring few; off, each is decided on its own at optionalBodyChance |
-| `nullInOneIn` | `8` | one draw in this many yields null where the document allows null, except in paths. Zero disables this draw |
+| `nullInOneIn` | `8` | one draw in this many yields null where the document allows null, except in paths (zero disables this draw) |
 | `uniqueAttempts` | `8` | how many times a fresh element is attempted for a list of distinct items |
 | `sendableAttempts` | `8` | how many times a value is invented again after an unsendable one |
 | `writableBodyAttempts` | `8` | how many bodies are drawn while looking for one its media type can carry |
@@ -172,6 +172,17 @@ With independent draws at 0.9, the chance of omitting all `n` optional parameter
 A [change to an accepted request](campaign-format.md#changing-one-thing-in-a-request-that-worked)
 needs both `violations` and the switch for that change.
 With `violations` off, RESTest builds ordinary requests from the same sources.
+
+For `beyondItsWidth`, RESTest can also try a body number with `oversizedLength` digits, starting with 987654321 and repeating.
+The default of 10,000 digits exceeds all four formats.
+Shorter numbers can fit. For this repeating pattern, use the following thresholds.
+
+| Format | Fewest digits that exceed the format |
+|---|---|
+| `int32` | 10 |
+| `int64` | 19 |
+| `float` | 39 |
+| `double` | 309 |
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -192,7 +203,7 @@ With `violations` off, RESTest builds ordinary requests from the same sources.
 | `wrongContentType` | `true` | send the accepted body under a media type the description does not offer |
 | `beyondItsWidth` | `true` | send a number past what its declared format holds, such as 2147483648 for int32 |
 | `acceptedKept` | `16` | how many of each operation's accepted requests are kept to be changed, newest first |
-| `oversizedLength` | `10000` | characters in an oversized string and digits in one candidate number inside a body. The number can still fit its format |
+| `oversizedLength` | `10000` | characters in an oversized string and digits in a body number meant to exceed its format; wrong-type strings for numeric or boolean parameters must be shorter |
 | `oversizedItems` | `1000` | how many items an oversized list has |
 
 ### `sequences.*`
@@ -218,12 +229,12 @@ RESTest checks string length before reuse.
 | Setting | Default | What it does |
 |---|---|---|
 | `mostValuesUnderOneName` | `20` | how many values the run remembers under any one name, and things of any one kind. 0 remembers none |
-| `mostNames` | `2000` | limit per index of names, shapes or kinds. Each full index drops its least recently seen entry for a new one |
+| `mostNames` | `2000` | how many entries each list holds (names, shapes and resource kinds); a full list drops the entry seen longest ago to make room |
 | `longestValueKept` | `10000` | how long one remembered word or number may be, written out |
 | `longestReplyRead` | `524288` | the largest reply the run reads looking for values to remember |
 | `asDeepAsAReplyIsRead` | `6` | how far into a reply, or an accepted request's body, that search goes |
 | `identifiersByResource` | `true` | whether a gap such as {petId} in /pets/{petId} is filled from the ids of the pets the API returned; off, only a value named petId fills it |
-| `identifiersByResourceFirst` | `true` | try likely identifiers of the resource before values matching the parameter name, then try weaker matches. Off, try the name first |
+| `identifiersByResourceFirst` | `true` | whether RESTest tries likely identifiers of the resource before values matching the parameter name; off, it tries the name first |
 | `rememberAcceptedRequests` | `true` | whether the values a request carried are remembered too when the API accepted it, such as the password a registration was accepted with |
 | `pluralIdentifiers` | `true` | whether a gap such as {ids} in /persons/{ids} is filled like {id}, with the id of one of the persons the API returned; only while identifiersByResource is on |
 | `namesByResource` | `true` | whether a gap such as {productName} is filled with the name of one of the products the API returned, a plain list of words included; only while identifiersByResource is on |
@@ -258,7 +269,7 @@ See [errors and warnings](faults.md#errors-and-warnings) for exit codes and
 |---|---|---|
 | `writeUpsPerOperationAndKind` | `5` | how many faults of one kind, on one operation, are written out whole |
 | `writeUpsInTotal` | `1000` | and how many in the whole file |
-| `mostBodyBytesKept` | `24576` | byte limit on each request body, reply body and sentAs text in the report. RESTest keeps structured values and parameters whole |
+| `mostBodyBytesKept` | `24576` | bytes the report keeps per request body, reply body or altered body text, without cutting the original body value or parameters |
 | `faultsShownOnTheConsole` | `50` | how many faults are printed in full before the screen stops being the place |
 | `warningsShownOnTheConsole` | `10` | and how many of those may be warnings, so that errors found later still have room |
 | `skippedOperationsShownOnTheConsole` | `5` | how many operations that could not be tested are named on the screen |
@@ -280,7 +291,7 @@ Keep only the lines you want to supply. A printed default becomes explicit when 
 # in the environment. The environment overrides the file, which overrides defaults.
 # Use --print-campaign for the plan of operations and value sources.
 #
-# Remove the # before a setting to fix its value. Otherwise RESTest derives it.
+# Remove the # before a setting to fix its value. Otherwise RESTest works it out.
 # If you lower callTimeout, remove connectTimeout, readTimeout and writeTimeout
 # or set each to a duration no longer than callTimeout.
 
@@ -353,7 +364,7 @@ generation:
   longestString: 10000        # default
   # where an invented number starts, when the description states no bottom, unless its top is lower
   lowestNumber: 0             # default
-  # without a maximum, add this to the greater of the minimum and lowestNumber. Without a minimum, subtract it from a maximum below lowestNumber
+  # how far above the greater of lowestNumber and the stated minimum to go when the description states no maximum, or below a maximum under lowestNumber when it states no minimum
   roomAboveIt: 1000           # default
   # decimal places for a number allowed to have them
   decimalPlaces: 2            # default
@@ -369,7 +380,7 @@ generation:
   optionalParameterContinueChance: 0.5 # default
   # whether how many optional parameters go in is drawn first, favouring few; off, each is decided on its own at optionalBodyChance
   optionalParametersBySize: true # default
-  # one draw in this many yields null where the document allows null, except in paths. Zero disables this draw
+  # one draw in this many yields null where the document allows null, except in paths (zero disables this draw)
   nullInOneIn: 8              # default
   # how many times a fresh element is attempted for a list of distinct items
   uniqueAttempts: 8           # default
@@ -427,7 +438,7 @@ mutation:
   beyondItsWidth: true        # default
   # how many of each operation's accepted requests are kept to be changed, newest first
   acceptedKept: 16            # default
-  # characters in an oversized string and digits in one candidate number inside a body. The number can still fit its format
+  # characters in an oversized string and digits in a body number meant to exceed its format; wrong-type strings for numeric or boolean parameters must be shorter
   oversizedLength: 10000      # default
   # how many items an oversized list has
   oversizedItems: 1000        # default
@@ -449,7 +460,7 @@ sequences:
 memory:
   # how many values the run remembers under any one name, and things of any one kind. 0 remembers none
   mostValuesUnderOneName: 20  # default
-  # limit per index of names, shapes or kinds. Each full index drops its least recently seen entry for a new one
+  # how many entries each list holds (names, shapes and resource kinds); a full list drops the entry seen longest ago to make room
   mostNames: 2000             # default
   # how long one remembered word or number may be, written out
   longestValueKept: 10000     # default
@@ -459,7 +470,7 @@ memory:
   asDeepAsAReplyIsRead: 6     # default
   # whether a gap such as {petId} in /pets/{petId} is filled from the ids of the pets the API returned; off, only a value named petId fills it
   identifiersByResource: true # default
-  # try likely identifiers of the resource before values matching the parameter name, then try weaker matches. Off, try the name first
+  # whether RESTest tries likely identifiers of the resource before values matching the parameter name; off, it tries the name first
   identifiersByResourceFirst: true # default
   # whether the values a request carried are remembered too when the API accepted it, such as the password a registration was accepted with
   rememberAcceptedRequests: true # default
@@ -499,7 +510,7 @@ report:
   writeUpsPerOperationAndKind: 5 # default
   # and how many in the whole file
   writeUpsInTotal: 1000       # default
-  # byte limit on each request body, reply body and sentAs text in the report. RESTest keeps structured values and parameters whole
+  # bytes the report keeps per request body, reply body or altered body text, without cutting the original body value or parameters
   mostBodyBytesKept: 24576    # default
   # how many faults are printed in full before the screen stops being the place
   faultsShownOnTheConsole: 50 # default

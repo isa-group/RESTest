@@ -194,10 +194,10 @@ final class RunCommand implements Callable<Integer> {
             names = "--seed",
             paramLabel = "<number>",
             description = "Fix the random choices. RESTest picks and prints a seed if you omit it. "
-                    + "To make those choices independent of replies, omit observed from the plan "
-                    + "and set mutation.violations, every sequences switch and "
-                    + "schedule.waitWhenToldTo to false. Use --store to save recorded exchanges. "
-                    + "It omits lost requests and requests still pending at shutdown.")
+                    + "By default the same seed gives a similar run because choices depend on replies. "
+                    + "To remove that dependency, omit observed from the plan and set mutation.violations, "
+                    + "every sequences switch and schedule.waitWhenToldTo to false. "
+                    + "--store keeps requests and replies except for requests lost or still pending at shutdown.")
     private Long seed;
 
     @Option(

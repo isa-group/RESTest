@@ -78,7 +78,7 @@ public record SettingsInEffect(Settings settings, Map<String, SettingSource> sou
                 # in the environment. The environment overrides the file, which overrides defaults.
                 # Use --print-campaign for the plan of operations and value sources.
                 #
-                # Remove the # before a setting to fix its value. Otherwise RESTest derives it.
+                # Remove the # before a setting to fix its value. Otherwise RESTest works it out.
                 # If you lower callTimeout, remove connectTimeout, readTimeout and writeTimeout
                 # or set each to a duration no longer than callTimeout.
                 """);
