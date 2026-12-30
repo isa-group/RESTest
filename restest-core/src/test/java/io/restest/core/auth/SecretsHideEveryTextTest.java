@@ -98,23 +98,7 @@ class SecretsHideEveryTextTest {
         List<String> letThrough = new ArrayList<>();
         for (Place place : textsToHide()) {
             for (Interaction exchange : EXCHANGES) {
-                Optional<Interaction> planted = place.plantedIn(exchange);
-                if (planted.isEmpty()) {
-                    continue;
-                }
-                assertThat(whereTheKeyIs(planted.get(), "Interaction"))
-                        .describedAs("the key planted at %s is there before Secrets sees it", place)
-                        .isNotEmpty();
-                long keptWithoutDetailsBefore = secrets.hiddenWhole();
-
-                Interaction hidden = secrets.hidden(planted.get());
-
-                whereTheKeyIs(hidden, "Interaction").forEach(where -> letThrough.add(place
-                        + " (" + place.field() + "): the key planted there came out at " + where));
-                if (secrets.hiddenWhole() != keptWithoutDetailsBefore) {
-                    letThrough.add(place + " (" + place.field() + "): Secrets could not pick the "
-                            + "key out, and kept the exchange without its details");
-                }
+                letThrough.addAll(whereTheKeyGotThrough(place, exchange));
             }
         }
         assertThat(letThrough)
@@ -123,6 +107,28 @@ class SecretsHideEveryTextTest {
                         + "LEFT_ALONE with the reason, such as a text only RESTest or the document "
                         + "writes")
                 .isEmpty();
+    }
+
+    private List<String> whereTheKeyGotThrough(Place place, Interaction exchange) {
+        Optional<Interaction> planted = place.plantedIn(exchange);
+        if (planted.isEmpty()) {
+            return List.of();
+        }
+        assertThat(whereTheKeyIs(planted.get(), "Interaction"))
+                .describedAs("the key planted at %s is there before Secrets sees it", place)
+                .isNotEmpty();
+        long keptWithoutDetailsBefore = secrets.hiddenWhole();
+
+        Interaction hidden = secrets.hidden(planted.get());
+
+        List<String> letThrough = new ArrayList<>();
+        whereTheKeyIs(hidden, "Interaction").forEach(where -> letThrough.add(place
+                + " (" + place.field() + "): the key planted there came out at " + where));
+        if (secrets.hiddenWhole() != keptWithoutDetailsBefore) {
+            letThrough.add(place + " (" + place.field() + "): Secrets could not pick the "
+                    + "key out, and kept the exchange without its details");
+        }
+        return letThrough;
     }
 
     @Test
