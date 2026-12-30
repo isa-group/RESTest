@@ -23,7 +23,6 @@ import io.restest.core.schema.StringSchema;
 import io.restest.core.settings.SequenceSettings;
 import io.restest.core.settings.Settings;
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,8 +48,8 @@ class SequencesAcrossTheCorpusTest {
         int walked = 0;
         int steps = 0;
         Set<String> stoppedShort = new TreeSet<>();
-        for (Path document : TheCorpus.all()) {
-            ApiModel model = TheCorpus.parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             for (Sequences.Shape shape : Sequences.Shape.values()) {
                 RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
                         List.of(), onlySeries(), Settings.defaults().withSequences(only(shape)));
@@ -69,7 +68,7 @@ class SequencesAcrossTheCorpusTest {
                     if (first.isEmpty()) {
                         continue;
                     }
-                    String described = document.getParent().getFileName() + " " + shape.named()
+                    String described = document.api() + " " + shape.named()
                             + " from " + operation.id();
                     int planned = series.get().stepsPlanned(first.get());
                     List<TestCase> sent = walk(series.get(), first.get(),

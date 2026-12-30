@@ -11,7 +11,6 @@ import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.ChoiceSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaReference;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,10 +32,10 @@ class NameGapsAndHalPropertiesAcrossTheCorpusTest {
         int gaps = 0;
         int plural = 0;
         Map<String, Integer> namesByApi = new TreeMap<>();
-        for (Path document : TheCorpus.all()) {
+        for (TheCorpus.Document document : TheCorpus.documents()) {
             documents++;
-            ApiModel model = TheCorpus.parse(document);
-            String api = document.getParent().getFileName().toString();
+            ApiModel model = document.model();
+            String api = document.api();
             for (Operation operation : model.operations()) {
                 for (Parameter parameter : operation.parameters()) {
                     if (parameter.location() != ParameterLocation.PATH) {
@@ -70,8 +69,8 @@ class NameGapsAndHalPropertiesAcrossTheCorpusTest {
     void no_body_declares_hal_s_own_properties() {
         int bodies = 0;
         List<String> declaring = new ArrayList<>();
-        for (Path document : TheCorpus.all()) {
-            ApiModel model = TheCorpus.parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             for (Operation operation : model.operations()) {
                 if (operation.requestBody().isEmpty()) {
                     continue;

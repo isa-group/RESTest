@@ -11,8 +11,6 @@ import io.restest.core.model.OperationId;
 import io.restest.core.model.Parameter;
 import io.restest.core.schema.CanonicalSchema;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -129,14 +127,10 @@ class GoldenCorpusGenerationTest {
     @DisplayName("an operation whose parameter may be a number or a text is attempted, not skipped")
     void a_parameter_offering_a_choice_of_shapes_no_longer_costs_its_operation() {
         // GitHub's workflow_id is declared `oneOf: [integer, string]` in a path, which is the only
-        // place in fifty documents where a choice decides whether a request is sent at all: six
+        // place in the corpus where a choice decides whether a request is sent at all: six
         // operations share that parameter, and a required parameter RESTest cannot read costs the
         // whole operation. Everything else a choice touches in the corpus is a response body.
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/community/GitHub")
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        ApiModel model = TheCorpus.parse(document);
+        ApiModel model = TheCorpus.community("GitHub");
         RandomTestCaseGenerator generator = nominalOnly(model, 20260917L);
 
         assertThat(generator.untestableOperations()).isEmpty();
@@ -154,26 +148,8 @@ class GoldenCorpusGenerationTest {
     }
 
     private static ApiModel parse(String api) {
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/restleague-2027")
-                .resolve(api.trim())
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        ApiModel model = TheCorpus.parse(document);
+        ApiModel model = TheCorpus.priority(api);
         assertThat(model.operations()).isNotEmpty();
         return model;
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

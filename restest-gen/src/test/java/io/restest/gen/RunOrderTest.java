@@ -12,8 +12,6 @@ import io.restest.core.settings.ScheduleSettings;
 import io.restest.core.settings.SequenceSettings;
 import io.restest.core.settings.Settings;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -35,7 +33,7 @@ class RunOrderTest {
     @Test
     @DisplayName("going round the operations produces the requests it always produced")
     void going_round_the_operations_sends_what_it_always_sent() throws IOException {
-        ApiModel model = petClinic();
+        ApiModel model = TheCorpus.priority("pet-clinic");
         RandomTestCaseGenerator generator = withoutSeries(model);
         List<Operation> operations = generator.testableOperations();
 
@@ -51,7 +49,7 @@ class RunOrderTest {
     @Test
     @DisplayName("the scheduler, with the first round switched off, sends what the loop always sent")
     void the_scheduler_without_a_first_round_sends_what_was_always_sent() throws IOException {
-        ApiModel model = petClinic();
+        ApiModel model = TheCorpus.priority("pet-clinic");
         RandomTestCaseGenerator generator = withoutSeries(model);
         ScheduleSettings noFirstRound = new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), false, Duration.ofSeconds(2), false, 1_000,
@@ -73,7 +71,7 @@ class RunOrderTest {
     @Test
     @DisplayName("and with the first round on, what follows the round is still what was always sent")
     void what_follows_the_first_round_is_what_was_always_sent() throws IOException {
-        ApiModel model = petClinic();
+        ApiModel model = TheCorpus.priority("pet-clinic");
         RandomTestCaseGenerator generator = withoutSeries(model);
         Instant now = Instant.parse("2026-09-23T10:00:00Z");
         Scheduler scheduler = new Scheduler(generator, ScheduleSettings.defaults(),
@@ -125,27 +123,5 @@ class RunOrderTest {
                 .append('=').append(JsonText.write(body.value()))
                 .append(" from ").append(origins.apply(body.origin())));
         return line.toString();
-    }
-
-    private static ApiModel petClinic() {
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/restleague-2027")
-                .resolve("pet-clinic")
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        return TheCorpus.parse(document);
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

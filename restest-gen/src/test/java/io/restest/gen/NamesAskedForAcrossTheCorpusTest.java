@@ -11,7 +11,6 @@ import io.restest.core.schema.ChoiceSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaReference;
 import io.restest.core.settings.MemorySettings;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -27,11 +26,11 @@ class NamesAskedForAcrossTheCorpusTest {
     void the_most_demanding_document_is_far_below_the_limit() {
         int most = 0;
         String which = "";
-        for (Path document : TheCorpus.all()) {
-            int asked = NamesTheDocumentAsksFor.in(TheCorpus.parse(document)).size();
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            int asked = NamesTheDocumentAsksFor.in(document.model()).size();
             if (asked > most) {
                 most = asked;
-                which = document.getParent().getFileName().toString();
+                which = document.api();
             }
         }
 
@@ -46,8 +45,8 @@ class NamesAskedForAcrossTheCorpusTest {
     void what_the_memory_leaves_out() {
         int declared = 0;
         int askedFor = 0;
-        for (Path document : TheCorpus.all()) {
-            ApiModel model = TheCorpus.parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             NamesTheDocumentAsksFor names = NamesTheDocumentAsksFor.in(model);
             Set<String> inReplies = new HashSet<>();
             for (Operation operation : model.operations()) {

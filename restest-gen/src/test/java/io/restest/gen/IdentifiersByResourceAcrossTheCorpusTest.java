@@ -16,10 +16,6 @@ import io.restest.core.schema.NumberSchema;
 import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -27,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -71,9 +66,9 @@ class IdentifiersByResourceAcrossTheCorpusTest {
     }
 
     private static void measure(Tally corpus, Tally priority, Set<String> newlyReached) {
-        for (Path document : corpus()) {
-            ApiModel model = parse(document);
-            String api = document.getParent().getFileName().toString();
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
+            String api = document.api();
             boolean measuredOn = PRIORITY.contains(api);
 
             Map<String, List<CanonicalSchema>> namesInReplies = new LinkedHashMap<>();
@@ -215,39 +210,5 @@ class IdentifiersByResourceAcrossTheCorpusTest {
             return following.add(reference.name()) ? model.resolve(reference).orElse(null) : null;
         }
         return schema;
-    }
-
-    private static ApiModel parse(Path document) {
-        return TheCorpus.parse(document);
-    }
-
-    private static List<Path> corpus() {
-        try (Stream<Path> tree = Files.walk(specifications())) {
-            return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString()
-                            .matches("openapi\\.(yaml|yml|json)"))
-                    .filter(path -> !path.toString().contains("fixtures"))
-                    .sorted()
-                    .toList();
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-    }
-
-    private static Path specifications() {
-        return repositoryRoot().resolve("restest-spec/src/test/resources/specifications");
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

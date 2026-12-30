@@ -5,14 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.restest.core.execution.TestCase;
 import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -24,12 +19,12 @@ class OpeningLapAcrossTheCorpusTest {
     void every_likeliest_request_can_be_sent() {
         List<String> couldNotBeBuilt = new ArrayList<>();
         List<String> couldNotBeSent = new ArrayList<>();
-        for (Path document : corpus()) {
-            ApiModel model = parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260923L);
             for (Operation operation : generator.testableOperations()) {
                 Optional<TestCase> likeliest = generator.likeliestRequest(operation);
-                String where = document.getParent().getFileName() + " " + operation.id().value();
+                String where = document.api() + " " + operation.id().value();
                 if (likeliest.isEmpty()) {
                     couldNotBeBuilt.add(where);
                     continue;
@@ -49,8 +44,8 @@ class OpeningLapAcrossTheCorpusTest {
     @Test
     @DisplayName("and it carries every parameter the API requires and none it does not")
     void the_likeliest_request_carries_exactly_what_is_required() {
-        for (Path document : corpus()) {
-            ApiModel model = parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, 20260923L);
             for (Operation operation : generator.testableOperations()) {
                 TestCase likeliest = generator.likeliestRequest(operation).orElseThrow();
@@ -61,48 +56,17 @@ class OpeningLapAcrossTheCorpusTest {
                         .map(parameter -> parameter.location() + " " + parameter.name()).toList();
 
                 assertThat(sent)
-                        .describedAs("%s %s", document.getParent().getFileName(), operation.id())
+                        .describedAs("%s %s", document.api(), operation.id())
                         .containsExactlyInAnyOrderElementsOf(required);
                 if (operation.requestBody().isPresent()
                         && RequestBuilder.mediaTypeToSend(operation.requestBody().get())
                                 .isPresent()) {
                     assertThat(likeliest.body())
                             .describedAs("%s %s declares a body it can be sent",
-                                    document.getParent().getFileName(), operation.id())
+                                    document.api(), operation.id())
                             .isPresent();
                 }
             }
         }
-    }
-
-    private static ApiModel parse(Path document) {
-        return TheCorpus.parse(document);
-    }
-
-    private static List<Path> corpus() {
-        try (Stream<Path> tree = Files.walk(repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications"))) {
-            return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString()
-                            .matches("openapi\\.(yaml|yml|json)"))
-                    .filter(path -> !path.toString().contains("fixtures"))
-                    .sorted()
-                    .toList();
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

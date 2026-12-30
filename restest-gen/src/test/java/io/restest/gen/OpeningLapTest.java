@@ -2,14 +2,11 @@ package io.restest.gen;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.restest.core.model.ApiModel;
 import io.restest.core.model.HttpMethod;
 import io.restest.core.model.Operation;
 import io.restest.core.model.Parameter;
 import io.restest.core.model.ParameterLocation;
 import io.restest.core.schema.StringSchema;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,7 +82,7 @@ class OpeningLapTest {
     })
     @DisplayName("the five APIs the tool is measured on divide into the stages they were counted in")
     void the_priority_corpus_divides_as_counted(String api, String sizes) {
-        List<List<Operation>> stages = OpeningLap.stages(parse(api).operations());
+        List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority(api).operations());
 
         assertThat(stages.stream().map(stage -> String.valueOf(stage.size())).toList())
                 .containsExactly(sizes.trim().split(" "));
@@ -95,7 +92,7 @@ class OpeningLapTest {
     @DisplayName("kafka's list of clusters goes alone and first, and everything that needs a "
             + "cluster's identifier waits for it")
     void kafka_asks_for_its_clusters_before_anything_needing_one() {
-        List<List<Operation>> stages = OpeningLap.stages(parse("kafka-rest-proxy").operations());
+        List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority("kafka-rest-proxy").operations());
 
         assertThat(stages.get(0)).extracting(Operation::path).containsExactly("/v3/clusters");
         assertThat(stages.subList(1, stages.size()))
@@ -106,7 +103,7 @@ class OpeningLapTest {
     @Test
     @DisplayName("pet-clinic creates an owner before it asks for one, and deletes last")
     void pet_clinic_creates_before_it_reads_one_thing() {
-        List<List<Operation>> stages = OpeningLap.stages(parse("pet-clinic").operations());
+        List<List<Operation>> stages = OpeningLap.stages(TheCorpus.priority("pet-clinic").operations());
 
         assertThat(stageOf(stages, "addOwner")).isLessThan(stageOf(stages, "getOwner"));
         assertThat(stages.get(stages.size() - 1))
@@ -125,27 +122,5 @@ class OpeningLapTest {
 
     private static Parameter inThePath(String name) {
         return Parameter.of(name, ParameterLocation.PATH, true, StringSchema.of());
-    }
-
-    private static ApiModel parse(String api) {
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/restleague-2027")
-                .resolve(api.trim())
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        return TheCorpus.parse(document);
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }
