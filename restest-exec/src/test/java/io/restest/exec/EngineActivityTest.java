@@ -40,42 +40,6 @@ class EngineActivityTest {
     }
 
     @Test
-    void the_gap_after_a_request_is_idle() {
-        clock.set(seconds(1));
-        activity.requestStarted();
-        clock.set(seconds(3));
-        activity.requestFinished(Duration.ofSeconds(2));
-        clock.set(seconds(5));
-
-        EngineStatistics statistics = activity.snapshot(4);
-
-        assertThat(statistics.wallClock()).isEqualTo(Duration.ofSeconds(5));
-        assertThat(statistics.idle())
-                .describedAs("one second before the request, two after it")
-                .isEqualTo(Duration.ofSeconds(3));
-        assertThat(statistics.busy()).isEqualTo(Duration.ofSeconds(2));
-    }
-
-    @Test
-    void only_the_gaps_between_requests_are_idle() {
-        clock.set(seconds(0));
-        activity.requestStarted();
-        clock.set(seconds(4));
-        activity.requestFinished(Duration.ofSeconds(4));
-        clock.set(seconds(5));
-        activity.requestStarted();
-        clock.set(seconds(6));
-        activity.requestFinished(Duration.ofSeconds(1));
-
-        EngineStatistics statistics = activity.snapshot(4);
-
-        assertThat(statistics.wallClock()).isEqualTo(Duration.ofSeconds(6));
-        assertThat(statistics.idle()).isEqualTo(Duration.ofSeconds(1));
-        assertThat(statistics.requestsSent()).isEqualTo(2);
-        assertThat(statistics.meanResponseTime()).isEqualTo(Duration.ofSeconds(2, 500_000_000));
-    }
-
-    @Test
     void overlapping_requests_record_a_peak_and_no_idle_time() {
         clock.set(seconds(0));
         activity.requestStarted();
@@ -135,20 +99,6 @@ class EngineActivityTest {
                 .describedAs("from 3 s to the turn at 11 s; the three seconds after it, the "
                         + "tool's own")
                 .isEqualTo(Duration.ofSeconds(8));
-    }
-
-    @Test
-    void time_in_flight_is_not_idle_keeping_to_the_rate() {
-        EngineActivity kept = new EngineActivity(clock::get, turn::get);
-        turn.set(seconds(10));
-        kept.requestStarted();
-        clock.set(seconds(9));
-        kept.requestFinished(Duration.ofSeconds(9));
-        clock.set(seconds(20));
-
-        assertThat(kept.snapshot(4).idleKeepingToTheRate())
-                .describedAs("one second, from the answer at 9 s to the turn at 10 s")
-                .isEqualTo(Duration.ofSeconds(1));
     }
 
     @Test

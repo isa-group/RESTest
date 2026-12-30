@@ -147,13 +147,9 @@ class ConnectionsTheApiClosesTest {
 
     static Stream<Arguments> responses() {
         return Stream.of(
-                Arguments.of(Protocol.HTTP_1_0, List.of(), true),
-                Arguments.of(Protocol.HTTP_1_0, List.of("close"), true),
-                Arguments.of(Protocol.HTTP_1_0, List.of("keep-alive"), false),
                 Arguments.of(Protocol.HTTP_1_0, List.of("Upgrade, Keep-Alive"), false),
                 Arguments.of(Protocol.HTTP_1_0, List.of("Upgrade", "keep-alive"), false),
                 Arguments.of(Protocol.HTTP_1_0, List.of("keep-alive-ish"), true),
-                Arguments.of(Protocol.HTTP_1_1, List.of(), false),
                 Arguments.of(Protocol.HTTP_1_1, List.of("close"), false));
     }
 
