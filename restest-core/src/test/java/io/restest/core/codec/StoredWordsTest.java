@@ -25,7 +25,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -99,9 +98,7 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("tables")
-    @DisplayName("every choice of each type has the word stored runs hold for it, and no word is "
-            + "left over from a choice that is gone")
-    void every_choice_has_its_word(Pinned<?> table) {
+    void every_choice_has_its_stored_word_and_no_stored_word_outlives_its_choice(Pinned<?> table) {
         // Both said at once: a rename is one choice gone and another without a word.
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(table.withoutAWord())
@@ -119,8 +116,7 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("locations")
-    @DisplayName("where a value went is stored as its word, for a parameter and for a change")
-    void a_location_is_stored_as_its_word(String name, String word) {
+    void a_location_is_stored_as_its_word_for_a_parameter_and_a_mutation(String name, String word) {
         ParameterLocation location = LOCATIONS.choice(name);
         // A parameter value never stands for the body, whose value is kept apart, and its
         // constructor refuses to: only a change made to the body writes that word.
@@ -146,7 +142,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("methods")
-    @DisplayName("the method a request used is stored as its word")
     void a_method_is_stored_as_its_word(String name, String word) {
         HttpMethod method = METHODS.choice(name);
         JsonValue document = InteractionDocument.of(Interaction.answered(TestCase.of(OPERATION,
@@ -160,7 +155,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("origins")
-    @DisplayName("the kind of place a value came from is stored as its word")
     void an_origin_is_stored_as_its_word(String name, String word) {
         Class<?> variant = ORIGINS.choice(name);
         JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
@@ -175,7 +169,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("statements")
-    @DisplayName("which statement of the document a value was read from is stored as its word")
     void a_statement_is_stored_as_its_word(String name, String word) {
         ValueOrigin.Declared.Statement statement = STATEMENTS.choice(name);
         JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
@@ -190,7 +183,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("intents")
-    @DisplayName("what a test case expected is stored as its word")
     void an_intent_is_stored_as_its_word(String name, String word) {
         Intent intent = INTENTS.choice(name);
         // A test case that expects to be refused says what it broke to earn the refusal.
@@ -208,7 +200,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("outcomes")
-    @DisplayName("how an attempt ended is stored as its word")
     void an_outcome_is_stored_as_its_word(String name, String word) {
         Class<?> variant = OUTCOMES.choice(name);
         JsonValue document = InteractionDocument.of(new Interaction(InteractionId.generate(),
@@ -223,7 +214,6 @@ class StoredWordsTest {
 
     @ParameterizedTest(name = "{0} as \"{1}\"")
     @MethodSource("waits")
-    @DisplayName("what was being waited for when time ran out is stored as its word")
     void a_wait_is_stored_as_its_word(String name, String word) {
         InteractionOutcome.TransportFailure.Wait wait = WAITS.choice(name);
         JsonValue document = InteractionDocument.of(Interaction.transportFailure(
