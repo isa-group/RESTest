@@ -43,7 +43,7 @@ Set `engine.mostRequestsPerMinute` below the API quota and try a short `--budget
 Supply an existing key, token or cookie through [`--auth` or `RESTEST_AUTH`](command-line.md#handing-over-a-key-or-a-token).
 RESTest uses one set of credentials per run. It cannot sign in, complete OAuth flows or refresh expired tokens.
 
-**Keep passwords out of URLs.** RESTest may print a malformed address or a server URL from the document, including any password it contains.
+**Keep passwords out of URLs.** RESTest may expose passwords or keys when it prints the document URL, a declared server URL or a malformed address.
 For Basic authentication, use `--auth 'header:Authorization=Basic <base64-credentials>'`.
 An explicit header goes to every operation.
 

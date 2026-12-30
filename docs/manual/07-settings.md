@@ -88,8 +88,13 @@ RESTest starts with four by default and can increase to 16.
 Use `engine.maxConcurrency=1` if the API can handle only one at a time.
 
 **Rate** limits how often RESTest sends requests, even when replies arrive immediately.
-In a fresh run of the [chapter 3 command](03-a-first-run.md#the-first-run), RESTest sent 1,838 requests in 31.0 seconds.
-That averages about 59 requests per second on that machine.
+By default, [`engine.limitTheRate`](../settings.md#engine) is off.
+Within the concurrency limit, the rate depends on how fast the machine sends requests and the API answers.
+
+| Clinic run | Requests | Elapsed time | Approximate requests per second |
+|---|---|---|---|
+| [Chapter 3 summary](03-a-first-run.md#read-the-result) | 7,647 | 30.5 seconds | 250 |
+| [Chapter 4 pictures](04-reading-what-a-run-says.md#the-page), a different clinic build tested by RESTest 2.4.0 ([report](images/clinic-run/report.json)) | 182,898 | 60.2 seconds | 3,000 |
 
 To stay within an agreed quota, set the rate below it. Try 300 requests per minute on the clinic.
 

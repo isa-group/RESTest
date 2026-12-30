@@ -51,6 +51,7 @@ Use [chapter 10](10-troubleshooting.md) to investigate unexpected codes.
 
 Start a fresh clinic for each job and keep the reports even when the test step fails.
 Replace the image, readiness URL and document address to test your own API.
+Pass the service address with `--url` or RESTest may use a [production server from the document](../command-line.md#base-address).
 
 ```yaml
 name: API tests
@@ -113,8 +114,16 @@ When updating an action, check the tag against the commit and update the version
   restest-2.5.0/bin/restest run http://localhost:9966/petclinic/v3/api-docs --budget 2m --set checks.failOnWarnings=true
   ```
 
-  Here is the warning section from a clinic run with the four error checks off.
-  With this setting, the warnings alone give exit code `1`.
+  The command above can report errors too. To see warnings alone, try this separate exercise on a fresh clinic.
+
+  ```bash
+  restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s \
+      --set checks.internalServerError=false --set checks.otherServerError=false \
+      --set checks.invalidDataAccepted=false --set checks.noReplyInTime=false \
+      --set checks.failOnWarnings=true
+  ```
+
+  This example disables all four error checks. The warnings alone give exit code `1`.
 
   ```
   2843 warnings, on 37 operations, which fail the run, as checks.failOnWarnings asks:

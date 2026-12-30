@@ -96,7 +96,7 @@ RESTest masks recognized credentials in console findings, reports, `curl` comman
 2. Check for values the API echoed in replies before sharing a report.
 3. To retry a request, restore the credential in place of its label.
 
-Keep passwords out of URLs. RESTest can print malformed addresses.
+**Keep passwords out of URLs.** RESTest may expose passwords or keys when it prints the document URL, a declared server URL or a malformed address.
 See [credential limits](../known-limitations.md#credentials) and [masking rules](../adr/0029-the-key-an-api-asks-for.md).
 
 [Next — Exit codes and continuous integration](09-exit-codes-and-ci.md)

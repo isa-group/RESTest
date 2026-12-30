@@ -4,6 +4,9 @@ Use a plan to choose operations and decide how RESTest builds requests.
 Start with the built-in plan and edit only what you need.
 [The plan file](../campaign-format.md) describes the format.
 
+The options `--campaign` and `--print-campaign` keep the [older name for a plan](../adr/0052-one-word-for-each-concept.md).
+The filename `campaign-format.md` does too.
+
 ## The plan RESTest carries
 
 Print the whole file, including the comments.
@@ -43,7 +46,8 @@ A `mutation` needs an accepted request to change. A `sequences` draw needs a sui
 
 Read the sources from top to bottom. RESTest takes the first answer.
 
-1. For `nominal`, start with `enum`. If the document lists permitted values, RESTest tries that list first.
+1. The built-in `nominal`, `sequences` and `mutation` strategies start with `enum`.
+   If the document lists permitted values, RESTest tries that list first.
 2. Next comes a `weighted` group. RESTest asks each member and draws among the answers in proportion to their weights.
 3. For `fuzzing`, RESTest tries its built-in list of unusual values before asking `random` to fill gaps.
 

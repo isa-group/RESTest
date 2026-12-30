@@ -24,7 +24,10 @@ Fix the option or input RESTest names. It sends no test requests with a rejected
 | Unknown option or invalid value | A spelling or format error | Check `restest help run` |
 | RESTest rejects a plan | Unknown field or invalid shares | Check [the plan](05-plans.md#changing-a-plan) and the totals |
 | RESTest rejects settings | Unknown name, invalid type or conflicting limits | Use `restest run --settings settings.yaml --print-settings` |
-| RESTest cannot place a key | The scheme name or location does not match | Choose the right [form of `--auth`](08-an-api-that-asks-for-a-key.md#handing-it-over) |
+| RESTest cannot place a key from `--auth` | The scheme name or location does not match | Choose the right [form of `--auth`](08-an-api-that-asks-for-a-key.md#handing-it-over) |
+
+If RESTest cannot place a key from `RESTEST_AUTH`, it warns and continues without that key.
+A build can still pass. Check the [startup lines](08-an-api-that-asks-for-a-key.md#what-a-run-says-before-it-starts).
 
 A [dictionary problem](06-dictionaries.md#checking-that-it-was-read) can leave a run testing without the values you intended.
 
@@ -55,7 +58,7 @@ For example, RESTest omits credentials in this diagnostic.
 restest: the address given with --url carries a user name or a password before its host, which is not repeated here. Give the address without them, such as http://localhost:8080/api/v3, and a key the API asks for with --auth
 ```
 
-Keep passwords out of URLs. [Malformed addresses](../known-limitations.md#credentials) can still appear in output.
+**Keep passwords out of URLs.** RESTest may expose passwords or keys when it prints the document URL, a declared server URL or a [malformed address](../known-limitations.md#credentials).
 
 ## The API stopped the run: exit code `5`
 
@@ -126,13 +129,12 @@ The [summary](04-reading-what-a-run-says.md#the-summary) counts deliberate chang
 | Data changed after a run | The plan allowed writes | Restore the test data and [restrict methods](05-plans.md#changing-nothing-on-the-api) |
 | The same command gives different results | The data or earlier replies changed | See [Repeating a run](05-plans.md#repeating-a-run) |
 
-For the clinic, `--url http://localhost:9966` keeps `/petclinic`.
+For repeated `404` replies, check the base path. For example, `--url http://localhost:9966` keeps the clinic path `/petclinic`.
 Adding `/other` after the port replaces that path.
 
 ### Reading refusals
 
 A documented `400` can leave no finding. Use [`--store`](03-a-first-run.md#keeping-exchanges) to inspect recorded exchanges.
-Lost requests and requests still pending at shutdown have no record.
 
 ```bash
 sqlite3 restest-out/run.sqlite "SELECT operation, json_extract(document, '$.outcome.body.text') FROM interaction WHERE status_code = 400 LIMIT 5"

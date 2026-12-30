@@ -26,14 +26,19 @@ Each [check](../faults.md#switching-a-check-off) has its own switch.
 
 **Clinic.** Spring PetClinic REST, the veterinary [practice API](03-a-first-run.md#a-practice-api) in the examples.
 
-**Cut short.** A run interrupted from outside, for example by Ctrl-C.
-For a reply body, [`cutShort`](../report.md#notcheckedreason) means the body exceeded the retention limit.
+**Cut short.** Check where `cutShort` appears in the report.
+
+- [Run](../report.md#reportjson) — An external interruption such as Ctrl-C stopped testing.
+- [Opening lap](../report.md#phases) — The phase ended before RESTest finished its planned requests.
+- [Reply body](../report.md#notcheckedreason) — The body exceeded `engine.maxRetainedResponseBytes`, so RESTest skipped the shape check.
 
 **Dictionary.** A [file of values](06-dictionaries.md) for specific operations and places in a request.
 Supply it with `--dictionary`.
 
+**Draw.** One random choice of a strategy for a request or a value from the available sources.
+
 **Error.** A fault indicating a server failure, a timeout on an open connection or acceptance of invalid input.
-An error fails a [completed test](09-exit-codes-and-ci.md).
+See [how findings affect the exit code](01-what-restest-is-for.md#what-it-finds).
 
 **[Exchange](../faults.md).** A request and its reply. A timeout on an open connection before the reply headers arrive also counts (`F312`).
 
@@ -76,7 +81,8 @@ See [Reading a run report](../report.md).
 **Sample.** A value the document gives to illustrate an input.
 The source `example` uses these values.
 
-**Seed.** See [Repeating a run](05-plans.md#repeating-a-run) for the number printed beside the budget.
+**Seed.** The number that fixes the random choices of a run.
+RESTest prints it beside the budget. See [Repeating a run](05-plans.md#repeating-a-run).
 
 **Series.** Related requests about a resource the run creates.
 For example, RESTest can create a resource, delete it and try to read it again.
@@ -117,5 +123,9 @@ An internal failure can change the process exit code without changing the report
 
 **Warning.** A fault indicating a mismatch between the API and its document.
 Either may need correction. See [errors and warnings](../faults.md#errors-and-warnings).
+
+**[Weight](../campaign-format.md#choosing-instead-of-ordering).** The number a plan assigns to a source in a `weighted` group.
+RESTest draws among the sources that answer, in proportion to their weights.
+In the built-in plan, dictionaries have weight 40 out of 100 when all five sources answer.
 
 [Back to the manual](README.md)

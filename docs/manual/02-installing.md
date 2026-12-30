@@ -36,13 +36,33 @@ Java 21.0.13.0.3 (Homebrew), Mac OS X 26.7.2 aarch64
 ## With jbang
 
 Install [jbang](https://www.jbang.dev/download/) and use the full catalog address.
-[ADR-0045](../adr/0045-jbang.md) explains why the address points to GitHub Pages.
+**Do not shorten the address to `restest@isa-group`.** The short form can run a different program.
+
+1. jbang first checks the current folder and its parents for `jbang-catalog.json` or an `isa-group/` folder.
+2. If no local catalog matches, jbang tries GitHub. If that fails, it can try `isa-group` on GitLab and then Bitbucket.
+
+The [GitHub Pages address](../adr/0045-jbang.md) bypasses these lookups.
 
 ```bash
 jbang app install restest@https://isa-group.github.io/jbang-catalog/jbang-catalog.json
 ```
 
-Open a new terminal so the shell can find the command in `~/.jbang/bin`.
+If `~/.jbang/bin` is missing from `PATH`, the first `jbang app install` adds it.
+Open a new terminal after installation.
+
+| System | Where jbang changes the search path |
+|---|---|
+| macOS | `~/.zshrc` and `~/.bash_profile` |
+| Linux | `~/.bashrc` and `~/.zshrc` |
+| fish on macOS and Linux | `~/.config/fish/conf.d/jbang.fish` |
+| Windows | Your user account settings for `Path` |
+
+- Without Java, jbang also sets `JAVA_HOME` to the JDK 17 it downloads for itself by default.
+  The [release archive](#with-java) requires Java 21 or later.
+- To undo the changes, remove the lines jbang added and its `jbang.fish` file.
+  On Windows, remove the added `Path` entry and restore the previous `JAVA_HOME` setting.
+
+Check the installation.
 
 ```bash
 restest version
@@ -53,7 +73,7 @@ RESTest 2.5.0
 Java 27.0.1.0.2 (Eclipse Adoptium), Mac OS X 27.0.1 aarch64
 ```
 
-On Windows, try `restest.cmd` if PowerShell blocks `restest.ps1`.
+On Windows, run `restest.cmd version` if PowerShell blocks `restest.ps1`.
 
 ```
 RESTest 2.5.0
@@ -150,7 +170,7 @@ Use `host.docker.internal` for the host machine in the examples that follow.
 restest run http://host.docker.internal:9966/petclinic/v3/api-docs --budget 30s
 ```
 
-- The clinic uses the host you supplied when fetching its document.
+- The clinic builds the server URL in its document from the host you use to fetch it.
 - If the document names `http://localhost:8080`, also pass `--url http://host.docker.internal:8080`.
 - On Linux, an API listening only on `127.0.0.1` cannot accept connections on the gateway address.
   Replace the `--add-host` option with `--network host` and use `localhost` again.

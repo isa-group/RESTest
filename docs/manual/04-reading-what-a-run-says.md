@@ -177,8 +177,7 @@ Compare the number of requests and operations alongside the fault counts.
 
 ## Asking the stored run
 
-Use `--store` for exchanges beyond the examples in the report.
-Lost requests and requests still pending at shutdown have no record.
+Use [`--store`](03-a-first-run.md#keeping-exchanges) for exchanges beyond the examples in the report.
 
 ```bash
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --store

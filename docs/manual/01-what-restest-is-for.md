@@ -18,15 +18,18 @@ If the document gives no usable server address, supply one with [`--url`](../com
 ## What it finds
 
 Start with the severity of a [fault](../faults.md).
+Each code identifies a kind of fault. RESTest uses [catalogue codes](../faults.md#the-catalogue) such as `F100` and adds `F920` and `F921`.
 
 - An **error** indicates a failure while handling a request.
   Look for server errors (`F100`, `F121`), invalid input accepted (`F206`) or a timeout on an open connection (`F312`).
 - A **warning** indicates a mismatch between the API and its document.
   Check the body shape (`F200`), an unimplemented operation (`F205`), the status code (`F920`) or the content type (`F921`).
 
-For a completed test, an error makes the run exit with `1`.
-Warnings alone give `0` unless you set `--set checks.failOnWarnings=true`.
+A run that finishes with at least one error exits with `1`.
+Warnings alone give `0` by default or `1` with `--set checks.failOnWarnings=true`.
 See [chapter 9](09-exit-codes-and-ci.md) for other outcomes.
+
+To investigate a fault, start with the request that triggered it.
 
 1. Find an example in the report. Compare the request and reply with the document.
 2. Check the API logs for a server error. A database outage can also cause a `500`.
@@ -47,7 +50,10 @@ Set `--budget 30s` for a 30-second test. Allow extra time for outstanding reques
    See [the first round of a run](../campaign-format.md#the-first-round-of-a-run).
 3. RESTest then chooses a strategy for each new draw. It checks replies throughout the run.
 
-| Chances in 100 under the built-in plan | What RESTest tries | Clinic example |
+The [built-in plan](05-plans.md#the-plan-restest-carries) sets the chances below for each draw.
+The examples use the [practice clinic](03-a-first-run.md#a-practice-api).
+
+| Chances in 100 | What RESTest tries | Clinic example |
 |---|---|---|
 | 45 | Build a request the API can accept | Look up an owner using an identifier from a reply |
 | 30 | Change one thing in an accepted request | Remove a required field |
@@ -66,10 +72,9 @@ The counts in the summary can differ from these shares.
   A different status before the decision prevents this stop.
   See [`schedule.stopWhenTheOpeningLapIsRefused`](10-troubleshooting.md#the-api-stopped-the-run-exit-code-5).
 - To stop at a request count, set `schedule.stopAfterRequests=true` and `schedule.requestsBeforeStopping`.
-- If RESTest cannot build requests or gets no complete replies, check [time and request limits](../command-line.md#time-and-request-limits).
+- See [time and request limits](../command-line.md#time-and-request-limits) for other reasons RESTest stops sending early.
 
 To inspect recorded exchanges, add [`--store`](03-a-first-run.md#keeping-exchanges).
-Lost requests and requests still pending at shutdown have no record.
 
 ## When to use it
 

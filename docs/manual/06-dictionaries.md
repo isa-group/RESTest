@@ -46,7 +46,7 @@ For a directory, RESTest reads `.yaml`, `.yml` and `.json` files in name order.
 | Field | What to put there |
 |---|---|
 | `version` | `1` for this format |
-| `name` | A name for the plan and the report, here `clinic` |
+| `name` | The dictionary name the report shows. The plan can select it with `dictionary: clinic` |
 | `description` | An optional note for readers |
 | `keyedBy` | `operationAndParameter` |
 | `values` | One entry per operation, with lists for each place in the request |
