@@ -15,7 +15,6 @@ import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
 import io.restest.gen.ImpliedFormats.Implied;
 import io.restest.gen.ImpliedFormats.Kind;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -81,9 +80,9 @@ class ImpliedFormatsAcrossTheCorpusTest {
     private static Map<String, int[]> measure() {
         Map<String, int[]> counts = new TreeMap<>();
         SplittableRandom random = new SplittableRandom(20261002L);
-        for (Path document : TheCorpus.all()) {
-            ApiModel model = TheCorpus.parse(document);
-            String name = document.getParent().getFileName().toString();
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
+            String name = document.api();
             Set<Place> places = new LinkedHashSet<>();
             for (Operation operation : model.operations()) {
                 for (Parameter parameter : operation.parameters()) {

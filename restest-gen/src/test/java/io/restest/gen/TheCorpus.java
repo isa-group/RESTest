@@ -10,7 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.ToLongFunction;
 import java.util.stream.Stream;
 
 final class TheCorpus {
@@ -19,6 +21,9 @@ final class TheCorpus {
     }
 
     private static final Map<Path, ApiModel> READ = new ConcurrentHashMap<>();
+
+    record Document(String api, ApiModel model) {
+    }
 
     static ApiModel priority(String api) {
         Path document = specifications().resolve("restleague-2027").resolve(api)
@@ -38,7 +43,25 @@ final class TheCorpus {
         return parse(document);
     }
 
-    static List<Path> all() {
+    static List<Document> documents() {
+        return all().stream()
+                .map(document -> new Document(document.getParent().getFileName().toString(),
+                        parse(document)))
+                .toList();
+    }
+
+    static Map<String, Integer> countPerApi(ToLongFunction<ApiModel> count) {
+        Map<String, Integer> found = new TreeMap<>();
+        for (Document document : documents()) {
+            long here = count.applyAsLong(document.model());
+            if (here > 0) {
+                found.put(document.api(), (int) here);
+            }
+        }
+        return found;
+    }
+
+    private static List<Path> all() {
         try (Stream<Path> tree = Files.walk(specifications())) {
             return tree.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString()
@@ -64,7 +87,7 @@ final class TheCorpus {
                         + method + " " + path));
     }
 
-    private static Path specifications() {
+    static Path specifications() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {
             if (Files.isRegularFile(candidate.resolve("pom.xml"))

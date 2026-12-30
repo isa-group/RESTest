@@ -10,8 +10,6 @@ import io.restest.core.model.ApiModel;
 import io.restest.core.model.Operation;
 import io.restest.core.settings.Settings;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +44,7 @@ class RequestsWithoutAKeyTest {
         int declaringAKey = 0;
         int compared = 0;
         for (String document : DOCUMENTS) {
-            ApiModel model = TheCorpus.parse(specifications().resolve(document));
+            ApiModel model = TheCorpus.parse(TheCorpus.specifications().resolve(document));
             if (!model.securitySchemes().isEmpty()) {
                 declaringAKey++;
             }
@@ -123,18 +121,5 @@ class RequestsWithoutAKeyTest {
         request.body().ifPresent(body -> line.append(" | body ")
                 .append(new String(body.content(), StandardCharsets.UTF_8)));
         return line.toString();
-    }
-
-    private static Path specifications() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate.resolve("restest-spec/src/test/resources/specifications");
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

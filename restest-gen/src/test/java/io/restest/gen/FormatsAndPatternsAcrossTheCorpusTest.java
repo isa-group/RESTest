@@ -14,10 +14,6 @@ import io.restest.core.schema.ObjectSchema;
 import io.restest.core.schema.SchemaReference;
 import io.restest.core.schema.StringSchema;
 import io.restest.core.settings.GenerationSettings;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,7 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.random.RandomGenerator;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -63,17 +58,11 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus names the kinds of value it is known to name")
     void the_documents_that_name_a_kind_are_the_ones_measured() {
-        Map<String, Integer> found = new TreeMap<>();
-        forEachDocument((document, model) -> {
-            long here = describedPlaces(model).stream()
-                    .filter(place -> place.shape().format()
-                            .flatMap(kind -> FormattedStrings.of(kind, Schemas.fixedRandom()))
-                            .isPresent())
-                    .count();
-            if (here > 0) {
-                found.put(document, (int) here);
-            }
-        });
+        Map<String, Integer> found = TheCorpus.countPerApi(model -> describedPlaces(model).stream()
+                .filter(place -> place.shape().format()
+                        .flatMap(kind -> FormattedStrings.of(kind, Schemas.fixedRandom()))
+                        .isPresent())
+                .count());
 
         assertThat(found)
                 .describedAs("a document naming more or fewer kinds of value is worth knowing about")
@@ -99,15 +88,9 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus states the spelling rules it is known to state")
     void the_documents_that_state_a_spelling_are_the_ones_measured() {
-        Map<String, Integer> found = new TreeMap<>();
-        forEachDocument((document, model) -> {
-            long here = describedPlaces(model).stream()
-                    .filter(place -> place.shape().pattern().isPresent())
-                    .count();
-            if (here > 0) {
-                found.put(document, (int) here);
-            }
-        });
+        Map<String, Integer> found = TheCorpus.countPerApi(model -> describedPlaces(model).stream()
+                .filter(place -> place.shape().pattern().isPresent())
+                .count());
 
         assertThat(found)
                 .describedAs("a document gaining or losing a spelling rule is worth knowing about")
@@ -331,38 +314,8 @@ class FormatsAndPatternsAcrossTheCorpusTest {
     }
 
     private static void forEachDocument(java.util.function.BiConsumer<String, ApiModel> check) {
-        for (Path document : corpus()) {
-            check.accept(document.getParent().getFileName().toString(),
-                    TheCorpus.parse(document));
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            check.accept(document.api(), document.model());
         }
-    }
-
-    private static List<Path> corpus() {
-        try (Stream<Path> tree = Files.walk(specifications())) {
-            return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString()
-                            .matches("openapi\\.(yaml|yml|json)"))
-                    .sorted()
-                    .toList();
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-    }
-
-    private static Path specifications() {
-        return repositoryRoot().resolve("restest-spec/src/test/resources/specifications");
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

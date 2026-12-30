@@ -11,8 +11,6 @@ import io.restest.core.model.OperationId;
 import io.restest.core.model.Parameter;
 import io.restest.core.schema.CanonicalSchema;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -132,11 +130,7 @@ class GoldenCorpusGenerationTest {
         // place in fifty documents where a choice decides whether a request is sent at all: six
         // operations share that parameter, and a required parameter RESTest cannot read costs the
         // whole operation. Everything else a choice touches in the corpus is a response body.
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/community/GitHub")
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        ApiModel model = TheCorpus.parse(document);
+        ApiModel model = TheCorpus.community("GitHub");
         RandomTestCaseGenerator generator = nominalOnly(model, 20260917L);
 
         assertThat(generator.untestableOperations()).isEmpty();
@@ -154,26 +148,8 @@ class GoldenCorpusGenerationTest {
     }
 
     private static ApiModel parse(String api) {
-        Path document = repositoryRoot()
-                .resolve("restest-spec/src/test/resources/specifications/restleague-2027")
-                .resolve(api.trim())
-                .resolve("openapi.yaml");
-        assertThat(document).exists();
-        ApiModel model = TheCorpus.parse(document);
+        ApiModel model = TheCorpus.priority(api);
         assertThat(model.operations()).isNotEmpty();
         return model;
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }

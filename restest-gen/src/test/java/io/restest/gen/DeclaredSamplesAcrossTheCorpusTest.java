@@ -11,12 +11,7 @@ import io.restest.core.model.Operation;
 import io.restest.core.model.Parameter;
 import io.restest.core.schema.CanonicalSchema;
 import io.restest.core.schema.SchemaReference;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -36,14 +31,8 @@ class DeclaredSamplesAcrossTheCorpusTest {
     @Test
     @DisplayName("the corpus offers samples for the parameters it is known to offer them for")
     void the_documents_that_offer_samples_are_the_ones_measured() {
-        Map<String, Integer> found = new LinkedHashMap<>();
-        for (Path document : corpus()) {
-            ApiModel model = TheCorpus.parse(document);
-            long here = parametersOf(model).filter(p -> !samplesFor(model, p).isEmpty()).count();
-            if (here > 0) {
-                found.put(document.getParent().getFileName().toString(), (int) here);
-            }
-        }
+        Map<String, Integer> found = TheCorpus.countPerApi(model ->
+                parametersOf(model).filter(p -> !samplesFor(model, p).isEmpty()).count());
 
         assertThat(found)
                 .describedAs("a document gaining or losing sample values is worth knowing about")
@@ -55,8 +44,8 @@ class DeclaredSamplesAcrossTheCorpusTest {
     void every_sample_offered_is_one_its_shape_accepts() {
         List<String> refused = new ArrayList<>();
         ExampleValueProvider samples = new ExampleValueProvider(Schemas.fixedRandom());
-        for (Path document : corpus()) {
-            ApiModel model = TheCorpus.parse(document);
+        for (TheCorpus.Document document : TheCorpus.documents()) {
+            ApiModel model = document.model();
             for (Operation operation : model.operations()) {
                 for (Parameter parameter : operation.parameters()) {
                     CanonicalSchema shape = resolved(model, parameter.schema());
@@ -65,7 +54,7 @@ class DeclaredSamplesAcrossTheCorpusTest {
                     for (JsonValue sample : samplesFor(model, parameter)) {
                         if (offers(samples, model, operation, parameter)
                                 && !whatTheShapeRefuses(sample, shape, model).isEmpty()) {
-                            refused.add(document.getParent().getFileName() + " " + operation.id()
+                            refused.add(document.api() + " " + operation.id()
                                     + " " + parameter.name() + " = " + sample + " -> "
                                     + whatTheShapeRefuses(sample, shape, model));
                         }
@@ -161,34 +150,5 @@ class DeclaredSamplesAcrossTheCorpusTest {
 
     private static ApiModel petClinic() {
         return TheCorpus.priority("pet-clinic");
-    }
-
-    private static List<Path> corpus() {
-        try (Stream<Path> tree = Files.walk(specifications())) {
-            return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString()
-                            .matches("openapi\\.(yaml|yml|json)"))
-                    .sorted()
-                    .toList();
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-    }
-
-    private static Path specifications() {
-        return repositoryRoot().resolve("restest-spec/src/test/resources/specifications");
-    }
-
-    private static Path repositoryRoot() {
-        Path candidate = Path.of("").toAbsolutePath();
-        while (candidate != null) {
-            if (Files.isRegularFile(candidate.resolve("pom.xml"))
-                    && Files.isDirectory(candidate.resolve("restest-spec"))) {
-                return candidate;
-            }
-            candidate = candidate.getParent();
-        }
-        throw new IllegalStateException("Could not find the checkout above "
-                + Path.of("").toAbsolutePath() + ", and the corpus lives in it");
     }
 }
