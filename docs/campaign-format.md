@@ -104,7 +104,10 @@ In the clinic plan, dictionaries have weight 50. If only samples and invention a
   It tries `example`, `random`, `observed`, `dictionaries`, `default`, `enum`, then individual dictionaries by name.
 
 For each nested value, `random` first asks the other sources in the strategy.
-It invents a value only if none answers.
+If none answers, it tries to invent a value.
+
+In some `POST` bodies, [`generation.freshWhereMade`](settings.md#generation) lets `random` invent a value even when `observed` answers.
+RESTest keeps the observed value if the property name suggests one or more identifiers.
 
 - In a group of `random` and `default`, RESTest uses any sendable default for that part regardless of the weights.
 - If several other sources in the group answer, RESTest still chooses among them by weight.
