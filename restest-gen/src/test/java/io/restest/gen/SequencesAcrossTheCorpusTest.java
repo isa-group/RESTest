@@ -49,43 +49,28 @@ class SequencesAcrossTheCorpusTest {
         int steps = 0;
         Set<String> stoppedShort = new TreeSet<>();
         for (TheCorpus.Document document : TheCorpus.documents()) {
-            ApiModel model = document.model();
             for (Sequences.Shape shape : Sequences.Shape.values()) {
-                RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, SEED,
-                        List.of(), Plans.onlySequences(), Settings.defaults().withSequences(only(shape)));
-                Optional<Sequences> series = generator.sequences();
-                if (series.isEmpty()) {
-                    continue;
-                }
+                RandomTestCaseGenerator generator = new RandomTestCaseGenerator(document.model(),
+                        SEED, List.of(), Plans.onlySequences(),
+                        Settings.defaults().withSequences(only(shape)));
                 Set<OperationId> testable = generator.testableOperations().stream()
                         .map(Operation::id).collect(Collectors.toSet());
                 Creations creations = Creations.among(generator.testableOperations());
                 for (Operation operation : generator.testableOperations()) {
-                    if (!series.get().startsOn(operation)) {
+                    Optional<Walk> walk = walkFrom(document, shape, generator, creations,
+                            operation);
+                    if (walk.isEmpty()) {
                         continue;
                     }
-                    Optional<TestCase> first = generator.generate(operation);
-                    if (first.isEmpty()) {
-                        continue;
-                    }
-                    String described = document.api() + " " + shape.named()
-                            + " from " + operation.id();
-                    int planned = series.get().stepsPlanned(first.get());
-                    List<TestCase> sent = walk(series.get(), first.get(),
-                            aReplyNaming(model, creations.of(operation).orElseThrow(),
-                                    first.get()));
-                    assertThat(sent).describedAs(described)
+                    assertThat(walk.get().sent()).describedAs(walk.get().described())
                             .allSatisfy(request -> {
                                 assertThat(testable).contains(request.operation());
                                 assertThat(request.sequence().orElseThrow().shape())
                                         .isEqualTo(shape.named());
                             });
-                    int last = sent.get(sent.size() - 1).sequence().orElseThrow().step();
-                    if (last != planned) {
-                        stoppedShort.add(described + ": step " + last + " of " + planned);
-                    }
+                    walk.get().stoppedShort().ifPresent(stoppedShort::add);
                     walked++;
-                    steps += sent.size();
+                    steps += walk.get().sent().size();
                 }
             }
         }
@@ -98,6 +83,27 @@ class SequencesAcrossTheCorpusTest {
                         + "planned - BigOven's reviews included, whose read and deletion declare "
                         + "the same gap as a number and as a word")
                 .isEmpty();
+    }
+
+    private static Optional<Walk> walkFrom(TheCorpus.Document document, Sequences.Shape shape,
+            RandomTestCaseGenerator generator, Creations creations, Operation operation) {
+        Optional<Sequences> series = generator.sequences();
+        if (series.isEmpty() || !series.get().startsOn(operation)) {
+            return Optional.empty();
+        }
+        Optional<TestCase> first = generator.generate(operation);
+        if (first.isEmpty()) {
+            return Optional.empty();
+        }
+        String described = document.api() + " " + shape.named() + " from " + operation.id();
+        int planned = series.get().stepsPlanned(first.get());
+        List<TestCase> sent = walk(series.get(), first.get(),
+                aReplyNaming(document.model(), creations.of(operation).orElseThrow(), first.get()));
+        int last = sent.get(sent.size() - 1).sequence().orElseThrow().step();
+        Optional<String> stoppedShort = last == planned
+                ? Optional.empty()
+                : Optional.of(described + ": step " + last + " of " + planned);
+        return Optional.of(new Walk(described, sent, stoppedShort));
     }
 
     private static List<TestCase> walk(Sequences series, TestCase first, String createdReply) {
@@ -180,5 +186,8 @@ class SequencesAcrossTheCorpusTest {
                 shape == Sequences.Shape.PUT_TWICE,
                 shape == Sequences.Shape.SAFE_GET,
                 shape == Sequences.Shape.CREATE_TWICE);
+    }
+
+    private record Walk(String described, List<TestCase> sent, Optional<String> stoppedShort) {
     }
 }

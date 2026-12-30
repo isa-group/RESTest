@@ -375,6 +375,7 @@ class SchedulerTest {
     private static ScheduleSettings withoutAFirstRound() {
         return new ScheduleSettings(2, 1_000, Duration.ofSeconds(10),
                 Duration.ofSeconds(2), false, Duration.ofSeconds(2), false, 1_000,
-                Duration.ofSeconds(5), Duration.ofSeconds(1), true, true, Duration.ofSeconds(1), Duration.ofSeconds(60));
+                Duration.ofSeconds(5), Duration.ofSeconds(1), true, true, Duration.ofSeconds(1),
+                Duration.ofSeconds(60));
     }
 }

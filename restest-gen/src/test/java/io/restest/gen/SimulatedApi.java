@@ -61,26 +61,14 @@ final class SimulatedApi {
     private HttpResponseRecord response(Operation operation, TestCase request) {
         // A request that is badly formed is refused with 400 before anything is looked up; 404
         // only follows. A pinned status depends on this order.
-        String[] segments = operation.path().substring(1).split("/", -1);
-        StringBuilder address = new StringBuilder();
-        List<Thing> named = new ArrayList<>();
-        for (String segment : segments) {
-            Matcher gap = GAP.matcher(segment);
-            if (gap.matches()) {
-                Optional<Long> identifier = wholeNumberIn(request, gap.group(1));
-                if (identifier.isEmpty()) {
-                    return status(400);
-                }
-                named.add(new Thing(address.toString(), identifier.get()));
-                address.append('/').append(identifier.get());
-            } else {
-                address.append('/').append(segment);
-            }
-        }
-        // When the address ends with an identifier, the request is about that thing, and the
-        // things named before it must be stored. Otherwise it is about the list at the address.
-        boolean oneThing = GAP.matcher(segments[segments.length - 1]).matches();
-        Thing thing = oneThing ? named.removeLast() : null;
+        return addressOf(operation.path(), request)
+                .map(address -> response(operation, request, address))
+                .orElseGet(() -> status(400));
+    }
+
+    private HttpResponseRecord response(Operation operation, TestCase request, Address address) {
+        boolean oneThing = address.endsOn().isPresent();
+        Thing thing = address.endsOn().orElse(null);
         HttpMethod method = operation.method();
         Optional<JsonValue.JsonObject> body = sentAsAnObject(request);
         boolean storesTheBody = method == HttpMethod.POST && !oneThing
@@ -88,14 +76,14 @@ final class SimulatedApi {
         if (storesTheBody && body.isEmpty()) {
             return status(400);
         }
-        if (!named.stream().allMatch(this::isStored)) {
+        if (!address.namedBefore().stream().allMatch(this::isStored)) {
             return status(404);
         }
         if (method == HttpMethod.POST && !oneThing) {
-            return create(operation, address.toString(), body.get());
+            return create(operation, address.path(), body.get());
         }
         if (method == HttpMethod.GET) {
-            return oneThing ? read(thing) : listOf(address.toString());
+            return oneThing ? read(thing) : listOf(address.path());
         }
         if (method == HttpMethod.PUT && oneThing) {
             return replace(operation, thing, body.get());
@@ -104,6 +92,29 @@ final class SimulatedApi {
             return delete(operation, thing);
         }
         return status(success(operation));
+    }
+
+    private static Optional<Address> addressOf(String template, TestCase request) {
+        String[] segments = template.substring(1).split("/", -1);
+        StringBuilder path = new StringBuilder();
+        List<Thing> named = new ArrayList<>();
+        for (String segment : segments) {
+            Matcher gap = GAP.matcher(segment);
+            if (gap.matches()) {
+                Optional<Long> identifier = wholeNumberIn(request, gap.group(1));
+                if (identifier.isEmpty()) {
+                    return Optional.empty();
+                }
+                named.add(new Thing(path.toString(), identifier.get()));
+                path.append('/').append(identifier.get());
+            } else {
+                path.append('/').append(segment);
+            }
+        }
+        Optional<Thing> endsOn = GAP.matcher(segments[segments.length - 1]).matches()
+                ? Optional.of(named.removeLast())
+                : Optional.empty();
+        return Optional.of(new Address(path.toString(), named, endsOn));
     }
 
     private HttpResponseRecord create(Operation operation, String listAddress,
@@ -217,6 +228,9 @@ final class SimulatedApi {
         byte[] content = JsonText.write(value).getBytes(StandardCharsets.UTF_8);
         return new HttpResponseRecord(StatusLine.of(code), List.of(Header.of("Content-Type",
                 JSON)), Optional.of(Payload.of(content, JSON)));
+    }
+
+    private record Address(String path, List<Thing> namedBefore, Optional<Thing> endsOn) {
     }
 
     private record Thing(String listAddress, long id) {
