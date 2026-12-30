@@ -109,9 +109,9 @@ class RefusedOpeningLapTest {
 
     @Test
     void a_lap_is_never_seen_refused_while_its_last_200_settles_on_another_thread() throws InterruptedException {
-        // The 200 settles on a thread of its own while the deciding thread keeps asking. Were the 200
-        // counted as settled before it was counted as something else, a question asked in between
-        // would see a lap refused whole.
+        // The 200 settles on a thread of its own while the deciding thread keeps asking. Were the
+        // 200 counted as settled before it was counted as something else, a question asked in
+        // between would see a lap refused whole.
         for (int attempt = 0; attempt < 2_000; attempt++) {
             RefusedOpeningLap lap = lapWithOneUnsettled(16);
             CountDownLatch go = new CountDownLatch(1);

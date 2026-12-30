@@ -164,8 +164,9 @@ final class MovedClock implements WaitingClock {
         }
     }
 
-    // Runs the next thing due by the end, at its moment, and answers true; with none, moves the time
-    // to the end and answers false. The lock is free while the thing runs, for listeners to read it.
+    // Runs the next thing due by the end, at its moment, and answers true; with none, moves the
+    // time to the end and answers false. The lock is free while the thing runs, for listeners to
+    // read it.
     private boolean runTheNextDue(Duration end) throws InterruptedException {
         Due next;
         synchronized (this) {

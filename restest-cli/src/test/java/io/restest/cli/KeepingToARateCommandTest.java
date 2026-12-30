@@ -56,8 +56,8 @@ class KeepingToARateCommandTest {
 
     @Test
     void a_rate_named_in_one_line_is_kept_to() throws IOException {
-        // Starting up uses the budget too, and a busy Windows runner once spent 4.5 s of a budget of
-        // 2 s that way. A run with no room for three turns is run again with twice the budget.
+        // Starting up uses the budget too, and a busy Windows runner once spent 4.5 s of a budget
+        // of 2 s that way. A run with no room for three turns is run again with twice the budget.
         Duration budget = BUDGET;
         int answer = keepingToTheRate(budget);
         while (turnsLeft(budget) < 3 && budget.compareTo(LONGEST) < 0) {
