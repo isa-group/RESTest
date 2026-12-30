@@ -792,7 +792,7 @@ Where a value came from. Which of these keys are there depends on `kind`.
 | Key | Value | Meaning |
 |---|---|---|
 | `of` | text | The `id` of the accepted exchange this request changes |
-| `operator` | text | The kind of change, such as `dropRequired` or `notJson`: [the table of them](campaign-format.md#changing-one-thing-in-a-request-that-worked) |
+| `operator` | text | The kind of change, such as `dropRequired` or `notJson`: [the table of them](settings.md#mutation) |
 | `in` | text | Where the change is: `PATH`, `QUERY`, `HEADER`, `COOKIE` or `BODY` |
 | `path` | text | Parameter name or path inside the body |
 | `description` | text | What was done, in words |
@@ -801,7 +801,7 @@ Where a value came from. Which of these keys are there depends on `kind`.
 
 | Key | Value | Meaning |
 |---|---|---|
-| `shape` | text | The kind of series, such as `readAfterDelete`: [the table of them](campaign-format.md#series-of-requests-around-a-thing-the-run-created) |
+| `shape` | text | The kind of series, such as `readAfterDelete`: [the table of them](settings.md#sequences) |
 | `step` | number | Step number, starting at 1 for creation |
 | `follows` | list of text | The `id`s of the exchanges before it in the series |
 | `description` | text | What this step asks, in words |

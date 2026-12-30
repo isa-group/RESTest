@@ -194,8 +194,9 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "where an invented number starts, when the description states no bottom, "
                             + "unless its top is lower"),
             key("generation", "roomAboveIt", SettingKind.NUMBER,
-                    "how far above that it may go, when the description states no top; and below "
-                            + "a top beneath lowestNumber"),
+                    "with no maximum, the distance above the greater of lowestNumber and the stated "
+                            + "minimum, or with no minimum and a maximum below lowestNumber, the distance below "
+                            + "that maximum"),
             key("generation", "decimalPlaces", SettingKind.WHOLE_NUMBER,
                     "decimal places for a number allowed to have them"),
             key("generation", "usualMostItems", SettingKind.WHOLE_NUMBER,
@@ -214,7 +215,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "whether how many optional parameters go in is drawn first, favouring few; "
                             + "off, each is decided on its own at optionalBodyChance"),
             key("generation", "nullInOneIn", SettingKind.WHOLE_NUMBER,
-                    "one time in this many, a value allowed to be absent is sent as nothing"),
+                    "one draw in this many yields null where the document allows null, except in "
+                            + "paths (zero disables this draw)"),
             key("generation", "uniqueAttempts", SettingKind.WHOLE_NUMBER,
                     "how many times a fresh element is attempted for a list of distinct items"),
             key("generation", "sendableAttempts", SettingKind.WHOLE_NUMBER,
@@ -282,8 +284,9 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
             key("mutation", "acceptedKept", SettingKind.WHOLE_NUMBER,
                     "how many of each operation's accepted requests are kept to be changed, newest first"),
             key("mutation", "oversizedLength", SettingKind.WHOLE_NUMBER,
-                    "how long an oversized word is in characters, and a far too wide number in "
-                            + "digits"),
+                    "characters in an oversized string and digits in a body number meant to exceed "
+                            + "its format (wrong-type strings for numeric or boolean parameters must have fewer "
+                            + "than oversizedLength characters)"),
             key("mutation", "oversizedItems", SettingKind.WHOLE_NUMBER,
                     "how many items an oversized list has"),
 
@@ -304,8 +307,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "how many values the run remembers under any one name, and things of any "
                             + "one kind. 0 remembers none"),
             key("memory", "mostNames", SettingKind.WHOLE_NUMBER,
-                    "how many different names, shapes and kinds of thing are remembered at all; "
-                            + "a new one makes room by letting go of the one heard of longest ago"),
+                    "how many entries each list holds (names, shapes and resource kinds); a full list "
+                            + "drops the entry seen longest ago to make room"),
             key("memory", "longestValueKept", SettingKind.WHOLE_NUMBER,
                     "how long one remembered word or number may be, written out"),
             key("memory", "longestReplyRead", SettingKind.WHOLE_NUMBER,
@@ -316,8 +319,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
                     "whether a gap such as {petId} in /pets/{petId} is filled from the ids of the "
                             + "pets the API returned; off, only a value named petId fills it"),
             key("memory", "identifiersByResourceFirst", SettingKind.YES_OR_NO,
-                    "whether those pets are asked before any value named petId; off, the name is "
-                            + "asked first"),
+                    "whether RESTest tries likely identifiers of the resource before values matching "
+                            + "the parameter name; off, it tries the name first"),
             key("memory", "rememberAcceptedRequests", SettingKind.YES_OR_NO,
                     "whether the values a request carried are remembered too when the API accepted "
                             + "it, such as the password a registration was accepted with"),
@@ -366,7 +369,8 @@ public record SettingKey(String group, String name, SettingKind kind, String mea
             key("report", "writeUpsInTotal", SettingKind.WHOLE_NUMBER,
                     "and how many in the whole file"),
             key("report", "mostBodyBytesKept", SettingKind.WHOLE_NUMBER,
-                    "how much of any one body the report quotes"),
+                    "bytes the report keeps per request body, reply body or altered body text, "
+                            + "without cutting the original body value or parameters"),
             key("report", "faultsShownOnTheConsole", SettingKind.WHOLE_NUMBER,
                     "how many faults are printed in full before the screen stops being the place"),
             key("report", "warningsShownOnTheConsole", SettingKind.WHOLE_NUMBER,
