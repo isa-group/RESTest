@@ -6,8 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.restest.core.json.JsonException;
 import io.restest.core.model.HttpMethod;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class CampaignDocumentTest {
 
@@ -186,21 +191,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        void a_strategy_with_no_kind() {
-            assertThatThrownBy(() -> CampaignDocument.read("""
-                    version: 2
-                    strategies:
-                      - name: nominal
-                        share: 100
-                        sources:
-                          - source: random
-                    """, "ours.yaml"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("the strategy called 'nominal' says no 'kind'")
-                    .hasMessageContaining("nominal, fuzzing, mutation, sequences");
-        }
-
-        @Test
         void a_kind_that_is_not_one_of_the_four_is_refused() {
             assertThatThrownBy(() -> plan("mutate", "- source: random"))
                     .isInstanceOf(JsonException.class)
@@ -283,15 +273,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        void a_source_named_twice() {
-            assertThatThrownBy(() -> read("""
-                    - source: random
-                      dictionary: ours"""))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("named 2 ways at once");
-        }
-
-        @Test
         void a_weight_outside_a_group_is_refused_with_how_to_write_one() {
             assertThatThrownBy(() -> read("""
                     - source: random
@@ -306,32 +287,12 @@ class CampaignDocumentTest {
         }
 
         @Test
-        void a_group_written_as_a_list() {
-            assertThatThrownBy(() -> read("""
-                    - weighted:
-                        - source: example
-                          weight: 50
-                        - source: random
-                          weight: 50"""))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("is a map from each source to its weight")
-                    .hasMessageContaining("weighted: {example: 50, random: 50}");
-        }
-
-        @Test
         void a_group_naming_neither_a_source_nor_dictionary_is_refused() {
             assertThatThrownBy(() -> read("- weighted: {exmaple: 50, random: 50}"))
                     .isInstanceOf(JsonException.class)
                     .hasMessageContaining("names 'exmaple': 'exmaple' is not one of RESTest's own "
                             + "sources")
                     .hasMessageContaining("your dictionaries go under 'dictionary'");
-        }
-
-        @Test
-        void a_group_with_an_empty_dictionary() {
-            assertThatThrownBy(() -> read("- weighted: {dictionary: {}, random: 50, example: 50}"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("and this one names none");
         }
 
         @Test
@@ -352,14 +313,6 @@ class CampaignDocumentTest {
         }
 
         @Test
-        void weights_that_do_not_add_up() {
-            assertThatThrownBy(() -> read("- weighted: {example: 50, random: 40}"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("add up to 100")
-                    .hasMessageContaining("these add up to 90");
-        }
-
-        @Test
         void a_group_of_one_source_is_refused_with_that_source_to_write_alone_and_so_is_an_empty_one() {
             assertThatThrownBy(() -> read("- weighted: {example: 100}"))
                     .isInstanceOf(JsonException.class)
@@ -373,71 +326,99 @@ class CampaignDocumentTest {
                     .hasMessageContaining("names no source");
         }
 
-        @Test
-        void shares_that_do_not_add_up() {
-            assertThatThrownBy(() -> CampaignDocument.read("""
-                    version: 2
-                    strategies:
-                      - name: nominal
-                        share: 70
-                        kind: nominal
-                        sources:
-                          - source: random
-                      - name: pushing
-                        share: 20
-                        kind: fuzzing
-                        sources:
-                          - source: random
-                    """, "ours.yaml"))
+        @ParameterizedTest
+        @MethodSource("campaignsRefusedForAFaultWithItsWayOut")
+        void a_strategy_with_no_kind_or_a_misspelt_member_is_refused_with_the_fault_and_the_way_out(
+                String campaign, String fault, String wayOut) {
+            assertThatThrownBy(() -> CampaignDocument.read(campaign, "ours.yaml"))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("these add up to 90");
+                    .hasMessageContaining(fault)
+                    .hasMessageContaining(wayOut);
         }
 
-        @Test
-        void a_misspelling() {
-            assertThatThrownBy(() -> CampaignDocument.read("""
-                    version: 2
-                    strategies:
-                      - name: nominal
-                        share: 100
-                        kind: nominal
-                        source:
-                          - source: random
-                    """, "ours.yaml"))
+        @ParameterizedTest
+        @CsvSource({"'- source: random\n  dictionary: ours', named 2 ways at once",
+                "'- weighted: {dictionary: {}, random: 50, example: 50}', and this one names none",
+                "'- weighted: {random: 50, random: 50}', could not be read"})
+        void a_source_named_twice_a_group_naming_no_dictionary_or_a_repeated_key_is_refused(
+                String sources, String inTheRefusal) {
+            assertThatThrownBy(() -> read(sources))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("does not recognise (source)")
-                    .hasMessageContaining("usually a misspelling");
+                    .hasMessageContaining(inTheRefusal);
         }
 
-        @Test
-        void a_method_nobody_has() {
-            assertThatThrownBy(() -> CampaignDocument.read("""
-                    version: 2
-                    strategies:
-                      - name: nominal
-                        share: 100
-                        kind: nominal
-                        sources:
-                          - source: random
-                    operations:
-                      methods: [FETCH]
-                    """, "ours.yaml"))
+        @ParameterizedTest
+        @CsvSource({"'- weighted:\n    - source: example\n      weight: 50\n    - source: random\n"
+                + "      weight: 50', is a map from each source to its weight, "
+                + "'weighted: {example: 50, random: 50}'",
+                "'- weighted: {example: 50, random: 40}', add up to 100, these add up to 90"})
+        void a_group_written_as_a_list_or_with_weights_not_adding_up_is_refused_with_how_to_mend_it(
+                String sources, String fault, String mend) {
+            assertThatThrownBy(() -> read(sources))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("'FETCH' is not an HTTP method");
+                    .hasMessageContaining(fault)
+                    .hasMessageContaining(mend);
         }
 
-        @Test
-        void not_even_yaml() {
-            assertThatThrownBy(() -> CampaignDocument.read("strategies: [", "ours.yaml"))
+        @ParameterizedTest
+        @MethodSource("campaignsRefusedForAFault")
+        void shares_not_adding_up_an_unknown_method_or_text_that_is_not_yaml_is_refused(String campaign,
+                String inTheRefusal) {
+            assertThatThrownBy(() -> CampaignDocument.read(campaign, "ours.yaml"))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("could not be read");
+                    .hasMessageContaining(inTheRefusal);
         }
 
-        @Test
-        void a_heading_written_twice() {
-            assertThatThrownBy(() -> read("- weighted: {random: 50, random: 50}"))
-                    .isInstanceOf(JsonException.class)
-                    .hasMessageContaining("could not be read");
+        private static Stream<Arguments> campaignsRefusedForAFaultWithItsWayOut() {
+            return Stream.of(
+                    Arguments.of("""
+                            version: 2
+                            strategies:
+                              - name: nominal
+                                share: 100
+                                sources:
+                                  - source: random
+                            """, "the strategy called 'nominal' says no 'kind'",
+                            "nominal, fuzzing, mutation, sequences"),
+                    Arguments.of("""
+                            version: 2
+                            strategies:
+                              - name: nominal
+                                share: 100
+                                kind: nominal
+                                source:
+                                  - source: random
+                            """, "does not recognise (source)", "usually a misspelling"));
+        }
+
+        private static Stream<Arguments> campaignsRefusedForAFault() {
+            return Stream.of(
+                    Arguments.of("""
+                            version: 2
+                            strategies:
+                              - name: nominal
+                                share: 70
+                                kind: nominal
+                                sources:
+                                  - source: random
+                              - name: pushing
+                                share: 20
+                                kind: fuzzing
+                                sources:
+                                  - source: random
+                            """, "these add up to 90"),
+                    Arguments.of("""
+                            version: 2
+                            strategies:
+                              - name: nominal
+                                share: 100
+                                kind: nominal
+                                sources:
+                                  - source: random
+                            operations:
+                              methods: [FETCH]
+                            """, "'FETCH' is not an HTTP method"),
+                    Arguments.of("strategies: [", "could not be read"));
         }
 
         private static Campaign plan(String kind, String sources) {

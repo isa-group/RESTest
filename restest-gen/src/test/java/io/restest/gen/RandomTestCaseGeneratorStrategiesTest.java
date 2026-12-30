@@ -50,17 +50,13 @@ class RandomTestCaseGeneratorStrategiesTest {
                             new io.restest.core.execution.ValueOrigin.Generated("fuzzing")));
             if (fromTheListToPushWith) {
                 pushing++;
-                // Every parameter at once, never a mixture: an API stops reading at the first thing
-                // it does not like, so a request with one awkward value among good ones would teach
-                // nothing that this one does not.
                 assertThat(testCase.parameterValues()).allSatisfy(value ->
                         assertThat(value.origin()).isEqualTo(
                                 new io.restest.core.execution.ValueOrigin.Generated("fuzzing")));
             }
         }
 
-        // The share is read from the plan this generator follows, so that changing it is one
-        // test's business. A fair draw lands within three standard deviations of what it asks for.
+        // A fair draw lands within three standard deviations of the share it asks for.
         double share = generator.campaign().strategies().stream()
                 .filter(Campaign.PlannedStrategy::pushesAtTheApi).findFirst().orElseThrow()
                 .share() / (double) Campaign.WHOLE;
@@ -74,9 +70,7 @@ class RandomTestCaseGeneratorStrategiesTest {
 
     @Test
     void the_share_asked_for_is_delivered_however_many_fuzzing_dictionaries_are_given() {
-        // The number people will change first, so it is the number that has to be right. Bands are
-        // wide enough that a fair draw never trips them and narrow enough that a share of one and
-        // a share of three could not both pass.
+        // Bands a fair draw never trips, too narrow for a share of one and of three to both pass.
         assertThat(howOftenRefused(0, 1)).isZero();
         assertThat(howOftenRefused(25, 1)).isBetween(180, 320);
         assertThat(howOftenRefused(50, 1)).isBetween(430, 570);
@@ -202,9 +196,6 @@ class RandomTestCaseGeneratorStrategiesTest {
         Operation search = Operation.of(HttpMethod.GET, "/pets", List.of(
                 Parameter.of("status", ParameterLocation.QUERY, true, onlyThese)));
         ApiModel pets = ApiModel.of("Pets", "1.0", List.of(search));
-        // Written for this very parameter, so by every other rule here it would win. A closed list
-        // is not advice, though: it is the whole set of values the API takes, and sending anything
-        // else is sending a value the document says is not allowed.
         Dictionary written = ours("GET /pets", "status", "not on the list");
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(pets, 4242L,
                 List.of(written), Plans.neverPushing());
@@ -669,11 +660,8 @@ class RandomTestCaseGeneratorStrategiesTest {
                                 SchemaReference.to("Pet"))));
         ApiModel api = ApiModel.of("Test API", "1.0", List.of(updatePet))
                 .withSchemas(Map.of("Pet", pet));
-        // Arranged the way the plan RESTest ships arranges it: the closed list of values a
-        // document states is asked first and answers for a value that has one. Without a step like
-        // that, the only thing that can supply a replacement for a value inside a remembered thing
-        // is this same memory, which holds the value already there and nothing else - so the thing
-        // is offered unchanged, correctly and uselessly.
+        // Arranged as the shipped plan: the closed list is asked first. Without it only this memory
+        // could replace a value inside a remembered thing, and it holds that very value.
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(api, 20260922L, List.of(),
                 planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.OBSERVED),
                         step(Campaign.Builtin.RANDOM)));

@@ -118,9 +118,8 @@ class MutatingStrategyTest {
     @Test
     void with_its_switches_off_the_shipped_campaign_sends_what_it_sent_before_mutations() throws IOException {
         Campaign shipped = Campaigns.shipped();
-        // The plan before there was a strategy that changes accepted requests: nominal with every
-        // share that is not pushing, and fuzzing. The series a creation may start are switched
-        // off throughout, so that what is compared is the changes and nothing else.
+        // The plan before the mutating strategy: nominal with every share not pushing, and fuzzing.
+        // The sequences a creation may start are off, so that only the changes are compared.
         Campaign before = Plans.pushing(strategy(shipped, "fuzzing").share());
         Settings noSequences = Settings.defaults().withSequences(SequenceSettings.noneSent());
         Settings off = noSequences.withMutation(noSequences.mutation().withNothingChanged());

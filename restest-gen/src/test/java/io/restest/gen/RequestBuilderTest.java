@@ -251,8 +251,6 @@ class RequestBuilderTest {
                 .hasValueSatisfying(reason -> assertThat(reason).contains("'deepObject' style"));
     }
 
-    // --- what review found this builder getting wrong ------------------------------------------
-
     @Test
     void an_empty_path_value_is_refused() {
         Operation operation = Operation.of(HttpMethod.GET, "/pets/{petId}/tags",
@@ -304,10 +302,6 @@ class RequestBuilderTest {
 
     @Test
     void a_value_a_header_cannot_carry_is_refused_for_a_header_only() {
-        // The engine refuses a header value outside printable ASCII and the request is never sent.
-        // Asking the same question here is what keeps a list of deliberately awkward values from
-        // spending a run on requests that cannot leave the machine - and it is asked of the header
-        // only, because a query string is percent-encoded and carries anything.
         for (String refused : List.of("\u001b[31m", "\ud83d\ude42", "مرحبا", "a\nb", "\u0000")) {
             assertThat(RequestBuilder.canBeSentFrom(JsonValue.of(refused), ParameterLocation.HEADER))
                     .describedAs("a header cannot carry %s", refused).isFalse();

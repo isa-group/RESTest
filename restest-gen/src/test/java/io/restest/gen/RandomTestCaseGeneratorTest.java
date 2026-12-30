@@ -237,11 +237,6 @@ class RandomTestCaseGeneratorTest {
             howManyIncluded[included]++;
         }
 
-        // Deciding each of the four independently, at whatever single rate happens to send none
-        // of them about half the time too, would come out as roughly 2,750 / 3,350 / 1,550 / 350 /
-        // 20 here instead - closer on some of these than a size drawn one at a time would suggest,
-        // which is exactly why the first two counts, not just the share sending none, are what
-        // tells the two apart.
         assertThat(howManyIncluded[0]).describedAs("none of the four, out of 8000 draws: %s",
                         Arrays.toString(howManyIncluded))
                 .isBetween(3600L, 4400L);
@@ -275,9 +270,7 @@ class RandomTestCaseGeneratorTest {
                         Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())),
                 Parameter.of("name", ParameterLocation.QUERY, true, StringSchema.of())));
 
-        // A plan of ordinary requests alone: which strategy the first request falls to depends on
-        // every number drawn before it, and what is checked here is the label each value carries,
-        // not which strategy's labels they are.
+        // Ordinary requests alone: the label each value carries is checked, not its strategy.
         TestCase testCase = new RandomTestCaseGenerator(model(withDeclaredValues), 20260912L,
                 List.of(), planOf(step(Campaign.Builtin.ENUM), step(Campaign.Builtin.RANDOM)))
                 .generate(withDeclaredValues).orElseThrow();
@@ -309,11 +302,8 @@ class RandomTestCaseGeneratorTest {
 
         String chosen = order(generatorFor(pets, stores, vets));
 
-        // Written out rather than computed, which is the whole point: a computed expectation would
-        // agree with whatever the code does. These three operations carry no parameters, so nothing
-        // but the choice of operation draws on the run's randomness - which keeps this sentence
-        // about the source of randomness alone, and leaves it untouched by every later change to
-        // how values are invented.
+        // Written out, not computed. These operations carry no parameters, so only the choice of
+        // operation draws on the randomness of the run.
         assertThat(chosen)
                 .describedAs("A number printed by a run means the run it produced, and it means "
                         + "that on somebody else's machine too. Swap the source of randomness, or "
@@ -514,8 +504,7 @@ class RandomTestCaseGeneratorTest {
                                 Optional.empty(), Optional.empty(), Optional.empty(),
                                 Optional.empty()),
                         "name", StringSchema.of()), Set.of("id", "name")), true));
-        // Only the requests meant to be accepted. The rest of a run pushes at the API with values
-        // chosen to be refused, and a body that is not an object at all is one of them.
+        // Only the requests meant to be accepted: a pushing one may send a body that is no object.
         RandomTestCaseGenerator generator =
                 new RandomTestCaseGenerator(model(createPet), 20260912L, List.of());
 
@@ -558,8 +547,7 @@ class RandomTestCaseGeneratorTest {
         assertThat(generator.untestableOperations()).isEmpty();
         for (int draw = 0; draw < 20; draw++) {
             TestCase testCase = generator.generate(getOwner).orElseThrow();
-            // Assembling is what would throw: an empty piece of a path closes the gap instead of
-            // filling it, and every request for the operation would be thrown away unattributed.
+            // Assembling would throw: an empty path segment closes the gap instead of filling it.
             assertThat(RequestBuilder.build(getOwner, testCase, "http://localhost:8080").url())
                     .startsWith("http://localhost:8080/owners/")
                     .isNotEqualTo("http://localhost:8080/owners/");
@@ -690,9 +678,6 @@ class RandomTestCaseGeneratorTest {
                             UnsupportedSchema.of("oneOf is not folded in yet"))));
         }
 
-        // The command line quotes the first of these as its example of what is wrong with the
-        // document, so the order is not cosmetic: a map whose order is decided per process would
-        // make the same command explain itself differently from one run to the next.
         assertThat(generatorFor(refused).untestableOperations().keySet())
                 .containsExactly(refused[0].id(), refused[1].id(), refused[2].id(),
                         refused[3].id(), refused[4].id(), refused[5].id());
@@ -700,16 +685,8 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void an_operation_whose_only_value_could_never_be_sent_is_reported_untestable() {
-        // An object with nothing declared in it has nothing to put inside, so the only value
-        // anybody could invent for it is the empty object - and an empty piece of a path closes
-        // the gap instead of filling it, turning a request for one pet into a request for every
-        // pet. The same is true of a string allowed no characters and a list allowed no items.
-        //
-        // This used to be a known gap, written down here as one: a value was found, the operation
-        // was offered as testable, and every request it ever produced was thrown away when it was
-        // assembled - for the whole of the run. Saying "no value could be found" is the honest
-        // answer, and it puts the operation in the list the run reports rather than in the list it
-        // claims to be testing.
+        // An object with nothing declared, a string of no characters or a list of no items: the
+        // only value is empty, and an empty piece of a path closes the gap instead of filling it.
         for (io.restest.core.schema.CanonicalSchema nothingSendable : List.of(
                 ObjectSchema.of(Map.of()),
                 new StringSchema(SchemaMetadata.none(), Optional.empty(), Optional.of(0),
@@ -796,9 +773,8 @@ class RandomTestCaseGeneratorTest {
 
     @Test
     void two_shapes_pointing_at_each_other_do_not_end_the_run() {
-        // A document nobody would call wrong: two names for one shape, each written as a pointer
-        // to the other. It parses without a single reported issue, and following it without
-        // counting the hops runs out of room on the thread building the request.
+        // Two names for one shape, each a pointer to the other: it parses with no issue, and
+        // following it without counting the hops runs out of stack on the thread building it.
         Operation addThing = Operation.of(HttpMethod.POST, "/things")
                 .withId(OperationId.of("addThing"))
                 .withRequestBody(RequestBodyModel.json(SchemaReference.to("A"), true))

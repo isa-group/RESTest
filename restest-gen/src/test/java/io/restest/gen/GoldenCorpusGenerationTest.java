@@ -76,8 +76,7 @@ class GoldenCorpusGenerationTest {
 
     private static List<String> urlsFrom(ApiModel model, long seed) {
         RandomTestCaseGenerator generator = new RandomTestCaseGenerator(model, seed);
-        // Deliberately the ordinary generator, fuzzing included: repeating a run exactly has to
-        // hold for everything a run does, not only for the part of it meant to be accepted.
+        // The ordinary generator, fuzzing included: a repeated run has to hold for all of it.
         return java.util.stream.IntStream.range(0, 25)
                 .mapToObj(i -> generator.generate().orElseThrow())
                 .map(testCase -> RequestBuilder.build(
@@ -122,10 +121,8 @@ class GoldenCorpusGenerationTest {
 
     @Test
     void an_operation_whose_parameter_is_a_choice_of_number_or_string_is_tested() {
-        // GitHub's workflow_id is declared `oneOf: [integer, string]` in a path, which is the only
-        // place in the corpus where a choice decides whether a request is sent at all: six
-        // operations share that parameter, and a required parameter RESTest cannot read costs the
-        // whole operation. Everything else a choice touches in the corpus is a response body.
+        // GitHub's workflow_id, oneOf integer or string in a path, is the one place in the corpus
+        // where a choice decides whether a request is sent: six operations share it.
         ApiModel model = TheCorpus.community("GitHub");
         RandomTestCaseGenerator generator = nominalOnly(model, 20260917L);
 

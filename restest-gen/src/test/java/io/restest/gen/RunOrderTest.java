@@ -74,9 +74,8 @@ class RunOrderTest {
         Scheduler scheduler = new Scheduler(generator, ScheduleSettings.defaults(),
                 now.plusSeconds(60), InstantSource.fixed(now), announced -> { });
 
-        // The round draws on numbers of its own, so the ordinary requests after it are the ones a
-        // run without it would have sent. Nothing here has any replies to remember, so the only
-        // thing that could make them differ is the round moving the generator's own numbers on.
+        // The opening lap draws on numbers of its own, so the ordinary requests after it are those
+        // a run without it sends: nothing here is remembered that could make them differ.
         List<String> lines = new ArrayList<>();
         int inTheRound = 0;
         while (lines.size() < REQUESTS) {

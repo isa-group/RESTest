@@ -170,7 +170,6 @@ final class MutationFixtures {
                             new ValueOrigin.Generated("random"))),
             InteractionId.generate());
 
-
     static AcceptedRequests.Accepted bodied(Operation operation, JsonValue body) {
         return new AcceptedRequests.Accepted(TestCase.of(operation.id(), List.of(),
                 new BodyValue("application/json", body, new ValueOrigin.Generated("random"))),
@@ -234,18 +233,16 @@ final class MutationFixtures {
             String name = element ? segment.substring(0, segment.length() - 2) : segment;
             here = ((JsonValue.JsonObject) here).members().get(name);
             if (element) {
-                // Whichever element was changed is the one that differs from what was accepted,
-                // or any of them if the list itself was replaced.
                 JsonValue.JsonArray list = (JsonValue.JsonArray) here;
-                JsonValue.JsonArray was = (JsonValue.JsonArray) ((JsonValue.JsonObject)
+                JsonValue.JsonArray accepted = (JsonValue.JsonArray) ((JsonValue.JsonObject)
                         ADDED.testCase().body().orElseThrow().value()).members().get(name);
-                JsonValue differing = list.elements().get(0);
+                JsonValue changedOrFirst = list.elements().get(0);
                 for (int at = 0; at < list.elements().size(); at++) {
-                    if (!list.elements().get(at).equals(was.elements().get(at))) {
-                        differing = list.elements().get(at);
+                    if (!list.elements().get(at).equals(accepted.elements().get(at))) {
+                        changedOrFirst = list.elements().get(at);
                     }
                 }
-                here = differing;
+                here = changedOrFirst;
             }
         }
         return here;

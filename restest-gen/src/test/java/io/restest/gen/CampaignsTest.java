@@ -23,8 +23,7 @@ class CampaignsTest {
     void the_shipped_campaign_is_a_real_file_this_version_reads() throws IOException {
         Campaign carried = Campaigns.shipped();
 
-        // The whole plan, written out here rather than read from anywhere, so that a change to the
-        // file's format can be shown to leave the plan a run follows exactly as it was.
+        // The whole plan written out, not read, so that a change of format is shown to keep it.
         assertThat(carried)
                 .describedAs("the plan the file describes, every strategy, source and weight")
                 .isEqualTo(THE_SHIPPED_PLAN);

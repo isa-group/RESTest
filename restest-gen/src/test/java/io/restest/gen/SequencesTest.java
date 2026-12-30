@@ -528,7 +528,7 @@ class SequencesTest {
 
     @Test
     void every_shape_sends_each_step_it_plans_numbered_with_what_it_follows_expects_and_does() {
-        assertThat(lines(PET_CLINIC, Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER)).containsExactly(
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.READ_AFTER_DELETE, ADD_OWNER)).containsExactly(
                 "1 of 5, POST /owners, after [], UNKNOWN: create a thing to read after deleting it",
                 "2 of 5, GET /owners/{ownerId}, after [1], UNKNOWN: read what was created: it "
                         + "should be there",
@@ -538,12 +538,12 @@ class SequencesTest {
                 "5 of 5, GET /owners/{ownerId}/pets/{petId}, after [1, 3], REFUSAL_EXPECTED: read "
                         + "/owners/{ownerId}/pets/{petId} under what was deleted: it should be gone "
                         + "too");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.DELETE_TWICE, ADD_OWNER)).containsExactly(
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.DELETE_TWICE, ADD_OWNER)).containsExactly(
                 "1 of 3, POST /owners, after [], UNKNOWN: create a thing to delete twice",
                 "2 of 3, DELETE /owners/{ownerId}, after [1], UNKNOWN: delete what was created",
                 "3 of 3, DELETE /owners/{ownerId}, after [1, 2], UNKNOWN: delete it again: not "
                         + "found and a success are both right answers, a server error is not");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.WRITE_UNDER_DELETED, ADD_OWNER))
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.WRITE_UNDER_DELETED, ADD_OWNER))
                 .containsExactly(
                         "1 of 3, POST /owners, after [], UNKNOWN: create a thing to write under "
                                 + "once it has been deleted",
@@ -552,7 +552,7 @@ class SequencesTest {
                         "3 of 3, POST /owners/{ownerId}/pets/{petId}/visits, after [1, 2], "
                                 + "REFUSAL_EXPECTED: POST /owners/{ownerId}/pets/{petId}/visits "
                                 + "under what was deleted: it should be refused");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.PUT_TWICE,
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.PUT_TWICE,
                 operation(PET_CLINIC, HttpMethod.POST, "/pettypes"))).containsExactly(
                 "1 of 5, POST /pettypes, after [], UNKNOWN: create a thing to replace twice",
                 "2 of 5, PUT /pettypes/{petTypeId}, after [1], UNKNOWN: replace what was created",
@@ -563,7 +563,7 @@ class SequencesTest {
                 "5 of 5, GET /pettypes/{petTypeId}, after [1, 3, 4], UNKNOWN: read it again: it "
                         + "should be as it was after the first replacement");
         ApiModel notes = notes();
-        assertThat(lines(notes, Sequences.Shape.SAFE_GET,
+        assertThat(linesOfSuccessfulSteps(notes, Sequences.Shape.SAFE_GET,
                 notes.operation(OperationId.of("addNote")).orElseThrow())).containsExactly(
                 "1 of 6, POST /notes, after [], UNKNOWN: create a thing to read around",
                 "2 of 6, GET /notes/{noteId}, after [1], UNKNOWN: read what was created",
@@ -573,7 +573,7 @@ class SequencesTest {
                 "5 of 6, GET /notes, after [1], UNKNOWN: read the list it belongs to",
                 "6 of 6, GET /notes/{noteId}, after [1, 2], UNKNOWN: read it once more: reading "
                         + "should have changed nothing");
-        assertThat(lines(PET_CLINIC, Sequences.Shape.CREATE_TWICE, ADD_OWNER)).containsExactly(
+        assertThat(linesOfSuccessfulSteps(PET_CLINIC, Sequences.Shape.CREATE_TWICE, ADD_OWNER)).containsExactly(
                 "1 of 2, POST /owners, after [], UNKNOWN: create a thing, to send the same "
                         + "creation again",
                 "2 of 2, POST /owners, after [1], UNKNOWN: the same creation again: refused as a "
@@ -588,7 +588,7 @@ class SequencesTest {
                         ? reply(request, 201, "{\"id\":12}")
                         : reply(request, 200, "")));
 
-        assertThat(lines(api, unbuilt))
+        assertThat(lineForEachStep(api, unbuilt))
                 .describedAs("the reads want a uuid and the thing is 12, so steps 3 and 5 are "
                         + "never built")
                 .containsExactly(
@@ -605,12 +605,12 @@ class SequencesTest {
                         : Optional.of(reply(request, method(request) == HttpMethod.POST ? 201 : 200,
                                 "{\"id\":835}")));
 
-        assertThat(lines(PET_CLINIC, unanswered))
+        assertThat(lineForEachStep(PET_CLINIC, unanswered))
                 .extracting(line -> line.substring(0, line.indexOf(", after ")))
                 .containsExactly("1 of 5, POST /pettypes", "2 of 5, PUT /pettypes/{petTypeId}",
                         "3 of 5, GET /pettypes/{petTypeId}", "4 of 5, PUT /pettypes/{petTypeId}",
                         "5 of 5, GET /pettypes/{petTypeId}");
-        assertThat(lines(PET_CLINIC, unanswered).get(4))
+        assertThat(lineForEachStep(PET_CLINIC, unanswered).get(4))
                 .describedAs("the last read follows steps 1, 3 and 4, and nothing answered step 3")
                 .contains(" after [1, 4], ");
     }
@@ -642,18 +642,16 @@ class SequencesTest {
                 .isEqualTo(1);
     }
 
-    // --- driving a series ----------------------------------------------------------------------
-
     private record Sent(TestCase request, Interaction answer) {
     }
 
-    // planned: how many steps its series plans, asked while the step awaits its answer.
-    private record Step(TestCase request, int planned, Optional<Interaction> answer) {
+    private record Step(TestCase request, int stepsPlannedBeforeItsAnswer,
+            Optional<Interaction> answer) {
     }
 
-    // Every step answered with a success.
-    private static List<String> lines(ApiModel model, Sequences.Shape shape, Operation creation) {
-        return lines(model, drive(generatorFor(model, shape), creation, request -> Optional.of(
+    private static List<String> linesOfSuccessfulSteps(ApiModel model, Sequences.Shape shape,
+            Operation creation) {
+        return lineForEachStep(model, drive(generatorFor(model, shape), creation, request -> Optional.of(
                 switch (model.operation(request.operation()).orElseThrow().method()) {
                     case POST -> reply(request, 201, "{\"id\":895}");
                     case DELETE -> reply(request, 204, "");
@@ -661,9 +659,7 @@ class SequencesTest {
                 })));
     }
 
-    // Each step as its number and the plan's size, operation, the steps whose exchanges it follows,
-    // intent and description.
-    private static List<String> lines(ApiModel model, List<Step> steps) {
+    private static List<String> lineForEachStep(ApiModel model, List<Step> steps) {
         Map<InteractionId, Integer> stepOf = new HashMap<>();
         for (Step step : steps) {
             step.answer().ifPresent(answer -> stepOf.put(answer.id(),
@@ -673,7 +669,7 @@ class SequencesTest {
         for (Step step : steps) {
             SequenceStep where = step.request().sequence().orElseThrow();
             Operation operation = model.operation(step.request().operation()).orElseThrow();
-            lines.add(where.step() + " of " + step.planned() + ", " + operation.method() + " "
+            lines.add(where.step() + " of " + step.stepsPlannedBeforeItsAnswer() + ", " + operation.method() + " "
                     + operation.path() + ", after "
                     + where.follows().stream().map(stepOf::get).toList() + ", "
                     + step.request().intent() + ": " + where.description());
