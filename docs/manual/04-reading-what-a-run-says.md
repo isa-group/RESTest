@@ -1,14 +1,11 @@
 # Reading what a run says
 
-A run says what it found on the screen as it goes, in `report.json` when it ends, in `report.html`
-beside it, the same run as a page, and, with `--store`, in `run.sqlite`. This chapter reads each
-with a question in mind. Every line and
-every key is listed in [What a run leaves behind](../report.md), and every kind of fault in [The
-faults RESTest reports](../faults.md); this chapter is about using them.
+Start with one finding, then use the summary to see how often it happened.
+Open `report.html` to explore the run or query `report.json` from a script.
 
 ## A fault, line by line
 
-A fault from the clinic, as the screen prints it:
+Read this clinic finding from top to bottom.
 
 ```
 error    Internal server error  (F100)
@@ -17,27 +14,26 @@ error    Internal server error  (F100)
          curl -i -X GET 'http://localhost:9966/petclinic/api/visits/-2147483649' -H 'Accept: application/json' -H 'User-Agent: RESTest/2.0'
 ```
 
-- `error` says how serious it is. An **error** is the API failing at its job: it fell over, never
-  answered, or accepted what its own document forbids. A **warning**, below, is the API answering
-  something its document does not describe, where the document may be the one out of date. A run
-  that finds an error ends with `1`; one that finds only warnings, with `0` ([chapter
-  9](09-exit-codes-and-ci.md)).
-- `Internal server error  (F100)` is the kind of fault, in RESTest's words, and its number from a
-  catalogue several testing tools share. A number from 900 up, such as `F920`, is one of the few
-  kinds the catalogue has no number for, numbered by RESTest itself. The title is also the name of
-  the check that reports it: `checks.internalServerError` switches it off.
-- The second line is the request: the operation, by the name the document gives it, then the method
-  and the address, and after the arrow what the API answered. This one asked for a visit by an
-  identifier one below the smallest whole number the clinic can hold, and instead of refusing it,
-  the clinic fell over.
-- The third says what is wrong, in a sentence.
-- The last is a `curl` command that sends exactly the same request again. Paste it into a terminal
-  and the clinic falls over the same way, which is what whoever fixes it will want to see.
+| Line | What to check |
+|---|---|
+| 1 | [Severity](01-what-restest-is-for.md#what-it-finds), title and [fault code](../faults.md#the-catalogue) |
+| 2 | Operation, method, address and the status after the arrow |
+| 3 | Why RESTest flagged this exchange |
+| 4 | A `curl` command to try the request again |
 
-A reply off its schema, `F200`, is a warning, and says more, because a reply can be wrong in several
-places at once. The screen prints the first ten warnings a run finds, and on the clinic those are
-nearly all status codes and content types its document leaves out, so this one is from a run with
-those two checks switched off (`checks.undeclaredStatusCode` and `checks.undeclaredContentType`):
+Here `getVisit` received `-2147483649`, one below the minimum signed 32-bit integer.
+Check the clinic log for the cause of the `500`.
+The [check for this fault](../faults.md#f100-internal-server-error) has its own switch, `checks.internalServerError`.
+
+### When a successful reply has the wrong shape
+
+Look for `F200` even when the API answers `200`.
+To see these findings before the console reaches its warning limit, this run disabled two other checks.
+
+```bash
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s \
+    --set checks.undeclaredStatusCode=false --set checks.undeclaredContentType=false
+```
 
 ```
 warning  Reply off schema  (F200)
@@ -48,225 +44,179 @@ warning  Reply off schema  (F200)
          curl -i -X GET 'http://localhost:9966/petclinic/api/pets' -H 'Accept: application/json' -H 'User-Agent: RESTest/2.0'
 ```
 
-The indented lines under the sentence are the places in the reply that disagree with the document,
-and how: here, two pets of the list have no type, where the document says every pet has one. A
-reply that leaves out something the document calls required, or sends a number as text, shows here.
-That is why it is a warning: either side can be wrong, the API or the document describing it.
+- Read each indented path from the root of the reply. List positions start at zero.
+- Here `/2/type` and `/3/type` point to the third and fourth pets.
+  Both have `null` where the schema requires an object.
+- Compare the schema with the intended behavior before changing either the document or the API.
+  See [Reply off schema](../faults.md#f200-reply-off-schema).
 
 ## The summary
 
-```
-7015 requests to 43 operations in 30.0s, 9% of it idle
-  opening lap: 43 requests in 2.4s, 35 of 43 operations answered 2xx
-  2422 2xx, 936 3xx, 2637 4xx, 1020 5xx
-  482 of them were pushing at the API with values nobody sensible would send, which accounts for some of the 2637 refusals above
-  1032 of them changed one thing in a request the API had accepted
-  407 of them were steps of 119 series about a thing the run created: createTwice 67, safeGet 72, putTwice 132, writeUnderDeleted 12, readAfterDelete 71, deleteTwice 53; 114 creation(s) meant to begin one were not accepted
-  30 operation(s) answered 500, 30 answered some 5xx
-1034 errors, on 30 operations:
-  1020 x Internal server error  (F100)
-        look in the API's log for what failed while it handled the request; the document is not what to fix
-  14 x Invalid data accepted  (F206)
-        make the API refuse what its document forbids; where the document forbids more than the API should, loosen the document instead
-2662 warnings, on 37 operations, which do not fail the run (checks.failOnWarnings):
-  1960 x Undeclared status code  (F920)
-        declare the status code for the operation in the document, or stop the API answering it
-  674 x Undeclared content type  (F921)
-        declare the content type for that status code in the document, or have the API send the one declared
-  28 x Reply off schema  (F200)
-        the API and its document disagree about the reply's body: compare the places listed with the document, and fix whichever is wrong
-```
+Use the [summary in chapter 3](03-a-first-run.md#read-the-result) for these questions.
 
-Read it from the top:
+| Question | What the clinic run tells you |
+|---|---|
+| How much did RESTest send? | 7,647 requests to 43 operations in 30.5 seconds. For 9% of that time it had no request in flight |
+| How did the [opening lap](01-what-restest-is-for.md#how-a-run-works) go? | 35 of 43 operations answered `2xx` in 2.5 seconds |
+| How did the API answer overall? | 2,734 successes, 1,029 redirects, 2,748 client errors and 1,136 server errors |
+| How many requests tried unusual values? | 469 pushed the API. Another 1,196 changed one thing in an accepted request |
+| How many requests belonged to a series? | 357 steps in 102 series. The API refused 121 attempts to start one |
+| How widespread were server errors? | 30 operations answered `500`. Repeated replies from one operation count once here |
+| What failed the run? | 1,165 errors across 30 operations. The 3,052 warnings did not affect the exit code |
 
-- **How much was sent**: requests, operations, time, and how much of that time RESTest had nothing in
-  flight. That last number, *idle*, is kept as close to nothing as possible: the budget is for
-  testing.
-- **The opening lap**: the first round, which sent every operation once with the request most likely
-  to be accepted, and how many operations answered it with a success.
-- **How the API answered**, by class of status code. `3xx` is a redirection, which RESTest reports
-  rather than follows. Mostly `4xx` means mostly refused, and then the
-  requests are what need work: [chapter 6](06-dictionaries.md) shows how to hand over values the API
-  will accept.
-- **What kind of requests were sent**: how many pushed at the API on purpose, how many changed one
-  thing in a request the API had accepted, how many were steps of a series. Their refusals are
-  expected, and they are counted here so that they do not read as the API turning away ordinary
-  requests.
-- **How many operations answered 500**, and how many some 5xx. This counts operations, not replies:
-  one broken operation asked six hundred times is six hundred replies, but one operation.
-- **The errors**, on how many operations, each kind with what to look at under it; then **the
-  warnings**, the same way, and whether they failed the run. Errors come first because they are what
-  ends a run with `1`.
-- **What could not be checked**, if anything: how many replies a check could not judge, in which way
-  and why — the shape of a body the document gives no shape for, say. `no faults found` says nothing
-  about a reply nobody could judge.
-- **What could not be tested**, if anything, each operation with the reason. `no faults found` says
-  nothing about an operation that was never tried, so read this line before celebrating.
+Use these counts to decide where to look next.
+
+- For `3xx` replies, check the target. RESTest does not follow redirects by default.
+- For `4xx` replies, allow for deliberate changes to requests. Inspect the refusals before adding a [dictionary](06-dictionaries.md).
+- Read the advice under each kind of fault. One operation can appear under several kinds.
+- Even with `no faults found`, check [unchecked replies](../report.md#notchecked) and [skipped operations](../report.md#skippedoperations).
 
 ## The page
 
-`report.html`, beside `report.json`, is the same run as a page to open in a browser: from what a
-build kept, from an e-mail, on a laptop with no network. It is one file, needs nothing beside it,
-fetches nothing, and shows nothing that `report.json` does not hold. Here is the clinic as the [Web
-Fuzzing Dataset](https://github.com/WebFuzzing/Dataset) builds it, as an image for Apple silicon as well
-as Intel and AMD, tested by RESTest 2.4.0 for the minute it takes when no `--budget` is given, with
-nothing but its document. To make such a run yourself:
+Open `report.html` in a browser with JavaScript enabled. The file contains the report and works offline.
+
+The pictures show a different build of the clinic, tested by RESTest 2.4.0 for one minute.
+The [Web Fuzzing Dataset](https://github.com/WebFuzzing/Dataset) supplies this image.
+To try that build, start the container and wait for the clinic before running the second command.
 
 ```bash
 docker run -d --name clinic -p 9967:8080 webfuzzing/wfd-petclinic-rest:FINAL@sha256:88331a1fdf244ae7bbbf5a7f3f434d17b9b8c0b3f839d193007851d213e90a88
 restest run http://localhost:9967/petclinic/v3/api-docs
 ```
 
-The page opens like this:
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/clinic-run/summary-dark.png">
   <img src="images/clinic-run/summary-light.png" alt="The top of report.html for a one-minute run of the clinic: under the header and the menu, four cards counting the replies by class of status code, the errors and the warnings by kind, and the operations by what was found on them, then the timeline of the run">
 </picture>
 
-From the top:
-
-- **Four cards**: the replies by class of status code, the errors and the warnings by kind, each
-  with on how many operations — warnings do not fail a run unless `checks.failOnWarnings` says so —
-  and the operations by what was found on them: errors, only warnings, nothing, or not tested at
-  all.
-- **The timeline**: how the replies came back over the time the run was given, one bar for each
-  stretch of it.
-- **Operations**: every operation the document describes, with a filter for each of those groups and
-  a search. Open one to see how its replies divided and, for each kind of fault found on it, the
-  first request of that kind written out whole and the reply to it. **Copy curl** copies the command
-  that sends the request again; **Copy as issue** copies a title, the request, the reply and the
-  command, in Markdown, ready for an issue tracker. Here one is open at its first kind of fault:
+- **Summary** — Read the four cards for replies, errors, warnings and operations.
+  Use the timeline to see when the replies changed.
+- **Operations** — Filter by result or search for an operation.
+  Open one to see its replies and the first example of each kind of fault.
+  - Choose **Copy curl** to try a request again.
+  - Choose **Copy as issue** for a Markdown title, request, reply and command.
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/clinic-run/fault-dark.png">
     <img src="images/clinic-run/fault-light.png" alt="An operation opened in report.html: how its replies divided by class of status code, a button for each kind of fault found on it, and the first fault of the first kind written out whole, the request beside the reply, with Copy curl and Copy as issue above them">
   </picture>
 
-- **What was found**: each kind of fault, with its number in the catalogue testing tools share —
-  point at the number, or reach it with the keyboard, to read what it means — what to look at, in
-  which classes of status code it came back, and the operations it was found on:
+- **What was found** — Find a fault by title. Point at its code or focus it with the keyboard for the meaning.
+  Compare status classes, counts and affected operations.
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/clinic-run/found-dark.png">
     <img src="images/clinic-run/found-light.png" alt="What was found in report.html for the same run: each kind of fault, errors first, with its number in the catalogue, what to look at, the classes of status code it came back in, how many times and on how many operations">
   </picture>
 
-- **What could not be tested or read**: operations no request went to, replies no check could judge,
-  parts of the document that could not be read, and keys the document asks for that nobody gave.
-- **How it was run**: the number the run ended with and what it means, as [chapter
-  9](09-exit-codes-and-ci.md) gives it; the plan and the file of settings, as they were named on the
-  command line; the time given; and whether every request and reply was kept.
+- **What could not be tested or read** — Look for skipped operations, unchecked replies, document issues and missing keys.
+- **How it was run** — Check the [exit code](09-exit-codes-and-ci.md), plan, settings, budget and storage choice.
 
-The page draws itself in the browser, with JavaScript; where that is turned off, it says so and
-points at `report.json`. A run that only a program will read can leave the page out with `--set
-report.html=false` ([the settings](../settings.md#report)).
+Without JavaScript, read `report.json` directly.
+For a run that needs only JSON, pass [`--set report.html=false`](../settings.md#report).
 
 ## Asking the report
 
-`report.json` holds all of it for a program to read. [`jq`](https://jqlang.org/), a small
-command-line tool for JSON, answers most questions in one line. These assume the report of the last
-run is in `restest-out/`; the answers shown are those of an earlier run of the clinic, so yours will
-differ. To try them without running RESTest, put the report of the run pictured above,
-[`docs/manual/images/clinic-run/report.json`](images/clinic-run/report.json), in place of
-`restest-out/report.json`.
+Run these [`jq`](https://jqlang.org/) commands against your latest report.
+For the answers below, substitute the [pictured report](images/clinic-run/report.json) for `restest-out/report.json`.
 
-**Which operations broke, and how often?**
+### Which operations had the most errors?
 
 ```bash
 jq -r '.faultsByOperation[] | select(.severity == "error") | "\(.count)\t\(.title)\t\(.operation)"' restest-out/report.json | sort -rn | head -8
 ```
 
 ```
-61	Internal server error	getOwner
-56	Internal server error	getSpecialty
-56	Internal server error	getPet
-54	Internal server error	getVisit
-54	Internal server error	getPetType
-52	Internal server error	addUser
-47	Internal server error	getVet
-46	Internal server error	addVisitToOwner
+1455	Internal server error	getVisit
+1455	Internal server error	getOwner
+1436	Internal server error	getSpecialty
+1411	Internal server error	getPetType
+1399	Internal server error	getVet
+1369	Internal server error	getPet
+1299	Internal server error	getOwnersPet
+1146	Internal server error	addUser
 ```
 
-Without the `select`, the warnings come too, and on the clinic they head the list: the six operations
-that send a browser to its documentation page answer with a redirection its document does not
-declare.
+Each row counts one kind of error on one operation. Remove `select(.severity == "error") |` to include warnings.
 
-**How do I reproduce the first fault?**
+### How do I reproduce the first finding?
 
 ```bash
 jq -r '.findings[0].curl' restest-out/report.json
 ```
 
-Every fault written out whole has one: the first five of each kind on each operation, up to a
-thousand in all. The rest are counted, never lost: `faultsByOperation` has every one.
+By default RESTest writes up to five examples per kind and operation, with a limit of 1,000 overall.
+Use [`faultsByOperation`](../report.md#faultsbyoperation) for counts beyond those examples.
 
-**Did the run test everything?**
+### Did the run test everything?
 
 ```bash
 jq '.skippedOperations' restest-out/report.json
 ```
 
-An empty list means every operation the document describes was tried. Otherwise each entry names an
-operation and says why it could not be.
+The pictured report returns `[]`. RESTest found no unsupported or unreadable operations.
+Also check [operation states](../report.md#operationsstate) for `notReached` and `leftAloneByThePlan`.
 
-**What did the API answer most?**
+### What did the API answer most?
 
 ```bash
 jq '.replies' restest-out/report.json
 ```
 
-**Is the second run better than the first?** Keep each in a directory of its own with `--out`, and
-compare their totals:
+Look at `commonest`. In the pictured report, `404` leads with 53,005 replies.
+
+### How do two runs compare?
+
+Start both runs with the same API data. Save each in [its own directory](03-a-first-run.md#running-it-again).
 
 ```bash
 jq -c '.totals' runs/first/report.json runs/second/report.json
 ```
 
-Two runs are only worth comparing if the API was in the same state at the start of each: start the
-clinic again between them.
+Compare the number of requests and operations alongside the fault counts.
 
 ## Asking the stored run
 
-A run made with `--store` keeps every request and reply in `run.sqlite`, an ordinary SQLite database
-with one table, `interaction`. Every run replaces what the one before left in `restest-out/`, the
-stored run included, so if your last run was not made with `--store` — the one stopped with Ctrl-C at
-the end of the last chapter was not — make one now:
+Use `--store` for exchanges beyond the examples in the report.
+Lost requests and requests still pending at shutdown have no record.
 
 ```bash
 restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --store
 ```
 
-[`sqlite3`](https://sqlite.org/cli.html), SQLite's own command-line tool, asks it anything:
+### How often did each operation return each status?
+
+This answer comes from a separate 30-second run of Spring PetClinic REST 4.0.2 with `--store`.
 
 ```bash
 sqlite3 restest-out/run.sqlite "SELECT operation, status_code, COUNT(*) FROM interaction GROUP BY operation, status_code ORDER BY operation, status_code" | head -12
 ```
 
 ```
-addOwner|201|32
-addOwner|400|19
-addOwner|500|4
-addPetToOwner|201|8
-addPetToOwner|400|15
-addPetToOwner|404|14
-addPetToOwner|500|17
-addPetType|201|42
-addPetType|400|12
-addPetType|500|2
-addSpecialty|201|31
-addSpecialty|400|18
+addOwner|201|18
+addOwner|400|10
+addOwner|500|7
+addPetToOwner|201|10
+addPetToOwner|400|8
+addPetToOwner|404|13
+addPetToOwner|500|5
+addPetType|201|28
+addPetType|400|4
+addPetType|500|7
+addSpecialty|201|25
+addSpecialty|400|7
 ```
 
-Each row's `document` column holds the whole exchange as JSON — what the request was meant to be,
-where every value in it came from, what was sent and what came back — in the same shape as the
-exchange a fault in `report.json` carries under `interaction`:
+Read each row as operation, status and count. For example, `addOwner` returned `201` 18 times.
+
+### Which request led to the first `500` by send time?
 
 ```bash
 sqlite3 restest-out/run.sqlite "SELECT document FROM interaction WHERE status_code = 500 ORDER BY sent_at_nanos LIMIT 1" | jq .
 ```
 
-[What a run leaves behind](../report.md#runsqlite) lists every column, and every key of that
-document.
+Inspect the `document` column for the intended test case, value sources, request and outcome.
+Its JSON follows the same structure as `interaction` in a finding.
+See [the SQLite columns](../report.md#runsqlite) for other queries.
 
-The [next chapter](05-plans.md) changes what a run sends.
+[Next — Plans](05-plans.md)
