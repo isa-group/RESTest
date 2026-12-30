@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -47,13 +46,11 @@ class JsonTextTest {
 
     @ParameterizedTest
     @MethodSource("values")
-    @DisplayName("every kind of value comes back as itself")
     void a_value_survives_being_written_and_read(JsonValue value) {
         assertThat(JsonText.read(JsonText.write(value))).isEqualTo(value);
     }
 
     @Test
-    @DisplayName("a number too large for a computer's usual arithmetic keeps every digit")
     void a_large_number_is_not_rounded() {
         JsonValue identifier = JsonValue.of(new BigDecimal("90071992547409911"));
 
@@ -66,15 +63,13 @@ class JsonTextTest {
     }
 
     @Test
-    @DisplayName("the order an object's members were written in is the order they come back")
-    void member_order_is_kept() {
+    void members_are_read_back_in_the_order_written() {
         assertThat(((JsonValue.JsonObject) JsonText.read(JsonText.write(nested()))).members().keySet())
                 .containsExactly("widget", "count", "missing");
     }
 
     @Test
-    @DisplayName("text that is not JSON at all is reported, not guessed at")
-    void broken_text_is_reported() {
+    void text_that_is_not_json_is_refused() {
         assertThatExceptionOfType(JsonException.class)
                 .isThrownBy(() -> JsonText.read("{\"unfinished\": "));
         assertThatExceptionOfType(JsonException.class)
@@ -83,7 +78,6 @@ class JsonTextTest {
     }
 
     @Test
-    @DisplayName("text carrying on after the value ends is refused, not quietly ignored")
     void anything_after_the_value_is_refused() {
         // Every one of these is something a broken API really sends: the handler wrote its payload
         // twice, an error page was appended to a reply that had already begun, a warning was
@@ -106,8 +100,7 @@ class JsonTextTest {
     }
 
     @Test
-    @DisplayName("checking without building answers the same question as reading")
-    void checking_agrees_with_reading() {
+    void check_one_value_accepts_exactly_what_read_accepts() {
         // Whoever only wants to know whether a reply is JSON should not pay for a whole value that
         // is thrown away an instant later, so there are two ways in. They have to agree, or the
         // cheap one becomes a second opinion nobody asked for.

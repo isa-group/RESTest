@@ -15,18 +15,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 class JsonValueTest {
 
     @Nested
-    @DisplayName("numbers")
     class Numbers {
 
         @Test
-        @DisplayName("1, 1.0 and 1.00 are the same number, as JSON says they are")
         void trailing_zeros_do_not_make_a_different_number() {
             assertThat(JsonValue.of(new BigDecimal("1.00")))
                     .isEqualTo(JsonValue.of(new BigDecimal("1.0")))
@@ -34,14 +31,12 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("zero written with a scale is still zero")
-        void zero_is_normalised_too() {
+        void zero_with_a_scale_equals_zero() {
             assertThat(JsonValue.of(new BigDecimal("0.00"))).isEqualTo(JsonValue.of(0L));
         }
 
         @Test
-        @DisplayName("a number is kept exactly, however many digits it has")
-        void precision_beyond_a_double_survives() {
+        void a_number_keeps_digits_beyond_a_double() {
             BigDecimal beyondDouble = new BigDecimal("9007199254740993");
 
             assertThat(JsonValue.of(beyondDouble).value().toPlainString())
@@ -49,18 +44,15 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("a number cannot be null")
-        void null_is_refused() {
+        void a_json_number_refuses_null() {
             assertThatNullPointerException().isThrownBy(() -> new JsonNumber(null));
         }
     }
 
     @Nested
-    @DisplayName("arrays and objects")
     class Composites {
 
         @Test
-        @DisplayName("changing the list an array was built from does not change the array")
         void an_array_copies_what_it_is_given() {
             List<JsonValue> source = new ArrayList<>(List.of(JsonValue.of("a")));
 
@@ -71,7 +63,6 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("an array built from a list of objects copies it, in its order")
         void an_array_copies_a_list_of_a_subtype() {
             JsonObject first = JsonValue.object(Map.of("name", JsonValue.of("Bruno")));
             JsonObject second = JsonValue.object(Map.of("name", JsonValue.of("Luna")));
@@ -85,8 +76,7 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("an array refuses a list holding null rather than holding it")
-        void a_null_element_is_refused() {
+        void an_array_refuses_a_null_element() {
             List<JsonValue> source = new ArrayList<>();
             source.add(JsonValue.of("a"));
             source.add(null);
@@ -95,15 +85,13 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("an array refuses a missing list, naming it")
-        void a_null_list_is_refused() {
+        void an_array_refuses_a_null_list_naming_elements() {
             assertThatNullPointerException()
                     .isThrownBy(() -> JsonValue.array((List<JsonObject>) null))
                     .withMessage("elements");
         }
 
         @Test
-        @DisplayName("an array cannot be changed through the list it hands back")
         void an_array_hands_back_an_unmodifiable_list() {
             JsonArray array = JsonValue.array(JsonValue.of("a"));
 
@@ -112,7 +100,6 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("an object keeps its members in the order they were declared")
         void an_object_keeps_declaration_order() {
             Map<String, JsonValue> source = new LinkedHashMap<>();
             source.put("zebra", JsonValue.of(1L));
@@ -125,7 +112,6 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("changing the map an object was built from does not change the object")
         void an_object_copies_what_it_is_given() {
             Map<String, JsonValue> source = new LinkedHashMap<>();
             source.put("name", JsonValue.of("Bruno"));
@@ -137,8 +123,7 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("a member can be asked for by name")
-        void a_member_is_found_by_name() {
+        void an_object_finds_a_member_by_name_and_none_for_an_absent_one() {
             JsonObject object = JsonValue.object(Map.of("name", JsonValue.of("Bruno")));
 
             assertThat(object.member("name")).contains(JsonValue.of("Bruno"));
@@ -146,8 +131,7 @@ class JsonValueTest {
         }
 
         @Test
-        @DisplayName("an object refuses a null member value rather than holding one")
-        void a_null_member_is_refused() {
+        void an_object_refuses_a_null_member() {
             Map<String, JsonValue> source = new LinkedHashMap<>();
             source.put("name", null);
 
@@ -156,8 +140,7 @@ class JsonValueTest {
     }
 
     @Test
-    @DisplayName("the null, true and false literals are shared and compare equal to their own kind")
-    void literals_are_values() {
+    void true_and_false_are_shared_and_every_null_is_equal() {
         assertThat(JsonValue.NULL).isEqualTo(new JsonNull());
         assertThat(JsonValue.of(true)).isSameAs(JsonValue.TRUE);
         assertThat(JsonValue.of(false)).isSameAs(JsonValue.FALSE);
@@ -165,8 +148,7 @@ class JsonValueTest {
     }
 
     @Test
-    @DisplayName("every kind of value can be told apart without a default case")
-    void the_hierarchy_is_exhaustive() {
+    void a_switch_over_json_value_needs_no_default() {
         List<JsonValue> everyKind = List.of(
                 JsonValue.NULL,
                 JsonValue.of(true),
