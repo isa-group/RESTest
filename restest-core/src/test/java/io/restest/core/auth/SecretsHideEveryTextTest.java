@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialModels.CORE;
 import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -61,7 +61,7 @@ class SecretsHideEveryTextTest {
 
     private static final List<LeftAlone> LEFT_ALONE = List.of(
             new LeftAlone(InteractionId.class, "value",
-                    "an identifier RESTest makes up for each exchange"),
+                    "an identifier RESTest makes up for each interaction"),
             new LeftAlone(TestCaseId.class, "value",
                     "an identifier RESTest makes up for each test case"),
             new LeftAlone(OperationId.class, "value",
@@ -82,33 +82,33 @@ class SecretsHideEveryTextTest {
                             + "dictionary or by RESTest, or taken from an earlier reply, which "
                             + "Secrets hid as bytes before it was read"));
 
-    private static final List<Interaction> EXCHANGES = exchanges();
+    private static final List<Interaction> INTERACTIONS = interactions();
 
     private final Secrets secrets = new Secrets(List.of(new Secret(KEY, MASK)));
 
     @Test
     void a_key_planted_in_any_text_of_an_interaction_is_hidden() {
-        for (Interaction exchange : EXCHANGES) {
-            assertThat(whereTheKeyIs(exchange, "Interaction"))
-                    .describedAs("an exchange holds a key before any is planted in it")
+        for (Interaction interaction : INTERACTIONS) {
+            assertThat(whereTheKeyIs(interaction, "Interaction"))
+                    .describedAs("an interaction holds a key before any is planted in it")
                     .isEmpty();
         }
         List<String> letThrough = new ArrayList<>();
-        for (Place place : textsToHide()) {
-            for (Interaction exchange : EXCHANGES) {
-                letThrough.addAll(whereTheKeyGotThrough(place, exchange));
+        for (TextPlace place : textsToHide()) {
+            for (Interaction interaction : INTERACTIONS) {
+                letThrough.addAll(plantHideAndReportWhatGotThrough(place, interaction));
             }
         }
         assertThat(letThrough)
-                .describedAs("texts of an exchange that carry a key past Secrets: hide each in "
+                .describedAs("texts of an interaction that carry a key past Secrets: hide each in "
                         + "Secrets or, if a key handed to a run cannot be in it, add it to "
                         + "LEFT_ALONE with the reason, such as a text only RESTest or the document "
                         + "writes")
                 .isEmpty();
     }
 
-    private List<String> whereTheKeyGotThrough(Place place, Interaction exchange) {
-        Optional<Interaction> planted = place.plantedIn(exchange);
+    private List<String> plantHideAndReportWhatGotThrough(TextPlace place, Interaction interaction) {
+        Optional<Interaction> planted = place.plantedIn(interaction);
         if (planted.isEmpty()) {
             return List.of();
         }
@@ -124,7 +124,7 @@ class SecretsHideEveryTextTest {
                 + " (" + place.field() + "): the key planted there came out at " + where));
         if (secrets.hiddenWhole() != keptWithoutDetailsBefore) {
             letThrough.add(place + " (" + place.field() + "): Secrets could not pick the "
-                    + "key out, and kept the exchange without its details");
+                    + "key out, and kept the interaction without its details");
         }
         return letThrough;
     }
@@ -132,14 +132,14 @@ class SecretsHideEveryTextTest {
     @Test
     void the_interactions_the_key_is_planted_in_reach_every_text_not_left_alone() {
         List<String> unreached = textsToHide().stream()
-                .filter(place -> EXCHANGES.stream()
-                        .noneMatch(exchange -> place.plantedIn(exchange).isPresent()))
+                .filter(place -> INTERACTIONS.stream()
+                        .noneMatch(interaction -> place.plantedIn(interaction).isPresent()))
                 .map(place -> place + " (" + place.field() + ")")
                 .toList();
 
         assertThat(unreached)
-                .describedAs("texts no exchange here holds, so no key was planted in them: give "
-                        + "one of the exchanges here that part, with every optional part present "
+                .describedAs("texts no interaction here holds, so no key was planted in them: give "
+                        + "one of the interactions here that part, with every optional part present "
                         + "and an element in every list on the way")
                 .isEmpty();
     }
@@ -147,7 +147,7 @@ class SecretsHideEveryTextTest {
     @Test
     void every_text_left_alone_is_still_a_record_field_an_interaction_holds() {
         Set<RecordField> held = textsOf(Interaction.class).stream()
-                .map(Place::field)
+                .map(TextPlace::field)
                 .collect(Collectors.toSet());
 
         // Asked of the record too: the walk never reaches the field of the names of JSON members.
@@ -157,14 +157,14 @@ class SecretsHideEveryTextTest {
                 .map(leftAlone -> leftAlone.field() + ", left alone as " + leftAlone.why())
                 .toList())
                 .describedAs("texts in LEFT_ALONE that are no longer a field of their record, or "
-                        + "that no exchange holds any more: take them off the list, or name them "
+                        + "that no interaction holds any more: take them off the list, or name them "
                         + "again, so that nothing is left alone under a name that may come to mean "
                         + "something else")
                 .isEmpty();
     }
 
     @Test
-    void a_part_the_walk_cannot_look_into_fails_it() {
+    void texts_of_fails_naming_a_part_it_cannot_look_into() {
         assertThatThrownBy(() -> textsOf(WithAMap.class))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("java.util.Map<java.lang.String, java.lang.String>")
@@ -174,7 +174,7 @@ class SecretsHideEveryTextTest {
     private record WithAMap(Map<String, String> byName) {
     }
 
-    private static List<Place> textsToHide() {
+    private static List<TextPlace> textsToHide() {
         Set<RecordField> leftAlone = LEFT_ALONE.stream().map(LeftAlone::field)
                 .collect(Collectors.toSet());
         return textsOf(Interaction.class).stream()
@@ -182,78 +182,78 @@ class SecretsHideEveryTextTest {
                 .toList();
     }
 
-    private static List<Place> textsOf(Class<?> root) {
-        List<Place> found = new ArrayList<>();
+    private static List<TextPlace> textsOf(Class<?> root) {
+        List<TextPlace> found = new ArrayList<>();
         walk(root, root, List.of(), new HashSet<>(), found);
         return found;
     }
 
-    private static void walk(Class<?> root, Type declared, List<Step> steps,
-            Set<Class<?>> onTheWay, List<Place> found) {
+    private static void walk(Class<?> root, Type declared, List<Segment> segments,
+            Set<Class<?>> onTheWay, List<TextPlace> found) {
         if (declared instanceof ParameterizedType generic
                 && (generic.getRawType() == Optional.class || generic.getRawType() == List.class)) {
             walk(root, generic.getActualTypeArguments()[0],
-                    with(steps, new Step.Inside((Class<?>) generic.getRawType())), onTheWay, found);
+                    with(segments, new Segment.Inside((Class<?>) generic.getRawType())), onTheWay, found);
             return;
         }
         if (!(declared instanceof Class<?> type)) {
-            throw cannotLookInto(declared, new Place(root, steps, Object.class));
+            throw cannotLookInto(declared, new TextPlace(root, segments, Object.class));
         }
         if (type == JsonValue.class) {
-            found.add(new Place(root, steps, type));
-            found.add(new Place(root, with(steps, new Step.MemberNames()), type));
+            found.add(new TextPlace(root, segments, type));
+            found.add(new TextPlace(root, with(segments, new Segment.MemberNames()), type));
             return;
         }
         if (TEXTS.contains(type)) {
-            found.add(new Place(root, steps, type));
+            found.add(new TextPlace(root, segments, type));
             return;
         }
         if (type.isPrimitive() || type.isEnum() || NO_TEXT.contains(type)) {
             return;
         }
         if (!onTheWay.add(type)) {
-            throw new AssertionError(new Place(root, steps, type) + " holds a "
+            throw new AssertionError(new TextPlace(root, segments, type) + " holds a "
                     + nameOf(type) + " inside a " + nameOf(type) + ", and the walk would never "
                     + "end: teach it where to stop");
         }
         if (type.isRecord()) {
             for (RecordComponent field : type.getRecordComponents()) {
                 walk(root, field.getGenericType(),
-                        with(steps, new Step.Part(new RecordField(type, field.getName()))),
+                        with(segments, new Segment.Part(new RecordField(type, field.getName()))),
                         onTheWay, found);
             }
         } else if (type.isSealed()) {
             for (Class<?> kind : type.getPermittedSubclasses()) {
-                walk(root, kind, with(steps, new Step.OfKind(kind)), onTheWay, found);
+                walk(root, kind, with(segments, new Segment.OfKind(kind)), onTheWay, found);
             }
         } else {
-            throw cannotLookInto(type, new Place(root, steps, type));
+            throw cannotLookInto(type, new TextPlace(root, segments, type));
         }
         onTheWay.remove(type);
     }
 
-    private static AssertionError cannotLookInto(Type type, Place place) {
+    private static AssertionError cannotLookInto(Type type, TextPlace place) {
         return new AssertionError("the walk does not know how to look into "
                 + type.getTypeName() + ", at " + place + ": teach it how to reach every text "
                 + "inside, or that there is none");
     }
 
-    private static List<Step> with(List<Step> steps, Step next) {
-        return Stream.concat(steps.stream(), Stream.of(next)).toList();
+    private static List<Segment> with(List<Segment> segments, Segment next) {
+        return Stream.concat(segments.stream(), Stream.of(next)).toList();
     }
 
-    private sealed interface Step {
+    private sealed interface Segment {
 
-        record Part(RecordField field) implements Step {
+        record Part(RecordField field) implements Segment {
         }
 
-        record Inside(Class<?> container) implements Step {
+        record Inside(Class<?> container) implements Segment {
         }
 
-        record OfKind(Class<?> kind) implements Step {
+        record OfKind(Class<?> kind) implements Segment {
         }
 
-        record MemberNames() implements Step {
+        record MemberNames() implements Segment {
         }
     }
 
@@ -277,23 +277,23 @@ class SecretsHideEveryTextTest {
         }
     }
 
-    private record Place(Class<?> root, List<Step> steps, Class<?> textType) {
+    private record TextPlace(Class<?> root, List<Segment> segments, Class<?> textType) {
 
         RecordField field() {
-            if (steps.getLast() instanceof Step.MemberNames) {
+            if (segments.getLast() instanceof Segment.MemberNames) {
                 return MEMBER_NAMES;
             }
-            for (Step step : steps.reversed()) {
-                if (step instanceof Step.Part(RecordField field)) {
+            for (Segment segment : segments.reversed()) {
+                if (segment instanceof Segment.Part(RecordField field)) {
                     return field;
                 }
             }
-            throw new AssertionError(this + " is the exchange itself, not a part of it");
+            throw new AssertionError(this + " is the interaction itself, not a part of it");
         }
 
-        Optional<Interaction> plantedIn(Interaction exchange) {
+        Optional<Interaction> plantedIn(Interaction interaction) {
             Object planted;
-            if (steps.getLast() instanceof Step.MemberNames) {
+            if (segments.getLast() instanceof Segment.MemberNames) {
                 planted = JsonValue.object(Map.of(PLANTED, JsonValue.of("a value")));
             } else if (textType == String.class) {
                 planted = PLANTED;
@@ -304,34 +304,34 @@ class SecretsHideEveryTextTest {
             } else {
                 throw new AssertionError("no way to plant a key in a " + textType.getTypeName());
             }
-            return SecretsHideEveryTextTest.plantedIn(exchange, steps, planted)
+            return SecretsHideEveryTextTest.plantedIn(interaction, segments, planted)
                     .map(Interaction.class::cast);
         }
 
         @Override
         public String toString() {
             StringBuilder written = new StringBuilder(nameOf(root));
-            for (Step step : steps) {
-                switch (step) {
-                    case Step.Part(RecordField field) -> written.append('.').append(field.name());
-                    case Step.Inside(Class<?> container) ->
+            for (Segment segment : segments) {
+                switch (segment) {
+                    case Segment.Part(RecordField field) -> written.append('.').append(field.name());
+                    case Segment.Inside(Class<?> container) ->
                             written.append(container == List.class ? "[]" : "");
-                    case Step.OfKind(Class<?> kind) ->
+                    case Segment.OfKind(Class<?> kind) ->
                             written.append('(').append(kind.getSimpleName()).append(')');
-                    case Step.MemberNames ignored -> written.append("{member names}");
+                    case Segment.MemberNames ignored -> written.append("{member names}");
                 }
             }
             return written.toString();
         }
     }
 
-    private static Optional<Object> plantedIn(Object value, List<Step> steps, Object planted) {
-        if (steps.isEmpty()) {
+    private static Optional<Object> plantedIn(Object value, List<Segment> segments, Object planted) {
+        if (segments.isEmpty()) {
             return Optional.of(planted);
         }
-        List<Step> rest = steps.subList(1, steps.size());
-        return switch (steps.getFirst()) {
-            case Step.Part(RecordField field) -> {
+        List<Segment> rest = segments.subList(1, segments.size());
+        return switch (segments.getFirst()) {
+            case Segment.Part(RecordField field) -> {
                 Object[] parts = partsOf(value);
                 int at = Arrays.stream(value.getClass().getRecordComponents())
                         .map(RecordComponent::getName).toList().indexOf(field.name());
@@ -340,10 +340,10 @@ class SecretsHideEveryTextTest {
                     return rebuilt(value.getClass(), parts);
                 });
             }
-            case Step.Inside inside when value instanceof Optional<?> optional ->
+            case Segment.Inside inside when value instanceof Optional<?> optional ->
                     optional.flatMap(held -> plantedIn(held, rest, planted))
                             .<Object>map(Optional::of);
-            case Step.Inside inside -> {
+            case Segment.Inside inside -> {
                 List<?> elements = (List<?>) value;
                 for (int i = 0; i < elements.size(); i++) {
                     Optional<Object> changed = plantedIn(elements.get(i), rest, planted);
@@ -355,10 +355,10 @@ class SecretsHideEveryTextTest {
                 }
                 yield Optional.empty();
             }
-            case Step.OfKind(Class<?> kind) -> kind.isInstance(value)
+            case Segment.OfKind(Class<?> kind) -> kind.isInstance(value)
                     ? plantedIn(value, rest, planted) : Optional.empty();
             // The JSON value is replaced whole by an object whose one member is named with the key.
-            case Step.MemberNames ignored -> Optional.of(planted);
+            case Segment.MemberNames ignored -> Optional.of(planted);
         };
     }
 
@@ -393,10 +393,10 @@ class SecretsHideEveryTextTest {
 
     private static List<String> whereTheKeyIs(Object value, String where) {
         return switch (value) {
-            case String text -> text.contains(CORE) ? List.of(where) : List.of();
-            case byte[] bytes -> new String(bytes, StandardCharsets.ISO_8859_1).contains(CORE)
+            case String text -> text.contains(PLAIN_PART_OF_KEY) ? List.of(where) : List.of();
+            case byte[] bytes -> new String(bytes, StandardCharsets.ISO_8859_1).contains(PLAIN_PART_OF_KEY)
                     ? List.of(where) : List.of();
-            case JsonValue json -> JsonText.write(json).contains(CORE) ? List.of(where) : List.of();
+            case JsonValue json -> JsonText.write(json).contains(PLAIN_PART_OF_KEY) ? List.of(where) : List.of();
             case Optional<?> optional -> optional.map(held -> whereTheKeyIs(held, where))
                     .orElse(List.of());
             case List<?> elements -> {
@@ -423,7 +423,7 @@ class SecretsHideEveryTextTest {
         return type.getCanonicalName().substring(type.getPackageName().length() + 1);
     }
 
-    private static List<Interaction> exchanges() {
+    private static List<Interaction> interactions() {
         InteractionId earlier = InteractionId.of("c0ffee00-the-exchange-before");
         Instant sentAt = Instant.parse("2026-12-10T10:00:00Z");
         // Answered; a value of every origin; a body RESTest made and sent as exact text; a change.
@@ -451,7 +451,7 @@ class SecretsHideEveryTextTest {
                         List.of(Header.of("Content-Type", "application/json")),
                         Optional.of(Payload.text("{\"error\":\"limit\"}", "application/json")))),
                 sentAt, Duration.ofMillis(42));
-        // A reply that broke off; a body taken from an earlier reply; a later step of a series.
+        // A reply that broke off; a body taken from an earlier reply; a later segment of a series.
         Interaction malformed = new Interaction(InteractionId.generate(),
                 new TestCase(TestCaseId.generate(), OperationId.of("getPet"), List.of(),
                         Optional.of(new BodyValue("application/json",

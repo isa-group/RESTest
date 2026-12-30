@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialModels.CORE;
 import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
 import static io.restest.core.auth.CredentialModels.gather;
 import static io.restest.core.auth.CredentialModels.get;
 import static io.restest.core.auth.CredentialModels.model;
@@ -50,7 +50,7 @@ class CredentialedEngineTest {
                 .containsExactly(Header.of("Accept", "*/*"), Header.of("X-API-Key", KEY));
         assertThat(interaction.request().headers())
                 .contains(Header.of("X-API-Key", "REDACTED-AUTH.header.X-API-Key"));
-        assertThat(SecretsTest.writtenOut(interaction)).doesNotContain(CORE);
+        assertThat(SecretsTest.writtenOut(interaction)).doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test

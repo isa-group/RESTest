@@ -87,7 +87,7 @@ class PayloadTest {
     }
 
     @Test
-    void a_partial_payload_with_a_wire_length_not_above_its_size_is_refused() {
+    void payload_partial_refuses_a_wire_length_not_above_its_size() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Payload.partial(new byte[] {1, 2, 3}, "application/json", 3L))
                 .withMessageContaining("must exceed the retained bytes");
@@ -96,7 +96,7 @@ class PayloadTest {
     }
 
     @Test
-    void a_wire_length_below_the_size_is_refused() {
+    void the_payload_constructor_refuses_a_wire_length_below_the_size() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new Payload(new byte[] {1, 2, 3}, "application/json",
                         Optional.of(2L)))

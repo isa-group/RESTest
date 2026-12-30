@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialModels.CORE;
 import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.restest.core.execution.BodyValue;
@@ -163,7 +163,7 @@ class SecretsTest {
             assertThat(response.headers()).containsExactly(Header.of("Set-Cookie", "sid=" + MASK));
             assertThat(new String(response.body().orElseThrow().content(), StandardCharsets.UTF_8))
                     .isEqualTo("{\"echo\":\"" + MASK + "\"}");
-            assertThat(writtenOut(hidden)).doesNotContain(CORE);
+            assertThat(writtenOut(hidden)).doesNotContain(PLAIN_PART_OF_KEY);
         }
 
         @Test
@@ -220,10 +220,10 @@ class SecretsTest {
                     HttpRequestRecord.of(HttpMethod.GET, "http://api/pets"),
                     "Unexpected char 0x0a in api_key value: " + KEY, Instant.now(), Duration.ZERO);
 
-            assertThat(writtenOut(secrets.hidden(broken))).doesNotContain(CORE)
+            assertThat(writtenOut(secrets.hidden(broken))).doesNotContain(PLAIN_PART_OF_KEY)
                     .contains("the reply stopped after 3 bytes: " + MASK)
                     .contains("ok " + MASK);
-            assertThat(writtenOut(secrets.hidden(unanswered))).doesNotContain(CORE)
+            assertThat(writtenOut(secrets.hidden(unanswered))).doesNotContain(PLAIN_PART_OF_KEY)
                     .contains("in api_key value: " + MASK);
         }
 
@@ -238,7 +238,7 @@ class SecretsTest {
             InteractionOutcome.TransportFailure hidden =
                     (InteractionOutcome.TransportFailure) secrets.hidden(satOn).outcome();
 
-            assertThat(hidden.reason()).doesNotContain(CORE).contains(MASK);
+            assertThat(hidden.reason()).doesNotContain(PLAIN_PART_OF_KEY).contains(MASK);
             assertThat(hidden.timedOutWaitingFor())
                     .contains(InteractionOutcome.TransportFailure.Wait.REPLY);
         }
@@ -336,7 +336,7 @@ class SecretsTest {
                     .orElseThrow();
 
             String written = new String(hidden.content(), StandardCharsets.US_ASCII);
-            assertThat(written).doesNotContain(CORE).doesNotContain(KEY.substring(0, 12))
+            assertThat(written).doesNotContain(PLAIN_PART_OF_KEY).doesNotContain(KEY.substring(0, 12))
                     .startsWith("x".repeat(20) + MASK);
             assertThat(hidden.size()).isLessThanOrEqualTo(partial.size());
             assertThat(hidden.truncated()).isTrue();
@@ -360,7 +360,7 @@ class SecretsTest {
 
             String hidden = secrets.hidden(broken);
 
-            assertThat(hidden).doesNotContain(CORE)
+            assertThat(hidden).doesNotContain(PLAIN_PART_OF_KEY)
                     .isEqualTo("| /files/1?key=" + MASK + " <<< does not match\n|   " + MASK + " |");
             assertThat(secrets.hidden("only " + KEY.substring(3, 10) + " of it"))
                     .describedAs("seven characters of it are not enough to be taken for it")
@@ -397,10 +397,10 @@ class SecretsTest {
         assertThat(kept.id()).isEqualTo(echoed.id());
         assertThat(kept.statusCode()).contains(500);
         assertThat(kept.testCase().operation()).isEqualTo(echoed.testCase().operation());
-        assertThat(writtenOut(kept)).doesNotContain(CORE);
+        assertThat(writtenOut(kept)).doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(Secrets.hiddenWhole(Interaction.transportFailure(testCaseCarrying(KEY),
                 HttpRequestRecord.of(HttpMethod.GET, "http://api/" + KEY), KEY, Instant.now(),
-                Duration.ZERO)).toString()).doesNotContain(CORE);
+                Duration.ZERO)).toString()).doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(secrets.hiddenWhole()).isZero();
         Interaction keptTimeout = Secrets.hiddenWhole(Interaction.transportFailure(
                 testCaseCarrying(KEY), HttpRequestRecord.of(HttpMethod.GET, "http://api/" + KEY),

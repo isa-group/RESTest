@@ -27,7 +27,7 @@ final class CredentialModels {
 
     static final String KEY = "Zk9-leakprobe-4f+q/Rw==";
 
-    static final String CORE = "leakprobe";
+    static final String PLAIN_PART_OF_KEY = "leakprobe";
 
     static final SecurityScheme.ApiKey IN_THE_HEADER =
             new SecurityScheme.ApiKey(ParameterLocation.HEADER, "api_key");
@@ -49,12 +49,12 @@ final class CredentialModels {
                         .withSecurity(requiring("petstore_auth")),
                 get("listUsers", "/users"),
                 get("health", "/health").withSecurity(SecurityRequirement.none()))
-                .withSecurity(orderedSchemes("api_key", IN_THE_HEADER,
+                .withSecurity(twoSchemesInOrder("api_key", IN_THE_HEADER,
                         "petstore_auth", new SecurityScheme.Other("oauth2")), Optional.empty());
     }
 
     static ApiModel twoSchemes() {
-        return model(orderedSchemes("key", IN_THE_HEADER,
+        return model(twoSchemesInOrder("key", IN_THE_HEADER,
                         "other", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "token")),
                 Optional.of(new SecurityRequirement(List.of(Set.of("other")))),
                 get("listPets", "/pets"));
@@ -100,7 +100,7 @@ final class CredentialModels {
         return CredentialPlan.gather(List.of(given), model, false);
     }
 
-    static List<Credential> credentials(CredentialPlan.Found found, String operation) {
+    static List<Credential> credentialsOfAnAcceptedKey(CredentialPlan.Found found, String operation) {
         assertThat(found.refusals()).isEmpty();
         return found.plan().forOperation(OperationId.of(operation));
     }
@@ -124,7 +124,7 @@ final class CredentialModels {
         return new SecurityRequirement(List.of(Set.of(scheme)));
     }
 
-    static Map<String, SecurityScheme> orderedSchemes(String first, SecurityScheme one,
+    static Map<String, SecurityScheme> twoSchemesInOrder(String first, SecurityScheme one,
             String second, SecurityScheme other) {
         Map<String, SecurityScheme> schemes = new LinkedHashMap<>();
         schemes.put(first, one);

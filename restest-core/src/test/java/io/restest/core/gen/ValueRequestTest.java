@@ -25,7 +25,7 @@ class ValueRequestTest {
     }
 
     @Test
-    void about_another_shape_keeps_the_examples() {
+    void about_another_schema_of_the_value_keeps_the_examples() {
         ValueRequest request = ValueRequest.of(OPERATION, "owner", ParameterLocation.QUERY,
                 StringSchema.of(), List.of(JsonValue.of("Davis")));
 

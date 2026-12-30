@@ -52,7 +52,7 @@ class MutationSettingsTest {
     }
 
     @Test
-    void accepted_kept_oversized_length_and_oversized_items_below_one_are_refused() {
+    void accepted_kept_or_an_oversized_length_or_item_count_below_one_is_refused() {
         assertThatIllegalArgumentException().isThrownBy(() -> new MutationSettings(true, true,
                 true, true, true, true, true, true, true, true, true, true, true, true, true, true,
                 0, 1, 1))

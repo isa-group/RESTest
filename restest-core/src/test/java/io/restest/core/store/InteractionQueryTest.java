@@ -43,7 +43,7 @@ class InteractionQueryTest {
     }
 
     @Test
-    void an_impossible_status_status_class_or_limit_is_refused() {
+    void an_impossible_status_code_status_class_or_limit_is_refused() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> InteractionQuery.withStatus(99))
                 .withMessageContaining("between 100 and 599");

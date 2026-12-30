@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class EngineStatisticsTest {
 
     @Test
-    void none_has_zero_requests_idle_fraction_busy_and_mean_response_time() {
+    void none_has_no_requests_and_a_zero_idle_fraction_busy_time_and_mean_response_time() {
         EngineStatistics none = EngineStatistics.none();
 
         assertThat(none.requestsSent()).isZero();

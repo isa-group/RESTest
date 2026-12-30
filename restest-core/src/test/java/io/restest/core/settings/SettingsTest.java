@@ -144,7 +144,7 @@ class SettingsTest {
                 "engine.mostRequestsPerMinute", "engine.limitTheRate");
 
         @Test
-        void engine_max_concurrency_given_is_used_and_min_concurrency_and_report_kept() {
+        void engine_max_concurrency_given_changes_neither_min_concurrency_nor_the_report() {
             Settings changed = Settings.from(Map.of("engine.maxConcurrency", "32"));
 
             assertThat(changed.engine().maxConcurrency()).isEqualTo(32);
@@ -159,8 +159,9 @@ class SettingsTest {
                 SettingKey key) throws ReflectiveOperationException {
             Map<String, Object> expected = valuesByName(Settings.defaults());
             Object other = otherThan(expected.get(key.fullName()));
-            // Given its default, a setting that ignores what is typed would pass.
-            assertThat(other).isNotEqualTo(expected.get(key.fullName()));
+            assertThat(other)
+                    .describedAs("given its default, a setting that ignores what is typed would pass")
+                    .isNotEqualTo(expected.get(key.fullName()));
             String typed = other instanceof Duration length
                     ? LengthOfTime.written(length)
                     : String.valueOf(other);
@@ -182,7 +183,7 @@ class SettingsTest {
         }
 
         @Test
-        void from_reads_lengths_of_time_true_in_capitals_text_and_numbers() {
+        void from_reads_a_length_of_time_a_boolean_in_capitals_a_text_and_a_number() {
             Settings changed = Settings.from(Map.of(
                     "engine.readTimeout", "2m",
                     "schedule.stragglerGrace", "500ms",
@@ -626,7 +627,7 @@ class SettingsTest {
         @MethodSource("io.restest.core.settings.SettingsTest#everySetting")
         void every_default_written_out_reads_back_as_itself(SettingKey key) {
             String written = Settings.defaults().written(key);
-            // Naming the rate limits it even at its old value; naming the switch beside it undoes that.
+            // Naming the rate limits it even at its old value; naming the switch undoes that.
             Settings expected = key.fullName().equals("engine.mostRequestsPerMinute")
                     ? Settings.defaults().withEngine(Settings.defaults().engine()
                             .withMostRequestsPerMinute(Integer.parseInt(written)))

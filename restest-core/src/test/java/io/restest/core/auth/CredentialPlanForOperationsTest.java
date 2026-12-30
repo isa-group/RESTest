@@ -2,16 +2,16 @@ package io.restest.core.auth;
 
 import static io.restest.core.auth.CredentialModels.IN_THE_HEADER;
 import static io.restest.core.auth.CredentialModels.KEY;
-import static io.restest.core.auth.CredentialModels.credentials;
+import static io.restest.core.auth.CredentialModels.credentialsOfAnAcceptedKey;
 import static io.restest.core.auth.CredentialModels.fields;
 import static io.restest.core.auth.CredentialModels.gather;
 import static io.restest.core.auth.CredentialModels.get;
 import static io.restest.core.auth.CredentialModels.languageTool;
 import static io.restest.core.auth.CredentialModels.model;
-import static io.restest.core.auth.CredentialModels.orderedSchemes;
 import static io.restest.core.auth.CredentialModels.petstore;
 import static io.restest.core.auth.CredentialModels.post;
 import static io.restest.core.auth.CredentialModels.requiring;
+import static io.restest.core.auth.CredentialModels.twoSchemesInOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -39,7 +39,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-class CredentialPlanPlacingTest {
+class CredentialPlanForOperationsTest {
 
     @Nested
     class PlacingEachKey {
@@ -85,7 +85,7 @@ class CredentialPlanPlacingTest {
 
         @Test
         void of_two_alternatives_made_of_keys_given_only_the_first_is_taken() {
-            ApiModel model = model(orderedSchemes("key", IN_THE_HEADER,
+            ApiModel model = model(twoSchemesInOrder("key", IN_THE_HEADER,
                             "other", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "token")),
                     Optional.of(new SecurityRequirement(List.of(Set.of("other"), Set.of("key")))),
                     get("listPets", "/pets"));
@@ -93,7 +93,7 @@ class CredentialPlanPlacingTest {
             CredentialPlan.Found found = gather(model, AuthGiven.typed("key=" + KEY, 1),
                     AuthGiven.typed("other=Qm7-leakprobe-8x", 2));
 
-            assertThat(credentials(found, "listPets")).extracting(Credential::place)
+            assertThat(credentialsOfAnAcceptedKey(found, "listPets")).extracting(Credential::place)
                     .containsExactly(new Place(Place.Where.QUERY, "token"));
         }
 
@@ -142,7 +142,7 @@ class CredentialPlanPlacingTest {
 
         @Test
         void the_keys_of_one_operation_go_in_one_order_whatever_order_they_are_typed_in() {
-            Map<String, SecurityScheme> schemes = orderedSchemes(
+            Map<String, SecurityScheme> schemes = twoSchemesInOrder(
                     "neverAsked", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Spare"),
                     "asked", IN_THE_HEADER);
             ApiModel model = model(schemes, Optional.of(requiring("asked")),
@@ -153,7 +153,7 @@ class CredentialPlanPlacingTest {
                     AuthGiven.typed("asked=Wt3-leakprobe-6y", 2),
                     AuthGiven.typed("query:apiKey=" + KEY, 3));
 
-            assertThat(credentials(found, "addWord")).containsExactly(
+            assertThat(credentialsOfAnAcceptedKey(found, "addWord")).containsExactly(
                     new Credential(new Place(Place.Where.QUERY, "apiKey"),
                             new Secret(KEY, "REDACTED-AUTH.query.apiKey")),
                     new Credential(new Place(Place.Where.HEADER, "api_key"),
@@ -310,7 +310,7 @@ class CredentialPlanPlacingTest {
 
         @Test
         void a_key_asked_for_nowhere_is_missing_from_every_operation_until_given() {
-            ApiModel two = model(orderedSchemes(
+            ApiModel two = model(twoSchemesInOrder(
                             "first", new SecurityScheme.ApiKey(ParameterLocation.QUERY, "api_key"),
                             "second", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Key")),
                     Optional.empty(),

@@ -117,7 +117,7 @@ class StoredWordsTest {
     @MethodSource("locations")
     void a_location_is_stored_as_its_word_for_a_parameter_and_a_mutation(String name, String word) {
         ParameterLocation location = LOCATIONS.choice(name);
-        // A parameter value never stands for the body: only a change made to the body writes that word.
+        // A parameter value never stands for the body: only a change to the body writes that word.
         if (location != ParameterLocation.BODY) {
             JsonValue document = InteractionDocument.of(answered(TestCase.of(OPERATION,
                     List.of(ParameterValue.of("petId", location, JsonValue.of(7),

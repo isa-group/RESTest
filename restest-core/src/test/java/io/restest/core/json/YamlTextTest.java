@@ -80,11 +80,11 @@ class YamlTextTest {
         @CsvSource({"'a: 1\na: 2\n', my file",
                 "'when: !!timestamp 2026-09-22', not something that can be sent",
                 "'odd: !!float .inf', not a number a request could carry"})
-        void a_repeated_key_a_timestamp_or_an_infinite_number_is_refused_with_its_words(String text,
-                String words) {
+        void a_repeated_key_a_timestamp_or_an_infinite_number_is_refused(String text,
+                String inTheRefusal) {
             assertThatThrownBy(() -> YamlText.read(text, "my file"))
                     .isInstanceOf(JsonException.class)
-                    .hasMessageContaining(words);
+                    .hasMessageContaining(inTheRefusal);
         }
 
         @Test

@@ -79,7 +79,7 @@ class JsonTextTest {
 
     @Test
     void anything_after_the_value_is_refused() {
-        // Each is what a broken API sends: a payload written twice, an error page appended, a warning.
+        // Each is what a broken API sends: a payload written twice, an error page, a warning.
         assertThatExceptionOfType(JsonException.class)
                 .isThrownBy(() -> JsonText.read("{\"a\": 1}{\"a\": 2}"))
                 .withMessageContaining("carried on");

@@ -66,7 +66,6 @@ class EventStreamTest {
         IntStream.range(0, 100).forEach(i -> events.publish(planned()));
         announcedBy.set(events.published());
 
-        // The listener is still stuck on the very first event, and a hundred have been announced.
         assertThat(announcedBy.get()).isEqualTo(100);
         assertThat(events.delivered()).isLessThan(100);
 

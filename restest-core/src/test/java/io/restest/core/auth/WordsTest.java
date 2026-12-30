@@ -1,7 +1,7 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialModels.CORE;
 import static io.restest.core.auth.CredentialModels.KEY;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
 import static io.restest.core.auth.CredentialModels.petstore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -26,7 +26,7 @@ class WordsTest {
         assertThat(AuthGiven.fromTheEnvironment(KEY).named()).isEqualTo("the key in RESTEST_AUTH");
         assertThat(AuthGiven.fromTheEnvironment(KEY).source())
                 .isEqualTo(AuthGiven.Source.ENVIRONMENT);
-        assertThat(AuthGiven.typed(KEY, 3).toString()).doesNotContain(CORE);
+        assertThat(AuthGiven.typed(KEY, 3).toString()).doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test
@@ -35,7 +35,7 @@ class WordsTest {
 
         assertThat(secret.toString()).isEqualTo("REDACTED-AUTH");
         assertThat(new Credential(new Place(Place.Where.HEADER, "api_key"), secret).toString())
-                .doesNotContain(CORE);
+                .doesNotContain(PLAIN_PART_OF_KEY);
         assertThat(secret).isEqualTo(new Secret(KEY, "REDACTED-AUTH"))
                 .hasSameHashCodeAs(new Secret(KEY, "REDACTED-AUTH"))
                 .isNotEqualTo(new Secret(KEY, "REDACTED-AUTH.other"))
@@ -49,7 +49,7 @@ class WordsTest {
         KeyReading.Key key = KeyReading.read(AuthGiven.typed("api_key=" + KEY, 1), petstore());
 
         assertThat(key.secret().value()).isEqualTo(KEY);
-        assertThat(key.toString()).contains("api_key").doesNotContain(CORE);
+        assertThat(key.toString()).contains("api_key").doesNotContain(PLAIN_PART_OF_KEY);
     }
 
     @Test

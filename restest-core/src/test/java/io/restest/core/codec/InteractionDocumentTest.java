@@ -207,7 +207,7 @@ class InteractionDocumentTest {
     }
 
     @Test
-    void every_intent_without_a_mutation_survives() {
+    void every_intent_without_a_mutation_survives_and_pushing_is_written_as_the_files_word() {
         for (Intent intent : List.of(Intent.ACCEPTABLE, Intent.UNKNOWN, Intent.PUSHING)) {
             TestCase testCase = TestCase.of(OperationId.of("GET /pets"), List.of(),
                     Optional.empty(), intent);
@@ -417,7 +417,7 @@ class InteractionDocumentTest {
 
     @Test
     void a_body_under_most_body_bytes_is_kept_whole_and_not_truncated() {
-        // The same attempt throughout: each call to answered() mints a fresh identifier.
+        // The same interaction throughout: each call to answered() mints a fresh identifier.
         Interaction original = answered();
 
         Interaction read = InteractionDocument.toInteraction(

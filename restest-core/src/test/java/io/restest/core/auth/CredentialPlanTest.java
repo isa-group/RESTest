@@ -1,17 +1,17 @@
 package io.restest.core.auth;
 
-import static io.restest.core.auth.CredentialModels.CORE;
 import static io.restest.core.auth.CredentialModels.IN_THE_HEADER;
 import static io.restest.core.auth.CredentialModels.KEY;
-import static io.restest.core.auth.CredentialModels.credentials;
+import static io.restest.core.auth.CredentialModels.PLAIN_PART_OF_KEY;
+import static io.restest.core.auth.CredentialModels.credentialsOfAnAcceptedKey;
 import static io.restest.core.auth.CredentialModels.gather;
 import static io.restest.core.auth.CredentialModels.get;
 import static io.restest.core.auth.CredentialModels.model;
-import static io.restest.core.auth.CredentialModels.orderedSchemes;
 import static io.restest.core.auth.CredentialModels.otherKinds;
 import static io.restest.core.auth.CredentialModels.petstore;
 import static io.restest.core.auth.CredentialModels.requiring;
 import static io.restest.core.auth.CredentialModels.twoSchemes;
+import static io.restest.core.auth.CredentialModels.twoSchemesInOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -38,7 +38,7 @@ class CredentialPlanTest {
             CredentialPlan.Found found = gather(petstore(), AuthGiven.typed(KEY, 1));
 
             assertThat(found.refusals()).isEmpty();
-            assertThat(credentials(found, "getInventory"))
+            assertThat(credentialsOfAnAcceptedKey(found, "getInventory"))
                     .containsExactly(new Credential(new Place(Place.Where.HEADER, "api_key"),
                             new Secret(KEY, "REDACTED-AUTH")));
         }
@@ -48,7 +48,7 @@ class CredentialPlanTest {
             CredentialPlan.Found found = gather(twoSchemes(), AuthGiven.typed("other=" + KEY, 1));
 
             assertThat(found.refusals()).isEmpty();
-            assertThat(credentials(found, "listPets"))
+            assertThat(credentialsOfAnAcceptedKey(found, "listPets"))
                     .containsExactly(new Credential(new Place(Place.Where.QUERY, "token"),
                             new Secret(KEY, "REDACTED-AUTH.other")));
         }
@@ -62,14 +62,14 @@ class CredentialPlanTest {
             CredentialPlan.Found spaced = gather(dhl, AuthGiven.typed("API Key=" + KEY, 1));
             CredentialPlan.Found capitals = gather(dhl, AuthGiven.typed("api key=" + KEY, 1));
 
-            assertThat(credentials(spaced, "track")).extracting(Credential::secret)
+            assertThat(credentialsOfAnAcceptedKey(spaced, "track")).extracting(Credential::secret)
                     .containsExactly(new Secret(KEY, "REDACTED-AUTH.API_Key"));
-            assertThat(credentials(capitals, "track")).extracting(Credential::secret)
+            assertThat(credentialsOfAnAcceptedKey(capitals, "track")).extracting(Credential::secret)
                     .containsExactly(new Secret(KEY, "REDACTED-AUTH.API_Key"));
         }
 
         @Test
-        void of_two_scheme_names_a_key_begins_with_the_longer_is_taken() {
+        void a_key_beginning_with_two_scheme_names_goes_to_the_longer() {
             ApiModel model = model(Map.of(
                             "key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Short"),
                             "key=inner", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Long")),
@@ -78,7 +78,7 @@ class CredentialPlanTest {
 
             CredentialPlan.Found found = gather(model, AuthGiven.typed("key=inner=" + KEY, 1));
 
-            assertThat(credentials(found, "listPets")).extracting(Credential::place)
+            assertThat(credentialsOfAnAcceptedKey(found, "listPets")).extracting(Credential::place)
                     .containsExactly(new Place(Place.Where.HEADER, "X-Long"));
         }
 
@@ -86,15 +86,15 @@ class CredentialPlanTest {
         void a_key_with_its_place_goes_there_whatever_the_capitals_of_the_place() {
             ApiModel nothingDeclared = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
 
-            assertThat(credentials(gather(nothingDeclared,
+            assertThat(credentialsOfAnAcceptedKey(gather(nothingDeclared,
                     AuthGiven.typed("HEADER:X-API-Key=" + KEY, 1)), "listPets"))
                     .containsExactly(new Credential(new Place(Place.Where.HEADER, "X-API-Key"),
                             new Secret(KEY, "REDACTED-AUTH.header.X-API-Key")));
-            assertThat(credentials(gather(nothingDeclared,
+            assertThat(credentialsOfAnAcceptedKey(gather(nothingDeclared,
                     AuthGiven.typed("query:api key=" + KEY, 1)), "listPets"))
                     .containsExactly(new Credential(new Place(Place.Where.QUERY, "api key"),
                             new Secret(KEY, "REDACTED-AUTH.query.api_key")));
-            assertThat(credentials(gather(nothingDeclared,
+            assertThat(credentialsOfAnAcceptedKey(gather(nothingDeclared,
                     AuthGiven.typed("cookie:sid=" + KEY, 1)), "listPets"))
                     .containsExactly(new Credential(new Place(Place.Where.COOKIE, "sid"),
                             new Secret(KEY, "REDACTED-AUTH.cookie.sid")));
@@ -108,7 +108,7 @@ class CredentialPlanTest {
 
             assertThat(found.refusals()).isEmpty();
             assertThat(found.warnings()).isEmpty();
-            assertThat(credentials(found, "getInventory")).extracting(Credential::secret)
+            assertThat(credentialsOfAnAcceptedKey(found, "getInventory")).extracting(Credential::secret)
                     .extracting(Secret::value).containsExactly(KEY);
         }
 
@@ -120,7 +120,7 @@ class CredentialPlanTest {
 
                 assertThat(found.refusals()).describedAs(typed).isEmpty();
                 assertThat(found.warnings()).describedAs(typed).isEmpty();
-                assertThat(credentials(found, "getInventory")).describedAs(typed)
+                assertThat(credentialsOfAnAcceptedKey(found, "getInventory")).describedAs(typed)
                         .extracting(Credential::secret).extracting(Secret::value)
                         .containsExactly(KEY);
                 assertThat(found.plan().placed()).describedAs(typed)
@@ -136,7 +136,7 @@ class CredentialPlanTest {
                         AuthGiven.fromTheEnvironment(KEY + end));
 
                 assertThat(found.warnings()).isEmpty();
-                assertThat(credentials(found, "getInventory")).extracting(Credential::secret)
+                assertThat(credentialsOfAnAcceptedKey(found, "getInventory")).extracting(Credential::secret)
                         .extracting(Secret::value).containsExactly(KEY);
             }
             assertThat(AuthGiven.fromTheEnvironment("\r\n").isEmpty()).isTrue();
@@ -146,7 +146,7 @@ class CredentialPlanTest {
 
         @Test
         void two_keys_whose_names_give_one_mask_get_two_masks() {
-            ApiModel model = model(orderedSchemes(
+            ApiModel model = model(twoSchemesInOrder(
                             "API Key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-One"),
                             "API_Key", new SecurityScheme.ApiKey(ParameterLocation.HEADER, "X-Two")),
                     Optional.of(new SecurityRequirement(List.of(Set.of("API Key", "API_Key")))),
@@ -155,7 +155,7 @@ class CredentialPlanTest {
             CredentialPlan.Found found = gather(model, AuthGiven.typed("API Key=" + KEY, 1),
                     AuthGiven.typed("API_Key=Qm7-leakprobe-8x+z/Pt==", 2));
 
-            assertThat(credentials(found, "track")).extracting(Credential::secret)
+            assertThat(credentialsOfAnAcceptedKey(found, "track")).extracting(Credential::secret)
                     .extracting(Secret::mask)
                     .containsExactlyInAnyOrder("REDACTED-AUTH.API_Key", "REDACTED-AUTH.API_Key.2");
             assertThat(found.plan().placed()).extracting(CredentialPlan.Placed::mask)
@@ -173,7 +173,7 @@ class CredentialPlanTest {
             assertThat(found.warnings()).singleElement().asString()
                     .startsWith("the key in RESTEST_AUTH is a key on its own")
                     .endsWith("the run goes on without it")
-                    .doesNotContain(CORE);
+                    .doesNotContain(PLAIN_PART_OF_KEY);
             assertThat(found.plan().isEmpty()).isTrue();
         }
     }
@@ -182,13 +182,13 @@ class CredentialPlanTest {
     class Refusing {
 
         @Test
-        void no_refusal_repeats_the_key() {
-            Map<String, CredentialPlan.Found> refused = refusedKeys();
+        void every_refusal_leaves_no_plan_does_not_repeat_the_key_and_gives_its_advice() {
+            Map<String, CredentialPlan.Found> refused = refusalsByCase();
 
             refused.forEach((what, found) -> {
                 assertThat(found.refusals()).describedAs(what).isNotEmpty();
                 assertThat(found.refusals()).describedAs(what)
-                        .allSatisfy(refusal -> assertThat(refusal).doesNotContain(CORE));
+                        .allSatisfy(refusal -> assertThat(refusal).doesNotContain(PLAIN_PART_OF_KEY));
                 assertThat(found.plan().isEmpty()).describedAs(what).isTrue();
             });
             assertThat(refused.get("on its own, two schemes").refusals()).singleElement()
@@ -319,7 +319,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        void a_key_that_cannot_reach_the_api_as_it_is_or_safely_is_refused_with_its_words() {
+        void a_key_that_would_not_reach_the_api_as_given_or_could_leak_is_refused_with_its_words() {
             ApiModel pet = petstore();
             ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
             ApiModel otherKinds = otherKinds();
@@ -358,7 +358,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        void a_key_in_the_environment_gets_the_same_words_and_the_run_goes_on() {
+        void a_key_in_the_environment_is_warned_about_with_the_reason_a_typed_one_is_refused() {
             ApiModel pet = petstore();
 
             assertThat(gather(pet, AuthGiven.fromTheEnvironment("api_key=")).warnings())
@@ -371,7 +371,7 @@ class CredentialPlanTest {
         }
 
         @Test
-        void a_key_with_two_faults_is_refused_for_the_first_in_one_order() {
+        void a_key_with_two_faults_is_refused_for_the_one_checked_first() {
             ApiModel pet = petstore();
             ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
 
@@ -406,7 +406,7 @@ class CredentialPlanTest {
                             + "each place");
         }
 
-        private static Map<String, CredentialPlan.Found> refusedKeys() {
+        private static Map<String, CredentialPlan.Found> refusalsByCase() {
             ApiModel pet = petstore();
             ApiModel two = twoSchemes();
             ApiModel none = model(Map.of(), Optional.empty(), get("listPets", "/pets"));
