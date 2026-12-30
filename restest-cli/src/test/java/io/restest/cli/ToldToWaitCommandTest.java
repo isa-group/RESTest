@@ -84,7 +84,7 @@ class ToldToWaitCommandTest {
 
     @Test
     void an_operation_answered_429_is_left_alone_while_the_others_go_on() throws IOException {
-        askForQuiet("/pets");
+        answer429For("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -110,7 +110,7 @@ class ToldToWaitCommandTest {
 
     @Test
     void a_second_operation_told_to_wait_lets_nothing_reach_the_api() throws IOException {
-        askForQuiet("/pets", "/shelters");
+        answer429For("/pets", "/shelters");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -125,7 +125,7 @@ class ToldToWaitCommandTest {
 
     @Test
     void what_is_held_at_the_end_is_never_sent() throws IOException {
-        askForQuietOf("3600", "/pets", "/shelters");
+        answer429ForSeconds("3600", "/pets", "/shelters");
 
         int answer = COMMAND.run(SHELTER, BUDGET);
 
@@ -139,7 +139,7 @@ class ToldToWaitCommandTest {
 
     @Test
     void switched_off_a_429_is_an_answer_like_any_other() throws IOException {
-        askForQuiet("/pets");
+        answer429For("/pets");
 
         int answer = COMMAND.run(SHELTER, BUDGET, "--set", "schedule.waitWhenToldTo=false");
 
@@ -166,11 +166,11 @@ class ToldToWaitCommandTest {
                 .contains(" operations can be tested, seed 1");
     }
 
-    private static void askForQuiet(String... paths) {
-        askForQuietOf("1", paths);
+    private static void answer429For(String... paths) {
+        answer429ForSeconds("1", paths);
     }
 
-    private static void askForQuietOf(String seconds, String... paths) {
+    private static void answer429ForSeconds(String seconds, String... paths) {
         for (String path : paths) {
             COMMAND.api().stubFor(get(urlPathEqualTo(path)).atPriority(1).willReturn(aResponse()
                     .withStatus(429).withHeader("Retry-After", seconds)));
