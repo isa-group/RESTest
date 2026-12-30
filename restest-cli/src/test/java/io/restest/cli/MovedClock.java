@@ -31,7 +31,6 @@ final class MovedClock implements WaitingClock {
     private long nextOrder;
     private int readings;
 
-    // The events of the run; null while none is going.
     private volatile EventStream events;
 
     // Whether the clock hears them too, as it does from its first wait on: each one it hears wakes
@@ -39,7 +38,6 @@ final class MovedClock implements WaitingClock {
     private boolean subscribed;
     private boolean signalled;
 
-    // Null while no listener is held.
     private volatile CountDownLatch heldListener;
     private volatile boolean holdsNoMore;
 
@@ -68,7 +66,6 @@ final class MovedClock implements WaitingClock {
         Duration end = passed().plus(length);
         waitForTheListeners();
         while (moveOn(end)) {
-            // Each turn runs one thing due.
         }
     }
 
@@ -167,8 +164,7 @@ final class MovedClock implements WaitingClock {
         }
     }
 
-    // Runs the next thing due by the end, with the time at its moment. With none, moves the time to
-    // the end and answers false. The lock is free meanwhile, for the listeners to read the time.
+    // The lock is free while the thing due runs, for the listeners to read the time.
     private boolean moveOn(Duration end) throws InterruptedException {
         Due next;
         synchronized (this) {
@@ -185,7 +181,6 @@ final class MovedClock implements WaitingClock {
         return true;
     }
 
-    // A wait of no length, or of less, leaves the time where it is.
     private void moveTo(Duration moment) {
         if (moment.compareTo(passed) > 0) {
             passed = moment;

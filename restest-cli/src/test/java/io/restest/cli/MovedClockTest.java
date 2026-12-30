@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -22,8 +21,7 @@ class MovedClockTest {
     private final List<String> seen = new CopyOnWriteArrayList<>();
 
     @Test
-    @DisplayName("what is due runs in the order of its moments, and of its arrival at the same one")
-    void what_is_due_runs_in_order() throws InterruptedException {
+    void what_is_due_runs_in_the_order_of_its_moments_then_of_its_arrival() throws InterruptedException {
         due(20, "third");
         due(10, "first");
         due(10, "second");
@@ -36,8 +34,7 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("what something due puts down for later runs in the same wait, if it is in time")
-    void something_due_puts_down_more() throws InterruptedException {
+    void what_something_due_puts_down_runs_in_the_same_wait() throws InterruptedException {
         clock.after(millis(10), () -> due(5, "put down on the way"));
 
         clock.sleep(millis(30));
@@ -46,8 +43,7 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("a wait for a permit ends with the permit, and no time passes after it")
-    void no_time_passes_past_a_permit() throws InterruptedException {
+    void a_wait_for_a_permit_ends_when_the_permit_comes() throws InterruptedException {
         Semaphore permits = new Semaphore(1);
 
         assertThat(clock.tryAcquire(permits, 1, millis(50))).isTrue();
@@ -65,9 +61,7 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("a listener is let go when its wait is over, and the time waits for it until it "
-            + "is done or waits again")
-    void a_listener_is_let_go_by_the_time() throws InterruptedException {
+    void a_held_listener_is_let_go_when_its_wait_is_over() throws InterruptedException {
         try (MovedClock.OpenEvents open = clock.openEvents()) {
             open.stream().subscribe(event -> {
                 clock.holdListenerFor(millis(10));
@@ -87,8 +81,7 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("the wait for the reports lasts as long as a listener is busy, or to its limit")
-    void the_reports_are_waited_for_in_this_time() {
+    void the_wait_for_the_reports_lasts_while_a_listener_is_busy_or_to_its_limit() {
         try (MovedClock.OpenEvents open = clock.openEvents()) {
             assertThat(clock.awaitDelivery(open.stream(), millis(50)))
                     .describedAs("nothing was announced").isTrue();
@@ -104,7 +97,6 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("the events of a run close once their listeners have finished waiting")
     void the_events_close_once_everything_is_heard() {
         EventStream events;
         try (MovedClock.OpenEvents open = clock.openEvents()) {
@@ -121,9 +113,7 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("events closed with a listener still waiting fail the test, and the listener is "
-            + "let go")
-    void closing_on_a_listener_that_waits_fails_the_test() {
+    void closing_on_a_waiting_listener_fails_the_test_and_lets_it_go() {
         MovedClock.OpenEvents open = clock.openEvents();
         open.stream().subscribe(event -> {
             clock.holdListenerFor(Duration.ofMinutes(2));
@@ -138,7 +128,6 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("a listener stuck in real time fails the test instead of holding it up")
     void a_stuck_listener_fails_the_test() {
         MovedClock impatient = new MovedClock(millis(50));
         CountDownLatch stuck = new CountDownLatch(1);
@@ -162,7 +151,6 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("a loop that reads the time for ever without waiting fails the test")
     void a_loop_that_never_waits_fails_the_test() throws InterruptedException {
         readTheTime(900_000);
         clock.sleep(millis(1));
@@ -173,7 +161,6 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("an interruption ends every wait, as it ends those of a real clock")
     void an_interruption_ends_every_wait() {
         try (MovedClock.OpenEvents open = clock.openEvents()) {
             Thread.currentThread().interrupt();
@@ -196,7 +183,6 @@ class MovedClockTest {
     }
 
     @Test
-    @DisplayName("the hour may change, and the reading goes round without noticing")
     void the_reading_does_not_follow_the_hour() throws InterruptedException {
         Instant before = clock.instant();
         long began = clock.nanoTime();
