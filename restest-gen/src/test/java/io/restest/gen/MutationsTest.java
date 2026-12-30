@@ -64,7 +64,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -76,13 +75,10 @@ class MutationsTest {
             "wrongContentType", "beyondItsWidth");
 
     @Nested
-    @DisplayName("leaving out what is required")
     class DropRequired {
 
         @Test
-        @DisplayName("a required query parameter, header or cookie; never the path, never a header "
-                + "the client writes itself, never an optional one")
-        void required_parameters_are_left_out() {
+        void drop_required_leaves_out_a_required_query_header_or_cookie_parameter_only() {
             List<TestCase> changed = changes("dropRequired", FIND_PETS, FOUND);
 
             assertThat(changed).allSatisfy(each -> {
@@ -101,8 +97,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a required property of the body, at any depth; never one the API only returns")
-        void required_properties_are_left_out() {
+        void drop_required_leaves_out_a_required_property_at_any_depth_but_a_read_only_one() {
             List<TestCase> changed = changes("dropRequired", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -127,13 +122,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("sending a required parameter somewhere else")
     class WrongLocation {
 
         @Test
-        @DisplayName("to the query string, a header or a cookie other than its own, and never "
-                + "where the operation declares something of that name")
-        void a_required_parameter_is_moved() {
+        void wrong_location_moves_a_required_parameter_where_nothing_of_its_name_is_declared() {
             List<TestCase> changed = changes("wrongLocation", FIND_PETS, FOUND);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
@@ -162,13 +154,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("sending a value of another kind")
     class WrongType {
 
         @Test
-        @DisplayName("a word that is no whole number where a parameter is one; nothing where a "
-                + "parameter is a word, since any text is a word")
-        void a_word_for_a_number() {
+        void wrong_type_sends_a_word_for_a_whole_number_and_nothing_for_a_string() {
             List<TestCase> changed = changes("wrongType", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -194,9 +183,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("words that are not what a number or a yes-or-no parameter is declared to be, "
-                + "and only those")
-        void the_words_refused_by_what_is_declared() {
+        void wrong_type_sends_only_words_a_number_or_boolean_parameter_refuses() {
             Operation find = Operation.of(HttpMethod.GET, "/find",
                             List.of(Parameter.of("ratio", ParameterLocation.QUERY, true,
                                             NumberSchema.of(NumberKind.NUMBER)),
@@ -232,8 +219,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("inside a body, any other kind the shape does not accept, but never null")
-        void another_kind_inside_a_body() {
+        void wrong_type_inside_a_body_sends_any_kind_the_shape_refuses_but_null() {
             List<TestCase> changed = changes("wrongType", ADD_PET, ADDED);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
@@ -250,10 +236,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a number with a fraction where a whole number is declared, a number written "
-                + "as a word, lists of empty lists, the awkward values the run holds - and none of "
-                + "the declared kind")
-        void many_other_kinds() {
+        void wrong_type_sends_fractions_numbers_as_words_nested_empty_arrays_and_awkward_values() {
             NumberSchema whole = NumberSchema.of(NumberKind.INTEGER);
             Operation addCount = Operation.of(HttpMethod.POST, "/count")
                     .withRequestBody(RequestBodyModel.json(ObjectSchema.of(Map.of("n", whole),
@@ -282,9 +265,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("only the list called what the pushing strategy names lends its values, which "
-                + "in a run is RESTest's own; a list somebody handed over lends nothing")
-        void only_the_list_to_push_with_lends_its_values() throws Exception {
+        void only_the_fuzzing_dictionary_lends_its_awkward_values() throws Exception {
             Dictionary toPushWith = DictionaryDocument.readOwn("""
                     version: 1
                     name: fuzzing
@@ -341,9 +322,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("words that arrive as written: in a header none the client would trim, and "
-                + "none that cannot travel in one; in no parameter one as long as an oversized word")
-        void words_that_arrive_as_written() {
+        void wrong_type_sends_words_that_arrive_as_written() {
             Operation get = Operation.of(HttpMethod.GET, "/items/{id}", List.of(
                             Parameter.of("id", ParameterLocation.PATH, true,
                                     NumberSchema.of(NumberKind.INTEGER)),
@@ -399,12 +378,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("stepping one past a limit")
     class OutsideABound {
 
         @Test
-        @DisplayName("one below the smallest number allowed, one above the largest")
-        void numbers_one_past() {
+        void outside_a_bound_sends_one_below_the_minimum_and_one_above_the_maximum() {
             List<TestCase> changed = changes("outsideABound", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -416,9 +393,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("one character fewer than the fewest, one more than the most, and one item "
-                + "more than a list may hold")
-        void lengths_and_counts_one_past() {
+        void outside_a_bound_sends_one_character_or_item_past_a_length_or_count() {
             List<TestCase> changed = changes("outsideABound", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -443,12 +418,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("stepping off a closed list, or against a spelling rule")
     class OffTheList {
 
         @Test
-        @DisplayName("a word of the same kind that is not on the list")
-        void off_the_list() {
+        void break_an_enumeration_sends_a_value_of_the_same_kind_not_in_the_enum() {
             List<TestCase> changed = changes("breakAnEnumeration", FIND_PETS, FOUND);
 
             assertThat(changed).extracting(each -> each.parameterValue("status",
@@ -458,8 +431,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a word its pattern refuses, close to the one that was accepted")
-        void against_the_pattern() {
+        void break_a_pattern_sends_a_value_the_pattern_refuses_close_to_the_accepted_one() {
             List<TestCase> changed = changes("breakAPattern", FIND_PETS, FOUND);
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
@@ -472,8 +444,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a long word is quoted cut between two characters, never inside an emoji")
-        void quoted_whole_characters() {
+        void a_long_value_is_quoted_cut_between_characters_never_inside_an_emoji() {
             // Written as JSON, the quote and thirty-eight letters come first, so the fortieth
             // character, where the quote stops, is the emoji - two halves in a Java string.
             String word = "x".repeat(38) + "😀";
@@ -499,12 +470,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("sending nothing, or an empty value")
     class NothingAndEmpty {
 
         @Test
-        @DisplayName("null only inside a body, and only where the shape does not allow it")
-        void null_where_it_is_not_allowed() {
+        void send_null_only_inside_a_body_where_the_shape_refuses_null() {
             List<TestCase> changed = changes("sendNull", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -516,8 +485,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("an empty value where the document forbids one, never in the path")
-        void empty_where_it_is_forbidden() {
+        void send_empty_where_the_document_forbids_empty_never_in_the_path() {
             assertThat(changes("sendEmpty", FIND_PETS, FOUND))
                     .extracting(each -> each.mutation().orElseThrow().path())
                     .describedAs("an empty word is not a number, not on status's list, and not "
@@ -533,12 +501,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("sending far too much")
     class FarTooMuch {
 
         @Test
-        @DisplayName("beyond a stated most, as a violation")
-        void beyond_a_stated_most() {
+        void oversize_beyond_a_stated_maximum_expects_a_refusal() {
             List<TestCase> changed = changes("oversize", ADD_PET, ADDED);
 
             assertThat(changed).extracting(each -> each.mutation().orElseThrow().path())
@@ -555,8 +521,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("an oversized value is as long as the settings say")
-        void as_long_as_the_settings_say() {
+        void an_oversized_value_is_as_long_as_the_settings_say() {
             Map<String, String> given = onlyTheSwitch("oversize");
             given.put("mutation.oversizedLength", "40");
             List<TestCase> names = new ArrayList<>();
@@ -580,7 +545,6 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("a word that only looks like its format")
     class NotQuiteTheFormat {
 
         private final Operation book = Operation.of(HttpMethod.POST, "/bookings/{code}",
@@ -613,9 +577,7 @@ class MutationsTest {
                 InteractionId.generate());
 
         @Test
-        @DisplayName("an impossible date, an address with nothing after its dot, an identifier too "
-                + "short: one of the format's near misses, in a parameter or in a body")
-        void near_misses_of_the_format() {
+        void break_a_format_sends_a_near_miss_of_the_format_in_a_parameter_or_a_body() {
             List<TestCase> changed = changesIn(book, booked, "breakAFormat");
 
             assertThat(changed).isNotEmpty().allSatisfy(each -> {
@@ -671,8 +633,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("switched off with its own switch, the others carrying on")
-        void switched_off_on_its_own() {
+        void break_a_format_switched_off_alone_leaves_the_others_on() {
             Map<String, String> allButIt = new HashMap<>();
             allButIt.put("mutation.breakAFormat", "false");
             List<TestCase> changed = draw(Settings.from(allButIt).mutation(), book, booked);
@@ -683,13 +644,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("the edges of a kind of number")
     class TheEdgesOfANumber {
 
         @Test
-        @DisplayName("past what the kind of number its format names can hold, as a violation, in "
-                + "a body or a parameter")
-        void beyond_its_width() {
+        void beyond_its_width_sends_past_what_the_format_of_a_number_holds() {
             List<TestCase> changed = changes("beyondItsWidth", ADD_READING, READ);
 
             assertThat(changed).allSatisfy(each -> assertThat(each.intent())
@@ -719,9 +677,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("never a header the client writes its own value into, which no change would "
-                + "reach")
-        void never_a_header_the_client_writes_over() {
+        void beyond_its_width_never_changes_a_header_the_client_writes() {
             StringSchema json = new StringSchema(SchemaMetadata.none().withEnumeration(List.of(
                     JsonValue.of("application/json"))), Optional.empty(), Optional.empty(),
                     Optional.empty(), Optional.empty());
@@ -748,8 +704,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("not past a width where the document's own bound lets that number through")
-        void not_where_the_document_lets_it_through() {
+        void beyond_its_width_skips_a_width_the_bound_of_the_document_lets_through() {
             NumberSchema unsigned = new NumberSchema(SchemaMetadata.none(), NumberKind.INTEGER,
                     Optional.empty(), Optional.empty(), Optional.of(new BigDecimal("4294967295")),
                     Optional.empty(), Optional.empty(), Optional.of("int32"));
@@ -768,8 +723,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a body that is one number is a number like any other")
-        void a_body_that_is_one_number() {
+        void a_body_that_is_one_number_is_changed_like_any_number() {
             Operation addCount = Operation.of(HttpMethod.POST, "/count")
                     .withRequestBody(RequestBodyModel.json(number(NumberKind.INTEGER, "int32"),
                             true))
@@ -803,12 +757,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("switching changes off, and what is never touched")
     class SwitchedOff {
 
         @Test
-        @DisplayName("left as they are, the settings make changes that each expect a refusal")
-        void by_default_each_expects_a_refusal() {
+        void by_default_each_mutation_expects_a_refusal() {
             assertThat(draw(MutationSettings.defaults(), ADD_PET, ADDED))
                     .isNotEmpty()
                     .allSatisfy(each -> assertThat(each.intent())
@@ -816,8 +768,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("with every change off nothing is changed at all")
-        void every_change_off_changes_nothing() {
+        void with_every_mutation_off_nothing_is_changed() {
             MutationSettings off = MutationSettings.defaults().withNothingChanged();
 
             assertThat(draw(off, ADD_PET, ADDED)).isEmpty();
@@ -825,9 +776,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("every kind of change, all on, and every one of them is different from what "
-                + "was accepted and names it")
-        void everything_on() {
+        void with_every_kind_on_each_change_differs_from_the_accepted_request_and_names_it() {
             List<TestCase> changed = new ArrayList<>(draw(EVERY_CHANGE, ADD_PET, ADDED));
             changed.addAll(draw(EVERY_CHANGE, FIND_PETS, FOUND));
             changed.addAll(draw(EVERY_CHANGE, ADD_READING, READ));
@@ -848,8 +797,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("a body sent as the fields of a web form is left alone")
-        void a_form_is_left_alone() {
+        void a_form_body_is_left_alone() {
             AcceptedRequests.Accepted byForm = new AcceptedRequests.Accepted(
                     TestCase.of(ADD_PET_BY_FORM.id(), List.of(), new BodyValue(
                             "application/x-www-form-urlencoded", REX,
@@ -861,13 +809,10 @@ class MutationsTest {
     }
 
     @Nested
-    @DisplayName("each kind of change: its switch, whether it is judged by the shape, its order")
     class EachKind {
 
         @Test
-        @DisplayName("each kind is switched on by the setting of its own name and by no other, and "
-                + "none is with mutation.violations off")
-        void each_kind_has_its_own_switch() {
+        void each_kind_is_switched_on_by_its_own_setting_alone_and_none_with_violations_off() {
             for (String name : OPERATORS) {
                 Map<String, String> given = onlyTheSwitch(name);
                 assertThat(switchedOn(Settings.from(given).mutation()))
@@ -882,9 +827,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("leaving a value out, an empty body, a body that is not JSON and one under "
-                + "the wrong media type are the kinds not judged against the shape")
-        void the_kinds_not_judged_by_the_shape() {
+        void drop_required_empty_body_not_json_and_wrong_content_type_are_not_judged_against_the_shape() {
             assertThat(Arrays.stream(Mutations.Operator.values())
                             .filter(each -> !each.judgesTheShape())
                             .map(Mutations.Operator::written))
@@ -893,8 +836,7 @@ class MutationsTest {
         }
 
         @Test
-        @DisplayName("the kinds keep their order, which the draw of a kind follows")
-        void the_kinds_keep_their_order() {
+        void the_kinds_keep_the_order_the_draw_follows() {
             assertThat(Arrays.stream(Mutations.Operator.values()).map(Mutations.Operator::written))
                     .containsExactlyElementsOf(OPERATORS);
         }
