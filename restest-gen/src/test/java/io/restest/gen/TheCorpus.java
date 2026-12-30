@@ -26,27 +26,17 @@ final class TheCorpus {
     }
 
     static ApiModel priority(String api) {
-        Path document = specifications().resolve("restleague-2027").resolve(api)
-                .resolve("openapi.yaml");
-        if (!Files.isRegularFile(document)) {
-            throw new IllegalArgumentException("the priority corpus has no " + api);
-        }
-        return parse(document);
+        return parse(fileIn("priority", "restleague-2027", api));
     }
 
     static ApiModel community(String api) {
-        Path document = specifications().resolve("community").resolve(api)
-                .resolve("openapi.yaml");
-        if (!Files.isRegularFile(document)) {
-            throw new IllegalArgumentException("the community corpus has no " + api);
-        }
-        return parse(document);
+        return parse(fileIn("community", "community", api));
     }
 
     static List<Document> documents() {
         return all().stream()
-                .map(document -> new Document(document.getParent().getFileName().toString(),
-                        parse(document)))
+                .map(file -> new Document(file.getParent().getFileName().toString(),
+                        parse(file)))
                 .toList();
     }
 
@@ -65,9 +55,9 @@ final class TheCorpus {
         Path corpus = specifications();
         try (Stream<Path> tree = Files.walk(corpus)) {
             return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString()
+                    .filter(file -> file.getFileName().toString()
                             .matches("openapi\\.(yaml|yml|json)"))
-                    .filter(path -> !corpus.relativize(path).startsWith("fixtures"))
+                    .filter(file -> !corpus.relativize(file).startsWith("fixtures"))
                     .sorted()
                     .toList();
         } catch (IOException unreadable) {
@@ -75,9 +65,25 @@ final class TheCorpus {
         }
     }
 
-    static ApiModel parse(Path document) {
-        return READ.computeIfAbsent(document.toAbsolutePath().normalize(),
-                path -> new SwaggerSpecificationParser().parse(path.toString()));
+    private static Path fileIn(String corpus, String folder, String api) {
+        Path apiFolder = specifications().resolve(folder).resolve(api);
+        List<Path> files = Stream.of("openapi.yaml", "openapi.yml", "openapi.json")
+                .map(apiFolder::resolve)
+                .filter(Files::isRegularFile)
+                .toList();
+        if (files.isEmpty()) {
+            throw new IllegalArgumentException("the " + corpus + " corpus has no " + api);
+        }
+        if (files.size() > 1) {
+            throw new IllegalArgumentException("the " + corpus + " corpus has more than one document for "
+                    + api + ": " + files);
+        }
+        return files.get(0);
+    }
+
+    private static ApiModel parse(Path file) {
+        return READ.computeIfAbsent(file.toAbsolutePath().normalize(),
+                absolute -> new SwaggerSpecificationParser().parse(absolute.toString()));
     }
 
     static Operation operation(ApiModel model, HttpMethod method, String path) {
@@ -88,7 +94,7 @@ final class TheCorpus {
                         + method + " " + path));
     }
 
-    static Path specifications() {
+    private static Path specifications() {
         Path candidate = Path.of("").toAbsolutePath();
         while (candidate != null) {
             if (Files.isRegularFile(candidate.resolve("pom.xml"))
