@@ -16,7 +16,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,8 +27,7 @@ class RetryAfterTest {
     private static final Instant LATEST = NOW.plus(Duration.ofHours(1));
 
     @Test
-    @DisplayName("a number of seconds is a wait of that many seconds from now")
-    void seconds() {
+    void a_number_of_seconds_is_a_wait_of_that_many_seconds() {
         assertThat(RetryAfter.until(reply("Retry-After", "30"), NOW, LATEST))
                 .contains(NOW.plusSeconds(30));
         assertThat(RetryAfter.until(reply("Retry-After", "  7 "), NOW, LATEST))
@@ -39,15 +37,13 @@ class RetryAfterTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"Thu, 29 Oct 2026 10:00:45 GMT", "Thursday, 29-Oct-26 10:00:45 GMT",
             "Thu Oct 29 10:00:45 2026"})
-    @DisplayName("a moment is read in each of the three ways HTTP writes one")
-    void each_way_of_writing_a_moment(String moment) {
+    void a_moment_is_read_in_each_way_http_writes_one(String moment) {
         assertThat(RetryAfter.until(reply("Retry-After", moment), NOW, LATEST))
                 .contains(NOW.plusSeconds(45));
     }
 
     @Test
-    @DisplayName("a moment whose day name is wrong is read by its date, in the current way as in the old ones")
-    void a_wrong_day_name_changes_nothing() {
+    void a_moment_with_a_wrong_day_name_is_read_by_its_date() {
         // 29 October 2026 is a Thursday.
         for (String moment : List.of("Wed, 29 Oct 2026 10:00:45 GMT",
                 "Wednesday, 29-Oct-26 10:00:45 GMT", "Wed Oct 29 10:00:45 2026")) {
@@ -57,8 +53,7 @@ class RetryAfterTest {
     }
 
     @Test
-    @DisplayName("asctime pads a day of one digit with a space")
-    void asctime_with_a_day_of_one_digit() {
+    void an_asctime_day_of_one_digit_padded_with_a_space_is_read() {
         Instant fifth = Instant.parse("2026-11-05T09:00:00Z");
 
         assertThat(RetryAfter.until(reply("Retry-After", "Thu Nov  5 09:00:30 2026"), fifth,
@@ -66,15 +61,13 @@ class RetryAfterTest {
     }
 
     @Test
-    @DisplayName("a two-digit year more than fifty years ahead is the one a century before, so 94 is past")
-    void a_two_digit_year_is_read_as_http_says() {
+    void a_two_digit_year_over_fifty_years_ahead_is_in_the_century_before() {
         // 1994, not 2094: a wait of no time at all, never one past the end of the run.
         assertThat(RetryAfter.until(reply("Retry-After", "Sunday, 06-Nov-94 08:49:37 GMT"), NOW,
                 LATEST)).contains(NOW);
     }
 
     @Test
-    @DisplayName("a moment is measured from the reply's own Date, so a clock out of step changes nothing")
     void a_moment_is_measured_from_the_replys_date() {
         // The API's clock is five minutes behind ours; it asks for twenty seconds.
         Interaction reply = reply("Date", "Thu, 29 Oct 2026 09:55:00 GMT",
@@ -84,7 +77,6 @@ class RetryAfterTest {
     }
 
     @Test
-    @DisplayName("a Date that cannot be read leaves the moment measured from the run's own clock")
     void an_unreadable_date_falls_back_to_the_clock() {
         Interaction reply = reply("Date", "yesterday",
                 "Retry-After", "Thu, 29 Oct 2026 10:00:20 GMT");
@@ -93,8 +85,7 @@ class RetryAfterTest {
     }
 
     @Test
-    @DisplayName("a moment already past, and 0, are a wait of no time at all")
-    void past_and_zero_wait_no_time() {
+    void a_moment_already_past_and_zero_are_a_wait_of_no_time() {
         assertThat(RetryAfter.until(reply("Retry-After", "Thu, 29 Oct 2026 09:00:00 GMT"), NOW,
                 LATEST)).contains(NOW);
         assertThat(RetryAfter.until(reply("Retry-After", "0"), NOW, LATEST)).contains(NOW);
@@ -103,7 +94,6 @@ class RetryAfterTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"86400", "100000000000000000", "9223372036854775807",
             "99999999999999999999999999", "Fri, 31 Dec 9999 23:59:59 GMT"})
-    @DisplayName("a wait longer than the run has left ends where the run does, and never fails")
     void a_wait_past_the_end_ends_with_the_run(String value) {
         assertThat(RetryAfter.until(reply("Retry-After", value), NOW, LATEST)).contains(LATEST);
     }
@@ -111,34 +101,29 @@ class RetryAfterTest {
     @ParameterizedTest(name = "\"{0}\"")
     @ValueSource(strings = {"", "soon", "-5", "1.5", "1e3", "+30", "Thu, 32 Oct 2026 10:00:00 GMT",
             "Sunday, 06-Xyz-94 08:49:37 GMT", "Sun Nov 31 08:49:37 1994"})
-    @DisplayName("anything that cannot be read is as if the header were not there")
-    void what_cannot_be_read_is_nothing(String value) {
+    void what_cannot_be_read_is_as_if_the_header_were_not_there(String value) {
         assertThat(RetryAfter.until(reply("Retry-After", value), NOW, LATEST)).isEmpty();
     }
 
     @Test
-    @DisplayName("a reply without the header says nothing")
-    void no_header_says_nothing() {
+    void a_reply_without_the_header_says_nothing() {
         assertThat(RetryAfter.until(reply(), NOW, LATEST)).isEmpty();
     }
 
     @Test
-    @DisplayName("of several Retry-After headers, the first that can be read counts")
     void the_first_readable_header_counts() {
         assertThat(RetryAfter.until(reply("Retry-After", "later", "Retry-After", "12",
                 "Retry-After", "40"), NOW, LATEST)).contains(NOW.plusSeconds(12));
     }
 
     @Test
-    @DisplayName("a run already past its end waits no time, whatever the reply says")
     void a_run_past_its_end_waits_nothing() {
         assertThat(RetryAfter.until(reply("Retry-After", "30"), NOW, NOW.minusSeconds(1)))
                 .contains(NOW);
     }
 
     @Test
-    @DisplayName("the headers of a reply whose body broke off are read too")
-    void a_reply_cut_short_is_read() {
+    void the_headers_of_a_reply_cut_short_are_read() {
         Interaction cutShort = Interaction.malformedResponse(testCase(),
                 HttpRequestRecord.of(HttpMethod.GET, "http://localhost/pets"),
                 new InteractionOutcome.MalformedResponse("the reply stopped after 3 bytes",
