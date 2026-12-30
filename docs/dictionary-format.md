@@ -1,7 +1,7 @@
 # The dictionary format
 
 Pass `--dictionary` to supply values for specific places in a request.
-Save this file as `clinic.yaml` in a built checkout for the [clinic](manual/03-a-first-run.md).
+[Start the clinic](manual/03-a-first-run.md#a-practice-api) and save this file as `clinic.yaml`.
 
 ```yaml
 version: 1
@@ -10,7 +10,7 @@ keyedBy: operationAndParameter
 values:
   listOwners:
     lastName: [Franklin, Davis]
-  "GET /owners/{ownerId}":
+  getOwner:
     ownerId: [1, 2, 3]
   addOwner:
     body.city: [Madison, Seville]
@@ -18,8 +18,7 @@ values:
 ```
 
 ```bash
-spec=restest-spec/src/test/resources/specifications/restleague-2027/pet-clinic/openapi.yaml
-./restest run "$spec" --url http://localhost:9966/petclinic/api --dictionary clinic.yaml
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --dictionary clinic.yaml
 ```
 
 Repeat `--dictionary` for more files or directories.
@@ -45,7 +44,7 @@ To share surnames, write `lastName: &surnames [Franklin, Davis]` under `listOwne
 
 ### Naming an operation
 
-Use the declared `operationId` such as `getOwner`, or the method and path such as `GET /owners/{ownerId}`.
+Use the declared `operationId` such as `getOwner`, or the method and path such as `GET /api/owners/{ownerId}`.
 Write the method in capitals, one space and the exact path including braces.
 Quotes around this YAML key are optional.
 

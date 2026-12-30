@@ -3,11 +3,10 @@
 Use `--set` to change one setting or `--settings` to reuse a file across runs.
 RESTest needs neither to start.
 
-From a built checkout, for one request at a time against the [clinic](manual/03-a-first-run.md), run
+[Start the clinic](manual/03-a-first-run.md#a-practice-api) and run this command for one request at a time.
 
 ```bash
-spec=restest-spec/src/test/resources/specifications/restleague-2027/pet-clinic/openapi.yaml
-./restest run "$spec" --url http://localhost:9966/petclinic/api --set engine.maxConcurrency=1
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --set engine.maxConcurrency=1
 ```
 
 - Choose operations and value sources in [the plan](campaign-format.md).
@@ -90,6 +89,7 @@ The console counts changes from defaults. A source of `worked out` marks a value
    With only `maximum: -50`, the range is −1,050 to −50. See [generation](#generation).
 5. **Optional parameters.** With `optionalParametersBySize` on, `optionalParameterContinueChance` shapes the count.
    With it off, `optionalBodyChance` controls each parameter independently as well as optional bodies.
+   At `optionalBodyChance=0.9`, the chance of omitting all `n` optional parameters in those independent draws is 0.1ⁿ.
    See [limitations](known-limitations.md#what-a-run-sends).
 
 ## Every setting
@@ -138,7 +138,6 @@ Rate limits apply at dispatch. The summary counts time spent keeping the rate as
 ### `generation.*`
 
 Implied formats include dates, email addresses, test card numbers, country codes, passwords, user names, names and genders.
-With independent draws at 0.9, the chance of omitting all `n` optional parameters is 0.1ⁿ.
 
 | Setting | Default | What it does |
 |---|---|---|

@@ -3,8 +3,11 @@
 Use a draft-07 validator to check a [dictionary](dictionary-format.md) or [plan](campaign-format.md) before running RESTest.
 The schemas describe allowed fields, types and values. RESTest checks files itself even without a schema.
 
-For [settings](settings.md), run `restest run --settings settings.yaml --print-settings`.
-RESTest checks alternate spellings and dependencies between settings. It exits with `0` on success or `2` on error.
+[Settings](settings.md) have no schema. RESTest accepts numbers as numbers or text and durations such as `2m` or `PT2M`.
+It also checks settings against one another, such as each wait against `callTimeout`.
+
+Run `restest run --settings settings.yaml --print-settings` to check the file.
+RESTest exits with `0` on success or `2` on error.
 
 ## Where they are
 
@@ -28,7 +31,7 @@ docker run --rm --entrypoint cat ghcr.io/isa-group/restest:<version> /opt/restes
 
 ## In an editor
 
-Save the [clinic](manual/06-dictionaries.md#a-dictionary-for-the-clinic) dictionary below as `clinic.yaml`.
+Save this shorter [clinic dictionary](manual/06-dictionaries.md#a-dictionary-for-the-clinic) as `clinic-small.yaml`.
 The YAML language server uses the first comment for checks and completion.
 RESTest ignores that comment.
 
@@ -42,15 +45,22 @@ values:
     lastName: [Franklin, Davis]
 ```
 
+[Start the clinic](manual/03-a-first-run.md#a-practice-api) to try the dictionary.
+
+```bash
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --dictionary clinic-small.yaml
+```
+
 For JSON, associate the schema in the editor settings. RESTest rejects a `$schema` field inside the file.
 
 ## With a validator
 
-From a checkout, run [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema).
+Save the two schemas in a `schemas` directory using the [file names above](#where-they-are).
+Run [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema).
 These commands produced the output below with version **0.40.0**.
 
 ```bash
-uvx check-jsonschema --schemafile schemas/dictionary.schema.json clinic.yaml
+uvx check-jsonschema --schemafile schemas/dictionary.schema.json clinic-small.yaml
 ```
 
 ```
@@ -61,21 +71,21 @@ Replace the list with `lastName: Franklin` and repeat the command.
 
 ```
 Schema validation errors were encountered.
-  clinic.yaml::$.values.listOwners.lastName: 'Franklin' is not of type 'array'
+  clinic-small.yaml::$.values.listOwners.lastName: 'Franklin' is not of type 'array'
 ```
 
 Print and validate the default plan. It gives the same success message.
 
 ```bash
-./restest run --print-campaign > plan.yaml
-uvx check-jsonschema --schemafile schemas/campaign.schema.json plan.yaml
+restest run --print-campaign > printed-plan.yaml
+uvx check-jsonschema --schemafile schemas/campaign.schema.json printed-plan.yaml
 ```
 
 In the `fuzzing` strategy, replace `- source: random` with `- source: exmaple` and repeat the validation.
 
 ```
 Schema validation errors were encountered.
-  plan.yaml::$.strategies[3].sources[0]: {'source': 'exmaple'} is not valid under any of the given schemas
+  printed-plan.yaml::$.strategies[3].sources[0]: {'source': 'exmaple'} is not valid under any of the given schemas
   Underlying errors caused this.
 
   Best Match:
@@ -91,7 +101,8 @@ The validator also tries the other two forms of an entry, `dictionary` and `weig
 
 ## For a language model
 
-- Outlines can accept numbers outside the schema bounds, such as a share of 0 or a weight of 101.
+- Outlines is a library that guides model output with a schema.
+  It can accept numbers outside the bounds, such as a share of 0 or a weight of 101.
 - Strict modes of hosted model services refuse both schemas because operation and dictionary names vary.
   Supply the schema as instructions and validate the file separately.
 
@@ -105,10 +116,10 @@ See [ADR-0035](adr/0035-json-schemas-of-the-dictionary-and-the-plan.md) for the 
 | A weighted group has fewer than two sources, including an empty group | Rejects the plan |
 | Duplicate strategy names, blank names or an empty dictionary name in a group | Rejects the file |
 | A dictionary uses the reserved name `fuzzing` or a plan requests that dictionary | Rejects the file |
-| A key occurs twice in one mapping | Rejects the file while reading it, before schema validation could detect the duplicate |
+| A key occurs twice in one mapping | Rejects the duplicate while reading the file. A schema cannot detect duplicate keys |
 | Unknown operation in a dictionary or under `only` | Warns and continues |
 | Named dictionary missing from the run | Warns and continues |
-| Mixed-case method such as `Get` | Accepts it. The schema requires all capitals or all lower case |
+| A mixed-case method under `methods`, such as `Get` | Accepts it. The schema requires all capitals or all lower case |
 
 The schema catches unknown fields, missing required fields, unsupported versions and unknown source words.
 For operation and parameter names, check [dictionary warnings](dictionary-format.md#what-a-run-says-about-your-file).

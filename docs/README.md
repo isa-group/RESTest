@@ -14,7 +14,7 @@ what to look things up in afterwards.
 | [The plan file](campaign-format.md) | Strategies, value sources and operation filters for `--campaign` |
 | [The dictionary format](dictionary-format.md) | Values for parameters and bodies with `--dictionary` |
 | [The JSON Schemas](schemas.md) | How to validate a dictionary or plan and what RESTest checks separately |
-| [The settings](settings.md) | Every setting, its default and the four sources of its value in priority order |
+| [The settings](settings.md) | Every setting, its default and the four places a value can be given, in priority order |
 | [The switches](switches.md) | How to compare runs with and without an idea, with files for each comparison |
 | [RESTest and coding agents](for-coding-agents.md) | What to tell a coding agent so that it tests an API with RESTest, what it then does, and the skill that teaches it |
 | [Known limitations](known-limitations.md) | What RESTest does not do yet, or does in a way that may surprise you, and what to do about it |

@@ -2,16 +2,20 @@
 
 Compare two runs that differ by one idea to measure its effect. This comparison is an **ablation**.
 
-1. Start the [clinic](manual/03-a-first-run.md). Run the first command from a built checkout.
-2. Reset the clinic. Use the same document, budget and seed, but disable the opening lap.
-3. Compare the results and the `settings` entries in each `report.json`. Repeat with other seeds.
+[Start the clinic](manual/03-a-first-run.md#a-practice-api) and run the baseline.
 
 ```bash
-spec=restest-spec/src/test/resources/specifications/restleague-2027/pet-clinic/openapi.yaml
-./restest run "$spec" --url http://localhost:9966/petclinic/api --seed 7 --out baseline
-./restest run "$spec" --url http://localhost:9966/petclinic/api --seed 7 --out comparison --set schedule.openingLap=false
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --seed 7 --out baseline
 ```
 
+[Reset the clinic](manual/03-a-first-run.md#running-it-again) by removing and recreating its container.
+Run again with the same seed and budget, this time without the opening lap.
+
+```bash
+restest run http://localhost:9966/petclinic/v3/api-docs --budget 30s --seed 7 --out comparison --set schedule.openingLap=false
+```
+
+Compare the results and the `settings` entries in each `report.json`. Repeat with other seeds.
 A [seed alone](#getting-the-seed-back) cannot reproduce choices that depend on replies.
 See [every setting](settings.md#every-setting) for definitions and [precedence](settings.md#the-four-places-a-setting-can-be-given) for overrides.
 
@@ -121,24 +125,36 @@ schedule:
 
 ## What leaving each one on costs
 
-| Idea | Cost with the default plan |
+| Idea | Cost when enabled |
 |---|---|
-| The opening lap | One request per eligible operation and waits between stages, all within the budget |
-| Identifiers by resource | An additional index of objects by kind |
-| Lookup order | No additional index |
-| Implied kinds | Half of eligible draws replace ordinary strings |
+| The opening lap | One request per eligible operation and [waits between stages](settings.md#schedule) within the budget |
+| Identifiers by resource | Memory for objects grouped by resource kind |
+| The order identifiers are looked for in | None beyond the existing lookups |
+| Implied kinds | Fewer ordinary strings where RESTest infers a format, according to [`generation.impliedFormatChance`](settings.md#generation) |
 | Accepted values | Memory for request values. Reusing unique values can cause conflicts |
-| Plural and name gaps | The same resource index also holds names from lists of strings |
-| HAL properties | A traversal of the body |
-| Made afresh | Fresh values can replace valid references in 30% of eligible `POST` body draws |
-| Optional parameters by number | Fewer combinations with many optional parameters |
-| Changes to accepted requests | 30% of strategy draws across all change types, plus recent accepted requests per operation |
-| Series | 15% of strategy draws, plus later steps ahead of ordinary requests |
-| Server errors and 501 | Status comparisons |
+| Plural and name gaps | Memory for names from lists of strings |
+| HAL's own properties | A traversal of the body |
+| Made afresh | Fresh values can replace valid references in `POST` bodies according to [`generation.freshWhereMadeChance`](settings.md#generation) |
+| Optional parameters by number | Fewer requests with many optional parameters |
+| One value changed | Part of the [mutation share](#how-much-of-the-run-each-strategy-gets) and memory for accepted requests per operation under [`mutation.acceptedKept`](settings.md#mutation) |
+| Words that only look like their format | Part of the same mutation share |
+| Bodies of the wrong shape | Part of the same mutation share |
+| Series | The [series share](#how-much-of-the-run-each-strategy-gets) plus later steps ahead of ordinary requests |
+| Internal server error | One status check per reply |
+| Other server error | One status check per reply |
 | Reply off schema | JSON validation can reduce throughput |
-| Invalid data accepted | Compare intended violations with reply status |
-| No reply in time | Inspect how unanswered requests ended |
-| Undeclared status or content type | Look up declarations for replies below 500 and compare media types for bodies |
+| Not implemented | One status check per reply |
+| Invalid data accepted | A check of the expected outcome and a status comparison for requests that expect refusal |
+| No reply in time | A check of how each unanswered request ended |
+| Undeclared status code | A lookup of declared status codes for replies below 500 |
+| Undeclared content type | A lookup of declared media types for replies below 500 with bodies |
+| How a run ends | Warnings alone can fail a build |
+| Redirections | Extra requests when the client follows redirects |
+| A run of a known size | A request limit can leave part of the time budget unused |
+| The page | Time and disk space for the HTML report |
+| A run the API refuses | An early stop can leave part of the budget unused |
+| Rate limit | [Spacing between sends](settings.md#engine) can reduce throughput |
+| An API that asks the run to wait | [Requested pauses](settings.md#schedule) can reduce throughput and change which operations run |
 
 See [historical measurements](https://github.com/isa-group/RESTest/blob/history/2.0-development/docs/switches.md).
 
@@ -318,7 +334,7 @@ checks:
 Compare the defaults with each of these three files. Keep the checks unchanged.
 
 - **Reach** combines the first table except lookup order, which has no effect without resource lookup.
-- **Break** disables changes and series. Their strategies fall back to ordinary requests, leaving 10% for `fuzzing`.
+- **Break** disables changes and series. Their strategies fall back to ordinary requests. The `fuzzing` share stays the same.
 - **Both** combines those files.
 
 **Reach**
@@ -401,13 +417,13 @@ An older [plan](campaign-format.md) can omit strategies or use an incompatible f
 
 ### How much of the run each strategy gets
 
-Change `share` in the plan and keep the total at 100.
+Run `restest run --print-campaign` to see the default shares. Change `share` in the plan and keep the total at 100.
 Disabling a strategy through settings preserves its share for ordinary requests.
 Removing it redistributes the draws according to your new shares.
 
 ### Values nobody sensible would send
 
-The default plan gives `fuzzing` 10% of draws. Remove that strategy and redistribute its share to stop those draws.
+Remove the `fuzzing` strategy and redistribute its share to stop those draws.
 `mutation.wrongType` can still draw individual values from the same list.
 
 ### The memory of what the API returned
