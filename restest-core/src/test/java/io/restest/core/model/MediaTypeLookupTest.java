@@ -76,6 +76,14 @@ class MediaTypeLookupTest {
     }
 
     @Test
+    void a_response_ignores_the_case_of_a_media_type() {
+        ResponseModel response = ResponseModel.json("200", PET);
+
+        assertThat(response.schemaFor("Application/JSON")).contains(PET);
+        assertThat(response.schemaFor("application/xml")).isEmpty();
+    }
+
+    @Test
     void a_response_with_two_schemas_for_one_media_type_is_refused() {
         Map<String, CanonicalSchema> content = new LinkedHashMap<>();
         content.put("application/json", PET);
