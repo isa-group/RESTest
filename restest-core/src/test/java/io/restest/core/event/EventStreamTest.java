@@ -25,13 +25,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EventStreamTest {
 
     @Test
-    @DisplayName("every listener hears every event, in the order it happened")
     void events_reach_every_listener_in_order() {
         List<String> first = new CopyOnWriteArrayList<>();
         List<String> second = new CopyOnWriteArrayList<>();
@@ -52,7 +50,6 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("announcing something does not wait for the listeners to deal with it")
     void publishing_does_not_wait_for_listeners() {
         CountDownLatch listenerMayProceed = new CountDownLatch(1);
         AtomicLong announcedBy = new AtomicLong();
@@ -79,8 +76,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a listener that breaks is counted, and the others still hear everything")
-    void a_broken_listener_does_not_take_the_rest_down() {
+    void a_throwing_listener_counts_as_a_listener_failure_and_the_others_get_every_event() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         EventStream events = new EventStream();
@@ -99,8 +95,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("what a listener announces while being told something is itself delivered")
-    void a_listener_may_announce_something_of_its_own() {
+    void an_event_a_listener_publishes_is_delivered_too() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -118,8 +113,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("what a listener announces arrives beside its cause, not behind everything queued")
-    void a_listener_s_announcement_arrives_beside_its_cause() {
+    void an_event_a_listener_publishes_is_delivered_before_what_was_queued() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -142,7 +136,6 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("closing waits for what is still queued, so a report is complete when it returns")
     void closing_delivers_what_is_still_queued() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
@@ -157,8 +150,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a listener whose own library is missing a class is survived like any other")
-    void a_listener_missing_a_class_does_not_take_the_rest_down() {
+    void a_listener_missing_a_class_counts_as_a_listener_failure_like_any_other() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         EventStream events = new EventStream();
@@ -177,8 +169,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("nothing announced while a run is ending is lost between the two")
-    void nothing_is_lost_between_announcing_and_ending() throws InterruptedException {
+    void every_event_accepted_while_closing_is_delivered() throws InterruptedException {
         List<String> heard = new CopyOnWriteArrayList<>();
         EventStream events = new EventStream();
         events.subscribe(event -> heard.add(name(event)));
@@ -217,8 +208,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a run that has finished neither announces nor takes on new listeners")
-    void a_closed_stream_refuses_more() {
+    void a_closed_stream_refuses_to_publish_or_subscribe() {
         EventStream events = new EventStream();
         events.close();
 
@@ -230,7 +220,6 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("closing twice is not an error")
     void closing_twice_is_harmless() {
         EventStream events = new EventStream();
         events.close();
@@ -240,15 +229,13 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a run cannot be said to have taken less time than none")
-    void a_run_cannot_take_negative_time() {
+    void run_finished_refuses_a_negative_elapsed_time() {
         assertThatIllegalArgumentException().isThrownBy(() -> new RunEvent.RunFinished(
                 Instant.EPOCH, Duration.ofSeconds(-1), EngineStatistics.none()));
     }
 
     @Test
-    @DisplayName("a run is given some time to test, or it would end before it began")
-    void a_run_is_given_some_time() {
+    void run_started_refuses_a_budget_of_zero_or_less() {
         assertThatIllegalArgumentException().isThrownBy(() -> new RunEvent.RunStarted(
                 Instant.EPOCH, "Petstore", "https://api.example", Duration.ZERO));
         assertThatIllegalArgumentException().isThrownBy(() -> new RunEvent.RunStarted(
@@ -256,15 +243,13 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a list of values that could not be read is said to be so for a reason")
-    void a_refused_list_carries_a_reason() {
+    void dictionary_refused_refuses_a_blank_reason() {
         assertThatIllegalArgumentException().isThrownBy(() -> new RunEvent.DictionaryRefused(
                 Instant.EPOCH, "ids.yaml", " "));
     }
 
     @Test
-    @DisplayName("waiting for the listeners returns once every one of them has heard everything")
-    void waiting_returns_once_everything_has_been_heard() {
+    void await_delivery_returns_once_every_event_is_delivered() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -285,8 +270,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("waiting for the listeners includes what one of them said in reply")
-    void waiting_includes_what_a_listener_announced_in_reply() {
+    void await_delivery_waits_for_an_event_a_listener_publishes() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -308,8 +292,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("waiting for a listener that never finishes gives up when the time is up")
-    void waiting_gives_up_on_a_listener_that_never_finishes() {
+    void await_delivery_gives_up_on_a_stuck_listener_when_the_time_is_up() {
         CountDownLatch release = new CountDownLatch(1);
         EventStream events = new EventStream();
         events.subscribe(event -> {
@@ -334,8 +317,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("waiting no time at all does not wait")
-    void waiting_no_time_does_not_wait() {
+    void await_delivery_of_zero_or_a_negative_time_returns_false() {
         CountDownLatch release = new CountDownLatch(1);
         EventStream events = new EventStream();
         events.subscribe(event -> {
@@ -358,8 +340,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a length of time too long to count in nanoseconds is waited for as long as any")
-    void a_wait_too_long_to_count_is_still_a_wait() {
+    void await_delivery_of_a_time_too_long_for_nanoseconds_returns_true() {
         try (EventStream events = new EventStream()) {
             events.publish(planned());
 
@@ -368,8 +349,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a listener cannot wait for the listeners, which would be waiting for itself")
-    void a_listener_cannot_wait_for_itself() {
+    void await_delivery_from_a_listener_is_refused() {
         List<Throwable> refused = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -388,8 +368,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("once the run has ended, waiting for the listeners answers at once")
-    void waiting_after_the_end_answers_at_once() {
+    void await_delivery_after_close_returns_true_at_once() {
         EventStream events = new EventStream();
         events.publish(planned());
         events.close();
@@ -400,8 +379,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("a stretch of the run is heard in order, and has a name")
-    void a_stretch_of_the_run_is_heard_in_order() {
+    void phase_events_are_delivered_in_order_and_refuse_a_blank_phase() {
         List<String> heard = new CopyOnWriteArrayList<>();
 
         try (EventStream events = new EventStream()) {
@@ -419,8 +397,7 @@ class EventStreamTest {
     }
 
     @Test
-    @DisplayName("an operation that will not be tried is always said to be skipped for a reason")
-    void a_skipped_operation_always_says_why() {
+    void operation_skipped_keeps_its_reason_and_refuses_a_blank_one() {
         assertThat(new RunEvent.OperationSkipped(Instant.EPOCH, OperationId.of("uploadPhoto"),
                 "its body can only be sent as multipart/form-data").reason())
                 .isEqualTo("its body can only be sent as multipart/form-data");
